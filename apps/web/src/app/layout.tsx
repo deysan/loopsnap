@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Loopsnap',
+  title: { default: 'Loopsnap', template: '%s · Loopsnap' },
   description: 'Share photos and stories, and turn a photo into a short animated loop.',
 };
 
