@@ -16,7 +16,7 @@ export function AuthCard({ title, description, children }: AuthCardProps) {
         <CardTitle className="text-lg">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      {children ? <CardContent>{children}</CardContent> : null}
+      {children != null ? <CardContent>{children}</CardContent> : null}
     </Card>
   );
 }

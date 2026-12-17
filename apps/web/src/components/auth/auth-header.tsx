@@ -13,7 +13,10 @@ export function AuthHeader({ title, prompt, linkLabel, href }: AuthHeaderProps) 
       <h1 className="text-3xl font-extrabold tracking-tight text-foreground">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {prompt}{' '}
-        <Link href={href} className="font-medium text-primary hover:text-primary/90">
+        <Link
+          href={href}
+          className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+        >
           {linkLabel}
         </Link>
       </p>
