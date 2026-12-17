@@ -1,0 +1,11 @@
+# Generated
+node_modules/
+.next/
+.turbo/
+dist/
+coverage/
+next-env.d.ts
+pnpm-lock.yaml
+
+# Markdown (docs, skills, tickets) is hand-wrapped prose with tables; not formatted for now.
+*.md
