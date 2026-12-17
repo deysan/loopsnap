@@ -533,6 +533,7 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 
 ### T-F.2 Autonomy review
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic; propose HIGH autonomy (or keeping MEDIUM) in the epic report with the numbers. The human decides.
+- **Follow-up of T-0.4**: before switching to HIGH, protect the guard code itself. `guards` runs from the PR's own copy of `scripts/ci/guards.mjs`, so a PR could weaken it. Add CODEOWNERS for `scripts/ci/**`, `scripts/hooks/**` and `.github/**`, plus a ruleset rule that requires the owner's review for those paths.
 
 ---
 
