@@ -149,18 +149,28 @@ describe('findViolations', () => {
 
 describe('diffChanges (real git)', () => {
   /** @type {string | undefined} */
+  let root;
+  /** @type {string | undefined} */
   let repo;
   afterEach(() => {
-    if (repo) rmSync(repo, { recursive: true, force: true });
-    repo = undefined;
+    if (root) rmSync(root, { recursive: true, force: true });
+    root = repo = undefined;
   });
 
   /** @param {string[]} args */
-  const git = (...args) =>
+  const git = (...args) => {
+    if (!root) throw new Error('no temp dir');
     execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
       cwd: repo,
       stdio: 'ignore',
+      // Ignore the developer's global and system config (commit signing, hooksPath, ...).
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1',
+      },
     });
+  };
   /** @param {string} path */
   const write = (path, content = 'x\n') => {
     if (!repo) throw new Error('no repo');
@@ -169,7 +179,10 @@ describe('diffChanges (real git)', () => {
   };
 
   it('catches every rule on paths that git would quote without -z', () => {
-    repo = mkdtempSync(join(tmpdir(), 'guards-'));
+    root = mkdtempSync(join(tmpdir(), 'guards-'));
+    writeFileSync(join(root, 'gitconfig'), '');
+    repo = join(root, 'repo');
+    mkdirSync(repo);
     git('init', '-q', '-b', 'main');
     write('apps/backend/drizzle/0001_\u00e9.sql', 'select 1;\n');
     git('add', '.');
