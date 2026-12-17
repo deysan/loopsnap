@@ -40,10 +40,11 @@ Pin exact versions. Where a current API differs from the course, follow the offi
 Keep this list true. Add each command in the ticket that creates it.
 
 - `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`). Node version: `.nvmrc` (`nvm use`)
-- `docker compose up -d`: local Postgres (more services are added later)
-- `pnpm dev`: run web (3000) and backend (3001)
-- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm test:e2e` · `pnpm build`
-- `pnpm --filter backend db:generate` · `pnpm --filter backend db:migrate`
+- `pnpm dev`: run web (3000); the backend (3001) joins in T-2.2
+- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test` has no runner until T-1.3)
+- `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
+- `pnpm --filter web <script>`: run one package's script
+- Planned, not there yet: `docker compose up -d` (T-2.1), `pnpm test:e2e` (T-4.3), `pnpm --filter backend db:generate` · `db:migrate` (T-2.3)
 
 ## How work is done
 

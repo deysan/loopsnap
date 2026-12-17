@@ -4,4 +4,14 @@ An Instagram-style social app where photos can come alive: post photos and stori
 
 Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turborepo monorepo, deployed on AWS and Vercel, and developed mostly by AI agents through a ticket workflow with automated verification and independent review.
 
+## Quick start
+
+Needs Node.js 26 (`nvm use` reads `.nvmrc`) and pnpm 12 (`corepack enable`).
+
+```sh
+pnpm install   # dependencies and git hooks
+pnpm dev       # web app on http://localhost:3000
+pnpm build && pnpm lint && pnpm check-types
+```
+
 > Work in progress. See `docs/roadmap.md` and `docs/progress.md`. This README is rewritten in ticket T-P.1.

@@ -1,6 +1,6 @@
 # Stack decisions
 
-The course is a guide, not a spec. This file says what we keep, update or replace compared with the course, as of **2026-12-14**. It overrides the course and the roadmap where they disagree.
+The course is a guide, not a spec. This file says what we keep, update or replace compared with the course, as of **2026-12-14** (versions for T-0.2 re-checked 2026-12-17). It overrides the course and the roadmap where they disagree.
 
 Rules:
 - At the start of each epic, re-check the versions of the tools the epic touches (`npm view <pkg> version time.modified dist-tags`) and the official changelogs. Update this file in the same PR if something changed.
@@ -10,10 +10,10 @@ Rules:
 | Area | Course | Now (2026-12) | Decision | Ticket |
 |---|---|---|---|---|
 | Package manager | pnpm 10, settings in `.npmrc` | pnpm 12 (Rust rewrite, same commands and lockfile as 11). Since 11, `.npmrc` is read only for registry and auth; `allowBuilds` replaces `onlyBuiltDependencies`; new package versions must be 1 day old by default | **Keep pnpm, use 12** (fall back to 11 if a tool breaks). Put `nodeLinker`, `injectWorkspacePackages` and similar settings in `pnpm-workspace.yaml`, and only if still needed | T-0.2 |
-| Monorepo tasks | Turborepo 2.7 | Turborepo 2.11 | Keep | T-0.2 |
-| TypeScript | 5.9 | 7.0 (Go compiler, about 10x faster) has no compiler API until 7.1; the Nest CLI needs that API | **TypeScript 6** for now. Optional: `tsgo` only as a fast type check for `apps/web`. Revisit when 7.1 ships | T-0.2 |
-| Lint | `next lint`, ESLint 9 | `next lint` removed in Next.js 16; ESLint 10; Nest 12 defaults to oxlint for new projects | ESLint 10 flat config through the ESLint CLI in every package. oxlint or Biome only with an ADR | T-0.2 |
-| Web framework | Next.js 16.1 | Next.js 16.5 | Keep. Use `proxy.ts`, not `middleware.ts` | T-0.2, T-4.2 |
+| Monorepo tasks | Turborepo 2.7 | Turborepo 2.11 | Keep (2.11.17), as a root devDependency, not a global install | T-0.2 |
+| TypeScript | 5.9 | 7.0 (Go compiler, about 10x faster) has no compiler API until 7.1; the Nest CLI needs that API | **TypeScript 6** (6.0.3) for now: `typescript-eslint` 8.76 and `eslint-config-next` 16.5 also require `<6.1`. Optional: `tsgo` only as a fast type check for `apps/web`. Revisit when 7.1 ships | T-0.2 |
+| Lint | `next lint`, ESLint 9 | `next lint` removed in Next.js 16; ESLint 10; Nest 12 defaults to oxlint for new projects | ESLint 10 (10.17.0) flat config through the ESLint CLI in every package, with `eslint-config-next`'s flat config for the web app. `eslint-plugin-react`, `-import` and `-jsx-a11y` still declare peer `eslint <=9`, so `pnpm install` warns; `eslint-config-next` 16.5 wraps them in a compatibility shim, and T-0.2 checked that their rules fire on ESLint 10. Fallback if one breaks: ESLint 9.39 (`maintenance` tag). oxlint or Biome only with an ADR | T-0.2 |
+| Web framework | Next.js 16.1 | Next.js 16.5 | Keep (16.5.3, React 19.3.1). Use `proxy.ts`, not `middleware.ts`. Turbopack is the default for `dev` and `build`, so no `--turbopack` flag | T-0.2, T-4.2 |
 | UI | React 19, Tailwind 4, shadcn/ui, React Hook Form, Zod 4 | All current and maintained | Keep | Epic 0–1 |
 | Backend framework | NestJS 11 (CommonJS) | NestJS 12 (2026-08): ESM packages, Standard Schema validation (Zod directly in route decorators), Vitest, Rspack. CommonJS apps still work | **NestJS 12**. ADR in T-2.2: ESM app or CommonJS app | T-2.2 |
 | tRPC | tRPC 11, classic `@trpc/react-query` | tRPC 11 is current; the newer `@trpc/tanstack-react-query` integration is the one recommended for new projects | Keep tRPC 11, use the TanStack React Query integration | T-6.6 |
