@@ -123,6 +123,7 @@ describe('LoginForm', () => {
     finish();
 
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(email).toBeEnabled();
     expect(email).toHaveValue('ada@example.com');
   });
 
