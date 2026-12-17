@@ -17,12 +17,38 @@ jobs:
     name: pr-title
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Only the Dependabot step uses it. Fork PRs get a read-only token whatever this says.
+      pull-requests: write
     steps:
+      # Dependabot writes "Bump"/"Update" with a capital letter: it reads the "Co-Authored-By:"
+      # trailers on main as a capitalized style, and has no setting for it. On its own PRs, lowercase
+      # that word here, before any PR code runs. An edit made with GITHUB_TOKEN starts no new run, so
+      # this job lints the fixed title itself. Inputs come in through env, never interpolated.
+      - name: Fix Dependabot title case
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="$PR_TITLE"
+          if [ "$PR_AUTHOR" = 'dependabot[bot]' ]; then
+            prefix='^([a-z]+(\([^)]*\))?!?: )'
+            fixed=$(printf '%s' "$title" | sed -E \
+              -e "s/${prefix}\[Security\] /\1[security] /" \
+              -e "s/${prefix}(\[security\] )?Bump /\1\3bump /" \
+              -e "s/${prefix}(\[security\] )?Update /\1\3update /")
+            if [ "$fixed" != "$title" ]; then
+              gh pr edit "$PR_NUMBER" --title "$fixed"
+              title="$fixed"
+            fi
+          fi
+          printf '%s\n' "$title" > "$RUNNER_TEMP/pr-title.txt"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The title comes in through env and stdin, never interpolated into the script (injection).
-      - run: printf '%s\n' "$PR_TITLE" | pnpm exec commitlint --verbose
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+      - run: pnpm exec commitlint --verbose < "$RUNNER_TEMP/pr-title.txt"

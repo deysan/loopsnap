@@ -3,7 +3,10 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "outputs": []
+      "outputs": [],
+      // Runtime inputs of the CI guards and the Claude Code hook. The scripts read them when run
+      // outside Turborepo (CI step, hook); they are passed through, not cache inputs.
+      "passThroughEnv": ["GUARDS_BASE_REF", "GUARDS_HEAD_REF", "CLAUDE_PROJECT_DIR"]
     }
   }
 }
