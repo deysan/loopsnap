@@ -72,3 +72,5 @@ export default function HomePage() {
     </main>
   );
 }
+
+export const ciDemoBroken: number = 'not a number';
