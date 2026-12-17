@@ -52,6 +52,11 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Learn**: CI as the agent's safety net; Turbo caching in CI; why the agent must never bypass a red pipeline; why guards live in CI as well as in the Claude hook (the hook only acts inside Claude Code sessions; CI also covers manual commits and the GitHub UI).
 - **Commercial bar**: Dependabot or Renovate for dependencies; concurrency group to cancel outdated runs.
 - **Done when**: a PR shows the green required checks; a deliberately broken branch shows red, and a PR that touches both `e2e/acceptance/` and app code fails `guards` (both then deleted).
+- **Follow-up of T-0.1**: lint the PR title with Conventional Commits as a required check (the squash commit on `main` takes the PR title, which the local `commit-msg` hook never sees). Make the root `prepare` script (`lefthook install`) safe for CI and Docker: skip when `CI` is set or there is no `.git`, and when lefthook is not installed (`pnpm install --prod`), with a small cross-platform Node script.
+
+### T-0.5 Guard hook coverage · light · follow-up of T-0.1 · beyond course
+- **Build**: (1) block reading env files other than `.env.example` with the Read and Grep tools too: add `Read|Grep` to the hook matcher and check `file_path`/`path` in `guard.mjs`, or widen the deny rules; (2) in the Bash branch of the hook, block commands that touch `e2e/acceptance/` outside a `test/*` branch and commands that touch migrations already on `main`; (3) unit tests for `guard.mjs` (feed it tool-input JSON on stdin and assert the exit code), run in `pnpm test` and CI.
+- **Done when**: each new rule is blocked in a hand test and in the unit tests; the guard table in `CLAUDE.md` says exactly which tools each rule covers. Needs the human's OK (it changes the agent's own guards).
 
 **Epic 0 gate**: report with repo link, CI screenshot, the skills in use, and the confirmed name.
 
