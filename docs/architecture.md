@@ -24,10 +24,21 @@ pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `
 | `apps/backend` | NestJS 12 API: Better Auth, tRPC, uploads | planned, T-2.2 |
 | `packages/trpc` (`@repo/trpc`) | Shared Zod schemas and the generated `AppRouter` type | planned, T-6.3 |
 | `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json` | T-0.2 |
+| `scripts` (`@repo/scripts`) | Repository tooling with Vitest tests: CI guards (`ci/guards.mjs`), the `prepare` script, the Claude Code guard hook (`hooks/guard.mjs`) | T-0.4 |
 | `packages/eslint-config` (`@repo/eslint-config`) | Flat config factories: `base` (typed `typescript-eslint`, turbo env rule, Prettier), `next` (adds `eslint-config-next`) | T-0.2 |
 
 ## Key flows
 <!-- Add sequence diagrams as features land: auth, create post, like (optimistic), stories, Motion job. -->
+
+## CI (GitHub Actions)
+
+| Workflow / job | Runs on | What it does |
+|---|---|---|
+| `ci.yml` → `checks` | PRs, pushes to `main` | Composite `.github/actions/setup` (Node from `.nvmrc`, pnpm from `packageManager` with a store cache, `pnpm install --frozen-lockfile`), `pnpm format:check`, then one `turbo run lint check-types test build` with `.turbo/cache` kept in `actions/cache` |
+| `ci.yml` → `guards` | PRs | `node scripts/ci/guards.mjs` (Node built-ins only, no install): acceptance holdout, merged migrations, env files, `minimumReleaseAgeExclude` |
+| `pr-title.yml` → `pr-title` | PR opened, edited, synchronized | commitlint on the PR title |
+
+All three are required checks in the `main` ruleset. Actions are pinned to commit SHAs; Dependabot (`.github/dependabot.yml`) updates npm packages and actions weekly with a 3-day cooldown. Workflows get read-only `contents` permission.
 
 ## Environments
 | Env | Web | API | DB | Media |

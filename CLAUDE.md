@@ -39,9 +39,10 @@ Pin exact versions. Where a current API differs from the course, follow the offi
 
 Keep this list true. Add each command in the ticket that creates it.
 
-- `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`). Node version: `.nvmrc` (`nvm use`)
+- `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`; `scripts/prepare.mjs` skips them in CI, without `.git` and on `--prod` installs). Node version: `.nvmrc` (`nvm use`)
 - `pnpm dev`: run web (3000); the backend (3001) joins in T-2.2
-- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test` has no runner until T-1.3)
+- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test`: Vitest, so far only in `@repo/scripts`)
+- `node scripts/ci/guards.mjs`: run the CI `guards` rules locally against `origin/main`
 - `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
 - `pnpm --filter web <script>`: run one package's script
 - `pnpm --filter web ui:add <component>`: add a shadcn/ui component with the pinned CLI (component source comes from shadcn's live registry: review the generated diff, then `pnpm format`; `saveExact` keeps new dependencies pinned)
@@ -89,10 +90,12 @@ Rules written in skills are requests; these are enforced, so do not try to work 
 
 | Rule | Claude Code hook (`scripts/hooks/guard.mjs`) | CI and GitHub (T-0.1, T-0.4) |
 |---|---|---|
-| No reading or writing `.env` files (except `.env.example`) | Blocks edits and shell commands that touch them | No `.env` files in a PR; secret scanning from T-15.2 |
-| Acceptance scenarios are a holdout | Blocks edits to `e2e/acceptance/**` outside a `test/*` branch | A PR that changes `e2e/acceptance/**` may not change app code |
-| Merged migrations never change | Blocks edits to migration files that exist on `main` | Fails if a migration file from `main` is modified or deleted |
-| No direct or force pushes to `main` | Deny rules in `.claude/settings.json` | Branch protection |
+| No reading or writing `.env` files (except `.env.example`) | Blocks edits and shell commands that touch them | `guards` job: no `.env` files in a PR; secret scanning from T-15.2 |
+| Acceptance scenarios are a holdout | Blocks edits to `e2e/acceptance/**` outside a `test/*` branch | `guards` job: a PR that changes `e2e/acceptance/**` changes nothing else and comes from a `test/*` branch |
+| Merged migrations never change | Blocks edits to migration files that exist on `main` | `guards` job: fails if a migration file from `main` is modified, renamed or deleted |
+| pnpm release-age policy | — | `guards` job: no `minimumReleaseAgeExclude`; `checks` job: `pnpm install --frozen-lockfile` rejects lockfile entries younger than the policy |
+| Conventional Commits on `main` | lefthook `commit-msg` (local commits) | `pr-title` job (the squash commit takes the PR title) |
+| No direct or force pushes to `main` | Deny rules in `.claude/settings.json` | Ruleset on `main`: PR required; `checks`, `guards` and `pr-title` must pass |
 
 The hook only acts inside Claude Code sessions; CI is the guard for everything else (manual commits, the GitHub UI).
 

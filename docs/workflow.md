@@ -63,7 +63,7 @@ The plan's acceptance criteria are written by the same pipeline that writes the 
 
 ## Guards
 
-Skills describe the rules; guards enforce the ones that matter most. See the table in `CLAUDE.md → Guards`: the Claude Code hook `scripts/hooks/guard.mjs` blocks the action while the agent works, CI (`guards` job, T-0.4) and branch protection (T-0.1) block the PR whatever agent or human made it. When a rule from a skill is broken twice in the same way, the epic retro turns it into a guard.
+Skills describe the rules; guards enforce the ones that matter most. See the table in `CLAUDE.md → Guards`: the Claude Code hook `scripts/hooks/guard.mjs` blocks the action while the agent works, CI (`guards`, `checks` and `pr-title`, required checks since T-0.4) and branch protection (T-0.1) block the PR whatever agent or human made it. When a rule from a skill is broken twice in the same way, the epic retro turns it into a guard.
 
 ## Ticket file is the state
 
