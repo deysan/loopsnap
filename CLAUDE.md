@@ -39,7 +39,7 @@ Pin exact versions. Where a current API differs from the course, follow the offi
 
 Keep this list true. Add each command in the ticket that creates it.
 
-- `pnpm install`: install everything
+- `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`). Node version: `.nvmrc` (`nvm use`)
 - `docker compose up -d`: local Postgres (more services are added later)
 - `pnpm dev`: run web (3000) and backend (3001)
 - `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm test:e2e` · `pnpm build`
