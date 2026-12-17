@@ -8,7 +8,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 |---|---|---|---|---|
 | Epic 0 | T-0.1 | Repository bootstrap and agent workflow | shipped | [#1](https://github.com/deysan/loopsnap/pull/1) |
 | Epic 0 | T-0.2 | Turborepo + pnpm workspaces | shipped | [#2](https://github.com/deysan/loopsnap/pull/2) |
-| Epic 0 | T-0.3 | Tailwind CSS v4 + shadcn/ui | planned | |
+| Epic 0 | T-0.3 | Tailwind CSS v4 + shadcn/ui | verifying | |
 | Epic 0 | T-0.4 | CI baseline | todo | |
 | Epic 0 | T-0.5 | Guard hook coverage (follow-up of T-0.1) | todo | |
 | Epic 1 | T-1.1 | Auth pages and cards | todo | |
