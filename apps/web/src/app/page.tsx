@@ -1,7 +1,7 @@
 export default function HomePage() {
   return (
     <main>
-      <h1>Loopsnap</h1>
+      <h1 className="text-3xl font-bold">Loopsnap</h1>
     </main>
   );
 }
