@@ -47,10 +47,15 @@ export function TextField<TValues extends FieldValues>({
     <Controller
       control={control}
       name={name}
+      // RHF owns `disabled`: it reaches the input through `field`, and disabled values are left out on submit.
       disabled={disabled}
       render={({ field, fieldState }) => {
         const describedBy =
-          [description ? descriptionId : null, fieldState.error ? errorId : null]
+          [
+            description ? descriptionId : null,
+            // FieldError renders nothing for an error without a message; never point at a missing id.
+            fieldState.error?.message ? errorId : null,
+          ]
             .filter(Boolean)
             .join(' ') || undefined;
 
