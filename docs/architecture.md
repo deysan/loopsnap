@@ -20,7 +20,7 @@ pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `
 
 | Package | Purpose | Since |
 |---|---|---|
-| `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*` | T-0.2 |
+| `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*`. Styling: Tailwind v4 with the theme in `src/app/globals.css`; shadcn/ui components (Base UI) owned in `src/components/ui/`, `cn()` in `src/lib/utils.ts` (hand-written code imports it from `@/lib/utils`; generated `components/ui` files keep the CLI's `from 'cn'`) | T-0.2, T-0.3 |
 | `apps/backend` | NestJS 12 API: Better Auth, tRPC, uploads | planned, T-2.2 |
 | `packages/trpc` (`@repo/trpc`) | Shared Zod schemas and the generated `AppRouter` type | planned, T-6.3 |
 | `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json` | T-0.2 |

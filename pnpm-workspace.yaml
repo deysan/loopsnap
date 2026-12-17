@@ -3,6 +3,9 @@ packages:
   - apps/*
   - packages/*
 
+# `pnpm add` (and `shadcn add`, which runs it) writes exact versions, never `^` ranges.
+saveExact: true
+
 # Dependency build scripts are denied unless listed with `true`.
 allowBuilds:
   # Its postinstall only installs git hooks; the root `prepare` script does that.
