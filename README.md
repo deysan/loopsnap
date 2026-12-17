@@ -1,2 +1,7 @@
-# loopsnap
-Instagram-style social app with AI-animated photo loops, built mostly by AI agents through a ticket workflow
+# Loopsnap
+
+An Instagram-style social app where photos can come alive: post photos and stories, like, comment, follow, save, and turn a photo into a short AI-animated loop.
+
+Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turborepo monorepo, deployed on AWS and Vercel, and developed mostly by AI agents through a ticket workflow with automated verification and independent review.
+
+> Work in progress. See `docs/roadmap.md` and `docs/progress.md`. This README is rewritten in ticket T-P.1.

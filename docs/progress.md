@@ -1,0 +1,85 @@
+# Progress
+
+Status values: `todo`, `analyzing`, `planned`, `in-progress`, `waiting-for-human-code`, `verifying`, `in-review`, `waiting-for-human-merge`, `shipped`, `BLOCKED: <reason>`.
+
+Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n>.md`) merged before the first ticket starts.
+
+| Epic | Ticket | Title | Status | PR |
+|---|---|---|---|---|
+| Epic 0 | T-0.1 | Repository bootstrap and agent workflow | todo | |
+| Epic 0 | T-0.2 | Turborepo + pnpm workspaces | todo | |
+| Epic 0 | T-0.3 | Tailwind CSS v4 + shadcn/ui | todo | |
+| Epic 0 | T-0.4 | CI baseline | todo | |
+| Epic 1 | T-1.1 | Auth pages and cards | todo | |
+| Epic 1 | T-1.2 | Form primitives | todo | |
+| Epic 1 | T-1.3 | Signup and login forms | todo | |
+| Epic 2 | T-2.1 | PostgreSQL with Docker Compose | todo | |
+| Epic 2 | T-2.2 | NestJS app in the monorepo | todo | |
+| Epic 2 | T-2.3 | Drizzle ORM and DatabaseModule | todo | |
+| Epic 3 | T-3.1 | Better Auth in NestJS | todo | |
+| Epic 3 | T-3.2 | Auth schema and migrations | todo | |
+| Epic 4 | T-4.1 | Auth client and API rewrites | todo | |
+| Epic 4 | T-4.2 | Route protection | todo | |
+| Epic 4 | T-4.3 | Redirects and error handling | todo | |
+| Epic 5 | T-5.1 | Layout, sidebar and dark mode | todo | |
+| Epic 5 | T-5.2 | Stories bar and feed (mock) | todo | |
+| Epic 5 | T-5.3 | Profile card and suggested users (mock) | todo | |
+| Epic 6 | T-6.1 | Posts schema | todo | |
+| Epic 6 | T-6.2 | tRPC server inside NestJS | todo | |
+| Epic 6 | T-6.3 | Posts router and shared Zod schemas | todo | |
+| Epic 6 | T-6.4 | Upload pipeline (backend) | todo | |
+| Epic 6 | T-6.5 | Post dialog and file upload UI | todo | |
+| Epic 6 | T-6.6 | tRPC client and create-post mutation | todo | |
+| Epic 7 | T-7.1 | Profile picture upload | todo | |
+| Epic 7 | T-7.2 | tRPC auth middleware | todo | |
+| Epic 8 | T-8.1 | Likes schema and backend | todo | |
+| Epic 8 | T-8.2 | Likes UI and shared types | todo | |
+| Epic 9 | T-9.1 | Comments backend | todo | |
+| Epic 9 | T-9.2 | Compiled internal package and monorepo imports | todo | |
+| Epic 9 | T-9.3 | Comments UI | todo | |
+| Epic 10 | T-10.1 | Stories backend | todo | |
+| Epic 10 | T-10.2 | Stories UI and upload | todo | |
+| Epic 10 | T-10.3 | Story viewer and slideshow | todo | |
+| Epic 11 | T-11.1 | Follow model and users router | todo | |
+| Epic 11 | T-11.2 | Profile backend | todo | |
+| Epic 11 | T-11.3 | User page and profile header | todo | |
+| Epic 11 | T-11.4 | Posts grid and tabs | todo | |
+| Epic 11 | T-11.5 | Post modal | todo | |
+| Epic 11 | T-11.6 | Profile routing and edit profile | todo | |
+| Epic 11 | T-11.7 | Followers and following modal | todo | |
+| Epic 12 | T-12.1 | Feed and stories from followed users; seed data | todo | |
+| Epic 12 | T-12.2 | Saved posts | todo | |
+| Epic 12 | T-12.3 | Feed pagination | todo | |
+| Epic 13 | T-13.0 | Cloud account safety | todo | |
+| Epic 13 | T-13.1 | Elastic Beanstalk environment | todo | |
+| Epic 13 | T-13.2 | CodePipeline and build | todo | |
+| Epic 13 | T-13.3 | RDS PostgreSQL | todo | |
+| Epic 13 | T-13.4 | Web on Vercel | todo | |
+| Epic 14 | T-14.1 | S3 storage | todo | |
+| Epic 14 | T-14.2 | Custom domain and HTTPS | todo | |
+| Epic 15 | T-15.1 | Test pyramid | todo | |
+| Epic 15 | T-15.2 | Security pass | todo | |
+| Epic 15 | T-15.3 | Performance and data | todo | |
+| Epic 15 | T-15.4 | Observability | todo | |
+| Epic 15 | T-15.5 | Docker images | todo | |
+| Epic 15 | T-15.6 | Drizzle 1.0 upgrade | todo | |
+| Epic 16 | T-16.1 | Terraform foundation | todo | |
+| Epic 16 | T-16.2 | GitHub Actions deploy with OIDC | todo | |
+| Epic 16 | T-16.3 | Environments and rollback | todo | |
+| Epic 16 | T-16.4 | Private media | todo | |
+| Epic B | T-B.1 | Spike: provider comparison and ADR | todo | |
+| Epic B | T-B.2 | Data model and contracts | todo | |
+| Epic B | T-B.3 | AnimationProvider and adapters | todo | |
+| Epic B | T-B.4 | Job queue and worker | todo | |
+| Epic B | T-B.5 | Media pipeline | todo | |
+| Epic B | T-B.6 | API, quotas and cost control | todo | |
+| Epic B | T-B.7 | UI | todo | |
+| Epic B | T-B.8 | Safety | todo | |
+| Epic B | T-B.9 | Prompt helper (optional) | todo | |
+| Epic B | T-B.10 | Deploy Motion | todo | |
+| Epic F | T-F.1 | Ticket driver script | todo | |
+| Epic F | T-F.3 | Factory dashboard | todo | |
+| Epic F | T-F.2 | Autonomy review | todo | |
+| Epic P | T-P.1 | README and architecture | todo | |
+| Epic P | T-P.2 | Agentic development case study | todo | |
+| Epic P | T-P.3 | CV and LinkedIn material | todo | |
