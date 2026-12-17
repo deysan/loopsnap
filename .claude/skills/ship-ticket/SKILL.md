@@ -18,7 +18,7 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
    - check that "Course vs now" and the self-check questions are complete;
    - add "What we changed compared to the course" from the plan's Deviations.
 2. **Rebase** on the latest `main` and re-run `pnpm lint && pnpm check-types && pnpm test` if `main` moved.
-3. **Open the PR** with `gh pr create`, body from `.github/pull_request_template.md`: summary, ticket link, deviations from the course, test evidence, acceptance scenarios passed, screenshots, follow-ups.
+3. **Open the PR** with `gh pr create`. If the branch changes `.github/workflows/**`, first check that `gh auth status` lists the `workflow` scope; without it GitHub answers HTTP 500 (not 403), so ask the human to run `gh auth refresh -s workflow` instead of retrying. Body from `.github/pull_request_template.md`: summary, ticket link, deviations from the course, test evidence, acceptance scenarios passed, screenshots, follow-ups.
 4. **Close the loop on the branch** (one commit, `docs(<id>): close ticket`):
    - ticket file: `Status: shipped`, PR link, Metrics section filled;
    - `docs/progress.md`: status `shipped` and the PR link;
