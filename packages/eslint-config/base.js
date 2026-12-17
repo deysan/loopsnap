@@ -5,6 +5,7 @@ import js from '@eslint/js';
 import prettier from 'eslint-config-prettier/flat';
 import turbo from 'eslint-plugin-turbo';
 import { defineConfig } from 'eslint/config';
+import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export const ignores = ['**/dist/**', '**/.next/**', '**/.turbo/**', '**/coverage/**'];
@@ -24,9 +25,10 @@ export function base({ tsconfigRootDir }) {
       },
     },
     {
-      // Config files are plain JS and may sit outside the tsconfig.
+      // Plain JS files (configs, scripts) run in Node and may sit outside the tsconfig.
       files: ['**/*.{js,mjs,cjs}'],
       extends: [tseslint.configs.disableTypeChecked],
+      languageOptions: { globals: globals.node },
     },
     {
       plugins: { turbo },
