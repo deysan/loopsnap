@@ -53,9 +53,10 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Commercial bar**: Dependabot or Renovate for dependencies; concurrency group to cancel outdated runs.
 - **Done when**: a PR shows the green required checks; a deliberately broken branch shows red, and a PR that touches both `e2e/acceptance/` and app code fails `guards` (both then deleted).
 - **Follow-up of T-0.1**: lint the PR title with Conventional Commits as a required check (the squash commit on `main` takes the PR title, which the local `commit-msg` hook never sees). Make the root `prepare` script (`lefthook install`) safe for CI and Docker: skip when `CI` is set or there is no `.git`, and when lefthook is not installed (`pnpm install --prod`), with a small cross-platform Node script.
+- **Follow-up of T-0.2**: add a `guards` rule that fails when `pnpm-workspace.yaml` contains `minimumReleaseAgeExclude` (pnpm 12 can write one by itself and silently skip the release-age check). Lint the PR's dependency changes against the same policy with `pnpm install --frozen-lockfile`.
 
 ### T-0.5 Guard hook coverage · light · follow-up of T-0.1 · beyond course
-- **Build**: (1) block reading env files other than `.env.example` with the Read and Grep tools too: add `Read|Grep` to the hook matcher and check `file_path`/`path` in `guard.mjs`, or widen the deny rules; (2) in the Bash branch of the hook, block commands that touch `e2e/acceptance/` outside a `test/*` branch and commands that touch migrations already on `main`; (3) unit tests for `guard.mjs` (feed it tool-input JSON on stdin and assert the exit code), run in `pnpm test` and CI.
+- **Build**: (1) block reading env files other than `.env.example` with the Read and Grep tools too: add `Read|Grep` to the hook matcher and check `file_path`/`path` in `guard.mjs`, or widen the deny rules; (2) in the Bash branch of the hook, block commands that touch `e2e/acceptance/` outside a `test/*` branch and commands that touch migrations already on `main`; (3) unit tests for `guard.mjs` (feed it tool-input JSON on stdin and assert the exit code), run in `pnpm test` and CI; (4) **follow-up of T-0.2**: lint the root-level scripts (`scripts/**`, `commitlint.config.mjs`) with `@repo/eslint-config/base` through a root lint task.
 - **Done when**: each new rule is blocked in a hand test and in the unit tests; the guard table in `CLAUDE.md` says exactly which tools each rule covers. Needs the human's OK (it changes the agent's own guards).
 
 **Epic 0 gate**: report with repo link, CI screenshot, the skills in use, and the confirmed name.
@@ -99,6 +100,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: `apps/backend` with NestJS 12, `ConfigModule`, global prefix `/api`, root health route, port 3001, Vitest, Turbo tasks. ADR: ESM or CommonJS app (check that Better Auth, Drizzle and the tRPC adapter work with the choice).
 - **Learn**: modules, providers and dependency injection; decorators; the request lifecycle (middleware → guards → interceptors → pipes → handler).
 - **Commercial bar**: env validation with Zod at startup (fail fast with a clear message); `GET /api/health` that pings the DB (after T-2.3).
+- **Follow-up of T-0.2**: `@repo/typescript-config/base.json` sets `verbatimModuleSyntax`, which breaks CommonJS packages. A CommonJS backend needs a Nest preset with it turned off and the decorator options on (`experimentalDecorators`, `emitDecoratorMetadata`).
 
 ### T-2.3 Drizzle ORM and DatabaseModule · you build
 - **Lessons**: 013 Drizzle ORM (+ resources)
