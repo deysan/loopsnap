@@ -1,0 +1,30 @@
+{
+  "name": "@repo/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    "./base": "./base.js",
+    "./next": "./next.js"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint-config-next": "16.5.2",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-turbo": "2.11.16",
+    "globals": "17.15.0",
+    "typescript-eslint": "8.76.0"
+  },
+  "peerDependencies": {
+    "eslint": "10.17.0",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "typescript": "6.0.3"
+  }
+}

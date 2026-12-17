@@ -1,4 +1,7 @@
-# pnpm 11+ settings live here, not in .npmrc. Workspace packages are added in T-0.2.
+# pnpm 11+ settings live here, not in .npmrc (pnpm reads .npmrc only for registry and auth).
+packages:
+  - apps/*
+  - packages/*
 
 # Dependency build scripts are denied unless listed with `true`.
 allowBuilds:

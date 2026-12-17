@@ -16,13 +16,15 @@ _Target after Epic B: a worker process and a queue for Motion jobs, an AI video 
 
 ## Monorepo
 
-| Package | Purpose |
-|---|---|
-| `apps/web` | Next.js 16 App Router UI |
-| `apps/backend` | NestJS 12 API: Better Auth, tRPC, uploads |
-| `packages/trpc` | Shared Zod schemas and the generated `AppRouter` type |
-| `packages/typescript-config` | Shared tsconfig |
-| `packages/eslint-config` | Shared ESLint config |
+pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `check-types`, `test` and `dev` (`turbo.json`). Workspace packages use the `@repo/*` scope and depend on each other with `workspace:*`.
+
+| Package | Purpose | Since |
+|---|---|---|
+| `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*` | T-0.2 |
+| `apps/backend` | NestJS 12 API: Better Auth, tRPC, uploads | planned, T-2.2 |
+| `packages/trpc` (`@repo/trpc`) | Shared Zod schemas and the generated `AppRouter` type | planned, T-6.3 |
+| `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json` | T-0.2 |
+| `packages/eslint-config` (`@repo/eslint-config`) | Flat config factories: `base` (typed `typescript-eslint`, turbo env rule, Prettier), `next` (adds `eslint-config-next`) | T-0.2 |
 
 ## Key flows
 <!-- Add sequence diagrams as features land: auth, create post, like (optimistic), stories, Motion job. -->
