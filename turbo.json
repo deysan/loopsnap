@@ -7,7 +7,10 @@
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "//#lint:root"]
+    },
+    "//#lint:root": {
+      "inputs": ["*.{js,mjs,cjs}", "package.json"]
     },
     "check-types": {
       "dependsOn": ["^build"]

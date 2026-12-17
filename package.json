@@ -13,6 +13,7 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "lint:root": "eslint --max-warnings 0 \"*.{js,mjs,cjs}\"",
     "check-types": "turbo run check-types",
     "test": "turbo run test",
     "format": "prettier --write .",
@@ -21,6 +22,8 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@repo/eslint-config": "workspace:*",
+    "eslint": "10.17.0",
     "lefthook": "2.3.3",
     "prettier": "3.10.3",
     "turbo": "2.11.16",

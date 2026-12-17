@@ -29,9 +29,12 @@ describe('env files', () => {
     },
   );
 
-  it.each(['.env.example', 'README.md', 'apps/web/src/env.ts'])('allows Read of %s', (file_path) => {
-    expect(check('Read', { file_path })).toBeNull();
-  });
+  it.each(['.env.example', 'README.md', 'apps/web/src/env.ts'])(
+    'allows Read of %s',
+    (file_path) => {
+      expect(check('Read', { file_path })).toBeNull();
+    },
+  );
 
   it('blocks Grep with an env file as path', () => {
     expect(check('Grep', { pattern: 'KEY', path: 'apps/web/.env' })).toMatch(/secrets file/);
