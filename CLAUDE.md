@@ -41,7 +41,7 @@ Keep this list true. Add each command in the ticket that creates it.
 
 - `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`; `scripts/prepare.mjs` skips them in CI, without `.git` and on `--prod` installs). Node version: `.nvmrc` (`nvm use`)
 - `pnpm dev`: run web (3000); the backend (3001) joins in T-2.2
-- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test`: Vitest, so far only in `@repo/scripts`). `lint` also runs the root task `//#lint:root` (`pnpm lint:root`: root-level config files)
+- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test`: Vitest in `@repo/scripts` and `web`; `web` uses jsdom and Testing Library, tests sit next to the component as `*.test.tsx`; `pnpm --filter web test:watch` for watch mode). `lint` also runs the root task `//#lint:root` (`pnpm lint:root`: root-level config files)
 - `node scripts/ci/guards.mjs`: run the CI `guards` rules locally against `origin/main`
 - `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
 - `pnpm --filter web <script>`: run one package's script
