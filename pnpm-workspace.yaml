@@ -2,6 +2,8 @@
 packages:
   - apps/*
   - packages/*
+  # Repository tooling (CI guards, prepare, hooks) with its own tests.
+  - scripts
 
 # `pnpm add` (and `shadcn add`, which runs it) writes exact versions, never `^` ranges.
 saveExact: true
