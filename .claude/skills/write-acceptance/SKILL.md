@@ -33,7 +33,7 @@ Run this in a session that will not implement the epic (a new session, or a diff
    - Cover the happy path, the main error paths (wrong input, unauthenticated, someone else's data) and the "Done when" items of the roadmap.
 3. If Playwright exists (from T-4.3): also write `e2e/acceptance/epic-<n>.spec.ts`, one `test()` per scenario named with its id. Use only role- and text-based locators (`getByRole`, `getByLabel`, `getByText`), so the spec does not depend on our markup. Tag each test with the ticket after which it must pass, in the title: `A1.3 invalid email shows a field error @T-1.3`. Nothing is skipped in the file: CI runs only the tags of shipped tickets (T-4.3 adds the script that reads them from `docs/progress.md`), and `verify-change` adds the current ticket's tag.
 4. Commit (`test(acceptance): epic <n> scenarios`), push, open a PR. Set `waiting-for-human-merge` regardless of the autonomy level: the human reads and approves every scenario. This PR changes nothing outside `e2e/acceptance/` (CI checks that).
-5. Tell the human in 2–3 lines: number of scenarios, what is deliberately left out, anything from the course you were unsure about.
+5. Post the "waits for your merge" Slack message (`docs/workflow.md → Notify the human in Slack`), then tell the human in 2–3 lines: number of scenarios, what is deliberately left out, anything from the course you were unsure about.
 
 ## Rules
 

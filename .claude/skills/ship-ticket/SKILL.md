@@ -28,7 +28,7 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
 5. **Wait for CI**. If it fails, fix on the branch (small commits), and if the fix is more than trivial, run `verify-change` again and update the metrics row (CI runs to green).
 6. **Merge** when CI is green:
    - Autonomy HIGH and no gated area: `gh pr merge --squash --delete-branch`.
-   - Autonomy MEDIUM, or the ticket touches a gated area (infra, production deploy, destructive migration): do not change the files again; tell the human the PR is waiting for them and stop. The human reads the diff and the learning note and merges. A ticket whose file says `shipped` while its PR is still open is in the `waiting-for-human-merge` state; `run-ticket` checks this with `gh pr view` when it resumes.
+   - Autonomy MEDIUM, or the ticket touches a gated area (infra, production deploy, destructive migration): do not change the files again; tell the human the PR is waiting for them, post the "waits for your merge" Slack message (`docs/workflow.md → Notify the human in Slack`) and stop. The human reads the diff and the learning note and merges. A ticket whose file says `shipped` while its PR is still open is in the `waiting-for-human-merge` state; `run-ticket` checks this with `gh pr view` when it resumes.
 7. **Report** to the human in 3–5 lines: what shipped (or is waiting for their merge), PR link, anything they should look at, the learning note path and its self-check questions.
 
 ## Rules

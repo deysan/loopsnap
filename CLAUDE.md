@@ -64,7 +64,7 @@ One ticket is one branch and one PR. The ticket file in `docs/tickets/` holds al
 
 Autonomy: **MEDIUM**. The agent plans, codes, tests, gets an independent review, opens the PR and gets CI green; then it sets `waiting-for-human-merge` and the human reads the diff and the learning note and merges. Keep MEDIUM at least until the Epic 3–4 gate, when CI, unit, integration and e2e tests exist. After that the human may switch this line to **HIGH**: the agent then merges by itself once CI is green and the review has no blocking findings. Acceptance scenarios and gated areas (infra, production, destructive migrations) always wait for the human.
 
-Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the ticket file and in `docs/progress.md`, then continue with any ticket that does not depend on the blocked one.
+Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the ticket file and in `docs/progress.md`, post it to Slack (`docs/workflow.md → Notify the human in Slack`), then continue with any ticket that does not depend on the blocked one.
 
 1. **Money**: creating cloud or AI accounts, paid API calls over the ticket budget, anything that starts a recurring cost.
 2. **Secrets**: the human puts secrets into `.env` files or cloud secret stores. Never ask for a secret in chat, never print one, never commit one.

@@ -123,6 +123,23 @@ See `CLAUDE.md → Autonomy and human gates`. In practice the human:
 
 Everything else is the agent's job, including fixing its own failing CI.
 
+### Notify the human in Slack
+
+Slack channel `#loopsnap` (id `C0CTKNC4H42`) is for things that wait on the human. The GitHub app posts PR events there; CI runs go to a separate, muted `#loopsnap-ci`. On top of that, the agent posts **one** message, with the Slack connector (`slack_send_message`), when work stops for the human:
+
+| When | Skill | Message |
+|---|---|---|
+| PR waits for the human's merge (`waiting-for-human-merge`) | `ship-ticket`, `write-acceptance` | `:eyes: <id> waits for your merge: <PR title>` · PR link · learning note path (or "scenarios to approve") · one line on what to look at |
+| Ticket set to `BLOCKED` | any skill that sets it, via `run-ticket` | `:no_entry: <id> BLOCKED: <what the human must do>` · ticket file path |
+| `· you build` ticket stops at `waiting-for-human-code` | `implement-ticket`, via `run-ticket` | `:hammer: <id> waits for your code` · the `TODO(human)` files |
+| Epic report written | `run-ticket` | `:checkered_flag: Epic <n> done, report ready: reply "continue" in Claude` · report path |
+
+Rules:
+- Only these four events. No "started", "CI green", progress or summary messages: CI and PR events already reach Slack through the GitHub app.
+- One message per event, at the moment the agent stops. English, at most four lines, links instead of quotes. No secrets, no personal data, nothing from `.env` files.
+- The human answers in Claude Code or on GitHub, not in Slack: the agent does not read the channel for instructions.
+- If the Slack connector is missing or the call fails (headless runs, another machine), skip the message, say so in chat and go on. A notification never blocks or fails a ticket.
+
 ## Budgets
 
 | Kind | Default limit per ticket | Notes |

@@ -29,6 +29,8 @@ Run each step with its skill and let it write its section into the ticket file:
 
 Update `Status:` in the ticket file at every transition. Keep chat output short: one line per finished step. The ticket file holds the details.
 
+When the ticket stops for the human (`BLOCKED`, `waiting-for-human-code`, `waiting-for-human-merge`) or an epic report is ready, post one Slack message as `docs/workflow.md → Notify the human in Slack` describes. Nothing else goes to Slack; a failed post never stops the ticket.
+
 ## 3. After shipping
 
 - If this was the last ticket of the epic, write `docs/tickets/EPIC-<n>-report.md` from `docs/templates/epic-report.md`, including the retro: which rescue interventions happened and which guard, CI check or skill edit would have prevented each. Tell the human it is ready and wait for "continue".
