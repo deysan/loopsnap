@@ -11,7 +11,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 0 | T-0.3 | Tailwind CSS v4 + shadcn/ui | shipped | [#3](https://github.com/deysan/loopsnap/pull/3) |
 | Epic 0 | T-0.4 | CI baseline | shipped | [#4](https://github.com/deysan/loopsnap/pull/4) |
 | Epic 0 | T-0.5 | Guard hook coverage (follow-up of T-0.1) | shipped | [#8](https://github.com/deysan/loopsnap/pull/8) |
-| Epic 1 | T-1.1 | Auth pages and cards | todo | |
+| Epic 1 | T-1.1 | Auth pages and cards | shipped | [#12](https://github.com/deysan/loopsnap/pull/12) |
 | Epic 1 | T-1.2 | Form primitives | todo | |
 | Epic 1 | T-1.3 | Signup and login forms | todo | |
 | Epic 2 | T-2.1 | PostgreSQL with Docker Compose | todo | |
