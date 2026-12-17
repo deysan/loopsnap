@@ -29,9 +29,11 @@ Run each step with its skill and let it write its section into the ticket file:
 
 Update `Status:` in the ticket file at every transition. Keep chat output short: one line per finished step. The ticket file holds the details.
 
+Slack messages follow `docs/workflow.md → Notify the human in Slack`. Each one is posted by the skill that enters the state (`ship-ticket`, `write-acceptance`, `implement-ticket`, or whoever writes `BLOCKED`, including this skill); do not post them again here, and post nothing when resuming a ticket that already waits for the human. This skill itself posts only a `BLOCKED` it sets and the epic report (section 3). A failed post never stops the ticket.
+
 ## 3. After shipping
 
-- If this was the last ticket of the epic, write `docs/tickets/EPIC-<n>-report.md` from `docs/templates/epic-report.md`, including the retro: which rescue interventions happened and which guard, CI check or skill edit would have prevented each. Tell the human it is ready and wait for "continue".
+- If this was the last ticket of the epic, write `docs/tickets/EPIC-<n>-report.md` from `docs/templates/epic-report.md`, including the retro: which rescue interventions happened and which guard, CI check or skill edit would have prevented each. Post the "report ready" Slack message (`docs/workflow.md → Notify the human in Slack`), tell the human it is ready and wait for "continue".
 - If the human asked to run a whole epic, continue with the next ticket. Under MEDIUM autonomy, a ticket that depends on one still waiting for the human's merge waits too; pick an independent one or stop.
 
 ## Rules
