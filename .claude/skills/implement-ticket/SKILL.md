@@ -18,7 +18,7 @@ description: Implement a planned ticket on its own branch with small commits, te
 - Database: change the Drizzle schema, then `pnpm --filter backend db:generate`. Read the generated SQL before committing it. Never edit an already merged migration; add a new one.
 - Shared contracts go into `packages/trpc/src/schemas` first, then backend, then frontend.
 - New env variable: add it to env validation, `.env.example` and the plan's Config list. Never write real secret values anywhere.
-- Commit after each task with a Conventional Commit message that mentions the ticket id.
+- Commit after each task with a Conventional Commit message that mentions the ticket id. Stage files by name, never `git add -A` or `git add .`: tools write files by themselves (pnpm, `next dev`, generators), and `git status` shows them before they slip into a commit.
 - When the course code and the plan differ, follow the plan; when the plan is wrong, fix the plan first (one line saying why) and then the code.
 - Never edit `e2e/acceptance/**` (the guard hook and CI block it). If a scenario looks wrong or impossible, explain why in the ticket file and set `BLOCKED: acceptance scenario <id> needs the human`.
 
