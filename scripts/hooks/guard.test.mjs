@@ -117,6 +117,41 @@ describe('review round 2 cases', () => {
     expect(bash(command)).toMatch(/holdout/);
   });
 
+  it.each([
+    'for n in a b; do printf x > e2e/acceptance/$n.md; done',
+    'printf x > "e2e/acceptance/$(date +%s).md"',
+    `git commit -m "$(cat <<'EOF'\nfix: notes\n\n1) blocks \`rm -rf e2e/acceptance\` now\nEOF\n)"; rm e2e/acceptance/a.md`,
+  ])('blocks `%s` (review round 3)', (command) => {
+    expect(bash(command)).toMatch(/holdout/);
+  });
+
+  it('blocks a redirect with a variable into the migrations folder', () => {
+    expect(bash('printf x > apps/backend/drizzle/$n.sql')).toMatch(/already merged/);
+  });
+
+  it.each([
+    'grep -rn "writeFile(" apps/backend',
+    'ls e2e && grep -n "rm(" scripts/hooks/shell.mjs',
+    'git restore --staged .',
+    'git reset HEAD .',
+    // Inline code with `[w]` and a variable redirect: the fallback must not treat `[w]` as the root.
+    `printf 'const f = (w) => [w];' > $S/a.mjs && node $S/a.mjs`,
+    `git commit -m "$(cat <<'EOF'\nfix: notes\n\n1) blocks \`rm -rf e2e/acceptance\` now\nEOF\n)"`,
+    `gh pr create --title x --body "$(cat <<'EOF'\n- 1) \`git checkout main -- .\` is blocked\nEOF\n)"`,
+  ])('allows `%s` (review round 3)', (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it('still blocks an explicit top-level glob', () => {
+    expect(bash('rm -rf *')).toMatch(/holdout/);
+  });
+
+  it('still blocks restore of the work tree and a hard reset to a path', () => {
+    expect(bash('git restore --staged --worktree e2e/acceptance')).toMatch(/holdout/);
+    expect(bash('git restore e2e/acceptance')).toMatch(/holdout/);
+    expect(bash('git reset --hard HEAD .')).toMatch(/holdout/);
+  });
+
   it.each(['*.{env,ts}', '.{env,git}*'])('blocks Grep glob %s', (glob) => {
     expect(check('Grep', { pattern: 'x', glob })).toMatch(/targets \.env files/);
   });

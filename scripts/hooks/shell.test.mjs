@@ -46,6 +46,12 @@ describe('expandBraces', () => {
     expect(expandBraces('{}')).toEqual(['{}']);
     expect(expandBraces('plain')).toEqual(['plain']);
   });
+
+  it('stops at 64 results without expanding the rest', () => {
+    const started = performance.now();
+    expect(expandBraces('{a,b}'.repeat(40))).toHaveLength(64);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('writeTargets', () => {

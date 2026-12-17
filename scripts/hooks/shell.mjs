@@ -5,16 +5,44 @@
 // prefixes (`sudo`, `env`, `time`, `do`, `then`, …), `xargs`, `find -delete/-exec` and git options.
 // When it cannot tell the targets (a variable, `xargs`, `find -exec`, a Node `fs` write), it treats
 // every word of the command as a possible target, erring towards "writes".
+//
+// Known gaps (CI still catches the result): a `cd` inside a subshell `( … )` stays in effect after
+// it, and `popd` is not followed; commands run from script files are not read.
 import { isAbsolute, resolve } from 'node:path';
 
 /** @typedef {{ words: string[], redirects: string[] }} SimpleCommand */
 
-/** Index of the `)` that closes the `(` at `open`, or the end of the text. */
+/**
+ * Index of the `)` that closes the `(` at `open`, or the end of the text. Parentheses inside
+ * single quotes and heredoc bodies (`1)` in a commit message) do not count.
+ */
 function matchParen(text, open) {
   let depth = 0;
+  const heredocs = [];
   for (let i = open; i < text.length; i += 1) {
-    if (text[i] === '(') depth += 1;
-    if (text[i] === ')') {
+    const c = text[i];
+    if (c === "'") {
+      const end = text.indexOf("'", i + 1);
+      i = end === -1 ? text.length : end;
+    } else if (c === '<' && text.startsWith('<<', i) && text[i + 2] !== '<') {
+      const match = /^<<-?[ \t]*([^\s;&|<>()]+)/.exec(text.slice(i));
+      if (match) {
+        heredocs.push(match[1].replace(/['"\\]/g, ''));
+        i += match[0].length - 1;
+      }
+    } else if (c === '\n' && heredocs.length) {
+      // Skip the bodies up to their delimiter lines.
+      for (const delimiter of heredocs.splice(0)) {
+        while (i < text.length) {
+          const eol = text.indexOf('\n', i + 1);
+          const line = text.slice(i + 1, eol === -1 ? text.length : eol);
+          i = eol === -1 ? text.length : eol;
+          if (line.replace(/^\t+/, '') === delimiter) break;
+        }
+      }
+    } else if (c === '(') {
+      depth += 1;
+    } else if (c === ')') {
       depth -= 1;
       if (depth === 0) return i;
     }
@@ -159,8 +187,12 @@ export function parseShell(text) {
   return [...commands, ...nested];
 }
 
-/** Expands `{a,b}` groups (nested too) the way the shell does. Gives up after 64 results. */
-export function expandBraces(word) {
+/**
+ * Expands `{a,b}` groups (nested too) the way the shell does. Stops after 64 results: the budget is
+ * shared by the whole recursion, so `{a,b}{a,b}…` cannot take exponential time (a hook that times
+ * out lets the call through).
+ */
+export function expandBraces(word, budget = { left: 64 }) {
   let depth = 0;
   let open = -1;
   for (let i = 0; i < word.length; i += 1) {
@@ -175,12 +207,16 @@ export function expandBraces(word) {
         if (alternatives.length < 2) continue;
         const head = word.slice(0, open);
         const tail = word.slice(i + 1);
-        return alternatives
-          .flatMap((alternative) => expandBraces(`${head}${alternative}${tail}`))
-          .slice(0, 64);
+        const results = [];
+        for (const alternative of alternatives) {
+          if (budget.left <= 0) break;
+          results.push(...expandBraces(`${head}${alternative}${tail}`, budget));
+        }
+        return results;
       }
     }
   }
+  budget.left -= 1;
   return [word];
 }
 
@@ -227,8 +263,10 @@ const WRITE_ALL = new Set(['rm', 'rmdir', 'unlink', 'shred', 'touch', 'truncate'
 const WRITE_LAST = new Set(['cp', 'ln', 'install', 'rsync']);
 const GIT_WRITES = new Set(['checkout', 'restore', 'rm', 'mv', 'apply', 'reset', 'stash', 'clean']);
 const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
-const NODE_FS_WRITE =
-  /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp|mkdir)(Sync)?\s*\(/;
+// File writes in inline scripts (`node -e "…"`); grepping for these names is not a write.
+const INTERPRETERS = new Set(['node', 'tsx', 'bun', 'deno', 'python', 'python3', 'ruby']);
+const INLINE_FS_WRITE =
+  /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp|mkdir|cpSync|open)(Sync)?\s*\(/;
 
 /** The words after the options, honouring `--`. */
 function operands(args) {
@@ -282,11 +320,21 @@ function analyze(words) {
       j += GIT_OPTIONS_WITH_VALUE.has(args[j]) ? 2 : 1;
     }
     const sub = args[j];
+    const rest = args.slice(j + 1);
+    // `restore --staged` and path-form `reset` change only the index, not the files.
+    const indexOnly =
+      (sub === 'restore' &&
+        rest.some((arg) => arg === '--staged' || arg === '-S') &&
+        !rest.some((arg) => arg === '--worktree' || arg === '-W')) ||
+      (sub === 'reset' && !rest.some((arg) => /^--(hard|merge|keep)$/.test(arg)));
     return {
-      targets: GIT_WRITES.has(sub) ? operands(args.slice(j + 1)) : [],
+      targets: GIT_WRITES.has(sub) && !indexOnly ? operands(rest) : [],
       opaque: false,
       gitDir,
     };
+  }
+  if (INTERPRETERS.has(name)) {
+    return { targets: [], opaque: args.some((arg) => INLINE_FS_WRITE.test(arg)) };
   }
   if (WRITE_ALL.has(name)) return { targets: operands(args), opaque: false };
   if (WRITE_LAST.has(name)) {
@@ -322,7 +370,7 @@ const isDynamic = (word) => /[$`]/.test(word);
 export function writeTargets(command, cwd) {
   const targets = [];
   const fallback = [];
-  let opaque = NODE_FS_WRITE.test(command);
+  let opaque = false;
   let base = cwd;
 
   for (const { words, redirects } of parseShell(command)) {
@@ -333,16 +381,27 @@ export function writeTargets(command, cwd) {
     for (const { path, from } of own) {
       // An empty word (`sed -i ''`) is not a path; it would resolve to the working folder.
       if (!path) continue;
-      if (isDynamic(path)) opaque = true;
-      else targets.push(...expandBraces(path).map((each) => resolveFrom(from, each)));
+      if (isDynamic(path)) {
+        opaque = true;
+        // Its static start still names where it writes: `> e2e/acceptance/$n.md`.
+        const prefix = path.slice(0, path.search(/[$`]/));
+        const folder = prefix.slice(0, prefix.lastIndexOf('/') + 1);
+        if (folder) targets.push(resolveFrom(from, folder));
+      } else {
+        targets.push(...expandBraces(path).map((each) => resolveFrom(from, each)));
+      }
     }
     opaque ||= result.opaque;
     if (result.cd === undefined) {
-      // Every word that could be a path, for when the real targets cannot be known.
+      // Every word that could be a path, for when the real targets cannot be known. A glob in the
+      // first segment (`*`, or `[w]` from inline code) would stand for the whole working folder,
+      // so it is skipped here; as an explicit operand (`rm -rf *`) it still counts.
       const pieces = words
         .flatMap((w) => w.split(/[\s;&|<>()'"`=,]+/))
-        .filter((w) => w && !w.startsWith('-'));
-      fallback.push(...pieces.flatMap(expandBraces).map((each) => resolveFrom(base, each)));
+        .filter((w) => w && !w.startsWith('-') && !/^[^/]*[*?[]/.test(w));
+      fallback.push(
+        ...pieces.flatMap((piece) => expandBraces(piece)).map((each) => resolveFrom(base, each)),
+      );
     } else if (result.cd && !isDynamic(result.cd) && !result.cd.startsWith('~')) {
       base = resolveFrom(base, result.cd);
     }

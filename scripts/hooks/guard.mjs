@@ -199,7 +199,13 @@ function main() {
   if (!input || typeof input !== 'object') process.exit(0);
 
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-  const reason = checkToolUse(input, gitContext(root));
+  let reason;
+  try {
+    reason = checkToolUse(input, gitContext(root));
+  } catch (error) {
+    // Fail closed: an uncaught error exits 1, which Claude Code treats as "allow".
+    reason = `the guard itself failed (${error instanceof Error ? error.message : String(error)}). Fix scripts/hooks/guard.mjs or write BLOCKED in the ticket.`;
+  }
   if (reason) {
     process.stderr.write(`Blocked by scripts/hooks/guard.mjs: ${reason}\n`);
     process.exit(2);
