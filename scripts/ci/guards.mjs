@@ -4,6 +4,9 @@
 //
 // Usage (CI, `guards` job): GUARDS_BASE_REF=main GUARDS_HEAD_REF=<branch> node scripts/ci/guards.mjs
 // Only Node built-ins: the job runs it without `pnpm install`.
+//
+// "Already merged" means "exists on the PR's base branch". For a stacked PR (base is not main)
+// that is stricter than main, which is safe: the final PR into main is checked against main.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
@@ -22,21 +25,50 @@ const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
  */
 
 /**
- * Parses `git diff --name-status -M` output (tab-separated, one change per line).
+ * Parses `git diff --name-status -z -M` output. With -z, git prints paths verbatim
+ * (no C-style quoting of non-ASCII bytes, quotes or backslashes) and ends every field
+ * with NUL: `STATUS\0path\0`, or `Rnnn\0old\0new\0` for renames and copies.
  * @param {string} output
  * @returns {Change[]}
  */
 export function parseNameStatus(output) {
-  return output
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .map((line) => {
-      const [code = '', first = '', second] = line.split('\t');
-      const status = code.charAt(0);
-      return second === undefined
-        ? { status, path: first }
-        : { status, path: second, oldPath: first };
-    });
+  const fields = output.split('\0');
+  /** @type {Change[]} */
+  const changes = [];
+  let i = 0;
+  while (i < fields.length) {
+    const code = fields[i++] ?? '';
+    if (code === '') continue;
+    const status = code.charAt(0);
+    if (status === 'R' || status === 'C') {
+      const oldPath = fields[i++] ?? '';
+      const path = fields[i++] ?? '';
+      changes.push({ status, path, oldPath });
+    } else {
+      changes.push({ status, path: fields[i++] ?? '' });
+    }
+  }
+  return changes;
+}
+
+/**
+ * Formats a violation as a GitHub workflow command, escaped as GitHub requires
+ * (`%`, CR, LF everywhere; also `:` and `,` in properties).
+ * @param {Violation} violation
+ */
+export function formatAnnotation({ rule, path, message }) {
+  /** @param {string} value */
+  const escapeData = (value) =>
+    value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  /** @param {string} value */
+  const escapeProperty = (value) => escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  const params = [
+    path && `file=${escapeProperty(path)}`,
+    `title=${escapeProperty(`guards/${rule}`)}`,
+  ]
+    .filter(Boolean)
+    .join(',');
+  return `::error ${params}::${escapeData(message)}`;
 }
 
 /** @param {string} path */
@@ -107,15 +139,27 @@ export function findViolations({ changes, headRef, workspaceYaml }) {
   return violations;
 }
 
-/** @param {string[]} args */
-function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+/**
+ * @param {string[]} args
+ * @param {string} [cwd]
+ */
+function git(args, cwd) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+}
+
+/**
+ * The PR's net changes: everything since the merge base of `baseRef` and HEAD.
+ * @param {string} baseRef e.g. `origin/main`
+ * @param {string} [cwd]
+ */
+export function diffChanges(baseRef, cwd) {
+  return parseNameStatus(git(['diff', '--name-status', '-z', '-M', `${baseRef}...HEAD`], cwd));
 }
 
 function main() {
   const baseRef = process.env.GUARDS_BASE_REF || 'main';
   const headRef = process.env.GUARDS_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-  const changes = parseNameStatus(git(['diff', '--name-status', '-M', `origin/${baseRef}...HEAD`]));
+  const changes = diffChanges(`origin/${baseRef}`);
   const workspaceYaml = readFileSync('pnpm-workspace.yaml', 'utf8');
 
   const violations = findViolations({ changes, headRef, workspaceYaml });
@@ -125,10 +169,8 @@ function main() {
     );
     return;
   }
-  for (const v of violations) {
-    // GitHub annotation; `file=` points the reviewer at the offending path.
-    const params = [v.path && `file=${v.path}`, `title=guards/${v.rule}`].filter(Boolean).join(',');
-    process.stdout.write(`::error ${params}::${v.message}\n`);
+  for (const violation of violations) {
+    process.stdout.write(`${formatAnnotation(violation)}\n`);
   }
   process.exitCode = 1;
 }

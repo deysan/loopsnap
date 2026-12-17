@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
-import { findViolations, parseNameStatus } from './guards.mjs';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { diffChanges, findViolations, formatAnnotation, parseNameStatus } from './guards.mjs';
 
 /** @param {Partial<Parameters<typeof findViolations>[0]>} input */
 function rules(input) {
@@ -15,16 +20,22 @@ const modify = (path) => ({ status: 'M', path });
 describe('parseNameStatus', () => {
   it('returns nothing for empty output', () => {
     expect(parseNameStatus('')).toEqual([]);
-    expect(parseNameStatus('\n')).toEqual([]);
   });
 
-  it('parses plain changes and renames with scores', () => {
+  it('parses NUL-separated changes, renames and copies with scores', () => {
     const output =
-      'M\tapps/web/src/app/page.tsx\nR100\told name.md\tdocs/new name.md\nD\tREADME.md\n';
+      'M\0apps/web/src/app/page.tsx\0R100\0old name.md\0docs/new name.md\0C075\0a.md\0b.md\0D\0README.md\0';
     expect(parseNameStatus(output)).toEqual([
       { status: 'M', path: 'apps/web/src/app/page.tsx' },
       { status: 'R', path: 'docs/new name.md', oldPath: 'old name.md' },
+      { status: 'C', path: 'b.md', oldPath: 'a.md' },
       { status: 'D', path: 'README.md' },
+    ]);
+  });
+
+  it('keeps paths with tabs, quotes and non-ASCII characters verbatim', () => {
+    expect(parseNameStatus('A\0e2e/acceptance/a"b\t\u00e9.md\0')).toEqual([
+      { status: 'A', path: 'e2e/acceptance/a"b\t\u00e9.md' },
     ]);
   });
 });
@@ -133,5 +144,61 @@ describe('findViolations', () => {
         '# Never add minimumReleaseAgeExclude: see docs/stack.md\npackages:\n  - apps/*\n';
       expect(rules({ workspaceYaml })).toEqual([]);
     });
+  });
+});
+
+describe('diffChanges (real git)', () => {
+  /** @type {string | undefined} */
+  let repo;
+  afterEach(() => {
+    if (repo) rmSync(repo, { recursive: true, force: true });
+    repo = undefined;
+  });
+
+  /** @param {string[]} args */
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+  /** @param {string} path */
+  const write = (path, content = 'x\n') => {
+    if (!repo) throw new Error('no repo');
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), content);
+  };
+
+  it('catches every rule on paths that git would quote without -z', () => {
+    repo = mkdtempSync(join(tmpdir(), 'guards-'));
+    git('init', '-q', '-b', 'main');
+    write('apps/backend/drizzle/0001_\u00e9.sql', 'select 1;\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('switch', '-q', '-c', 'feat/x');
+    write('apps/backend/drizzle/0001_\u00e9.sql', 'select 2;\n');
+    write('e2e/acceptance/\u00e9pic.md');
+    // Windows file names cannot contain a double quote.
+    if (process.platform !== 'win32') write('e2e/acceptance/a"b.md');
+    write('apps/w\u00e9b/.env');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+
+    const changes = diffChanges('main', repo);
+    expect(changes.map((c) => c.path)).toContain('e2e/acceptance/\u00e9pic.md');
+    expect(
+      findViolations({ changes, headRef: 'feat/x', workspaceYaml: '' }).map((v) => v.rule),
+    ).toEqual(['acceptance-mixed', 'acceptance-branch', 'migration-changed', 'env-file']);
+  });
+});
+
+describe('formatAnnotation', () => {
+  it('escapes properties and data as GitHub workflow commands require', () => {
+    expect(
+      formatAnnotation({ rule: 'env-file', path: 'a,b:c%.env', message: '100% bad\nnext' }),
+    ).toBe('::error file=a%2Cb%3Ac%25.env,title=guards/env-file::100%25 bad%0Anext');
+  });
+
+  it('omits file= when the violation has no path', () => {
+    expect(formatAnnotation({ rule: 'x', message: 'm' })).toBe('::error title=guards/x::m');
   });
 });
