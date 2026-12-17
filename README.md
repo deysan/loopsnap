@@ -6,7 +6,7 @@ Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turbo
 
 ## Quick start
 
-Needs Node.js 26 (`nvm use` reads `.nvmrc`) and pnpm 12 (`corepack enable`).
+Needs Node.js 26 (`nvm use` reads `.nvmrc`) and pnpm 12 (`npm install -g pnpm@12.29.0`; Node 25+ no longer ships Corepack).
 
 ```sh
 pnpm install   # dependencies and git hooks

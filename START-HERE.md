@@ -24,7 +24,7 @@
 ## Як почати
 
 1. Папка має лежати **поруч із `course-lite`** (легка копія курсу: транскрипти, `.md` і код автора, без відео). Агент шукає курс у `../course-lite` і більше нікуди не має доступу.
-2. Перевір, що встановлені: Node.js LTS, pnpm (`corepack enable`), Docker Desktop, Git, GitHub CLI (`gh auth login`).
+2. Перевір, що встановлені: Node.js LTS, pnpm 12 (`npm install -g pnpm@12.29.0`: Node 25+ не має Corepack), Docker Desktop, Git, GitHub CLI (`gh auth login`).
 3. Відкрий цю папку в Claude Code.
 4. Перші 2–3 тікети веди по кроках, щоб побачити, де агент помиляється:
    - «Use the run-ticket skill for T-0.1» (тут ти і так погоджуєш назву, роудмап і GitHub);
