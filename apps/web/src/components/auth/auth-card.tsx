@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 type AuthCardProps = {
   title: string;
   description: string;
-  // The form goes here (T-1.3).
   children?: ReactNode;
 };
 
