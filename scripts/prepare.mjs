@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  * @returns {string | null} why the hooks are not installed, or null to install them
  */
 export function skipReason({ env, hasGit, lefthookBin }) {
-  if (env.CI) return 'CI is set';
+  if (env.CI && env.CI !== '0' && env.CI !== 'false') return 'CI is set';
   if (!hasGit) return 'no .git in the repository root';
   if (!lefthookBin) return 'lefthook is not installed, e.g. after pnpm install --prod';
   return null;

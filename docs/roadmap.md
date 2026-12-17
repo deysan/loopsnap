@@ -427,6 +427,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.5 Docker images
 - Multi-stage Dockerfile for the backend (small runtime image, non-root user); `docker compose` profile that runs the whole stack; image scan in CI.
+- **Follow-up of T-0.4**: the root `prepare` script runs `scripts/prepare.mjs`, which `turbo prune --docker` does not copy. Install with `pnpm install --frozen-lockfile --ignore-scripts` in the image (and allow only the build scripts that are needed), or copy `scripts/prepare.mjs` into the pruned tree.
 
 ### T-15.6 Drizzle 1.0 upgrade · beyond course
 - When Drizzle 1.0 is stable (`npm view drizzle-orm dist-tags`), upgrade with the official guide: new relations API (relational queries v2), migration folder conversion, tests green before and after. If 1.0 is still not stable, record that and move the ticket to the next epic.

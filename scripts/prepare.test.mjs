@@ -13,6 +13,10 @@ describe('skipReason', () => {
     expect(skipReason({ ...local, env: { CI: 'true' } })).toMatch(/CI/);
   });
 
+  it.each(['0', 'false'])('installs hooks when CI=%s', (value) => {
+    expect(skipReason({ ...local, env: { CI: value } })).toBeNull();
+  });
+
   it('skips without .git (Docker build context)', () => {
     expect(skipReason({ ...local, hasGit: false })).toMatch(/\.git/);
   });

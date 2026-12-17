@@ -17,7 +17,8 @@ updates:
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
-    directory: /
+    # "/" covers .github/workflows only; composite actions need their own folders.
+    directories: ['/', '/.github/actions/*']
     schedule:
       interval: weekly
     cooldown:

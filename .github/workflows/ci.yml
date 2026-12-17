@@ -8,9 +8,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its outdated run; runs on main always finish.
+# A new push to a PR cancels its outdated run. Each push to main gets its own group (by SHA),
+# because a shared group would cancel a pending main run when a third one arrives.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
