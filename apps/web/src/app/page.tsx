@@ -72,3 +72,5 @@ export default function HomePage() {
     </main>
   );
 }
+
+// CI demo (T-0.4): app change next to an acceptance change.
