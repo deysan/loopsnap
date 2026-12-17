@@ -14,6 +14,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # docs/stack.md: TypeScript 6 until 7.1 ships a compiler API; typescript-eslint 8.x and
+      # eslint-config-next 16.x require typescript <6.1. Remove this rule when they support 7.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
