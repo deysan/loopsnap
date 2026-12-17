@@ -139,6 +139,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Reference**: `apps/web/lib/auth/client.ts`, `apps/web/next.config.js` (rewrites)
 - **Build**: `createAuthClient` with `basePath: "/api/auth"`; Next rewrites `/api/*` → backend; forms call sign-up and sign-in.
 - **Learn**: why rewrites make the API same-origin (cookies work without CORS); what changes in production.
+- **Follow-up of T-1.3**: with a real network wait, check in a real browser where focus goes during and after a submit (the forms disable a `<fieldset>` while submitting, which drops focus to `<body>`): focus the first invalid field after a validation error, and the alert or the submit button after a failed submit.
 
 ### T-4.2 Route protection
 - **Lessons**: 018 Middleware
@@ -150,6 +151,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 019 Redirect + Error Handling
 - **Build**: redirect after sign-in and sign-up, server error messages in the form, loading states, sign-out.
 - **Commercial bar**: Playwright set up in the monorepo and CI; e2e: sign up → land on home → sign out → protected page redirects to login. Playwright also picks up `e2e/acceptance/**/*.spec.ts`, and `scripts/acceptance-grep.mjs` builds the `--grep` of shipped ticket tags from `docs/progress.md`, so CI runs the acceptance scenarios of every shipped ticket.
+- **Follow-up of T-1.3**: server error mapping goes into one shared submit helper (both forms now repeat `try { await onSubmit } catch { setError('root') }`); a Playwright check for focus after an invalid and a failed submit.
 - **Done when**: the e2e test runs green in CI against the real backend and DB. Then, as a separate PR through `write-acceptance` on a `test/` branch, the approved Markdown scenarios of epics 1–4 become Playwright specs and pass in CI.
 
 **Epic 3–4 gate**: demo report with the e2e run and a short explanation of the auth flow (sequence diagram in the learning note).

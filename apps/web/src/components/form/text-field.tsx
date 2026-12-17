@@ -1,7 +1,13 @@
 'use client';
 
 import { useId, type ComponentProps, type ReactNode } from 'react';
-import { Controller, type Control, type FieldPathByValue, type FieldValues } from 'react-hook-form';
+import {
+  Controller,
+  type Control,
+  type FieldPath,
+  type FieldPathByValue,
+  type FieldValues,
+} from 'react-hook-form';
 
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -25,6 +31,11 @@ export type TextFieldProps<TValues extends FieldValues> = InputProps & {
   name: FieldPathByValue<TValues, string | undefined>;
   label: ReactNode;
   description?: ReactNode;
+  /**
+   * Fields to validate again when this one changes, once the form has been submitted.
+   * Example: the password re-checks its confirmation.
+   */
+  deps?: FieldPath<TValues> | FieldPath<TValues>[];
 };
 
 /**
@@ -36,6 +47,7 @@ export function TextField<TValues extends FieldValues>({
   name,
   label,
   description,
+  deps,
   disabled,
   ...inputProps
 }: TextFieldProps<TValues>) {
@@ -48,7 +60,10 @@ export function TextField<TValues extends FieldValues>({
       control={control}
       name={name}
       // RHF owns `disabled`: it reaches the input through `field`, and disabled values are left out on submit.
+      // So this is for fields that must not be sent; to block a form while it submits, use a disabled <fieldset>.
       disabled={disabled}
+      // With a resolver, RHF ignores validation rules but still honours `deps`.
+      rules={deps ? { deps } : undefined}
       render={({ field, fieldState }) => {
         const describedBy =
           [
