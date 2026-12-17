@@ -1,0 +1,19 @@
+{
+  "name": "loopsnap",
+  "private": true,
+  "description": "Instagram-style social app with AI-animated photo loops",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=12"
+  },
+  "scripts": {
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "lefthook": "2.3.3"
+  }
+}

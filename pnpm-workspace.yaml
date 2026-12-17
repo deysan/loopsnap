@@ -1,0 +1,6 @@
+# pnpm 11+ settings live here, not in .npmrc. Workspace packages are added in T-0.2.
+
+# Dependency build scripts are denied unless listed with `true`.
+allowBuilds:
+  # Its postinstall only installs git hooks; the root `prepare` script does that.
+  lefthook: false

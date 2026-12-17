@@ -1,0 +1,546 @@
+# Roadmap
+
+Paths in **Reference** point into the reference code (`fotosnap/` in the course folder, see `CLAUDE.md`): relative to `apps/backend/` for `src/…`, `drizzle/…` and backend configs, to `apps/web/` for `app/…`, `components/…` and `lib/…`, and to the `fotosnap/` root otherwise.
+
+Each ticket lists:
+- **Lessons**: course lessons to analyze (folder `NN - Section/` in the course root from `CLAUDE.md`, file prefix `NNN`). "Beyond course" means no lessons.
+- **Reference**: the author's files, to understand how the course solved it. Not a target to match; our code follows `CLAUDE.md → Our code, not the author's`.
+- **Build**: the feature and behaviour to reproduce.
+- **Learn**: concepts the learning note must explain, with links to the exact place in our code.
+- **Commercial bar**: what we add on top of the course in this ticket.
+- **Done when**: ticket-specific acceptance criteria, on top of the Definition of Done in `docs/workflow.md`.
+
+Lanes (details in `docs/workflow.md → Lanes`): no mark = full lane; `· light` = small, low-risk ticket with one short analyze-and-plan step; `· you build` = the human writes the core code, the agent plans, writes the tests first, verifies and reviews.
+
+Epics 1–12 and B start with `write-acceptance`: the epic's end-to-end scenarios in `e2e/acceptance/epic-<n>.md`, written from the course before any code and approved by the human.
+
+Run tickets in order unless stated otherwise. Epics end with a human gate (epic report).
+
+Tools and versions follow `docs/stack.md`, not the course. Where this roadmap names a course tool that `docs/stack.md` replaces, use the replacement.
+
+---
+
+## Epic 0 — Foundation and agent workflow
+
+### T-0.1 Repository bootstrap and agent workflow · beyond course
+- **Build**: `git init` on `main`; `.gitignore` (including `.env`, `.env.*` but not `.env.example`), `.gitattributes` (LF), `.editorconfig`, `.nvmrc` (current Node LTS); commit `.claude/` (skills, subagent, shared settings with the hook) and `.github/`, and git-ignore `.claude/settings.local.json`; create the GitHub repository with `gh` (human gate: `gh auth login`, repo visibility); branch protection on `main` (PR required, no direct or force pushes, no deletion, CI required once T-0.4 exists); PR template; commit message lint (commitlint + a git hook tool such as lefthook or husky).
+- **Learn**: why agent instructions live in the repo (CLAUDE.md, skills, ticket files as state); Conventional Commits; branch protection; prose rules vs enforced rules (`scripts/hooks/guard.mjs`, CI, branch protection) and why a factory needs both.
+- **Done when** (in addition): the guard hook is tested by hand once per rule (edit a fake `.env`, edit `e2e/acceptance/x.md` on a `feat/` branch) and both attempts are blocked; result recorded in the ticket.
+- **Done when**: first PR "chore: bootstrap repository" is merged through the full workflow; the human confirmed the project name and the roadmap.
+
+### T-0.2 Turborepo + pnpm workspaces
+- **Lessons**: 001 Prerequisites, 002 GitHub Repository, 003 Repository & Support, 004 Project Setup (+ `004 - Project Setup - Resources.md`)
+- **Reference**: `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `.npmrc`, `packages/typescript-config/*`, `packages/eslint-config/*`, `apps/web/package.json`
+- **Build**: monorepo with `apps/web` (Next.js 16), `packages/typescript-config`, `packages/eslint-config`; Turbo tasks `build`, `lint`, `check-types`, `dev`.
+- **Learn**: workspaces and the `workspace:*` protocol; Turbo task graph (`dependsOn: ["^build"]`), caching, `inputs`/`outputs`/`env`; what `node-linker=hoisted` and `inject-workspace-packages` change, why the course needed them, and whether we still do; how pnpm 11+ settings (`pnpm-workspace.yaml`, `allowBuilds`, minimum release age) differ from the course's pnpm 10.
+- **Commercial bar**: pnpm 12, TypeScript 6 and ESLint CLI flat config per `docs/stack.md` (no `next lint`); `engines` and `packageManager` pinned; root scripts `lint`, `check-types`, `test`, `build`, `format`; Prettier config.
+- **Done when**: `pnpm build` and `pnpm lint` pass from a clean clone.
+
+### T-0.3 Tailwind CSS v4 + shadcn/ui
+- **Lessons**: 005 Tailwind + Shadcn
+- **Reference**: `apps/web/components.json`, `apps/web/app/globals.css`, `apps/web/lib/utils.ts`, `apps/web/components/ui/*`
+- **Build**: Tailwind v4 (CSS-first config), shadcn/ui initialized, `cn()` helper, first components (button, card, input, label).
+- **Learn**: Tailwind v4 `@theme` and CSS variables vs the old `tailwind.config.js`; how shadcn copies components into the repo (you own the code); `class-variance-authority`.
+- **Done when**: a demo page renders shadcn components in light theme; build passes.
+
+### T-0.4 CI baseline · beyond course
+- **Build**: GitHub Actions workflow on PR and push to `main`: pnpm install with cache, `lint`, `check-types`, `test`, `build` through Turbo. A separate `guards` job (a small Node script in `scripts/ci/`, cross-platform, with its own unit tests) that fails the PR when:
+  - it changes `e2e/acceptance/**` and anything outside `e2e/acceptance/`, or it changes `e2e/acceptance/**` from a branch not named `test/*`;
+  - it modifies or deletes a migration file under `apps/backend/drizzle/` that exists on `main`;
+  - it adds a `.env` or `.env.*` file other than `.env.example`.
+  Make both jobs required checks.
+- **Learn**: CI as the agent's safety net; Turbo caching in CI; why the agent must never bypass a red pipeline; why guards live in CI as well as in the Claude hook (the hook only acts inside Claude Code sessions; CI also covers manual commits and the GitHub UI).
+- **Commercial bar**: Dependabot or Renovate for dependencies; concurrency group to cancel outdated runs.
+- **Done when**: a PR shows the green required checks; a deliberately broken branch shows red, and a PR that touches both `e2e/acceptance/` and app code fails `guards` (both then deleted).
+- **Follow-up of T-0.1**: lint the PR title with Conventional Commits as a required check (the squash commit on `main` takes the PR title, which the local `commit-msg` hook never sees). Make the root `prepare` script (`lefthook install`) safe for CI and Docker: skip when `CI` is set or there is no `.git`, and when lefthook is not installed (`pnpm install --prod`), with a small cross-platform Node script.
+
+### T-0.5 Guard hook coverage · light · follow-up of T-0.1 · beyond course
+- **Build**: (1) block reading env files other than `.env.example` with the Read and Grep tools too: add `Read|Grep` to the hook matcher and check `file_path`/`path` in `guard.mjs`, or widen the deny rules; (2) in the Bash branch of the hook, block commands that touch `e2e/acceptance/` outside a `test/*` branch and commands that touch migrations already on `main`; (3) unit tests for `guard.mjs` (feed it tool-input JSON on stdin and assert the exit code), run in `pnpm test` and CI.
+- **Done when**: each new rule is blocked in a hand test and in the unit tests; the guard table in `CLAUDE.md` says exactly which tools each rule covers. Needs the human's OK (it changes the agent's own guards).
+
+**Epic 0 gate**: report with repo link, CI screenshot, the skills in use, and the confirmed name.
+
+---
+
+## Epic 1 — Auth forms (UI)
+
+### T-1.1 Auth pages and cards · light
+- **Lessons**: 006 Auth Pages, 007 Cards
+- **Reference**: `apps/web/app/login/page.tsx`, `apps/web/app/signup/page.tsx`, `components/ui/card.tsx`
+- **Build**: `/login` and `/signup` routes with the card layout.
+- **Learn**: App Router segments, layouts and pages; Server vs Client Components and when `"use client"` is needed.
+
+### T-1.2 Form primitives · light
+- **Lessons**: 008 Form Components (+ resources)
+- **Reference**: `components/ui/form.tsx`, `components/ui/input.tsx`, `components/ui/label.tsx`
+- **Build**: shadcn Form on React Hook Form with the Zod resolver.
+- **Learn**: how RHF registers fields without re-rendering everything; `zodResolver`; accessible labels and error messages (`aria-invalid`, `aria-describedby`).
+
+### T-1.3 Signup and login forms
+- **Lessons**: 009 Signup Form, 010 Login Form
+- **Reference**: `components/auth/signup-form.tsx`, `components/auth/login-form.tsx`, `lib/auth/schema.ts`
+- **Build**: both forms with Zod schemas, validation messages, submit handlers stubbed until Epic 4.
+- **Commercial bar**: component tests (Vitest + Testing Library) for validation rules; test runner wired into `pnpm test` and CI.
+- **Done when**: invalid input shows field errors; tests cover both schemas.
+
+---
+
+## Epic 2 — Database and backend bootstrap
+
+### T-2.1 PostgreSQL with Docker Compose
+- **Lessons**: 011 Postgres (+ resources). The course installs Postgres and pgAdmin locally; we use Docker instead and record that under "Course vs now".
+- **Build**: `docker-compose.yml` with Postgres (pinned major), named volume, healthcheck, port 5432; `.env.example` with DB variables.
+- **Learn**: images, containers, volumes, healthchecks; why a disposable local DB helps agents (reset to a known state).
+- **Done when**: `docker compose up -d` gives a healthy DB; `docker compose down -v` resets it.
+
+### T-2.2 NestJS app in the monorepo · you build
+- **Lessons**: 012 NestJS Init
+- **Reference**: `apps/backend/package.json`, `nest-cli.json`, `tsconfig*.json`, `src/main.ts`, `src/app.module.ts`, `src/app.controller.ts`
+- **Build**: `apps/backend` with NestJS 12, `ConfigModule`, global prefix `/api`, root health route, port 3001, Vitest, Turbo tasks. ADR: ESM or CommonJS app (check that Better Auth, Drizzle and the tRPC adapter work with the choice).
+- **Learn**: modules, providers and dependency injection; decorators; the request lifecycle (middleware → guards → interceptors → pipes → handler).
+- **Commercial bar**: env validation with Zod at startup (fail fast with a clear message); `GET /api/health` that pings the DB (after T-2.3).
+
+### T-2.3 Drizzle ORM and DatabaseModule · you build
+- **Lessons**: 013 Drizzle ORM (+ resources)
+- **Reference**: `src/database/database.module.ts`, `src/database/database-connection.ts`, `drizzle.config.ts`, `drizzle/`
+- **Build**: `DATABASE_CONNECTION` factory provider with `pg` Pool + Drizzle, merged schema object, `drizzle.config.ts`, scripts `db:generate`, `db:migrate`, `db:studio`.
+- **Learn**: factory providers and injection tokens; schema-as-code; `generate` + `migrate` vs `push` and why we commit migrations.
+- **Done when**: an empty migration pipeline runs on a fresh DB in CI (Postgres service container).
+
+**Epic 1–2 gate**: short report; screenshots of the forms; `docker compose` + health check output.
+
+---
+
+## Epic 3 — Auth backend
+
+### T-3.1 Better Auth in NestJS
+- **Lessons**: 014 NestJS Better Auth (errata `.md`), 015 Better Auth (+ resources)
+- **Reference**: `src/app.module.ts` (AuthModule.forRootAsync), `src/main.ts` (`bodyParser: false`), `src/auth/auth.ts`
+- **Build**: `@thallesp/nestjs-better-auth` with the Drizzle adapter, email + password, `trustedOrigins` from `UI_URL`, global `AuthGuard`.
+- **Learn**: session-cookie auth vs JWT; why Nest's body parser is disabled for Better Auth; how a global guard works and how routes opt out.
+- **Commercial bar**: `BETTER_AUTH_SECRET` required by env validation; cookie flags documented (HttpOnly, Secure, SameSite).
+
+### T-3.2 Auth schema and migrations
+- **Lessons**: 016 Auth Schema (+ resources)
+- **Reference**: `src/auth/schema.ts`, `drizzle/0000_*.sql`
+- **Build**: `user`, `session`, `account`, `verification` tables; migration generated and applied.
+- **Learn**: Better Auth data model; `$defaultFn` vs SQL defaults; cascade deletes.
+- **Commercial bar**: integration test: sign up, sign in, get session, sign out against a test database (Testcontainers or the CI Postgres service).
+- **Done when**: the integration test passes in CI.
+
+---
+
+## Epic 4 — Auth frontend
+
+### T-4.1 Auth client and API rewrites
+- **Lessons**: 017 Auth Client (+ resources)
+- **Reference**: `apps/web/lib/auth/client.ts`, `apps/web/next.config.js` (rewrites)
+- **Build**: `createAuthClient` with `basePath: "/api/auth"`; Next rewrites `/api/*` → backend; forms call sign-up and sign-in.
+- **Learn**: why rewrites make the API same-origin (cookies work without CORS); what changes in production.
+
+### T-4.2 Route protection
+- **Lessons**: 018 Middleware
+- **Reference**: `apps/web/middleware.ts`
+- **Build**: protect all pages except `/login` and `/signup` using the session cookie check. Use `proxy.ts` (Next.js 16) instead of the deprecated `middleware.ts`.
+- **Learn**: the proxy only checks that a cookie exists (optimistic); real authorization happens on the backend. Matcher syntax.
+
+### T-4.3 Redirects and error handling
+- **Lessons**: 019 Redirect + Error Handling
+- **Build**: redirect after sign-in and sign-up, server error messages in the form, loading states, sign-out.
+- **Commercial bar**: Playwright set up in the monorepo and CI; e2e: sign up → land on home → sign out → protected page redirects to login. Playwright also picks up `e2e/acceptance/**/*.spec.ts`, and `scripts/acceptance-grep.mjs` builds the `--grep` of shipped ticket tags from `docs/progress.md`, so CI runs the acceptance scenarios of every shipped ticket.
+- **Done when**: the e2e test runs green in CI against the real backend and DB. Then, as a separate PR through `write-acceptance` on a `test/` branch, the approved Markdown scenarios of epics 1–4 become Playwright specs and pass in CI.
+
+**Epic 3–4 gate**: demo report with the e2e run and a short explanation of the auth flow (sequence diagram in the learning note).
+
+---
+
+## Epic 5 — Dashboard UI (mock data)
+
+### T-5.1 Layout, sidebar and dark mode · light
+- **Lessons**: 020 Layout, 024 Dark Mode (+ resources)
+- **Reference**: `app/layout.tsx`, `components/dashboard/sidebar.tsx`, `components/theme/*`
+- **Build**: app shell with sidebar; theme toggle with `next-themes`.
+- **Learn**: class-based dark mode; why `suppressHydrationWarning` is needed and what a hydration mismatch is.
+
+### T-5.2 Stories bar and feed (mock) · light
+- **Lessons**: 021 Stories, 022 Feed
+- **Reference**: `components/dashboard/stories.tsx`, `components/dashboard/feed.tsx`
+- **Build**: stories row and post cards with typed mock data.
+- **Learn**: component boundaries and props shaped like the future API (the `Post` type).
+
+### T-5.3 Profile card and suggested users (mock) · light
+- **Lessons**: 023 User Profile, 025 Suggested Users
+- **Build**: right column with the current user and suggestions.
+- **Commercial bar**: responsive layout check at mobile width; an accessibility scan (axe in Playwright) with no serious violations.
+
+---
+
+## Epic 6 — tRPC and posts
+
+### T-6.1 Posts schema
+- **Lessons**: 026 Posts Schema
+- **Reference**: `src/posts/schemas/schema.ts`
+- **Build**: `post` table and relations to `user`.
+- **Learn**: Drizzle `relations()` (query-builder metadata) vs foreign keys (database constraints); serial vs UUID ids.
+- **Commercial bar**: index on `post.user_id` and on `created_at` for the feed order.
+
+### T-6.2 tRPC server inside NestJS
+- **Lessons**: 027 NestJS tRPC v2 (errata), 028 tRPC Server (+ resources)
+- **Reference**: `src/app.module.ts` (TRPCModule.forRoot), `src/app.context.ts`, `packages/trpc/src/server/server.ts` (generated)
+- **Build**: `nestjs-trpc` 2.x (not the course's `nestjs-trpc-v2`, see `docs/stack.md`) with `basePath: /api/trpc`, `AppRouter` type generated into `packages/trpc` (use the library's current mechanism: its CLI or `autoSchemaFile`), `AppContext`.
+- **Learn**: what tRPC gives (shared types, no REST schemas); how the router type file is generated from decorators and when; internal packages in Turborepo.
+- **ADR**: why `nestjs-trpc` 2.x, and the fallback if it stops being maintained (tRPC mounted directly on the Nest HTTP adapter, or oRPC).
+
+### T-6.3 Posts router and shared Zod schemas · you build
+- **Lessons**: 029 Posts Router, 030 Create & Find Posts (+ resources)
+- **Reference**: `src/posts/posts.router.ts`, `src/posts/posts.service.ts`, `packages/trpc/src/schemas/post.schema.ts`
+- **Build**: `create` and `findAll` procedures with input and output schemas from `@repo/trpc/schemas`; Drizzle relational queries.
+- **Commercial bar**: `TRPCError` codes; unit tests for `PostsService`; integration test for the router through a tRPC caller.
+
+### T-6.4 Upload pipeline (backend)
+- **Lessons**: 032 Multer Uploads, 033 File Interceptor, 037 Serve Static (+ resources)
+- **Reference**: `src/upload/*`, `src/upload/storage/*`, `src/main.ts` (static assets)
+- **Build**: `POST /api/upload/image` with Multer memory storage, size and type validation pipes, `StorageProvider` interface + `LocalStorageProvider`, static serving of `/uploads`.
+- **Learn**: `multipart/form-data`; interceptors vs pipes; the strategy pattern behind `StorageProvider` (Motion reuses it).
+- **Commercial bar**: check the real file type by magic bytes, not the extension; re-encode with `sharp` and strip EXIF (GPS location is a privacy leak); limit pixel dimensions; tests for rejected files.
+
+### T-6.5 Post dialog and file upload UI
+- **Lessons**: 031 Post Dialog, 034 UI File Upload (+ resources)
+- **Reference**: `components/dashboard/photo-upload.tsx`, `components/ui/file-upload-area.tsx`, `components/ui/fab.tsx`
+- **Build**: create-post dialog with drag and drop, preview, caption, upload with `FormData`.
+- **Commercial bar**: use `URL.createObjectURL` and revoke it on cleanup; disable double submit; show upload errors from the API.
+
+### T-6.6 tRPC client and create-post mutation
+- **Lessons**: 035 tRPC Client (+ resources), 036 Create Post Mutation
+- **Reference**: `lib/trpc/client.ts`, `components/trpc/trpc-provider.tsx`, `app/page.tsx`
+- **Build**: tRPC client with the TanStack React Query integration (`@trpc/tanstack-react-query`; the course uses the classic `createTRPCReact`), `httpBatchLink` to `/api/trpc`, provider; feed from `findAll`; create post then invalidate.
+- **Learn**: React Query cache keys, batching, `invalidate` vs `setData`; `next/image` remote patterns.
+- **Done when**: e2e: sign in → create a post with an image → it appears at the top of the feed.
+
+**Epic 5–6 gate**: demo report with a recording or screenshots of creating a post.
+
+---
+
+## Epic 7 — Profile picture and tRPC auth
+
+### T-7.1 Profile picture upload
+- **Lessons**: 038 User Profile Picture, 039 Profile Upload
+- **Reference**: `components/dashboard/avatar-upload.tsx`, `lib/image.ts`
+- **Build**: upload and show the user avatar everywhere the user appears.
+
+### T-7.2 tRPC auth middleware · you build
+- **Lessons**: 040 tRPC + Better Auth
+- **Reference**: `src/auth/auth-trpc.middleware.ts`, `src/app-context.interface.ts`, any `@UseMiddlewares` usage
+- **Build**: middleware that reads the session from request headers and puts `user` and `session` on the context; all routers use it; remove any stub user id.
+- **Learn**: why the global HTTP guard does not cover tRPC; tRPC context vs request object.
+- **Commercial bar**: throw `TRPCError({ code: "UNAUTHORIZED" })` (the course throws a plain Error, which becomes a 500); test that an anonymous call gets 401.
+
+---
+
+## Epic 8 — Likes
+
+### T-8.1 Likes schema and backend
+- **Lessons**: 041 Likes Schema, 042 Likes Backend
+- **Reference**: `src/posts/schemas/schema.ts` (like), `src/posts/posts.service.ts` (likePost)
+- **Build**: toggle like; `likes` and `isLiked` on posts.
+- **Commercial bar**: unique `(user_id, post_id)`; toggle safe under double clicks (unique constraint + `onConflictDoNothing`); counts with SQL aggregates instead of loading every like row.
+
+### T-8.2 Likes UI and shared types · you build
+- **Lessons**: 043 Likes UI, 044 Shared Types
+- **Build**: like button with optimistic update; types inferred from shared Zod schemas.
+- **Learn**: optimistic updates with `onMutate`; `z.infer` as the single source of types.
+- **Commercial bar**: roll back on error (`onError` with the saved snapshot) and refetch on settle; the course has no rollback.
+
+---
+
+## Epic 9 — Comments and compiled packages
+
+### T-9.1 Comments backend
+- **Lessons**: 045 Comments Schema, 046 Comments tRPC, 050 Comments Router, 051 Comments Service
+- **Reference**: `src/comments/*`, `packages/trpc/src/schemas/comment.schema.ts`
+- **Build**: comment table, create and list procedures.
+- **Commercial bar**: max length, trimming, index on `post_id`; tests.
+
+### T-9.2 Compiled internal package and monorepo imports
+- **Lessons**: 047 Compiled Packages, 048 NestJS tRPC v2 (errata), 049 Fix Monorepo Imports
+- **Reference**: `packages/trpc/package.json` (exports map), `packages/trpc/tsconfig.json`, `.npmrc`, `apps/web/next.config.js` (`transpilePackages`)
+- **Build**: `@repo/trpc` as an internal package that both apps can import, with an `exports` map, building before the apps through Turbo. The course compiles it to CommonJS because NestJS 11 was CommonJS-only; with NestJS 12 decide between compiled ESM, compiled CJS or bundling (ADR).
+- **Learn**: just-in-time vs compiled internal packages; ESM vs CommonJS and `require(esm)`; how `exports` conditions resolve. Draw the dependency graph in the note.
+
+### T-9.3 Comments UI
+- **Lessons**: 052 Comments Component, 053 Comments UI tRPC
+- **Reference**: `components/dashboard/comments.tsx`, `components/dashboard/post-comments.tsx`
+- **Build**: comment list and form under a post; counts update.
+
+**Epic 7–9 gate**: demo report.
+
+---
+
+## Epic 10 — Stories
+
+### T-10.1 Stories backend
+- **Lessons**: 054 Stories Schemas, 055 Stories Router + Service
+- **Reference**: `src/stories/*`, `packages/trpc/src/schemas/story.schema.ts`
+- **Build**: stories that expire after 24 hours, grouped by user.
+- **Commercial bar**: index on `expires_at`; scheduled cleanup of expired stories and their files (`@nestjs/schedule`), with a test using a fake clock.
+
+### T-10.2 Stories UI and upload
+- **Lessons**: 056 Stories UI, 057 Stories Upload
+- **Reference**: `components/dashboard/stories.tsx`, `components/dashboard/story-upload.tsx`
+
+### T-10.3 Story viewer and slideshow
+- **Lessons**: 058 Stories Viewer Modal, 059 Stories Slideshow
+- **Reference**: `components/dashboard/story-viewer.tsx`
+- **Build**: modal viewer with progress bars and auto-advance.
+- **Learn**: timers in effects and cleanup; keyboard navigation; pausing on hover or hold.
+
+---
+
+## Epic 11 — Followers and profiles
+
+### T-11.1 Follow model and users router
+- **Lessons**: 060 Followers DB Schema, 061 Users tRPC Schema, 062 Users Router, 063 Followers Backend
+- **Reference**: `src/auth/schema.ts` (follow), `src/auth/users/*`, `packages/trpc/src/schemas/user.schema.ts`
+- **Build**: follow and unfollow; followers and following lists.
+- **Commercial bar**: composite primary key plus a CHECK that a user cannot follow themselves; `CONFLICT` and `BAD_REQUEST` error codes instead of plain errors.
+
+### T-11.2 Profile backend
+- **Lessons**: 064 Profile Backend, 065 User Cleanup
+- **Reference**: `src/auth/users/users.service.ts` (`profileSelect`)
+- **Build**: profile with follower, following and post counts and `isFollowing`.
+- **Learn**: correlated subqueries vs JOIN + GROUP BY; read `EXPLAIN ANALYZE` for this query on seeded data and add the indexes it asks for.
+
+### T-11.3 User page and profile header
+- **Lessons**: 066 User Page, 067 Profile Header - Part 1, 068 Profile Header - Part 2
+- **Reference**: `app/users/[userId]/page.tsx`, `components/users/profile-header.tsx`
+
+### T-11.4 Posts grid and tabs
+- **Lessons**: 069 User Posts - Part 1 (+ resources), 070 User Posts - Part 2
+- **Reference**: `components/users/posts-grid.tsx`, `components/users/profile-tabs.tsx`, `components/users/empty-state.tsx`
+
+### T-11.5 Post modal
+- **Lessons**: 071 Post Modal - Part 1, 072 Part 2, 073 Post Modal Comments, 074 Post Modal Likes & Cleanup
+- **Reference**: `components/users/post-modal.tsx`
+- **Learn**: keeping the feed cache and the modal in sync after likes and comments.
+
+### T-11.6 Profile routing and edit profile
+- **Lessons**: 075 Profile Routing, 076 Edit Profile
+- **Reference**: `components/users/profile-navigation.tsx`, `components/dashboard/edit-profile-modal.tsx`
+- **Commercial bar**: validate `website` as a URL and limit `bio` length in the shared schema.
+
+### T-11.7 Followers and following modal
+- **Lessons**: 077–079 Followers Modal - Parts 1–3
+- **Reference**: `components/users/followers-following-modal.tsx`
+- **Done when**: e2e: user A follows user B from B's profile → counts change on both profiles → A's feed shows B's posts.
+
+**Epic 10–11 gate**: demo report.
+
+---
+
+## Epic 12 — Real data and saved posts
+
+### T-12.1 Feed and stories from followed users; seed data
+- **Lessons**: 080 Suggested Users, 081 Posts & Stories
+- **Reference**: `src/posts/posts.service.ts` (`getFollowedUserIds`), `src/stories/stories.service.ts`, `src/auth/users/users.service.ts` (`getSuggestedUsers`)
+- **Build**: feed and stories only from followed users and yourself; suggested users exclude people you follow.
+- **Commercial bar**: deterministic seed script (fixed random seed) with demo users, follows, posts and stories; `pnpm db:seed`.
+
+### T-12.2 Saved posts
+- **Lessons**: 082 Saved Posts Backend, 083 Saved Posts UI
+- **Reference**: `savedPost` in `src/posts/schemas/schema.ts`, `src/posts/posts.service.ts`, `components/users/profile-tabs.tsx`
+- **Commercial bar**: unique `(user_id, post_id)`; avoid loading all saved posts just to compute `isSaved` (use a subquery or EXISTS).
+
+### T-12.3 Feed pagination · beyond course
+- **Build**: cursor pagination (`createdAt`, `id`) in `findAll`; `useInfiniteQuery` with load-on-scroll.
+- **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
+
+**Epic 12 gate**: demo report with seeded data.
+
+---
+
+## Epic 13 — Production: AWS + Vercel
+
+T-13.0 decides the API hosting (see `docs/stack.md`). If the decision is ECS Express Mode / Fargate instead of Elastic Beanstalk, still analyze lessons 084–088 for the concepts (load balancer, security groups, env vars, RDS, TLS), and adapt T-13.1–T-13.3 to containers and GitHub Actions.
+
+All console work is a human gate. The agent writes a runbook in the ticket file with exact steps, and afterwards checks the result with read-only commands (`aws … describe`, `curl`). Epic 16 turns this into Terraform.
+
+### T-13.0 Cloud account safety · beyond course
+- **Build** (human with agent runbook): root MFA, an admin identity that is not root, AWS Budgets alert, region choice; record the monthly cost estimate for the whole epic.
+- **ADR** (human decides): API hosting on Elastic Beanstalk (course) or ECS Express Mode / Fargate with Docker; CodePipeline or GitHub Actions. Include monthly cost, effort and how each fits the Motion worker.
+
+### T-13.1 Elastic Beanstalk environment
+- **Lessons**: 084 Elastic Beanstalk
+- **Learn**: what Beanstalk manages (EC2, Auto Scaling, load balancer); single instance vs load-balanced and the cost difference.
+
+### T-13.2 CodePipeline and build
+- **Lessons**: 085 CodePipeline, 086 Build & Deploy
+- **Reference**: `apps/backend/buildspec.yml`, `apps/backend/Procfile`
+- **Build**: pipeline from GitHub to Beanstalk; `pnpm deploy --prod` bundle.
+- **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile) and move them to a separate pipeline step or document why not.
+
+### T-13.3 RDS PostgreSQL
+- **Lessons**: 087 Relational Database Service, 088 Beanstalk to RDS
+- **Reference**: `src/database/database.module.ts` (SSL), `drizzle.config.ts`, `global-bundle.pem` usage
+- **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
+- **Commercial bar**: automated backups on; credentials in Secrets Manager or SSM Parameter Store instead of plain env if the budget allows (otherwise documented as tech debt).
+
+### T-13.4 Web on Vercel
+- **Lessons**: 089 Vercel UI
+- **Build**: Vercel project for `apps/web`; `API_URL`; backend `UI_URL` for trusted origins.
+- **Commercial bar**: preview deployments for PRs pointing at a non-production backend.
+- **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against production with a test account.
+
+---
+
+## Epic 14 — S3 media and custom domain
+
+### T-14.1 S3 storage
+- **Lessons**: 090 S3 Bucket, 091 S3 Upload - Part 1, 092 S3 Upload - Part 2
+- **Reference**: `src/upload/storage/s3-storage.provider.ts`, `src/upload/storage/storage.module.ts`, `apps/web/next.config.js` (images)
+- **Build**: `S3StorageProvider` selected by `STORAGE_TYPE`.
+- **Commercial bar**: the backend uses the Beanstalk instance role, not access keys in env; record the public-bucket choice as tech debt to fix in T-16.4.
+
+### T-14.2 Custom domain and HTTPS
+- **Lessons**: 093 Custom Domain & SSL - Backend, 094 Custom Domain - UI
+- **Build** (human gate, domain cost): Route 53 hosted zone, ACM certificate, HTTPS listener on the load balancer, domain on Vercel, env vars updated.
+- **Learn**: DNS records involved (A/ALIAS, CNAME, validation records); where TLS terminates.
+
+**Epic 13–14 gate**: production URL, cost so far, and a runbook for redeploy and rollback.
+
+---
+
+## Epic 15 — Hardening to commercial level · beyond course
+
+### T-15.1 Test pyramid
+- Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
+
+### T-15.2 Security pass
+- `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered.
+
+### T-15.3 Performance and data
+- `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket.
+
+### T-15.4 Observability
+- Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.
+
+### T-15.5 Docker images
+- Multi-stage Dockerfile for the backend (small runtime image, non-root user); `docker compose` profile that runs the whole stack; image scan in CI.
+
+### T-15.6 Drizzle 1.0 upgrade · beyond course
+- When Drizzle 1.0 is stable (`npm view drizzle-orm dist-tags`), upgrade with the official guide: new relations API (relational queries v2), migration folder conversion, tests green before and after. If 1.0 is still not stable, record that and move the ticket to the next epic.
+
+**Epic 15 gate**: report with test counts, coverage, security checklist and Lighthouse.
+
+---
+
+## Epic 16 — Infrastructure as Code and CD · beyond course
+
+### T-16.1 Terraform foundation
+- Revisit the T-13.0 hosting ADR now that the Motion worker is coming; change it only with a new ADR and cost estimate.
+- Terraform with remote state (S3 + locking), tagging, modules; staging first. `terraform plan` output in the PR; `apply` is a human gate.
+
+### T-16.2 GitHub Actions deploy with OIDC
+- Deploy the backend from GitHub Actions using an OIDC role (no long-lived AWS keys); migrations as an explicit step before the new version starts; Vercel previews per PR.
+
+### T-16.3 Environments and rollback
+- Staging and production with promotion from staging; rollback runbook tested once on staging.
+
+### T-16.4 Private media
+- Private S3 bucket behind CloudFront with Origin Access Control; long cache for immutable keys; no AWS keys in app env.
+- Evaluate presigned direct-to-S3 uploads (the browser uploads to S3, the API only signs and validates) against the course's upload through the API; ADR.
+
+**Epic 16 gate**: architecture diagram of the deployed system and the CD pipeline.
+
+---
+
+## Epic B — Bonus: Motion (AI-animated photos)
+
+Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 needs Epic 16.
+
+Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
+
+Facts to re-check in T-B.1, because this market changes monthly:
+- OpenAI shut down the Sora API on 2026-09-24, so OpenAI cannot generate the video. OpenAI models are still useful for moderation and for writing a motion prompt from the image.
+- Google retired the Veo 3.1 preview models in the Gemini API on 2026-10-22; Gemini Omni Flash is the current image-to-video model there (about $0.07/s at 720p, 3–10 s clips).
+- fal.ai gives one SDK for many image-to-video models (Wan, Kling, Seedance, Gemini Omni Flash), priced per second.
+
+### T-B.1 Spike: provider comparison and ADR
+- Try at least Gemini Omni Flash (direct), two fal.ai models and a local ffmpeg effect on the same five test photos (people, pets, landscape, food, a city at night). Budget $5, keys provided by the human.
+- Measure latency, cost per clip, quality notes, loop seam, content refusals, terms of use, data retention.
+- **Output**: ADR choosing the default provider and a fallback; sample outputs kept outside git (or tiny, licence-free ones in `docs/`).
+
+### T-B.2 Data model and contracts
+- `animation` table: id, user, source image key, preset, prompt, provider, provider job id, status (`queued`, `processing`, `succeeded`, `failed`, `canceled`), error, MP4 key, GIF key, poster key, cost, timings. `post.media_type` (`image` | `animation`) and a link to the animation.
+- Zod schemas and types in `@repo/trpc/schemas`. Migrations with indexes on `(user_id, created_at)` and `status`.
+
+### T-B.3 AnimationProvider and adapters
+- Interface in the style of `StorageProvider`: `submit`, `getStatus`, `fetchResult`, `cancel`.
+- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and the provider chosen in the ADR. Selected by `ANIMATION_PROVIDER`.
+- One shared contract test suite that every adapter must pass.
+
+### T-B.4 Job queue and worker
+- ADR: BullMQ + Redis (recommended: retries, backoff, rate limits, good NestJS support) vs pg-boss (no new infrastructure) vs SQS.
+- Separate worker process (`apps/worker` or a Nest standalone app) so long jobs never block the API. Retries with backoff, timeout, idempotency key per request, dead-letter handling, provider polling or webhook.
+- Redis added to `docker compose`.
+
+### T-B.5 Media pipeline
+- ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
+- Size budget: GIF under 8 MB, MP4 under 2 MB; reject or downscale above it. Store through `StorageProvider`.
+- Worker Docker image includes ffmpeg; tests run the pipeline on a tiny fixture.
+
+### T-B.6 API, quotas and cost control
+- tRPC `animations.create`, `get`, `list`, `cancel`; publish an animation as a post.
+- Status in the UI by polling (`refetchInterval` until a final status); SSE is optional.
+- Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
+
+### T-B.7 UI
+- "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
+- Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
+- e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
+
+### T-B.8 Safety
+- Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
+
+### T-B.9 Prompt helper (optional)
+- A vision model suggests a short motion prompt from the photo (structured output). Compare clips with and without it on the spike photos and record the result.
+
+### T-B.10 Deploy Motion
+- Worker image to ECR, Redis in the cloud (ElastiCache or a serverless Redis free tier, per ADR), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
+
+**Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
+
+---
+
+## Epic F — Factory evolution · beyond course
+
+Not in order: the human starts these at an epic gate, after the retro shows a need. The workflow itself changes only through these tickets or the "What to change in the skills or workflow" part of an epic report.
+
+### T-F.1 Ticket driver script
+- **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
+- **Build**: `scripts/factory/run.mjs`: reads `Status:` from `docs/tickets/<id>.md`, runs each step as a separate headless process with a fresh context (`claude -p` or the Claude Agent SDK; the review step in its own process with a review-only prompt and read-only tools), checks that the step wrote its section and moved the status, retries a failed step at most twice, stops on `BLOCKED` and gated states, and writes tokens, cost and wall time per step to the ticket's Metrics.
+- **Learn**: why the orchestrator should be code (a state machine) and the work inside each step an LLM; context isolation between steps; idempotent steps; budgets and stop conditions.
+- **Done when**: one ticket runs from `todo` to `waiting-for-human-merge` through the script with no chat session, and re-running the script on a finished ticket does nothing.
+
+### T-F.3 Factory dashboard
+- **When**: with T-F.1 or right after it, so the per-step tokens, cost and time it records are on the page. Before that, the human writes down in the Epic reports which questions about the factory they actually ask; the dashboard answers those.
+- **Build**: `scripts/factory/dashboard.mjs` reads `docs/progress.md`, `docs/agent-metrics.md`, the ticket files (`Status:`, Metrics) and the epic reports, and writes one static page `docs/factory/dashboard.html` (git-ignored, or published with the case study). No server and no database. Shows: tickets by status and epic; the current ticket and step; review rounds and findings by severity; CI runs to green; rescue vs learning interventions per epic (trend); lanes; tokens, cost and wall time per ticket and per step (from T-F.1 data). Command `pnpm factory:dashboard`.
+- **Learn**: observability for an agent pipeline: which signals show the factory is getting better (fewer rescue interventions, fewer review rounds, first-pass CI) and which are vanity numbers; why the data lives in the repo next to the work.
+- **Commercial bar**: the parser fails loudly on a malformed metrics row (names the file and line) instead of skipping it; unit tests on fixture files.
+- **Done when**: the page builds from the real `docs/` of the repo with one command and its numbers match the tables by hand check for one epic.
+
+### T-F.2 Autonomy review
+- **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic; propose HIGH autonomy (or keeping MEDIUM) in the epic report with the numbers. The human decides.
+
+---
+
+## Epic P — Portfolio packaging
+
+### T-P.1 README and architecture
+- README: what it is, live demo link, screenshots and a Motion GIF, one-command local start, architecture diagram (Mermaid), tech stack, testing and CI/CD overview.
+
+### T-P.2 Agentic development case study
+- `docs/case-study.md`: how the agents worked (skills, gates, ticket files, acceptance holdout, guards, independent review in a fresh context), real numbers from `docs/agent-metrics.md`, what humans still had to do (rescue vs learning interventions kept apart), what went wrong and how the process changed.
+
+### T-P.3 CV and LinkedIn material
+- Draft 3–4 CV bullets and a LinkedIn project entry from real metrics. Short, plain wording. No claims the metrics do not support.
+- Demo account with seeded data and a low Motion quota.

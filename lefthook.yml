@@ -1,0 +1,5 @@
+# Git hooks, installed by `pnpm install` (root `prepare` script).
+commit-msg:
+  commands:
+    commitlint:
+      run: npx --no -- commitlint --edit {1}

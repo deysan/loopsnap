@@ -1,0 +1,45 @@
+---
+name: implement-ticket
+description: Implement a planned ticket on its own branch with small commits, tests and migrations, following the plan in the ticket file. Use as step 3 of a ticket, or to fix verify or review findings for a ticket.
+---
+
+# Implement a ticket
+
+## Before coding
+
+1. Read `## Plan` in `docs/tickets/<id>.md`, plus `## Verification` and `## Review` if you are here to fix findings.
+2. `git switch main && git pull`, then create or switch to `feat/<id>-<slug>` (or `fix/…`, `infra/…`).
+3. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. Set `Status: in-progress`.
+
+## While coding
+
+- Follow the task list in order and tick tasks in the ticket file as you finish them.
+- Write the test with or before the code for each behaviour. Run the narrowest test command often (`pnpm --filter <app> test -- <pattern>`).
+- Database: change the Drizzle schema, then `pnpm --filter backend db:generate`. Read the generated SQL before committing it. Never edit an already merged migration; add a new one.
+- Shared contracts go into `packages/trpc/src/schemas` first, then backend, then frontend.
+- New env variable: add it to env validation, `.env.example` and the plan's Config list. Never write real secret values anywhere.
+- Commit after each task with a Conventional Commit message that mentions the ticket id.
+- When the course code and the plan differ, follow the plan; when the plan is wrong, fix the plan first (one line saying why) and then the code.
+- Never edit `e2e/acceptance/**` (the guard hook and CI block it). If a scenario looks wrong or impossible, explain why in the ticket file and set `BLOCKED: acceptance scenario <id> needs the human`.
+
+## Pilot mode (`· you build` tickets)
+
+1. Do the agent's tasks from the plan: write the tests first (they fail now), the scaffolding and the wiring.
+2. Leave the human's parts as stubs with a `TODO(human): <one-line hint>` comment, so the code compiles and the tests fail for the right reason.
+3. Add `## For the human` to the ticket file: each part to write, the file, the tests that cover it, and 1–3 pointers (docs or the learning note) instead of the solution.
+4. Commit, push, set `Status: waiting-for-human-code` and stop.
+5. When the human says "continue": read their commits, do not rewrite their code (suggest changes in the review instead, unless a test proves a bug), finish any remaining agent tasks, and hand over to `verify-change`.
+
+## Quality bar
+
+- TypeScript strict, no unexplained `any`, no `// @ts-ignore`, no disabled lint rules without a comment and a follow-up.
+- Errors: `TRPCError` or Nest `HttpException` with meaningful codes and messages that are safe to show the user.
+- UI: handle loading, empty, error and success states; keyboard and screen-reader basics (labels, focus, alt text).
+- No dead code, no commented-out code, no stray `console.log` in committed code.
+- Do not copy the reference code. Write it our way (`CLAUDE.md → Our code, not the author's`), reusing this repo's existing patterns.
+
+## Finish
+
+- All tasks ticked, all tests you wrote pass locally.
+- Update `CLAUDE.md` (commands) and `docs/architecture.md` if they changed.
+- Push the branch. Set `Status: verifying` and hand over to `verify-change`.

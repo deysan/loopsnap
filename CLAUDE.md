@@ -1,0 +1,128 @@
+# CLAUDE.md — Loopsnap
+
+> **Loopsnap** is a working name. To rename the project, change it here and in `README.md`. Nothing else depends on it.
+
+Loopsnap is an Instagram-style social app with a feed, stories, likes, comments, follows, profiles and saved posts. It is built by following the FotoSnap course and adds one original feature, **Motion**: users turn an uploaded photo into a short AI-animated loop (MP4 for the feed, GIF for download).
+
+This is a public portfolio project. It must look, work and be run like a commercial product, and it is built mostly by AI agents with as little human help as possible. Every ticket also produces a learning note, so the human understands each tool and design decision.
+
+## Where things are
+
+| What | Path (relative to the repo root) |
+|---|---|
+| Course root (read-only) | `../course-lite`: folders `NN - Section/` with `NNN - Title.en.srt` (English transcript), `.uk.srt` (Ukrainian transcript), `*.md` (resources and errata). Ignore `.mp4`. |
+| Reference code (read-only) | `fotosnap/` inside the course root: the author's finished code. A source of understanding, not a target to match (see "Our code, not the author's"). |
+| Stack decisions (what we keep or change vs the course) | `docs/stack.md` |
+| Roadmap, all tickets | `docs/roadmap.md` |
+| Workflow, gates, Definition of Done | `docs/workflow.md` |
+| Ticket specs and reports | `docs/tickets/T-x.y.md` |
+| Learning notes | `docs/learning/T-x.y-<slug>.md` |
+| Architecture decisions | `docs/adr/NNNN-<slug>.md` |
+| Status board and metrics | `docs/progress.md`, `docs/agent-metrics.md` |
+| Templates | `docs/templates/` |
+| Skills | `.claude/skills/` |
+| Subagents | `.claude/agents/` (`code-reviewer`) |
+| Project settings and hooks | `.claude/settings.json` (shared, committed), `scripts/hooks/`; personal overrides go in `.claude/settings.local.json` (not committed) |
+| PR template | `.github/pull_request_template.md` |
+
+This table is the only place that names the course path. Other files say "the course root" and "the reference code" and mean these two paths. If the course root does not exist, ask the human once for the path and write it here (and in `.claude/settings.json → additionalDirectories`).
+
+## Stack
+
+The course is a guide, not a spec. **`docs/stack.md` is the source of truth** for tools and versions; it overrides the course and this file where they disagree.
+
+Short version (2026-12): pnpm 12 workspaces + Turborepo; TypeScript 6; Next.js 16 (App Router, `proxy.ts`), React 19, Tailwind CSS v4, shadcn/ui, React Hook Form, Zod 4; NestJS 12; tRPC 11 through `nestjs-trpc` 2.x with the TanStack React Query client; Better Auth through `@thallesp/nestjs-better-auth`; Drizzle ORM (0.45 stable) + PostgreSQL; Multer + a `StorageProvider` (local or S3); Vitest + Testcontainers + Playwright; ESLint CLI; Docker; GitHub Actions; AWS (hosting choice in T-13.0), S3, RDS, Route 53, ACM; Vercel for the web app; Terraform; a job queue with a worker and an AI video provider behind an adapter for Motion.
+
+Pin exact versions. Where a current API differs from the course, follow the official docs and record the difference under "Course vs now" in the learning note.
+
+## Commands
+
+Keep this list true. Add each command in the ticket that creates it.
+
+- `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`). Node version: `.nvmrc` (`nvm use`)
+- `docker compose up -d`: local Postgres (more services are added later)
+- `pnpm dev`: run web (3000) and backend (3001)
+- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm test:e2e` · `pnpm build`
+- `pnpm --filter backend db:generate` · `pnpm --filter backend db:migrate`
+
+## How work is done
+
+Every change belongs to a ticket in `docs/roadmap.md`. Run tickets with the **run-ticket** skill, which chains:
+
+`analyze-lesson → plan-ticket → implement-ticket → verify-change → review-change → ship-ticket`
+
+- Each epic with user-facing behaviour starts with **write-acceptance**: end-to-end scenarios written from the course before any code, approved by the human, and never changed by the agent that implements the epic.
+- Tickets are marked with a lane in the roadmap: full (default), `· light` (one short analyze-and-plan step) or `· you build` (the human writes the core code). See `docs/workflow.md → Lanes`.
+- Cloud and infrastructure work also uses **infra-change**.
+
+One ticket is one branch and one PR. The ticket file in `docs/tickets/` holds all state, so a new session can resume from it. Full rules are in `docs/workflow.md`.
+
+## Autonomy and human gates
+
+Autonomy: **MEDIUM**. The agent plans, codes, tests, gets an independent review, opens the PR and gets CI green; then it sets `waiting-for-human-merge` and the human reads the diff and the learning note and merges. Keep MEDIUM at least until the Epic 3–4 gate, when CI, unit, integration and e2e tests exist. After that the human may switch this line to **HIGH**: the agent then merges by itself once CI is green and the review has no blocking findings. Acceptance scenarios and gated areas (infra, production, destructive migrations) always wait for the human.
+
+Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the ticket file and in `docs/progress.md`, then continue with any ticket that does not depend on the blocked one.
+
+1. **Money**: creating cloud or AI accounts, paid API calls over the ticket budget, anything that starts a recurring cost.
+2. **Secrets**: the human puts secrets into `.env` files or cloud secret stores. Never ask for a secret in chat, never print one, never commit one.
+3. **Infrastructure**: `terraform apply`, console changes, DNS, production deploys.
+4. **Data loss**: destructive migrations, deleting buckets, databases or user data.
+5. **Product decisions** that the roadmap and ADRs do not cover, or a conflict between the course and the roadmap.
+6. **Epic gates**: at the end of each epic, write `docs/tickets/EPIC-<n>-report.md` and wait for "continue".
+
+## Conventions
+
+- Language: code, comments, commits, PRs, ADRs and ticket files in English. Learning notes in Ukrainian.
+- Conventional Commits. Branch names like `feat/T-6.3-posts-router`. Small, focused commits.
+- TypeScript strict. No `any` without a comment saying why. Zod at every boundary: tRPC input and output, env, forms, external API responses.
+- Client-facing errors use `TRPCError` or Nest `HttpException` with the right code, never a bare `throw new Error`.
+- Database changes only through Drizzle migrations committed to git. Index foreign keys. Use unique constraints for toggles (likes, saves, follows).
+- Every behaviour change comes with tests: unit tests for services, integration tests for routers and the database, Playwright for user flows.
+- The main dev machine is macOS. Keep `package.json` scripts cross-platform anyway (Node scripts, not shell-only syntax) and line endings LF (`.gitattributes`), so the repo also works on Windows and Linux CI.
+- Never weaken a check (lint rule, type, test, CI step) to make it pass. Fix the cause or write `BLOCKED`.
+
+## Guards: rules enforced by code
+
+Rules written in skills are requests; these are enforced, so do not try to work around them. If a guard stops you, change the approach or write `BLOCKED`.
+
+| Rule | Claude Code hook (`scripts/hooks/guard.mjs`) | CI and GitHub (T-0.1, T-0.4) |
+|---|---|---|
+| No reading or writing `.env` files (except `.env.example`) | Blocks edits and shell commands that touch them | No `.env` files in a PR; secret scanning from T-15.2 |
+| Acceptance scenarios are a holdout | Blocks edits to `e2e/acceptance/**` outside a `test/*` branch | A PR that changes `e2e/acceptance/**` may not change app code |
+| Merged migrations never change | Blocks edits to migration files that exist on `main` | Fails if a migration file from `main` is modified or deleted |
+| No direct or force pushes to `main` | Deny rules in `.claude/settings.json` | Branch protection |
+
+The hook only acts inside Claude Code sessions; CI is the guard for everything else (manual commits, the GitHub UI).
+
+## Our code, not the author's
+
+The course author built FotoSnap by hand, for teaching, with the shortcuts that videos need. We take **what** the course builds and **why**; **how the code looks** is ours.
+
+- **Must match the course**: features and user-visible behaviour, and the concepts each lesson teaches (with the tools from `docs/stack.md`).
+- **Ours to decide**: folder structure, naming, module and component boundaries, state handling, error handling, typing, tests, comments, formatting. Follow our conventions and current good practice even where the reference code does it differently.
+- **Never port the author's shortcuts**: stub ids, bare `Error`, `any`, loading whole tables to filter or count in memory, duplicated mapping code, typos in names, unused imports.
+- Once this repo has its own pattern for something (from an earlier ticket), follow our pattern, not the reference.
+- In the PR, list deviations only for behaviour, tools, architecture and data model. Different code style or structure is expected and needs no justification.
+
+## Course material rules
+
+- Course files are read-only. Never copy transcripts, course text or reference code into this public repo. Write learning notes in your own words.
+- Build the course feature first, then apply the ticket's "Commercial bar" items.
+- Known course pitfalls (details in `docs/stack.md`):
+  - The course errata (lessons 027, 048) say to use `nestjs-trpc-v2`. That advice is outdated: use the maintained original `nestjs-trpc` 2.x, which supports NestJS 12.
+  - Next.js 16 renamed `middleware.ts` to `proxy.ts` and removed `next lint`; the course still uses both (lesson 018, `apps/web/package.json`).
+  - pnpm 11+ ignores the course's `.npmrc` settings; they belong in `pnpm-workspace.yaml`.
+  - Lesson 047 compiles the shared package to CommonJS because "Nest supports only CommonJS"; NestJS 12 ships ESM, so re-decide this in T-9.2.
+  - The global Better Auth `AuthGuard` does not protect tRPC procedures; they need the tRPC auth middleware (lesson 040).
+  - The course `buildspec.yml` uses Node 18. NestJS 12 and Next.js 16 need Node 20 or newer, and pnpm 11+ needs Node 22 or newer, so use the current Node LTS everywhere.
+  - The course throws bare `Error` in services (returns 500 instead of 401/404/409) and loads every like and comment just to count them. Fix both in the relevant tickets.
+  - The OpenAI Sora API was shut down on 2026-09-24, so OpenAI cannot be the video engine for Motion. See ticket T-B.1.
+
+## Claude Code specifics
+
+- Skills, the subagent and the settings live in `.claude/` and are edited there directly, in the ticket that needs the change (factory changes: `chore(factory)` PRs).
+- For `review-change`, use the `code-reviewer` subagent (`.claude/agents/code-reviewer.md`): it runs in a fresh context and only returns its findings.
+- The course root is `../course-lite`. `.claude/settings.json` adds only that folder as an extra directory; if access is still denied, run `/add-dir ../course-lite`. Never widen it to the parent folder: it holds the human's other projects.
+- `.claude/settings.json` runs `scripts/hooks/guard.mjs` before edits and shell commands (see Guards above).
+- Use plan mode for `plan-ticket` when the ticket touches more than one app.
+- For `· you build` tickets, the human may switch the output style to Learning, so Claude leaves `TODO(human)` parts for them.

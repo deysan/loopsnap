@@ -1,0 +1,162 @@
+# Workflow
+
+How a ticket moves from the roadmap to `main`, what "done" means, and where a human is needed. `CLAUDE.md` has the short version; this file is the reference.
+
+## Lifecycle of a ticket
+
+```mermaid
+flowchart LR
+  E[write-acceptance<br/>first ticket of an epic<br/>human approves] --> A
+  A[analyze-lesson] --> P[plan-ticket]
+  P --> I[implement-ticket]
+  I --> V[verify-change<br/>incl. acceptance scenarios]
+  V -- fails --> I
+  V --> R[review-change<br/>fresh subagent]
+  R -- blocking findings --> I
+  R --> S[ship-ticket]
+  S --> N{last ticket<br/>of epic?}
+  N -- no --> A
+  N -- yes --> G[epic report + retro<br/>human gate]
+```
+
+| Step | Skill | Output |
+|---|---|---|
+| 0. Acceptance (once per epic) | `write-acceptance` | `e2e/acceptance/epic-<n>.md` (later also `.spec.ts`) on a `test/` branch, merged by the human |
+| 1. Analyze | `analyze-lesson` | `docs/learning/T-x.y-<slug>.md` (draft) and a "Course findings" section in the ticket file |
+| 2. Plan | `plan-ticket` | Spec, design, tasks, test plan and acceptance criteria in `docs/tickets/T-x.y.md`; an ADR when there is a real choice |
+| 3. Implement | `implement-ticket` | Branch `feat/T-x.y-<slug>`, code, tests, migrations, docs |
+| 4. Verify | `verify-change` | A "Verification" section with command results, acceptance criteria and acceptance scenarios checked one by one |
+| 5. Review | `review-change` | A "Review" section with findings by severity, from the `code-reviewer` subagent, which did not write the code |
+| 6. Ship | `ship-ticket` | Final learning note, progress and metrics on the branch, PR, green CI, merge (by the human under MEDIUM) |
+
+`run-ticket` runs all of them. A ticket skips step 1 when it has no lessons (tickets marked "beyond course").
+
+## Lanes
+
+Process weight follows risk. The roadmap marks each ticket's lane.
+
+| Lane | Mark | Steps 1–2 | Step 3 | Steps 4–6 |
+|---|---|---|---|---|
+| Full | none | `analyze-lesson`, then `plan-ticket` | agent | unchanged |
+| Light | `· light` | one step: `analyze-lesson` writes short Course findings and the learning-note draft, then `plan-ticket` in its light form (Goal, at most 6 tasks, acceptance criteria) in the same session | agent | unchanged |
+| You build | `· you build` | full | pilot mode (below) | unchanged; review explains findings so they teach |
+
+Verify, review and CI are never lighter: they are what makes a light plan safe.
+
+### Learning contract (`· you build`)
+
+These tickets hold the concepts the human wants in their hands, not only in notes: dependency injection in Nest, the Drizzle schema and module, a tRPC router with shared schemas, the tRPC auth middleware, optimistic updates. The human may add or remove the mark on any ticket.
+
+1. The agent analyzes and plans as usual, then writes the failing tests from the test plan and the scaffolding (files, module wiring, imports), and marks the core parts `TODO(human)` with a one-line hint each.
+2. It lists those parts in the ticket under `## For the human`, sets `Status: waiting-for-human-code` and stops.
+3. The human writes the code, asking the agent questions as needed (in Claude Code the Learning output style suits this), commits on the branch and says "continue".
+4. The agent runs verify, review and ship as usual. Questions and code from the human here are learning interventions, not rescue ones.
+
+## Acceptance scenarios (holdout)
+
+The plan's acceptance criteria are written by the same pipeline that writes the code, so they can drift towards what the code does. The epic's acceptance scenarios cannot: they are written before the code, from the course and the roadmap, in user terms, and approved by the human. Defining "done" is the human's main job in this factory.
+
+- Where: `e2e/acceptance/epic-<n>.md`; from T-4.3 also `epic-<n>.spec.ts` with role- and text-based locators and a `@T-x.y` tag per test.
+- Who changes them: only `write-acceptance` on a `test/*` branch, merged by the human at any autonomy level.
+- Who runs them: `verify-change` for the current and shipped tickets of the epic; CI for all shipped tickets (from T-4.3).
+- A failing scenario fails verification even when every plan criterion passes. If a scenario is wrong, the implementer writes why and sets `BLOCKED`; it never edits the file.
+
+## Guards
+
+Skills describe the rules; guards enforce the ones that matter most. See the table in `CLAUDE.md → Guards`: the Claude Code hook `scripts/hooks/guard.mjs` blocks the action while the agent works, CI (`guards` job, T-0.4) and branch protection (T-0.1) block the PR whatever agent or human made it. When a rule from a skill is broken twice in the same way, the epic retro turns it into a guard.
+
+## Ticket file is the state
+
+`docs/tickets/T-x.y.md` (template: `docs/templates/ticket.md`) is the memory of the work. Every step appends its section and updates `Status:` at the top:
+
+`todo → analyzing → planned → in-progress → verifying → in-review → shipped`
+
+Side states: `BLOCKED: <reason>` (needs the human), `waiting-for-human-code` (`· you build` tickets) and `waiting-for-human-merge` (autonomy MEDIUM, acceptance PRs, gated areas).
+
+A new session resumes by reading the ticket file and continuing from the status. Never keep plans only in chat.
+
+## Definition of Ready
+
+A ticket can start when:
+- its dependencies in the roadmap are `shipped`;
+- the lessons and reference files it points to exist;
+- for epics 1–12 and B: the epic's acceptance scenarios are merged;
+- it needs no secret, account or budget the human has not provided yet (otherwise mark it `BLOCKED` before starting).
+
+## Definition of Done
+
+A ticket is done when all of these are true:
+- [ ] Every acceptance criterion in the ticket is checked, with evidence (test name, command output, screenshot path).
+- [ ] Every acceptance scenario tagged with this ticket or an earlier one passes, and `e2e/acceptance/` is unchanged on the branch.
+- [ ] `pnpm lint`, `pnpm check-types`, `pnpm test` and `pnpm build` pass locally and in CI. `pnpm test:e2e` passes for UI or flow changes.
+- [ ] New behaviour has tests. Bugs fixed on the way have a regression test.
+- [ ] Database changes are migrations, generated and applied cleanly on an empty database and on the previous schema.
+- [ ] No secrets, course text or large copied reference code in the diff.
+- [ ] Review has no open `blocker` or `major` findings.
+- [ ] `CLAUDE.md` commands, `docs/architecture.md` and `.env.example` are updated if they changed.
+- [ ] The learning note is final and in Ukrainian, with "Course vs now" and self-check questions.
+- [ ] `docs/progress.md` and `docs/agent-metrics.md` are updated on the branch before the merge.
+
+## Review severity
+
+| Severity | Meaning | Ship? |
+|---|---|---|
+| blocker | Wrong behaviour, security hole, data loss, broken build, changed acceptance scenarios | No |
+| major | Missing test for core logic, wrong error codes, N+1 on a hot path, unclear boundary | No, fix first |
+| minor | Naming, small duplication, missing edge-case test | Yes; fix now or open a follow-up |
+| nit | Style preference | Yes |
+
+At most three review rounds. If blockers remain after the third, mark the ticket `BLOCKED` with the open findings.
+
+The review runs in the `code-reviewer` subagent, a fresh context that sees the result but not the reasoning behind it. Because the same model can share blind spots with the author, high-risk tickets (auth, authorization, uploads, migrations on existing data, infra, Motion cost control) also get a second, different review that the human runs (`/security-review` or `/code-review`). Details in the `review-change` skill.
+
+## Human gates
+
+See `CLAUDE.md → Autonomy and human gates`. In practice the human:
+- approves the roadmap and the project name once (T-0.1);
+- approves each epic's acceptance scenarios;
+- writes the core code of `· you build` tickets;
+- under MEDIUM autonomy, reads the diff and the learning note, answers the self-check questions and merges;
+- creates accounts, pays and puts secrets in place when a ticket is `BLOCKED` for it;
+- reads each epic report and replies "continue" or gives corrections;
+- approves `terraform apply`, DNS and production deploys.
+
+Everything else is the agent's job, including fixing its own failing CI.
+
+## Budgets
+
+| Kind | Default limit per ticket | Notes |
+|---|---|---|
+| Paid AI calls (Motion) | $1 (spike T-B.1: $5) | Tests and local dev use the `mock` and `ffmpeg` providers, which cost nothing |
+| AWS | Free tier or under $5/month new recurring cost | Always state the monthly estimate in the ticket before asking for apply |
+
+## Branches, commits, PRs
+
+- Branch from `main`: `feat/…`, `fix/…`, `chore/…`, `docs/…`, `infra/…` + ticket id; `test/epic-<n>-acceptance` for acceptance scenarios.
+- Conventional Commits: `feat(posts): add cursor pagination to feed (T-12.3)`.
+- PR body from `.github/pull_request_template.md`: summary, ticket link, deviations from the course, test evidence, screenshots for UI.
+- Squash merge. Delete the branch after merge.
+- Everything the ticket changes, including `docs/progress.md`, `docs/agent-metrics.md` and the final ticket file, goes in the ticket's PR: nobody pushes to `main` directly, so nothing can be "closed" after the merge.
+
+## ADRs
+
+Write an ADR (`docs/templates/adr.md`) when the choice is hard to reverse or affects several modules: queue technology, video provider, hosting (Elastic Beanstalk vs ECS), auth or storage strategy. Keep them short: context, options with trade-offs, decision, consequences.
+
+## Metrics for the case study
+
+`ship-ticket` appends one row per ticket to `docs/agent-metrics.md`: lane, model, whether a second review ran, dates, review rounds, findings by severity, CI runs until green, interventions, lines changed. This data backs the claims in the README and CV, so keep it honest.
+
+Interventions are counted in two kinds, because they mean opposite things:
+- **Rescue**: the factory could not continue without the human (a wrong plan fixed by hand, a bug the agent could not find, a question the docs should have answered, a guard the agent tried to get around). These measure the factory; the retro tries to remove their causes.
+- **Learning**: the human chose to do it to learn (`· you build` code, asking for explanations, experiments). These measure the learning plan, not a factory failure.
+
+Manual console steps for infra are neither: list them in Notes.
+
+## Evolving the factory
+
+The factory is a product too, built in stages and changed only on evidence:
+1. **By hand** (first 2–3 tickets): run each skill separately ("analyze T-0.2", then "plan T-0.2", …) and read every output to see where the agent actually goes wrong.
+2. **Chained**: `run-ticket` end to end, autonomy MEDIUM.
+3. **Hardened**: after each epic the retro turns repeated failures into guards, CI checks or skill edits (one PR, type `chore(factory)`).
+4. **Automated**: T-F.1, a driver script that runs each step headless in a fresh context with budgets and retries.
+5. **Autonomous**: T-F.2, HIGH autonomy when the metrics show few rescue interventions.
