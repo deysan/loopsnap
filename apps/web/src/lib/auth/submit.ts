@@ -1,7 +1,8 @@
 import type { LoginData, SignupData } from './schemas';
 
-// Stubs until the auth client exists (T-4.1). They must never log `data`: it holds a password.
+// Stubs until the auth client exists (T-4.1): the types fix the contract, the bodies do nothing yet.
+// They must never log the data: it holds a password.
 
-export async function submitSignup(_data: SignupData): Promise<void> {}
+export const submitSignup: (data: SignupData) => Promise<void> = async () => {};
 
-export async function submitLogin(_data: LoginData): Promise<void> {}
+export const submitLogin: (data: LoginData) => Promise<void> = async () => {};
