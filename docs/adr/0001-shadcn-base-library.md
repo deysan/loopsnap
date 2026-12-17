@@ -44,7 +44,7 @@ Nova is the default and the closest to the neutral, unbranded look the course ha
 **A: Base UI, preset Nova (`style: "base-nova"`), base colour `neutral`, and the `cn` package.** This is the path the tool itself maintains, and future components and docs target it first. The cost is translating `asChild` to `render` where the course uses it, which we will note in each ticket's learning note.
 
 ## Consequences
-- `components.json` pins `base-nova`; every component is added with the pinned CLI through `pnpm --filter web ui:add <name>`, so regenerating gives the same code.
+- `components.json` pins `base-nova`; every component is added with the pinned CLI through `pnpm --filter web ui:add <name>`. The pinned CLI fixes how components are generated and the `components.json` contract, but the component source comes from shadcn's live registry, so a later `ui:add` (or `--overwrite`) can bring different code: always review the diff.
 - Tickets that port course UI with Radix-specific APIs (`asChild`, `onOpenChange` signatures, `data-state` selectors) translate them and record it under "Course vs now".
 - `shadcn` is a devDependency only (its `tailwind.css` is resolved at build time).
 - Revisit if Base UI stops releasing or shadcn changes its default again. A switch means re-running `init` with the new base and `add --overwrite` for every component, then fixing call sites.

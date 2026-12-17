@@ -44,7 +44,7 @@ Keep this list true. Add each command in the ticket that creates it.
 - `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test` has no runner until T-1.3)
 - `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
 - `pnpm --filter web <script>`: run one package's script
-- `pnpm --filter web ui:add <component>`: add a shadcn/ui component with the pinned CLI (review the generated diff, then `pnpm format`)
+- `pnpm --filter web ui:add <component>`: add a shadcn/ui component with the pinned CLI (component source comes from shadcn's live registry: review the generated diff, then `pnpm format`; `saveExact` keeps new dependencies pinned)
 - Planned, not there yet: `docker compose up -d` (T-2.1), `pnpm test:e2e` (T-4.3), `pnpm --filter backend db:generate` · `db:migrate` (T-2.3)
 
 ## How work is done
