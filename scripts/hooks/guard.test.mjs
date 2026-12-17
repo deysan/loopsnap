@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +12,68 @@ const ROOT = '/repo';
 const MERGED = new Set(['apps/backend/drizzle', 'apps/backend/drizzle/0000_init.sql']);
 
 /** Runs the pure check with a fake repo: `MERGED` paths exist on main. */
-function check(tool, toolInput, branch = 'feat/x') {
+function check(tool, toolInput, branch = 'feat/x', cwd = ROOT) {
   return checkToolUse(
-    { tool_name: tool, tool_input: toolInput },
+    { tool_name: tool, tool_input: toolInput, cwd },
     { root: ROOT, branch: () => branch, onMain: (path) => MERGED.has(path) },
   );
 }
 
-const bash = (command, branch) => check('Bash', { command }, branch);
+const bash = (command, branch, cwd) => check('Bash', { command }, branch, cwd);
+
+describe('review round 1 cases', () => {
+  it.each(['rm -rf e2e', 'git checkout main -- .', `rm -rf ${ROOT}`])(
+    'blocks `%s`: it writes to a parent of the acceptance folder',
+    (command) => {
+      expect(bash(command)).toMatch(/holdout/);
+    },
+  );
+
+  it('blocks writing to a parent of the migrations folder', () => {
+    expect(bash('rm -rf apps/backend')).toMatch(/already merged/);
+  });
+
+  it('resolves relative paths against the shell working folder', () => {
+    expect(bash('rm drizzle/0000_init.sql', 'feat/x', `${ROOT}/apps/backend`)).toMatch(
+      /already merged/,
+    );
+    expect(bash('rm acceptance/epic-1.md', 'feat/x', `${ROOT}/e2e`)).toMatch(/holdout/);
+    // A working folder outside the repo falls back to the repo root.
+    expect(bash('rm e2e/acceptance/a.md', 'feat/x', '/elsewhere')).toMatch(/holdout/);
+  });
+
+  it('splits brace expansions', () => {
+    expect(bash('rm {e2e/acceptance/a.md,b}')).toMatch(/holdout/);
+  });
+
+  it.each([
+    'cat e2e/acceptance/epic-1.md > /tmp/copy.md',
+    'cat e2e/acceptance/epic-1.md 2> err.log',
+    'git diff main -- apps/backend/drizzle > /tmp/d.diff',
+    'git commit -m "docs: install notes for e2e/acceptance/ runner"',
+    "git commit -m 'chore: rm stale notes about e2e/acceptance'",
+    'pnpm install && ls e2e/acceptance',
+  ])('allows `%s`: it only reads the protected path', (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it('still blocks a redirect into a protected path', () => {
+    expect(bash('cat notes.md 2> e2e/acceptance/epic-1.md')).toMatch(/holdout/);
+    expect(bash('git log -1 >> apps/backend/drizzle/0000_init.sql')).toMatch(/already merged/);
+  });
+
+  it.each(['*.env', '**/*.ENV.local', 'src/{a,.env}'])('blocks Grep glob %s', (glob) => {
+    expect(check('Grep', { pattern: 'x', glob })).toMatch(/targets \.env files/);
+  });
+
+  it.each(['*.env.ts', '*.environment.ts', '**/env.ts'])('allows Grep glob %s', (glob) => {
+    expect(check('Grep', { pattern: 'x', glob })).toBeNull();
+  });
+
+  it('blocks Read of an env file in another case', () => {
+    expect(check('Read', { file_path: 'apps/web/.ENV' })).toMatch(/secrets file/);
+  });
+});
 
 describe('env files', () => {
   it.each(['.env', 'apps/web/.env.local', `${ROOT}/apps/backend/.env.production`])(
@@ -148,20 +202,21 @@ describe('the hook process', () => {
   let repo = '';
 
   /** Runs the hook like Claude Code does: JSON on stdin, project folder in the environment. */
-  function runHook(stdin) {
+  function runHook(stdin, scriptPath = script) {
     const env = { ...process.env, CLAUDE_PROJECT_DIR: repo };
-    return spawnSync(process.execPath, [script], { input: stdin, env, encoding: 'utf8' });
+    return spawnSync(process.execPath, [scriptPath], { input: stdin, env, encoding: 'utf8' });
   }
 
   const json = (tool_name, tool_input) => JSON.stringify({ tool_name, tool_input, cwd: repo });
 
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd: repo,
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+    });
+
   beforeAll(() => {
     repo = mkdtempSync(join(tmpdir(), 'guard-hook-'));
-    const git = (...args) =>
-      execFileSync('git', args, {
-        cwd: repo,
-        env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
-      });
     git('init', '-q', '-b', 'main');
     mkdirSync(join(repo, 'apps/backend/drizzle'), { recursive: true });
     writeFileSync(join(repo, 'apps/backend/drizzle/0000_init.sql'), 'select 1;\n');
@@ -192,6 +247,21 @@ describe('the hook process', () => {
     );
     expect(runHook(json('Write', { file_path: 'apps/backend/drizzle/0001_new.sql' })).status).toBe(
       0,
+    );
+  });
+
+  it('still runs when started through a symlink', () => {
+    const link = join(repo, 'guard-link.mjs');
+    symlinkSync(script, link);
+    expect(runHook(json('Read', { file_path: '.env' }), link).status).toBe(2);
+  });
+
+  // Last: it removes the local main branch.
+  it('finds merged migrations on origin/main when there is no local main', () => {
+    git('update-ref', 'refs/remotes/origin/main', 'main');
+    git('branch', '-qD', 'main');
+    expect(runHook(json('Edit', { file_path: 'apps/backend/drizzle/0000_init.sql' })).status).toBe(
+      2,
     );
   });
 });

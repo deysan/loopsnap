@@ -10,6 +10,7 @@
       "dependsOn": ["^build", "//#lint:root"]
     },
     "//#lint:root": {
+      "dependsOn": ["@repo/eslint-config#build"],
       "inputs": ["*.{js,mjs,cjs}", "package.json"]
     },
     "check-types": {

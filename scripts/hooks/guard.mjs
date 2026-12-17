@@ -10,8 +10,10 @@
 // 3. Drizzle migrations that already exist on main: edits with the edit tools, and shell commands that
 //    write to them.
 //
-// The shell checks read the command text, so they are a heuristic: a command that writes without naming
-// the path (`cd e2e && rm -r acceptance`, a script file) gets through. CI is the guard that cannot be
+// The shell checks read the command text, so they are a heuristic. A command counts as writing to every
+// path it names when it runs a writing command (rm, mv, cp, tee, sed -i, git checkout, fs writes, ...),
+// otherwise only to its redirect targets; a protected folder's parents count too (`rm -rf e2e`).
+// A command that writes without naming the path (a script file, a variable) gets through. CI is the guard that cannot be
 // talked around; this hook stops honest mistakes early.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -19,8 +21,8 @@ import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const MIGRATIONS_DIR = 'apps/backend/drizzle/';
-const ACCEPTANCE_DIR = 'e2e/acceptance/';
+const MIGRATIONS_DIR = 'apps/backend/drizzle';
+const ACCEPTANCE_DIR = 'e2e/acceptance';
 
 const MESSAGES = {
   envShell:
@@ -30,69 +32,134 @@ const MESSAGES = {
   envGlob: (glob) =>
     `the Grep glob ${glob} targets .env files. Secrets are the human's job; use .env.example for variable names.`,
   acceptance: (path) =>
-    `${path} is an acceptance scenario (holdout). It changes only on a test/<epic>-acceptance branch through the write-acceptance skill, with human approval. If a scenario looks wrong, write that in the ticket file and mark the ticket BLOCKED.`,
+    `${path} is or contains acceptance scenarios (holdout). It changes only on a test/<epic>-acceptance branch through the write-acceptance skill, with human approval. If a scenario looks wrong, write that in the ticket file and mark the ticket BLOCKED.`,
   migration: (path) =>
-    `${path} is already merged into main. Never edit a merged migration; change the schema and generate a new one.`,
+    `${path} is or contains a migration already merged into main. Never edit a merged migration; change the schema and generate a new one.`,
 };
 
 export function isEnvFile(path) {
-  const name = basename(path);
+  // Lower-cased: on a case-insensitive file system (macOS default) `.ENV` opens the same file.
+  const name = basename(path).toLowerCase();
   return /^\.env(\..+)?$/.test(name) && name !== '.env.example';
 }
 
 export function touchesEnvFile(text) {
   const withoutExamples = text.replaceAll('.env.example', '');
-  return /(^|[^\w.])\.env(\.[\w-]+)*(?![\w-])/.test(withoutExamples);
+  return /(^|[^\w.])\.env(\.[\w-]+)*(?![\w-])/i.test(withoutExamples);
 }
 
-/** Whether a Grep glob such as `.env*` or `**\/{.env,*.ts}` can match an env file. */
+const ENV_SAMPLES = ['.env', '.env.local', '.env.development', '.env.production', '.env.test'];
+
+/** A basename glob (`*`, `?`, `[...]`) as a case-insensitive regular expression. */
+function basenameGlobToRegExp(glob) {
+  const source = glob
+    .replace(/[.+^$()|\\]/g, '\\$&')
+    .replaceAll('*', '[^/]*')
+    .replaceAll('?', '[^/]');
+  return new RegExp(`^${source}$`, 'i');
+}
+
+/** Whether a Grep glob such as `.env*`, `*.env` or `**\/{.env,*.ts}` can match an env file. */
 export function globTargetsEnv(glob) {
-  return glob.replaceAll('.env.example', '').includes('.env');
+  return glob
+    .split(/[{},]/)
+    .map((alternative) => alternative.split('/').pop() ?? '')
+    .filter(Boolean)
+    .some((name) => {
+      try {
+        const pattern = basenameGlobToRegExp(name);
+        return ENV_SAMPLES.some((sample) => pattern.test(sample));
+      } catch {
+        return name.includes('.env'); // an unparsable class like `[`: decide by the text
+      }
+    });
 }
 
-// Redirects that write nothing: to /dev/null, or duplicating a descriptor (2>&1). `=>` is an arrow function.
-const HARMLESS_ARROWS = /&>>?\s*\/dev\/null|\d*>>?\s*\/dev\/null|\d*>&\d+|=>/g;
-const WRITE_PATTERNS = [
-  />/, // any remaining output redirect
-  /(^|[\s;&|(`])(rm|rmdir|mv|cp|tee|touch|truncate|ln|install|rsync|dd|unlink|shred)(?=\s|$)/,
+// Text that never writes: redirects to /dev/null, descriptor copies (2>&1), arrow functions (=>),
+// and quoted commit messages (`-m "…"`), which often name paths in prose.
+const NOT_WRITES = [
+  /&>>?\s*\/dev\/null/g,
+  /\d*>>?\s*\/dev\/null/g,
+  /\d*>&\d+/g,
+  /=>/g,
+  /(\s-m\s*)"[^"]*"/g,
+  /(\s-m\s*)'[^']*'/g,
+];
+// Output redirects: the target is the only path they write.
+const REDIRECT = /(?:\d|&)?>>?\|?\s*([^\s;&|<>()]+)/g;
+// Commands that write to the paths they are given. Command words count only in command position.
+const WRITE_COMMANDS = [
+  /(^|[;&|(`]|\$\(|\bsudo|\bxargs|-exec)\s*(rm|rmdir|mv|cp|tee|touch|truncate|ln|install|rsync|dd|unlink|shred)(?=\s|$)/,
   /\bsed\b[^|;&]*\s(-[a-zA-Z]*i|--in-place)/,
   /\bperl\b[^|;&]*\s-[a-zA-Z]*i/,
   /\bgit\b[^|;&]*\s(checkout|restore|rm|mv|apply|reset|stash|clean)\b/,
   /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp)(Sync)?\s*\(/,
 ];
 
-/** Whether a shell command may write files: a heuristic over its text, erring towards "yes". */
-export function looksLikeWrite(command) {
-  const text = command.replace(HARMLESS_ARROWS, ' ');
-  return WRITE_PATTERNS.some((pattern) => pattern.test(text));
+function withoutNonWrites(command) {
+  return NOT_WRITES.reduce(
+    // Keeps the `-m` of a commit message; patterns without a group get the offset as `prefix`.
+    (text, pattern) =>
+      text.replace(pattern, (_match, prefix) =>
+        typeof prefix === 'string' ? `${prefix}"" ` : ' ',
+      ),
+    command,
+  );
 }
 
-/** Converts a path from a tool input or a command to a repo-relative path with forward slashes. */
-export function toRepoPath(rawPath, root) {
-  const absolute = isAbsolute(rawPath) ? rawPath : resolve(root, rawPath);
+/**
+ * The raw paths a shell command may write, as far as its text tells: every word when it runs a
+ * writing command, otherwise only the targets of its output redirects. Errs towards "yes".
+ */
+export function writeTargets(command) {
+  const text = withoutNonWrites(command);
+  const redirects = [...text.matchAll(REDIRECT)].map((match) => match[1]);
+  if (WRITE_COMMANDS.some((pattern) => pattern.test(text))) return words(text);
+  return redirects.flatMap(words);
+}
+
+/** Whether a shell command may write files. */
+export function looksLikeWrite(command) {
+  return writeTargets(command).length > 0;
+}
+
+/** The words of a command that could be paths: split on shell punctuation, flags dropped. */
+function words(text) {
+  return text.split(/[\s;&|<>()'"`=,{}]+/).filter((token) => token && !token.startsWith('-'));
+}
+
+/**
+ * Converts a path from a tool input or a command to a path relative to the repo root, with
+ * forward slashes. Relative paths are resolved against `base` (the shell's working folder).
+ */
+export function toRepoPath(rawPath, root, base = root) {
+  const absolute = isAbsolute(rawPath) ? rawPath : resolve(base, rawPath);
   return relative(root, absolute).split('\\').join('/');
 }
 
-/** The repo-relative paths a command names, as far as plain text splitting can tell. */
-export function pathsInCommand(command, root) {
-  return command
-    .split(/[\s;&|<>()'"`=,]+/)
-    .filter((token) => token && !token.startsWith('-'))
-    .map((token) => toRepoPath(token, root));
+/** Whether a repo path is the folder `dir`, inside it, or one of its parents (writing there can reach it). */
+function reaches(path, dir) {
+  return path === dir || path.startsWith(`${dir}/`) || path === '' || dir.startsWith(`${path}/`);
 }
-
-const inDir = (path, dir) => path === dir.slice(0, -1) || path.startsWith(dir);
 
 /** The longest prefix of a path without glob characters, without a trailing slash. */
 function globBase(path) {
-  const index = path.search(/[*?[{]/);
+  const index = path.search(/[*?[]/);
   if (index === -1) return path;
   return path.slice(0, path.lastIndexOf('/', index)).replace(/\/$/, '');
 }
 
+/** The shell's working folder when it is inside the repo, else the repo root. */
+function shellBase(cwd, root) {
+  if (typeof cwd !== 'string' || !cwd) return root;
+  const inside = relative(root, cwd);
+  return inside.startsWith('..') || isAbsolute(inside) ? root : cwd;
+}
+
 /**
  * Decides one tool call. Returns the reason to block it, or null to let it run.
- * @param {{ tool_name?: string, tool_input?: Record<string, unknown> }} input the hook's stdin JSON
+ * @param {{ tool_name?: string, tool_input?: Record<string, unknown>, cwd?: string }} input
+ *   the hook's stdin JSON
  * @param {{ root: string, branch: () => string, onMain: (path: string) => boolean }} ctx
  *   `branch` gives the current branch; `onMain` tells whether a repo path exists on main.
  * @returns {string | null}
@@ -105,14 +172,18 @@ export function checkToolUse(input, ctx) {
   if (tool === 'Bash') {
     const command = field('command');
     if (touchesEnvFile(command)) return MESSAGES.envShell;
-    if (!looksLikeWrite(command)) return null;
-    const paths = pathsInCommand(command, ctx.root);
-    const scenario = paths.find((path) => inDir(path, ACCEPTANCE_DIR));
-    if (scenario && !ctx.branch().startsWith('test/')) return MESSAGES.acceptance(scenario);
+    const base = shellBase(input.cwd, ctx.root);
+    const paths = writeTargets(command).map((token) => toRepoPath(token, ctx.root, base));
+    const scenario = paths.find((path) => reaches(path, ACCEPTANCE_DIR));
+    if (scenario !== undefined && !ctx.branch().startsWith('test/')) {
+      return MESSAGES.acceptance(scenario || '.');
+    }
     const migration = paths.find(
-      (path) => inDir(path, MIGRATIONS_DIR) && ctx.onMain(globBase(path)),
+      (path) =>
+        reaches(path, MIGRATIONS_DIR) &&
+        ctx.onMain(path.startsWith(`${MIGRATIONS_DIR}/`) ? globBase(path) : MIGRATIONS_DIR),
     );
-    if (migration) return MESSAGES.migration(migration);
+    if (migration !== undefined) return MESSAGES.migration(migration || '.');
     return null;
   }
 
@@ -131,10 +202,10 @@ export function checkToolUse(input, ctx) {
   const path = toRepoPath(rawPath, ctx.root);
 
   if (isEnvFile(path)) return MESSAGES.envFile(path);
-  if (path.startsWith(ACCEPTANCE_DIR) && !ctx.branch().startsWith('test/')) {
+  if (path.startsWith(`${ACCEPTANCE_DIR}/`) && !ctx.branch().startsWith('test/')) {
     return MESSAGES.acceptance(path);
   }
-  if (path.startsWith(MIGRATIONS_DIR) && ctx.onMain(path)) return MESSAGES.migration(path);
+  if (path.startsWith(`${MIGRATIONS_DIR}/`) && ctx.onMain(path)) return MESSAGES.migration(path);
   return null;
 }
 
@@ -155,7 +226,11 @@ export function gitContext(root) {
   return {
     root,
     branch: () => git(['rev-parse', '--abbrev-ref', 'HEAD'], root) ?? '',
-    onMain: (path) => git(['cat-file', '-e', `main:${path}`], root) !== null,
+    // A clone or worktree may have only origin/main, or a stale local main: a path on either counts.
+    onMain: (path) =>
+      ['main', 'origin/main'].some(
+        (ref) => git(['cat-file', '-e', `${ref}:${path}`], root) !== null,
+      ),
   };
 }
 
