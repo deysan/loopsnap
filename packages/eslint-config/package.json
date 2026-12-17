@@ -21,10 +21,10 @@
   },
   "peerDependencies": {
     "eslint": "10.17.0",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   },
   "devDependencies": {
     "eslint": "10.17.0",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   }
 }
