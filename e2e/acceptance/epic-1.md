@@ -58,6 +58,7 @@ Tickets: T-1.3
 - And "Name" shows an error saying the name needs at least 2 characters
 - And "Email" shows an error asking for a valid email address
 - And "Password" shows an error saying the password needs at least 8 characters
+- And "Confirm Password" shows an error asking them to confirm the password
 - And each error is shown next to its own field
 
 ### A1.6 Sign-up rejects a name that is too short
@@ -92,6 +93,9 @@ Tickets: T-1.3
 - Then the form is not submitted
 - And "Confirm Password" shows an error saying the passwords do not match
 - And "Password" shows no error
+- When they clear "Confirm Password" and click "Create account" again
+- Then the form is not submitted
+- And "Confirm Password" still shows an error
 
 ### A1.10 A valid sign-up form passes validation
 Tickets: T-1.3
