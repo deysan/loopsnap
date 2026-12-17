@@ -6,7 +6,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 
 | Epic | Ticket | Title | Status | PR |
 |---|---|---|---|---|
-| Epic 0 | T-0.1 | Repository bootstrap and agent workflow | todo | |
+| Epic 0 | T-0.1 | Repository bootstrap and agent workflow | shipped | [#1](https://github.com/deysan/loopsnap/pull/1) |
 | Epic 0 | T-0.2 | Turborepo + pnpm workspaces | todo | |
 | Epic 0 | T-0.3 | Tailwind CSS v4 + shadcn/ui | todo | |
 | Epic 0 | T-0.4 | CI baseline | todo | |

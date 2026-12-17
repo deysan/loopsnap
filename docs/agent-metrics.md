@@ -6,3 +6,4 @@ Interventions come in two kinds (definitions in `docs/workflow.md → Metrics`):
 
 | Ticket | Lane | Model | Second review | Started | Shipped | Review rounds | Findings B/M/m/n | CI runs to green | Rescue interventions | Learning interventions | Lines +/- | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T-0.1 | full | claude-opus-5-5 | not needed | 2026-12-17 | 2026-12-17 (PR open) | 1 | 0/0/4/2 | n/a (no CI yet) | 0 | 0 | +3014 / -2 (mostly the factory docs) | Agent blocked from testing a live push to main (correct). Guard false positives on the text of shell commands mentioning env files, 3 times; used Write/Edit instead |
