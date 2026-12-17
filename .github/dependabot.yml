@@ -1,0 +1,31 @@
+# Dependency updates. PR titles start with chore(deps) so they pass the pr-title check.
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm is detected from pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait longer than pnpm's 1-day minimum release age, so updates pass the frozen install.
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    # "/" covers .github/workflows only; composite actions need their own folders.
+    directories: ['/', '/.github/actions/*']
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']

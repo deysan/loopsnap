@@ -1,0 +1,217 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { diffChanges, findViolations, formatAnnotation, parseNameStatus } from './guards.mjs';
+
+/** @param {Partial<Parameters<typeof findViolations>[0]>} input */
+function rules(input) {
+  return findViolations({ changes: [], headRef: 'feat/x', workspaceYaml: '', ...input }).map(
+    (v) => v.rule,
+  );
+}
+
+const add = (path) => ({ status: 'A', path });
+const modify = (path) => ({ status: 'M', path });
+
+describe('parseNameStatus', () => {
+  it('returns nothing for empty output', () => {
+    expect(parseNameStatus('')).toEqual([]);
+  });
+
+  it('parses NUL-separated changes, renames and copies with scores', () => {
+    const output =
+      'M\0apps/web/src/app/page.tsx\0R100\0old name.md\0docs/new name.md\0C075\0a.md\0b.md\0D\0README.md\0';
+    expect(parseNameStatus(output)).toEqual([
+      { status: 'M', path: 'apps/web/src/app/page.tsx' },
+      { status: 'R', path: 'docs/new name.md', oldPath: 'old name.md' },
+      { status: 'C', path: 'b.md', oldPath: 'a.md' },
+      { status: 'D', path: 'README.md' },
+    ]);
+  });
+
+  it('keeps paths with tabs, quotes and non-ASCII characters verbatim', () => {
+    expect(parseNameStatus('A\0e2e/acceptance/a"b\t\u00e9.md\0')).toEqual([
+      { status: 'A', path: 'e2e/acceptance/a"b\t\u00e9.md' },
+    ]);
+  });
+});
+
+describe('findViolations', () => {
+  it('passes an empty diff and app-only changes', () => {
+    expect(rules({})).toEqual([]);
+    expect(rules({ changes: [modify('apps/web/src/app/page.tsx'), add('docs/x.md')] })).toEqual([]);
+  });
+
+  describe('acceptance scenarios', () => {
+    const scenario = modify('e2e/acceptance/epic-1.md');
+
+    it('allows acceptance-only changes from a test/* branch', () => {
+      expect(
+        rules({
+          changes: [scenario, add('e2e/acceptance/epic-1.spec.ts')],
+          headRef: 'test/epic-1-acceptance',
+        }),
+      ).toEqual([]);
+    });
+
+    it('rejects acceptance changes from another branch', () => {
+      expect(rules({ changes: [scenario], headRef: 'feat/T-1.1-auth' })).toEqual([
+        'acceptance-branch',
+      ]);
+    });
+
+    it('rejects acceptance changes mixed with other files, even on a test/* branch', () => {
+      expect(
+        rules({ changes: [scenario, modify('apps/web/src/app/page.tsx')], headRef: 'test/x' }),
+      ).toEqual(['acceptance-mixed']);
+    });
+
+    it('reports both rules when both are broken', () => {
+      expect(rules({ changes: [scenario, modify('apps/web/src/app/page.tsx')] })).toEqual([
+        'acceptance-mixed',
+        'acceptance-branch',
+      ]);
+    });
+
+    it('treats a rename out of the acceptance folder as touching both sides', () => {
+      const rename = { status: 'R', path: 'docs/old.md', oldPath: 'e2e/acceptance/old.md' };
+      expect(rules({ changes: [rename], headRef: 'test/x' })).toEqual(['acceptance-mixed']);
+    });
+  });
+
+  describe('migrations', () => {
+    const migration = 'apps/backend/drizzle/0001_init.sql';
+
+    it('allows adding a migration', () => {
+      expect(rules({ changes: [add(migration)] })).toEqual([]);
+    });
+
+    it.each(['M', 'D', 'T'])('rejects status %s on an existing migration', (status) => {
+      expect(rules({ changes: [{ status, path: migration }] })).toEqual(['migration-changed']);
+    });
+
+    it('rejects renaming a migration away', () => {
+      expect(
+        rules({ changes: [{ status: 'R', path: 'tmp/0001.sql', oldPath: migration }] }),
+      ).toEqual(['migration-changed']);
+    });
+
+    it('allows renaming a file into the migrations folder', () => {
+      expect(
+        rules({ changes: [{ status: 'R', path: migration, oldPath: 'tmp/0001.sql' }] }),
+      ).toEqual([]);
+    });
+  });
+
+  describe('env files', () => {
+    it.each(['.env', 'apps/web/.env.local', 'apps/backend/.env.production'])(
+      'rejects adding %s',
+      (path) => {
+        expect(rules({ changes: [add(path)] })).toEqual(['env-file']);
+      },
+    );
+
+    it('rejects renaming a file to an env file', () => {
+      expect(
+        rules({ changes: [{ status: 'R', path: '.env.production', oldPath: 'notes.txt' }] }),
+      ).toEqual(['env-file']);
+    });
+
+    it.each(['.env.example', 'apps/web/.env.example', '.envrc', 'apps/web/src/env.ts'])(
+      'allows %s',
+      (path) => {
+        expect(rules({ changes: [add(path)] })).toEqual([]);
+      },
+    );
+
+    it('allows deleting an env file that was committed by mistake', () => {
+      expect(rules({ changes: [{ status: 'D', path: '.env' }] })).toEqual([]);
+    });
+  });
+
+  describe('pnpm release-age policy', () => {
+    it('rejects minimumReleaseAgeExclude in pnpm-workspace.yaml', () => {
+      const workspaceYaml = 'packages:\n  - apps/*\nminimumReleaseAgeExclude:\n  - next\n';
+      expect(rules({ workspaceYaml })).toEqual(['release-age-exclude']);
+    });
+
+    it('ignores the word in a comment', () => {
+      const workspaceYaml =
+        '# Never add minimumReleaseAgeExclude: see docs/stack.md\npackages:\n  - apps/*\n';
+      expect(rules({ workspaceYaml })).toEqual([]);
+    });
+  });
+});
+
+describe('diffChanges (real git)', () => {
+  /** @type {string | undefined} */
+  let root;
+  /** @type {string | undefined} */
+  let repo;
+  afterEach(() => {
+    if (root) rmSync(root, { recursive: true, force: true });
+    root = repo = undefined;
+  });
+
+  /** @param {string[]} args */
+  const git = (...args) => {
+    if (!root) throw new Error('no temp dir');
+    execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: repo,
+      stdio: 'ignore',
+      // Ignore the developer's global and system config (commit signing, hooksPath, ...).
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1',
+      },
+    });
+  };
+  /** @param {string} path */
+  const write = (path, content = 'x\n') => {
+    if (!repo) throw new Error('no repo');
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), content);
+  };
+
+  it('catches every rule on paths that git would quote without -z', () => {
+    root = mkdtempSync(join(tmpdir(), 'guards-'));
+    writeFileSync(join(root, 'gitconfig'), '');
+    repo = join(root, 'repo');
+    mkdirSync(repo);
+    git('init', '-q', '-b', 'main');
+    write('apps/backend/drizzle/0001_\u00e9.sql', 'select 1;\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('switch', '-q', '-c', 'feat/x');
+    write('apps/backend/drizzle/0001_\u00e9.sql', 'select 2;\n');
+    write('e2e/acceptance/\u00e9pic.md');
+    // Windows file names cannot contain a double quote.
+    if (process.platform !== 'win32') write('e2e/acceptance/a"b.md');
+    write('apps/w\u00e9b/.env');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+
+    const changes = diffChanges('main', repo);
+    expect(changes.map((c) => c.path)).toContain('e2e/acceptance/\u00e9pic.md');
+    expect(
+      findViolations({ changes, headRef: 'feat/x', workspaceYaml: '' }).map((v) => v.rule),
+    ).toEqual(['acceptance-mixed', 'acceptance-branch', 'migration-changed', 'env-file']);
+  });
+});
+
+describe('formatAnnotation', () => {
+  it('escapes properties and data as GitHub workflow commands require', () => {
+    expect(
+      formatAnnotation({ rule: 'env-file', path: 'a,b:c%.env', message: '100% bad\nnext' }),
+    ).toBe('::error file=a%2Cb%3Ac%25.env,title=guards/env-file::100%25 bad%0Anext');
+  });
+
+  it('omits file= when the violation has no path', () => {
+    expect(formatAnnotation({ rule: 'x', message: 'm' })).toBe('::error title=guards/x::m');
+  });
+});

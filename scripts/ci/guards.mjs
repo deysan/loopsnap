@@ -1,0 +1,180 @@
+// CI guards: workflow rules that every PR must follow, whoever made it.
+// The Claude Code hook (scripts/hooks/guard.mjs) enforces the same rules while an agent works;
+// this script enforces them on GitHub, including commits made outside Claude Code.
+//
+// Usage (CI, `guards` job): GUARDS_BASE_REF=main GUARDS_HEAD_REF=<branch> node scripts/ci/guards.mjs
+// Only Node built-ins: the job runs it without `pnpm install`.
+//
+// "Already merged" means "exists on the PR's base branch". For a stacked PR (base is not main)
+// that is stricter than main, which is safe: the final PR into main is checked against main.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ACCEPTANCE_DIR = 'e2e/acceptance/';
+const MIGRATIONS_DIR = 'apps/backend/drizzle/';
+const TEST_BRANCH_PREFIX = 'test/';
+const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
+
+/**
+ * @typedef {{ status: string, path: string, oldPath?: string }} Change
+ *   `status` is the first letter of git's status (A, M, D, R, C, T); for R and C,
+ *   `oldPath` is the source and `path` the destination.
+ * @typedef {{ rule: string, path?: string, message: string }} Violation
+ */
+
+/**
+ * Parses `git diff --name-status -z -M` output. With -z, git prints paths verbatim
+ * (no C-style quoting of non-ASCII bytes, quotes or backslashes) and ends every field
+ * with NUL: `STATUS\0path\0`, or `Rnnn\0old\0new\0` for renames and copies.
+ * @param {string} output
+ * @returns {Change[]}
+ */
+export function parseNameStatus(output) {
+  const fields = output.split('\0');
+  /** @type {Change[]} */
+  const changes = [];
+  let i = 0;
+  while (i < fields.length) {
+    const code = fields[i++] ?? '';
+    if (code === '') continue;
+    const status = code.charAt(0);
+    if (status === 'R' || status === 'C') {
+      const oldPath = fields[i++] ?? '';
+      const path = fields[i++] ?? '';
+      changes.push({ status, path, oldPath });
+    } else {
+      changes.push({ status, path: fields[i++] ?? '' });
+    }
+  }
+  return changes;
+}
+
+/**
+ * Formats a violation as a GitHub workflow command, escaped as GitHub requires
+ * (`%`, CR, LF everywhere; also `:` and `,` in properties).
+ * @param {Violation} violation
+ */
+export function formatAnnotation({ rule, path, message }) {
+  /** @param {string} value */
+  const escapeData = (value) =>
+    value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  /** @param {string} value */
+  const escapeProperty = (value) => escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  const params = [
+    path && `file=${escapeProperty(path)}`,
+    `title=${escapeProperty(`guards/${rule}`)}`,
+  ]
+    .filter(Boolean)
+    .join(',');
+  return `::error ${params}::${escapeData(message)}`;
+}
+
+/** @param {string} path */
+function isEnvFile(path) {
+  const name = posix.basename(path);
+  return /^\.env(\..+)?$/.test(name) && name !== '.env.example';
+}
+
+/**
+ * @param {{ changes: Change[], headRef: string, workspaceYaml: string }} input
+ * @returns {Violation[]}
+ */
+export function findViolations({ changes, headRef, workspaceYaml }) {
+  /** @type {Violation[]} */
+  const violations = [];
+  const touched = changes.flatMap((c) => (c.oldPath ? [c.oldPath, c.path] : [c.path]));
+  const acceptance = touched.filter((p) => p.startsWith(ACCEPTANCE_DIR));
+
+  if (acceptance.length > 0) {
+    const outside = touched.filter((p) => !p.startsWith(ACCEPTANCE_DIR));
+    if (outside.length > 0) {
+      violations.push({
+        rule: 'acceptance-mixed',
+        path: outside[0],
+        message: `A PR that changes ${ACCEPTANCE_DIR} may change nothing else. Also changed: ${outside.join(', ')}`,
+      });
+    }
+    if (!headRef.startsWith(TEST_BRANCH_PREFIX)) {
+      violations.push({
+        rule: 'acceptance-branch',
+        path: acceptance[0],
+        message: `Acceptance scenarios change only from a ${TEST_BRANCH_PREFIX}* branch (this branch: ${headRef || 'unknown'}).`,
+      });
+    }
+  }
+
+  for (const change of changes) {
+    const merged =
+      (['M', 'D', 'T'].includes(change.status) && change.path.startsWith(MIGRATIONS_DIR)) ||
+      (change.status === 'R' && change.oldPath?.startsWith(MIGRATIONS_DIR));
+    if (merged) {
+      const path = change.oldPath ?? change.path;
+      violations.push({
+        rule: 'migration-changed',
+        path,
+        message: `${path} is already on the base branch. Never change a merged migration; generate a new one.`,
+      });
+    }
+
+    if (change.status !== 'D' && isEnvFile(change.path)) {
+      violations.push({
+        rule: 'env-file',
+        path: change.path,
+        message: `${change.path} is a secrets file and must not be committed (only .env.example is allowed).`,
+      });
+    }
+  }
+
+  if (RELEASE_AGE_EXCLUDE.test(workspaceYaml)) {
+    violations.push({
+      rule: 'release-age-exclude',
+      path: 'pnpm-workspace.yaml',
+      message:
+        'pnpm-workspace.yaml must not contain minimumReleaseAgeExclude: pin an older version or wait until the release is old enough.',
+    });
+  }
+
+  return violations;
+}
+
+/**
+ * @param {string[]} args
+ * @param {string} [cwd]
+ */
+function git(args, cwd) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+}
+
+/**
+ * The PR's net changes: everything since the merge base of `baseRef` and HEAD.
+ * @param {string} baseRef e.g. `origin/main`
+ * @param {string} [cwd]
+ */
+export function diffChanges(baseRef, cwd) {
+  return parseNameStatus(git(['diff', '--name-status', '-z', '-M', `${baseRef}...HEAD`], cwd));
+}
+
+function main() {
+  const baseRef = process.env.GUARDS_BASE_REF || 'main';
+  const headRef = process.env.GUARDS_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  const changes = diffChanges(`origin/${baseRef}`);
+  const workspaceYaml = readFileSync('pnpm-workspace.yaml', 'utf8');
+
+  const violations = findViolations({ changes, headRef, workspaceYaml });
+  if (violations.length === 0) {
+    process.stdout.write(
+      `guards: ${changes.length} changed file(s) against origin/${baseRef}, no violations\n`,
+    );
+    return;
+  }
+  for (const violation of violations) {
+    process.stdout.write(`${formatAnnotation(violation)}\n`);
+  }
+  process.exitCode = 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main();
+}

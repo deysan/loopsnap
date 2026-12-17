@@ -1,6 +1,6 @@
 // Claude Code PreToolUse hook: turns the most important workflow rules into code.
 // Wired in .claude/settings.json.
-// CI (ticket T-0.4) enforces the same rules on every PR, including commits made outside Claude Code.
+// CI enforces the same rules on every PR, including commits made outside Claude Code: scripts/ci/guards.mjs.
 //
 // Blocks (exit code 2, the message goes back to the agent):
 // 1. Editing .env files, or shell commands that touch them (.env.example is allowed).
