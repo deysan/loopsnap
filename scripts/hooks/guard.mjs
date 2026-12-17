@@ -10,15 +10,18 @@
 // 3. Drizzle migrations that already exist on main: edits with the edit tools, and shell commands that
 //    write to them.
 //
-// The shell checks read the command text, so they are a heuristic. A command counts as writing to every
-// path it names when it runs a writing command (rm, mv, cp, tee, sed -i, git checkout, fs writes, ...),
-// otherwise only to its redirect targets; a protected folder's parents count too (`rm -rf e2e`).
-// A command that writes without naming the path (a script file, a variable) gets through. CI is the guard that cannot be
-// talked around; this hook stops honest mistakes early.
+// The shell checks read the command text with a small parser (scripts/hooks/shell.mjs): for each
+// simple command it works out which paths it writes (rm, mv, cp, tee, sed -i, git checkout, find -delete,
+// redirects, ...); a protected folder's parents count too (`rm -rf e2e`). When the targets cannot be
+// known (a variable, xargs, find -exec, Node fs calls), every word of the command counts. It is still a
+// heuristic: a script file that writes gets through. CI is the guard that cannot be talked around; this
+// hook stops honest mistakes early.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { expandBraces, writeTargets } from './shell.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MIGRATIONS_DIR = 'apps/backend/drizzle';
@@ -59,78 +62,29 @@ function basenameGlobToRegExp(glob) {
   return new RegExp(`^${source}$`, 'i');
 }
 
-/** Whether a Grep glob such as `.env*`, `*.env` or `**\/{.env,*.ts}` can match an env file. */
+/** Whether a Grep glob such as `.env*`, `*.{env,ts}` or `**\/.env.local` can match an env file. */
 export function globTargetsEnv(glob) {
-  return glob
-    .split(/[{},]/)
+  return expandBraces(glob)
     .map((alternative) => alternative.split('/').pop() ?? '')
-    .filter(Boolean)
+    .filter((name) => /env/i.test(name)) // a bare `*` matches dotfiles only in some tools
     .some((name) => {
       try {
         const pattern = basenameGlobToRegExp(name);
         return ENV_SAMPLES.some((sample) => pattern.test(sample));
       } catch {
-        return name.includes('.env'); // an unparsable class like `[`: decide by the text
+        return /\.env/i.test(name); // an unparsable class like `[`: decide by the text
       }
     });
 }
 
-// Text that never writes: redirects to /dev/null, descriptor copies (2>&1), arrow functions (=>),
-// and quoted commit messages (`-m "…"`), which often name paths in prose.
-const NOT_WRITES = [
-  /&>>?\s*\/dev\/null/g,
-  /\d*>>?\s*\/dev\/null/g,
-  /\d*>&\d+/g,
-  /=>/g,
-  /(\s-m\s*)"[^"]*"/g,
-  /(\s-m\s*)'[^']*'/g,
-];
-// Output redirects: the target is the only path they write.
-const REDIRECT = /(?:\d|&)?>>?\|?\s*([^\s;&|<>()]+)/g;
-// Commands that write to the paths they are given. Command words count only in command position.
-const WRITE_COMMANDS = [
-  /(^|[;&|(`]|\$\(|\bsudo|\bxargs|-exec)\s*(rm|rmdir|mv|cp|tee|touch|truncate|ln|install|rsync|dd|unlink|shred)(?=\s|$)/,
-  /\bsed\b[^|;&]*\s(-[a-zA-Z]*i|--in-place)/,
-  /\bperl\b[^|;&]*\s-[a-zA-Z]*i/,
-  /\bgit\b[^|;&]*\s(checkout|restore|rm|mv|apply|reset|stash|clean)\b/,
-  /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp)(Sync)?\s*\(/,
-];
-
-function withoutNonWrites(command) {
-  return NOT_WRITES.reduce(
-    // Keeps the `-m` of a commit message; patterns without a group get the offset as `prefix`.
-    (text, pattern) =>
-      text.replace(pattern, (_match, prefix) =>
-        typeof prefix === 'string' ? `${prefix}"" ` : ' ',
-      ),
-    command,
-  );
-}
-
-/**
- * The raw paths a shell command may write, as far as its text tells: every word when it runs a
- * writing command, otherwise only the targets of its output redirects. Errs towards "yes".
- */
-export function writeTargets(command) {
-  const text = withoutNonWrites(command);
-  const redirects = [...text.matchAll(REDIRECT)].map((match) => match[1]);
-  if (WRITE_COMMANDS.some((pattern) => pattern.test(text))) return words(text);
-  return redirects.flatMap(words);
-}
-
-/** Whether a shell command may write files. */
+/** Whether a shell command may write files (see `scripts/hooks/shell.mjs`). */
 export function looksLikeWrite(command) {
-  return writeTargets(command).length > 0;
-}
-
-/** The words of a command that could be paths: split on shell punctuation, flags dropped. */
-function words(text) {
-  return text.split(/[\s;&|<>()'"`=,{}]+/).filter((token) => token && !token.startsWith('-'));
+  return writeTargets(command, '/').length > 0;
 }
 
 /**
- * Converts a path from a tool input or a command to a path relative to the repo root, with
- * forward slashes. Relative paths are resolved against `base` (the shell's working folder).
+ * Converts a path from a tool input to a path relative to the repo root, with forward slashes.
+ * Relative paths are resolved against `base`.
  */
 export function toRepoPath(rawPath, root, base = root) {
   const absolute = isAbsolute(rawPath) ? rawPath : resolve(base, rawPath);
@@ -142,11 +96,12 @@ function reaches(path, dir) {
   return path === dir || path.startsWith(`${dir}/`) || path === '' || dir.startsWith(`${path}/`);
 }
 
-/** The longest prefix of a path without glob characters, without a trailing slash. */
+/** The longest leading part of a path without glob characters (`e2e/*` → `e2e`, `*` → ``). */
 function globBase(path) {
   const index = path.search(/[*?[]/);
   if (index === -1) return path;
-  return path.slice(0, path.lastIndexOf('/', index)).replace(/\/$/, '');
+  const slash = path.lastIndexOf('/', index);
+  return slash === -1 ? '' : path.slice(0, slash);
 }
 
 /** The shell's working folder when it is inside the repo, else the repo root. */
@@ -173,7 +128,7 @@ export function checkToolUse(input, ctx) {
     const command = field('command');
     if (touchesEnvFile(command)) return MESSAGES.envShell;
     const base = shellBase(input.cwd, ctx.root);
-    const paths = writeTargets(command).map((token) => toRepoPath(token, ctx.root, base));
+    const paths = writeTargets(command, base).map((path) => globBase(toRepoPath(path, ctx.root)));
     const scenario = paths.find((path) => reaches(path, ACCEPTANCE_DIR));
     if (scenario !== undefined && !ctx.branch().startsWith('test/')) {
       return MESSAGES.acceptance(scenario || '.');
@@ -181,7 +136,7 @@ export function checkToolUse(input, ctx) {
     const migration = paths.find(
       (path) =>
         reaches(path, MIGRATIONS_DIR) &&
-        ctx.onMain(path.startsWith(`${MIGRATIONS_DIR}/`) ? globBase(path) : MIGRATIONS_DIR),
+        ctx.onMain(path.startsWith(`${MIGRATIONS_DIR}/`) ? path : MIGRATIONS_DIR),
     );
     if (migration !== undefined) return MESSAGES.migration(migration || '.');
     return null;

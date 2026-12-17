@@ -75,6 +75,57 @@ describe('review round 1 cases', () => {
   });
 });
 
+describe('review round 2 cases', () => {
+  it.each([
+    `cd ${ROOT} && git checkout -b feat/T-x`,
+    `cd ${ROOT} && git stash list`,
+    `cd ${ROOT} && rm -rf apps/web/.next`,
+    `git -C ${ROOT} restore --staged README.md`,
+    `git -C ${ROOT} stash list`,
+    `cd ${ROOT} && pnpm test 2>&1 | tee /tmp/log.txt`,
+    'pnpm exec playwright test e2e/acceptance 2>&1 | tee /tmp/log.txt',
+    'git commit -am "fix: stop git restore of e2e/acceptance"',
+    'git commit --message "docs: rm notes for e2e/acceptance"',
+    // Escaped backticks are literal text inside double quotes.
+    'gh pr create --title "x" --body "Blocks \\`rm -rf e2e\\` and \\`git checkout main -- .\\`"',
+    `git commit -m "$(cat <<'EOF'\nfix: block rm -rf e2e/acceptance (and parents)\n\nCo-Authored-By: x\nEOF\n)"`,
+    `cd ${ROOT} && sed -i '' 's/a/b/' README.md`,
+  ])('allows `%s`', (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it.each([
+    'echo start\nrm -rf e2e/acceptance',
+    'for f in e2e/acceptance/*; do rm $f; done',
+    'if true; then rm e2e/acceptance/a.md; fi',
+    'git ls-files e2e/acceptance | xargs -0 rm',
+    'time rm e2e/acceptance/a.md',
+    'env FOO=1 rm e2e/acceptance/a.md',
+    'sudo -n rm e2e/acceptance/a.md',
+    'find e2e/acceptance -name "*.md" -delete',
+    'find e2e -type f -exec rm {} +',
+    'git commit -m "$(rm -rf e2e/acceptance)"',
+    'echo `rm -rf e2e/acceptance`',
+    // Unescaped backticks inside double quotes run: this PR body would delete the folder.
+    'gh pr create --body "Blocks `rm -rf e2e`"',
+    'rm e2e/*',
+    `cd ${ROOT}/e2e && rm -r acceptance`,
+    'cat notes.md | tee -a e2e/acceptance/epic-1.md',
+    'cp /tmp/x.md e2e/acceptance/epic-1.md',
+    'dd if=/dev/zero of=e2e/acceptance/epic-1.md',
+  ])('blocks `%s`', (command) => {
+    expect(bash(command)).toMatch(/holdout/);
+  });
+
+  it.each(['*.{env,ts}', '.{env,git}*'])('blocks Grep glob %s', (glob) => {
+    expect(check('Grep', { pattern: 'x', glob })).toMatch(/targets \.env files/);
+  });
+
+  it.each(['*.{ts,tsx}', '*', '*.*'])('allows Grep glob %s', (glob) => {
+    expect(check('Grep', { pattern: 'x', glob })).toBeNull();
+  });
+});
+
 describe('env files', () => {
   it.each(['.env', 'apps/web/.env.local', `${ROOT}/apps/backend/.env.production`])(
     'blocks Read of %s',

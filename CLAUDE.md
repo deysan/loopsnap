@@ -97,7 +97,7 @@ Rules written in skills are requests; these are enforced, so do not try to work 
 | Conventional Commits on `main` | lefthook `commit-msg` (local commits) | `pr-title` job (the squash commit takes the PR title) |
 | No direct or force pushes to `main` | Deny rules in `.claude/settings.json` | Ruleset on `main`: PR required; `checks`, `guards` and `pr-title` must pass |
 
-The hook only acts inside Claude Code sessions; CI is the guard for everything else (manual commits, the GitHub UI). The Bash checks read the command text, so they are a heuristic: a writing command counts for every path it names (parents of a protected folder included, relative paths resolved from the shell's working folder), a redirect only for its target. A command that writes without naming the path (a script file, a variable) gets through, and CI still catches the result. The hook's rules have unit tests in `scripts/hooks/guard.test.mjs`.
+The hook only acts inside Claude Code sessions; CI is the guard for everything else (manual commits, the GitHub UI). The Bash checks parse the command text (`scripts/hooks/shell.mjs`: quotes, `;`/`&&`/pipes/newlines, `$(…)`, heredocs, `cd`, redirects, `find -delete`, `xargs`) and work out which paths each simple command writes; parents of a protected folder count too. When the targets are unknown (a variable, `xargs`, `find -exec`, Node `fs` calls), every word counts. It is still a heuristic: a script file that writes gets through, and CI still catches the result. The hook's rules have unit tests in `scripts/hooks/guard.test.mjs`.
 
 ## Our code, not the author's
 
