@@ -27,7 +27,7 @@ description: Implement a planned ticket on its own branch with small commits, te
 1. Do the agent's tasks from the plan: write the tests first (they fail now), the scaffolding and the wiring.
 2. Leave the human's parts as stubs with a `TODO(human): <one-line hint>` comment, so the code compiles and the tests fail for the right reason.
 3. Add `## For the human` to the ticket file: each part to write, the file, the tests that cover it, and 1–3 pointers (docs or the learning note) instead of the solution.
-4. Commit, push, set `Status: waiting-for-human-code` and stop.
+4. Commit, push, set `Status: waiting-for-human-code`, post the "waits for your code" Slack message (`docs/workflow.md → Notify the human in Slack`) and stop.
 5. When the human says "continue": read their commits, do not rewrite their code (suggest changes in the review instead, unless a test proves a bug), finish any remaining agent tasks, and hand over to `verify-change`.
 
 ## Quality bar
