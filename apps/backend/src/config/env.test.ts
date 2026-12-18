@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { ConfigModule } from '@nestjs/config';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { configModuleOptions, envSchema, ROOT_ENV_FILE } from './env.js';
 
@@ -47,16 +47,17 @@ describe('configModuleOptions', () => {
     expect(existsSync(join(root, 'pnpm-workspace.yaml'))).toBe(true);
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('stops startup with a message that names the setting and hides its value', async () => {
     const secret = 'sup3r-s3cret-password';
-    const previous = process.env.DATABASE_URL;
-    process.env.DATABASE_URL = `mysql://admin:${secret}@localhost/app`;
-    try {
-      const startup = ConfigModule.forRoot({ ...configModuleOptions, cache: false, ignoreEnvFile: true });
-      await expect(startup).rejects.toThrow(/DATABASE_URL/);
-      await expect(startup).rejects.not.toThrow(new RegExp(secret));
-    } finally {
-      process.env.DATABASE_URL = previous;
-    }
+    vi.stubEnv('DATABASE_URL', `mysql://admin:${secret}@localhost/app`);
+
+    const startup = ConfigModule.forRoot({ ...configModuleOptions, cache: false, ignoreEnvFile: true });
+
+    await expect(startup).rejects.toThrow(/DATABASE_URL/);
+    await expect(startup).rejects.not.toThrow(new RegExp(secret));
   });
 });
