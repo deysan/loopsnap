@@ -35,7 +35,7 @@ Option A: the backend is an ESM app. It is Nest 12's own default, matches the re
 
 ## Consequences
 - `apps/backend/package.json` has `"type": "module"`; relative imports end in `.js`.
-- A new preset `@repo/typescript-config/nestjs.json` extends `base.json` and adds `experimentalDecorators`, `emitDecoratorMetadata` and `strictPropertyInitialization: false`. `verbatimModuleSyntax` stays on: classes used for dependency injection must be imported as values (TypeScript reports a type-only import in a decorated signature as an error).
+- A new preset `@repo/typescript-config/nestjs.json` extends `base.json` and adds only `experimentalDecorators` and `emitDecoratorMetadata` (`strict` stays fully on; we validate with Zod, not class-based DTOs, so `strictPropertyInitialization` need not be relaxed). `verbatimModuleSyntax` stays on: classes used for dependency injection must be imported as values (TypeScript reports a type-only import in a decorated signature as an error).
 - T-9.2 decides how `@repo/trpc` is built with ESM consumers on both sides; the lesson 047 reason for CommonJS no longer applies.
 - Watch in T-6.2: `nestjs-trpc` loaded from ESM (and its exact peer `rxjs` 7.8.1). If its CommonJS build fails there, the ADR for T-6.2 already lists a fallback adapter.
 - Revisit if a required library turns out to work only from CommonJS.
