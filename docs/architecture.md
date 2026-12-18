@@ -21,9 +21,9 @@ pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `
 | Package | Purpose | Since |
 |---|---|---|
 | `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*`. Styling: Tailwind v4 with the theme in `src/app/globals.css`; shadcn/ui components (Base UI) owned in `src/components/ui/`, `cn()` in `src/lib/utils.ts` (hand-written code imports it from `@/lib/utils`; generated `components/ui` files keep the CLI's `from 'cn'`) | T-0.2, T-0.3 |
-| `apps/backend` | NestJS 12 API: Better Auth, tRPC, uploads | planned, T-2.2 |
+| `apps/backend` (`backend`) | NestJS 12 API, an ESM app ([ADR 0002](adr/0002-backend-module-system.md)); code in `src/`, one folder per feature module (`health/`). `main.ts` only bootstraps; `app.setup.ts` holds the HTTP setup shared with tests (global prefix `/api`, shutdown hooks); `config/env.ts` validates the environment with Zod at startup and serves it through a global, typed `ConfigService`. Planned: Better Auth, tRPC, uploads | T-2.2 |
 | `packages/trpc` (`@repo/trpc`) | Shared Zod schemas and the generated `AppRouter` type | planned, T-6.3 |
-| `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json` | T-0.2 |
+| `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json`, `nestjs.json` (base + decorator options) | T-0.2, T-2.2 |
 | `scripts` (`@repo/scripts`) | Repository tooling with Vitest tests: CI guards (`ci/guards.mjs`), the `prepare` script, the Claude Code guard hook (`hooks/guard.mjs`) | T-0.4 |
 | `packages/eslint-config` (`@repo/eslint-config`) | Flat config factories: `base` (typed `typescript-eslint`, turbo env rule, Prettier), `next` (adds `eslint-config-next`) | T-0.2 |
 

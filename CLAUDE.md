@@ -40,11 +40,11 @@ Pin exact versions. Where a current API differs from the course, follow the offi
 Keep this list true. Add each command in the ticket that creates it.
 
 - `pnpm install`: install everything and the git hooks (lefthook: commitlint on `commit-msg`; `scripts/prepare.mjs` skips them in CI, without `.git` and on `--prod` installs). Node version: `.nvmrc` (`nvm use`)
-- `pnpm dev`: run web (3000); the backend (4000) joins in T-2.2
-- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test`: Vitest in `@repo/scripts` and `web`; `web` uses jsdom and Testing Library, tests sit next to the component as `*.test.tsx`; `pnpm --filter web test:watch` for watch mode). `lint` also runs the root task `//#lint:root` (`pnpm lint:root`: root-level config files)
+- `pnpm dev`: run web (3000) and backend (4000, `nest start --watch`, routes under `/api`, `GET /api/health`). The backend reads the root `.env` and exits at startup if a setting is missing or invalid (`apps/backend/src/config/env.ts`); `DATABASE_URL` and `PORT` exported in the shell win over the file (Turbo passes them through to `dev`)
+- `pnpm lint` · `pnpm check-types` · `pnpm test` · `pnpm build`: Turbo runs the script in every package that has it (`test`: Vitest in `@repo/scripts`, `web` and `backend`; `web` uses jsdom and Testing Library, tests sit next to the component as `*.test.tsx`; `backend` unit tests sit next to the code as `*.test.ts`, HTTP tests with supertest in `apps/backend/test/`; `pnpm --filter <app> test:watch` for watch mode). `lint` also runs the root task `//#lint:root` (`pnpm lint:root`: root-level config files)
 - `node scripts/ci/guards.mjs`: run the CI `guards` rules locally against `origin/main`
 - `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
-- `pnpm --filter web <script>`: run one package's script
+- `pnpm --filter web <script>` · `pnpm --filter backend <script>`: run one package's script (backend: `dev`, `build`, `start` runs `dist/main.js`)
 - `pnpm --filter web ui:add <component>`: add a shadcn/ui component with the pinned CLI (component source comes from shadcn's live registry: review the generated diff, then `pnpm format`; `saveExact` keeps new dependencies pinned)
 - `docker compose up -d --wait`: start the local PostgreSQL (`docker-compose.yml`, values from `.env`, a copy of `.env.example`) and wait until it is healthy · `docker compose down`: stop, keep the data · `docker compose down -v`: stop and wipe the data · `docker compose exec db psql -U loopsnap -d loopsnap`: SQL shell. Host port `POSTGRES_PORT` (default 5432). Agents cannot create `.env` (guard): pass `--env-file .env.example` instead
 - Planned, not there yet: `pnpm test:e2e` (T-4.3), `pnpm --filter backend db:generate` · `db:migrate` (T-2.3)
