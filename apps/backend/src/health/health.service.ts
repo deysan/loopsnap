@@ -19,6 +19,22 @@ export interface HealthDownStatus {
   database: 'down';
 }
 
+/**
+ * A log-safe reason for a failed check. Drizzle wraps driver errors in `DrizzleQueryError`,
+ * whose message is only the SQL; the `pg` error sits in `cause`. For `localhost` that cause can
+ * be an `AggregateError` with an empty message (IPv6 and IPv4 both refused), so the `code`
+ * (`ECONNREFUSED`, `28P01`, …) is added. `pg` messages name host and port, never the password.
+ */
+function failureReason(error: unknown): string {
+  let root = error;
+  while (root instanceof Error && root.cause instanceof Error) {
+    root = root.cause;
+  }
+  if (!(root instanceof Error)) return String(root);
+  const code = 'code' in root && typeof root.code === 'string' ? root.code : undefined;
+  return [root.message || root.name, code && `(${code})`].filter(Boolean).join(' ');
+}
+
 @Injectable()
 export class HealthService {
   private readonly logger = new Logger(HealthService.name);
@@ -30,7 +46,7 @@ export class HealthService {
       await withTimeout(this.db.execute(sql`select 1`), HEALTH_TIMEOUT_MS);
       return { status: 'ok', database: 'up' };
     } catch (error) {
-      this.logger.warn(error instanceof Error ? error.message : String(error));
+      this.logger.warn(`Database check failed: ${failureReason(error)}`);
       throw new ServiceUnavailableException({
         status: 'error',
         database: 'down',
