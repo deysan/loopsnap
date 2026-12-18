@@ -23,8 +23,10 @@ services:
       # one level up, not at /var/lib/postgresql/data as for older images.
       - pgdata:/var/lib/postgresql
     healthcheck:
+      # Over TCP, not the socket: on first start the image runs a temporary init server that listens
+      # on the socket only, so a socket check could pass before the real server accepts clients.
       # "$$" leaves the variable to the container's shell, so the check uses the values it runs with.
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 10

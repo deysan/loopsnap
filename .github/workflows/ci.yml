@@ -41,7 +41,7 @@ jobs:
       - name: Start the compose database
         run: docker compose --env-file .env.example up -d --wait --wait-timeout 90
       # From the runner (its preinstalled psql) through the published port, with the example
-      # credentials: the same path the backend will use.
+      # credentials: the same path the backend will use. Keep the URL in step with .env.example.
       - name: Query the compose database
         run: psql 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap' -c 'select version()'
       - name: Stop the compose database
