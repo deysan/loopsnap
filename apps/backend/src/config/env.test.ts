@@ -19,7 +19,11 @@ describe('envSchema', () => {
   });
 
   it('accepts the short postgres:// scheme and coerces PORT from a string', () => {
-    const parsed = envSchema.parse({ DATABASE_URL: 'postgres://u:p@db:5432/app', PORT: '4000', NODE_ENV: 'production' });
+    const parsed = envSchema.parse({
+      DATABASE_URL: 'postgres://u:p@db:5432/app',
+      PORT: '4000',
+      NODE_ENV: 'production',
+    });
     expect(parsed.PORT).toBe(4000);
   });
 
@@ -55,7 +59,11 @@ describe('configModuleOptions', () => {
     const secret = 'sup3r-s3cret-password';
     vi.stubEnv('DATABASE_URL', `mysql://admin:${secret}@localhost/app`);
 
-    const startup = ConfigModule.forRoot({ ...configModuleOptions, cache: false, ignoreEnvFile: true });
+    const startup = ConfigModule.forRoot({
+      ...configModuleOptions,
+      cache: false,
+      ignoreEnvFile: true,
+    });
 
     await expect(startup).rejects.toThrow(/DATABASE_URL/);
     await expect(startup).rejects.not.toThrow(new RegExp(secret));

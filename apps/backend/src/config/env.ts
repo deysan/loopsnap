@@ -11,12 +11,14 @@ import { z } from 'zod';
  */
 export const ROOT_ENV_FILE = resolve(import.meta.dirname, '../../../../.env');
 
-const DATABASE_URL_HINT = 'must be a PostgreSQL connection string like postgresql://user:password@host:5432/db';
+const DATABASE_URL_HINT =
+  'must be a PostgreSQL connection string like postgresql://user:password@host:5432/db';
 
 export const envSchema = z.object({
   DATABASE_URL: z.url({
     protocol: /^postgres(ql)?$/,
-    error: (issue) => (issue.input === undefined ? `is required: ${DATABASE_URL_HINT}` : DATABASE_URL_HINT),
+    error: (issue) =>
+      issue.input === undefined ? `is required: ${DATABASE_URL_HINT}` : DATABASE_URL_HINT,
   }),
   PORT: z.coerce
     .number({ error: 'must be a whole number between 1 and 65535' })
@@ -25,7 +27,9 @@ export const envSchema = z.object({
     .max(65535, { error: 'must be a whole number between 1 and 65535' })
     .default(4000),
   NODE_ENV: z
-    .enum(['development', 'test', 'production'], { error: 'must be development, test or production' })
+    .enum(['development', 'test', 'production'], {
+      error: 'must be development, test or production',
+    })
     .default('development'),
 });
 
