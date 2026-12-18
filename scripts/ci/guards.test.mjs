@@ -5,7 +5,14 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { diffChanges, findViolations, formatAnnotation, parseNameStatus } from './guards.mjs';
+import {
+  diffChanges,
+  findViolations,
+  formatAnnotation,
+  MIGRATION_JOURNAL,
+  parseNameStatus,
+  readJournalVersions,
+} from './guards.mjs';
 
 /** @param {Partial<Parameters<typeof findViolations>[0]>} input */
 function rules(input) {
@@ -105,6 +112,65 @@ describe('findViolations', () => {
         rules({ changes: [{ status: 'R', path: migration, oldPath: 'tmp/0001.sql' }] }),
       ).toEqual([]);
     });
+
+    describe('the journal', () => {
+      const entry = (idx, tag) => ({ idx, version: '7', when: 1000 + idx, tag, breakpoints: true });
+      const journalText = (entries, extra = {}) =>
+        JSON.stringify({ version: '7', dialect: 'postgresql', entries, ...extra });
+      const empty = journalText([]);
+      const one = journalText([entry(0, '0000_auth_tables')]);
+      const two = journalText([entry(0, '0000_auth_tables'), entry(1, '0001_posts')]);
+      const journalRules = (base, head) =>
+        rules({ changes: [modify(MIGRATION_JOURNAL)], journal: { base, head } });
+
+      it.each([
+        ['the first entry', empty, one],
+        ['a later entry', one, two],
+      ])('allows appending %s', (_name, base, head) => {
+        expect(journalRules(base, head)).toEqual([]);
+      });
+
+      it.each([
+        ['an existing entry changed', one, journalText([entry(0, '0000_renamed')])],
+        ['an entry removed', two, one],
+        [
+          'entries reordered',
+          two,
+          journalText([entry(1, '0001_posts'), entry(0, '0000_auth_tables')]),
+        ],
+        [
+          'another field changed',
+          one,
+          journalText([entry(0, '0000_auth_tables')], { dialect: 'mysql' }),
+        ],
+        ['entries no longer an array', one, journalText({})],
+        ['invalid JSON', one, '{'],
+      ])('rejects %s', (_name, base, head) => {
+        expect(journalRules(base, head)).toEqual(['migration-changed']);
+      });
+
+      it('rejects a journal change when its versions are unknown', () => {
+        expect(rules({ changes: [modify(MIGRATION_JOURNAL)] })).toEqual(['migration-changed']);
+      });
+
+      it.each(['D', 'T'])('rejects status %s on the journal', (status) => {
+        expect(
+          rules({
+            changes: [{ status, path: MIGRATION_JOURNAL }],
+            journal: { base: empty, head: one },
+          }),
+        ).toEqual(['migration-changed']);
+      });
+
+      it('still rejects other files under meta/, such as snapshots', () => {
+        expect(
+          rules({
+            changes: [modify('apps/backend/drizzle/meta/0000_snapshot.json')],
+            journal: { base: empty, head: one },
+          }),
+        ).toEqual(['migration-changed']);
+      });
+    });
   });
 
   describe('env files', () => {
@@ -201,6 +267,42 @@ describe('diffChanges (real git)', () => {
     expect(
       findViolations({ changes, headRef: 'feat/x', workspaceYaml: '' }).map((v) => v.rule),
     ).toEqual(['acceptance-mixed', 'acceptance-branch', 'migration-changed', 'env-file']);
+  });
+
+  it('reads the journal at the merge base and at HEAD, so an append passes', () => {
+    root = mkdtempSync(join(tmpdir(), 'guards-'));
+    writeFileSync(join(root, 'gitconfig'), '');
+    repo = join(root, 'repo');
+    mkdirSync(repo);
+    const base = '{"version":"7","dialect":"postgresql","entries":[]}\n';
+    const head =
+      '{"version":"7","dialect":"postgresql","entries":[{"idx":0,"tag":"0000_auth_tables"}]}\n';
+    git('init', '-q', '-b', 'main');
+    write(MIGRATION_JOURNAL, base);
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('switch', '-q', '-c', 'feat/x');
+    write(MIGRATION_JOURNAL, head);
+    write('apps/backend/drizzle/0000_auth_tables.sql', 'select 1;\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'migration');
+    // main moves on after the branch: the merge base, not main's tip, is the comparison point.
+    git('switch', '-q', 'main');
+    write('README.md');
+    git('add', '.');
+    git('commit', '-q', '-m', 'later');
+    git('switch', '-q', 'feat/x');
+
+    const journal = readJournalVersions('main', repo);
+    expect(journal).toEqual({ base, head });
+    expect(
+      findViolations({
+        changes: diffChanges('main', repo),
+        headRef: 'feat/x',
+        workspaceYaml: '',
+        journal,
+      }),
+    ).toEqual([]);
   });
 });
 
