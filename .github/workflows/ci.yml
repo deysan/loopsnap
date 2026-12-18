@@ -37,6 +37,16 @@ jobs:
             turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             turbo-${{ runner.os }}-
       - run: pnpm format:check
+      # The local database from docker-compose.yml starts from the example values and answers a query.
+      - name: Start the compose database
+        run: docker compose --env-file .env.example up -d --wait --wait-timeout 90
+      # From the runner (its preinstalled psql) through the published port, with the example
+      # credentials: the same path the backend will use.
+      - name: Query the compose database
+        run: psql 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap' -c 'select version()'
+      - name: Stop the compose database
+        if: always()
+        run: docker compose --env-file .env.example down -v
       - run: pnpm turbo run lint check-types test build
 
   guards:
