@@ -12,3 +12,12 @@ saveExact: true
 allowBuilds:
   # Its postinstall only installs git hooks; the root `prepare` script does that.
   lefthook: false
+  # drizzle-kit: esbuild's postinstall only checks its binary, which comes from the
+  # platform-specific optional dependency (@esbuild/<os>-<arch>) anyway.
+  esbuild: false
+  # Testcontainers (through docker-modem → ssh2): optional native speed-ups for SSH Docker hosts,
+  # which we do not use; ssh2 falls back to pure JavaScript.
+  cpu-features: false
+  ssh2: false
+  # Testcontainers (through gRPC): the postinstall only prints a version warning.
+  protobufjs: false
