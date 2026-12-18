@@ -144,6 +144,7 @@ Tickets: T-3.2
 - Then the request is refused with a 4xx error that says the origin is not allowed (not 500)
 - And no user is created and no session cookie is set
 - And the same request from the trusted origin `http://localhost:3000` succeeds
+- And a request with no `Origin` header and no cookies (for example plain `curl`) is not refused for its origin: the check is meant for browsers
 
 ### A3.15 Auth works end to end in CI
 Tickets: T-3.2
