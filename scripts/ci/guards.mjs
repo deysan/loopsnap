@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const ACCEPTANCE_DIR = 'e2e/acceptance/';
 const MIGRATIONS_DIR = 'apps/backend/drizzle/';
+/** drizzle-kit appends one entry here per new migration, so it may grow but never change. */
+export const MIGRATION_JOURNAL = `${MIGRATIONS_DIR}meta/_journal.json`;
 const TEST_BRANCH_PREFIX = 'test/';
 const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
 
@@ -22,7 +24,29 @@ const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
  *   `status` is the first letter of git's status (A, M, D, R, C, T); for R and C,
  *   `oldPath` is the source and `path` the destination.
  * @typedef {{ rule: string, path?: string, message: string }} Violation
+ * @typedef {{ base: string, head: string }} JournalVersions
+ *   The migration journal's text at the merge base and at HEAD.
  */
+
+/**
+ * True when `head` only appends entries to `base`: every other field is unchanged and the
+ * base entries are an unchanged prefix of the head entries. Anything unparsable is false.
+ * @param {JournalVersions} journal
+ */
+export function isJournalAppend({ base, head }) {
+  try {
+    const { entries: baseEntries, ...baseRest } = JSON.parse(base);
+    const { entries: headEntries, ...headRest } = JSON.parse(head);
+    if (!Array.isArray(baseEntries) || !Array.isArray(headEntries)) return false;
+    if (JSON.stringify(baseRest) !== JSON.stringify(headRest)) return false;
+    if (headEntries.length < baseEntries.length) return false;
+    return baseEntries.every(
+      (entry, i) => JSON.stringify(entry) === JSON.stringify(headEntries[i]),
+    );
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Parses `git diff --name-status -z -M` output. With -z, git prints paths verbatim
@@ -78,10 +102,11 @@ function isEnvFile(path) {
 }
 
 /**
- * @param {{ changes: Change[], headRef: string, workspaceYaml: string }} input
+ * @param {{ changes: Change[], headRef: string, workspaceYaml: string, journal?: JournalVersions }} input
+ *   `journal` is needed only when the diff modifies the migration journal.
  * @returns {Violation[]}
  */
-export function findViolations({ changes, headRef, workspaceYaml }) {
+export function findViolations({ changes, headRef, workspaceYaml, journal }) {
   /** @type {Violation[]} */
   const violations = [];
   const touched = changes.flatMap((c) => (c.oldPath ? [c.oldPath, c.path] : [c.path]));
@@ -109,7 +134,12 @@ export function findViolations({ changes, headRef, workspaceYaml }) {
     const merged =
       (['M', 'D', 'T'].includes(change.status) && change.path.startsWith(MIGRATIONS_DIR)) ||
       (change.status === 'R' && change.oldPath?.startsWith(MIGRATIONS_DIR));
-    if (merged) {
+    const journalAppend =
+      change.status === 'M' &&
+      change.path === MIGRATION_JOURNAL &&
+      journal !== undefined &&
+      isJournalAppend(journal);
+    if (merged && !journalAppend) {
       const path = change.oldPath ?? change.path;
       violations.push({
         rule: 'migration-changed',
@@ -156,13 +186,30 @@ export function diffChanges(baseRef, cwd) {
   return parseNameStatus(git(['diff', '--name-status', '-z', '-M', `${baseRef}...HEAD`], cwd));
 }
 
+/**
+ * The migration journal at the merge base (what the PR's diff compares against) and at HEAD.
+ * @param {string} baseRef
+ * @param {string} [cwd]
+ * @returns {JournalVersions}
+ */
+export function readJournalVersions(baseRef, cwd) {
+  const mergeBase = git(['merge-base', baseRef, 'HEAD'], cwd).trim();
+  return {
+    base: git(['show', `${mergeBase}:${MIGRATION_JOURNAL}`], cwd),
+    head: git(['show', `HEAD:${MIGRATION_JOURNAL}`], cwd),
+  };
+}
+
 function main() {
   const baseRef = process.env.GUARDS_BASE_REF || 'main';
   const headRef = process.env.GUARDS_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
   const changes = diffChanges(`origin/${baseRef}`);
   const workspaceYaml = readFileSync('pnpm-workspace.yaml', 'utf8');
+  const journal = changes.some((c) => c.status === 'M' && c.path === MIGRATION_JOURNAL)
+    ? readJournalVersions(`origin/${baseRef}`)
+    : undefined;
 
-  const violations = findViolations({ changes, headRef, workspaceYaml });
+  const violations = findViolations({ changes, headRef, workspaceYaml, journal });
   if (violations.length === 0) {
     process.stdout.write(
       `guards: ${changes.length} changed file(s) against origin/${baseRef}, no violations\n`,
