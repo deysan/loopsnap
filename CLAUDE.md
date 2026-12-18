@@ -46,7 +46,8 @@ Keep this list true. Add each command in the ticket that creates it.
 - `pnpm format` · `pnpm format:check`: Prettier (Markdown is not formatted)
 - `pnpm --filter web <script>`: run one package's script
 - `pnpm --filter web ui:add <component>`: add a shadcn/ui component with the pinned CLI (component source comes from shadcn's live registry: review the generated diff, then `pnpm format`; `saveExact` keeps new dependencies pinned)
-- Planned, not there yet: `docker compose up -d` (T-2.1), `pnpm test:e2e` (T-4.3), `pnpm --filter backend db:generate` · `db:migrate` (T-2.3)
+- `docker compose up -d --wait`: start the local PostgreSQL (`docker-compose.yml`, values from `.env`, a copy of `.env.example`) and wait until it is healthy · `docker compose down`: stop, keep the data · `docker compose down -v`: stop and wipe the data · `docker compose exec db psql -U loopsnap -d loopsnap`: SQL shell. Host port `POSTGRES_PORT` (default 5432). Agents cannot create `.env` (guard): pass `--env-file .env.example` instead
+- Planned, not there yet: `pnpm test:e2e` (T-4.3), `pnpm --filter backend db:generate` · `db:migrate` (T-2.3)
 
 ## How work is done
 

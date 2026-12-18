@@ -8,10 +8,16 @@ Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turbo
 
 Needs Node.js 26 (`nvm use` reads `.nvmrc`) and pnpm 12 (`npm install -g pnpm@12.29.0`; Node 25+ no longer ships Corepack).
 
+The local database runs in Docker, so you also need Docker with Compose v2 (Docker Desktop or Docker Engine). No local PostgreSQL install is needed.
+
 ```sh
-pnpm install   # dependencies and git hooks
-pnpm dev       # web app on http://localhost:3000
+cp .env.example .env           # dev-only defaults; works as is
+docker compose up -d --wait    # PostgreSQL 18 on localhost:5432, waits until healthy
+pnpm install                   # dependencies and git hooks
+pnpm dev                       # web app on http://localhost:3000
 pnpm build && pnpm lint && pnpm check-types
 ```
+
+`docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
 
 > Work in progress. See `docs/roadmap.md` and `docs/progress.md`. This README is rewritten in ticket T-P.1.
