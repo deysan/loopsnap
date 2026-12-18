@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -68,5 +70,55 @@ describe('auth over HTTP', () => {
     const response = await request(app.getHttpServer()).get('/api/auth/does-not-exist');
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe('auth with a real session', () => {
+  const origin = 'http://localhost:3000';
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    app = await createApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('a session cookie from sign-up opens GET /api/me with only id, name and email', async () => {
+    const email = `ada+${randomUUID()}@example.com`;
+    const signUp = await request(app.getHttpServer())
+      .post('/api/auth/sign-up/email')
+      .set('Origin', origin)
+      .send({ name: 'Ada Lovelace', email, password: 'password123' });
+
+    expect(signUp.status).toBe(200);
+    const cookies = signUp.get('Set-Cookie') ?? [];
+    const session = cookies.find((cookie) => cookie.startsWith('better-auth.session_token='));
+    expect(session).toMatch(/HttpOnly/i);
+    expect(session).toMatch(/SameSite=Lax/i);
+
+    const me = await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', session?.split(';')[0] ?? '');
+
+    expect(me.status).toBe(200);
+    const { user } = signUp.body as { user: { id: string } };
+    expect(me.body).toStrictEqual({ id: user.id, name: 'Ada Lovelace', email });
+  });
+
+  it('allows credentialed CORS from the web app only', async () => {
+    const allowed = await request(app.getHttpServer())
+      .options('/api/me')
+      .set('Origin', origin)
+      .set('Access-Control-Request-Method', 'GET');
+    expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+
+    const refused = await request(app.getHttpServer())
+      .options('/api/me')
+      .set('Origin', 'http://evil.example')
+      .set('Access-Control-Request-Method', 'GET');
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

@@ -17,6 +17,10 @@ const HTTP_URL = /^https?$/;
 const MIN_SECRET_LENGTH = 32;
 const SECRET_HINT = `must be a random string of at least ${MIN_SECRET_LENGTH} characters (e.g. openssl rand -base64 32)`;
 
+const HTTPS_IN_PRODUCTION = 'must use https:// in production';
+/** Prefixes of the secrets committed in the example env file and the test config. */
+const PUBLIC_SECRET_PREFIXES = ['dev-only', 'test-only'];
+
 export const envSchema = z
   .object({
     DATABASE_URL: databaseUrlSchema,
@@ -56,11 +60,26 @@ export const envSchema = z
       .optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === 'production' && env.BETTER_AUTH_URL === undefined) {
+    if (env.NODE_ENV !== 'production') return;
+    if (env.BETTER_AUTH_URL === undefined) {
       ctx.addIssue({
         code: 'custom',
         path: ['BETTER_AUTH_URL'],
         message: 'is required in production: the public address of the backend',
+      });
+    } else if (!env.BETTER_AUTH_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['BETTER_AUTH_URL'], message: HTTPS_IN_PRODUCTION });
+    }
+    // Secure cookies (production) never travel back from a plain-http page.
+    if (!env.UI_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['UI_URL'], message: HTTPS_IN_PRODUCTION });
+    }
+    // The example and test secrets are public: anyone could forge session cookies with them.
+    if (PUBLIC_SECRET_PREFIXES.some((prefix) => env.BETTER_AUTH_SECRET.startsWith(prefix))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BETTER_AUTH_SECRET'],
+        message: 'is a public example value: generate a new one for production',
       });
     }
   })

@@ -24,7 +24,8 @@ export function createAuth(db: Database, env: AuthEnv) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     basePath: AUTH_BASE_PATH,
-    // Browser requests that change state must come from the web app.
+    // Browser requests that change state must come from the web app. The Nest adapter also turns
+    // this list into app-wide credentialed CORS (all routes; methods GET, POST, PUT, DELETE).
     trustedOrigins: [env.UI_URL],
     emailAndPassword: { enabled: true },
     advanced: { useSecureCookies: env.NODE_ENV === 'production' },

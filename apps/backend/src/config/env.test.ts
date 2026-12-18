@@ -34,6 +34,8 @@ describe('envSchema', () => {
       PORT: '4000',
       NODE_ENV: 'production',
       BETTER_AUTH_URL: 'https://api.example.com',
+      BETTER_AUTH_SECRET: 'a-real-random-production-secret-0123456789',
+      UI_URL: 'https://loopsnap.example',
     });
     expect(parsed.PORT).toBe(4000);
   });
@@ -84,8 +86,40 @@ describe('envSchema', () => {
     ).toBe('http://127.0.0.1:4000');
   });
 
-  it('requires BETTER_AUTH_URL in production', () => {
-    expect(issuePaths({ ...valid, NODE_ENV: 'production' })).toEqual(['BETTER_AUTH_URL']);
+  describe('in production', () => {
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      BETTER_AUTH_SECRET: 'a-real-random-production-secret-0123456789',
+      BETTER_AUTH_URL: 'https://api.loopsnap.example',
+      UI_URL: 'https://loopsnap.example',
+    };
+
+    it('accepts https addresses and a private secret', () => {
+      expect(issuePaths(production)).toEqual([]);
+    });
+
+    it('requires BETTER_AUTH_URL', () => {
+      expect(issuePaths({ ...production, BETTER_AUTH_URL: undefined })).toEqual([
+        'BETTER_AUTH_URL',
+      ]);
+    });
+
+    it.each(['BETTER_AUTH_URL', 'UI_URL'])('requires https for %s', (key) => {
+      expect(issuePaths({ ...production, [key]: 'http://loopsnap.example' })).toEqual([key]);
+    });
+
+    it.each(['dev-only-secret-change-me-0123456789abcdef', 'test-only-secret-0123456789abcdef'])(
+      'rejects the public example secret %s without echoing it',
+      (secret) => {
+        const result = envSchema.safeParse({ ...production, BETTER_AUTH_SECRET: secret });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([
+          'BETTER_AUTH_SECRET',
+        ]);
+        expect(JSON.stringify(result.error?.issues)).not.toContain(secret);
+      },
+    );
   });
 
   it('rejects a BETTER_AUTH_URL that is not http(s)', () => {
