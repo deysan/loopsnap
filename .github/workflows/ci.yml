@@ -44,6 +44,25 @@ jobs:
       # credentials: the same path the backend will use. Keep the URL in step with .env.example.
       - name: Query the compose database
         run: psql 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap' -c 'select version()'
+      # The committed migrations apply to a fresh database, and a second run changes nothing.
+      - name: Apply migrations twice
+        env:
+          DATABASE_URL: postgresql://loopsnap:loopsnap@localhost:5432/loopsnap
+        run: |
+          pnpm --filter backend db:migrate
+          pnpm --filter backend db:migrate
+      # The schema in code and the committed migrations agree: generating writes nothing.
+      - name: Check migrations match the schema
+        env:
+          DATABASE_URL: postgresql://loopsnap:loopsnap@localhost:5432/loopsnap
+        run: |
+          pnpm --filter backend db:generate
+          drift="$(git status --porcelain -- apps/backend/drizzle)"
+          if [ -n "$drift" ]; then
+            echo "::error::db:generate changed apps/backend/drizzle. Run it locally and commit the migration."
+            echo "$drift"
+            exit 1
+          fi
       - name: Stop the compose database
         if: always()
         run: docker compose --env-file .env.example down -v
