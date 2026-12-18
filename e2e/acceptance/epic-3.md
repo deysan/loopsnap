@@ -4,7 +4,7 @@ Holdout set for Epic 3 (T-3.1, T-3.2). Written from the course (lessons 014–01
 
 Scope: this epic has no new screens (the forms are connected in Epic 4). As in Epic 2, the "user" is a developer who runs the stack and talks to the backend with plain HTTP requests (`curl`, an API client, or Playwright's request API), and sees status codes, response bodies and cookies. The auth endpoints are the standard email-and-password endpoints of the auth library, served under `/api/auth` on the backend: sign up, sign in, get the current session, sign out, and an "is auth up" check.
 
-Wording: "the backend" is the API server on `http://localhost:4000`; "the database" is the local PostgreSQL from Epic 2. "A trusted origin" means a request that carries the web app's address (`http://localhost:3000`) as its `Origin` header, as a browser on the web app would send it. "A private route" is any backend route that is not marked public; the health route and the auth endpoints are public. Response bodies and messages are described by meaning, not by exact wording. Where the course and the roadmap differ (port 3001, a stub test route), the roadmap and Epic 2 win.
+Wording: "the backend" is the API server on `http://localhost:4000`; "the database" is the local PostgreSQL from Epic 2. "A trusted origin" means a request that carries the web app's address (`http://localhost:3000`) as its `Origin` header, as a browser on the web app would send it. "A private route" is any backend route that is not marked public; the health route and the auth endpoints are public. Epic 3 keeps one small private route, `GET /api/me`, which answers with the signed-in user (the human's decision on this PR; the course used a throwaway test route instead). Response bodies and messages are described by meaning, not by exact wording. Where the course and the roadmap differ (port 3001), the roadmap and Epic 2 win.
 
 Test data: each scenario uses its own fresh email (for example `ada+<random>@example.com`), so scenarios do not depend on each other or on order.
 
@@ -21,10 +21,10 @@ Tickets: T-3.1
 ### A3.2 Routes are private by default
 Tickets: T-3.1
 
-- Given the backend is running, and it serves at least one private route (a route that is neither the health route nor an auth endpoint)
-- When the developer requests that route without a session cookie
+- Given the backend is running
+- When the developer requests `GET /api/me` without a session cookie
 - Then the response status is 401, with a short JSON error and no stack trace
-- When they request it with a made-up session cookie (a random value in the auth cookie's name)
+- When they request `GET /api/me` with a made-up session cookie (a random value in the auth cookie's name)
 - Then the response status is 401 as well: the cookie is checked, not only looked for
 - And `GET /api/does-not-exist` still returns 404, not 401, as in A2.5
 
@@ -111,9 +111,9 @@ Tickets: T-3.2
 ### A3.11 A valid session opens private routes
 Tickets: T-3.2
 
-- Given a backend that serves a private route (as in A3.2) and a developer who holds a valid session cookie
-- When they request that route with the cookie
-- Then the request is not refused with 401
+- Given a developer who holds a valid session cookie for a user who signed up as `Ada Lovelace`
+- When they request `GET /api/me` with the cookie
+- Then the response status is 200 and the body describes that user (name and email), with no password or password hash
 - When they request it again without the cookie
 - Then the response status is 401
 
@@ -125,7 +125,7 @@ Tickets: T-3.2
 - Then the response status is 200 and the response clears the session cookie
 - When they ask for the current session again, sending the old cookie value on purpose
 - Then the backend reports no session: the old cookie no longer works
-- And private routes answer 401 with the old cookie
+- And `GET /api/me` answers 401 with the old cookie
 
 ### A3.13 Deleting a session in the database signs the user out
 Tickets: T-3.2
@@ -133,7 +133,7 @@ Tickets: T-3.2
 - Given a developer who holds a valid session cookie
 - When they delete that session's row in the database (for example with `psql`)
 - Then asking for the current session with the cookie reports no session
-- And private routes answer 401 with that cookie
+- And `GET /api/me` answers 401 with that cookie
 - And the user account itself still exists and can sign in again
 
 ### A3.14 Requests from an untrusted origin are refused
