@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import type { ConfigModuleOptions } from '@nestjs/config';
 import { z } from 'zod';
 
+import { databaseUrlSchema } from './database-url.js';
+
 /**
  * The repo-root env file shared with Docker Compose (T-2.1). Resolved from this module's
  * folder, which sits at the same depth in `src/config` and `dist/config`, so it does not
@@ -11,15 +13,8 @@ import { z } from 'zod';
  */
 export const ROOT_ENV_FILE = resolve(import.meta.dirname, '../../../../.env');
 
-const DATABASE_URL_HINT =
-  'must be a PostgreSQL connection string like postgresql://user:password@host:5432/db';
-
 export const envSchema = z.object({
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: (issue) =>
-      issue.input === undefined ? `is required: ${DATABASE_URL_HINT}` : DATABASE_URL_HINT,
-  }),
+  DATABASE_URL: databaseUrlSchema,
   PORT: z.coerce
     .number({ error: 'must be a whole number between 1 and 65535' })
     .int({ error: 'must be a whole number between 1 and 65535' })

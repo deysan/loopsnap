@@ -422,7 +422,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered.
 
 ### T-15.3 Performance and data
-- `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket.
+- `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
 
 ### T-15.4 Observability
 - Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.

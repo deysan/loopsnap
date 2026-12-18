@@ -1,0 +1,8 @@
+/**
+ * The single list of database tables. Every feature schema is re-exported from here, and both
+ * the app (`drizzle(pool, { schema })`) and drizzle-kit (`drizzle.config.ts`) read this file,
+ * so a table can never be migrated without the typed query API knowing it, or the other way round.
+ *
+ * Empty until the first tables arrive (T-3.2), e.g. `export * from '../auth/auth.schema.js';`.
+ */
+export {};

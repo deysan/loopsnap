@@ -9,12 +9,12 @@ describe('HealthController', () => {
   it('returns what the injected HealthService reports', async () => {
     // A stub in place of the real service proves the controller gets it through DI,
     // which also needs decorator metadata to work under Vitest.
-    const reported: HealthStatus = { status: 'ok' };
+    const reported: HealthStatus = { status: 'ok', database: 'up' };
     const moduleRef = await Test.createTestingModule({ imports: [HealthModule] })
       .overrideProvider(HealthService)
-      .useValue({ check: () => reported })
+      .useValue({ check: () => Promise.resolve(reported) })
       .compile();
 
-    expect(moduleRef.get(HealthController).check()).toBe(reported);
+    await expect(moduleRef.get(HealthController).check()).resolves.toBe(reported);
   });
 });
