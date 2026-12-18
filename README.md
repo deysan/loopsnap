@@ -14,9 +14,11 @@ The local database runs in Docker, so you also need Docker with Compose v2 (Dock
 cp .env.example .env           # dev-only defaults; works as is
 docker compose up -d --wait    # PostgreSQL 18 on localhost:5432, waits until healthy
 pnpm install                   # dependencies and git hooks
-pnpm dev                       # web app on http://localhost:3000
+pnpm dev                       # web on http://localhost:3000, API on http://localhost:4000/api
 pnpm build && pnpm lint && pnpm check-types
 ```
+
+`curl http://localhost:4000/api/health` answers `{"status":"ok"}`. The backend checks its settings at startup and refuses to start, naming the variable, if `DATABASE_URL` is missing or invalid.
 
 `docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
 

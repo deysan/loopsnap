@@ -97,7 +97,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 ### T-2.2 NestJS app in the monorepo · you build
 - **Lessons**: 012 NestJS Init
 - **Reference**: `apps/backend/package.json`, `nest-cli.json`, `tsconfig*.json`, `src/main.ts`, `src/app.module.ts`, `src/app.controller.ts`
-- **Build**: `apps/backend` with NestJS 12, `ConfigModule`, global prefix `/api`, root health route, port 3001, Vitest, Turbo tasks. ADR: ESM or CommonJS app (check that Better Auth, Drizzle and the tRPC adapter work with the choice).
+- **Build**: `apps/backend` with NestJS 12, `ConfigModule`, global prefix `/api`, root health route, port 4000, Vitest, Turbo tasks. ADR: ESM or CommonJS app (check that Better Auth, Drizzle and the tRPC adapter work with the choice).
 - **Learn**: modules, providers and dependency injection; decorators; the request lifecycle (middleware → guards → interceptors → pipes → handler).
 - **Commercial bar**: env validation with Zod at startup (fail fast with a clear message); `GET /api/health` that pings the DB (after T-2.3).
 - **Follow-up of T-0.2**: `@repo/typescript-config/base.json` sets `verbatimModuleSyntax`, which breaks CommonJS packages. A CommonJS backend needs a Nest preset with it turned off and the decorator options on (`experimentalDecorators`, `emitDecoratorMetadata`).
