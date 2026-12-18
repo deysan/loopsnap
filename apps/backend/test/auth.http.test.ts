@@ -47,13 +47,16 @@ describe('auth over HTTP', () => {
     ['a made-up token', 'better-auth.session_token=made-up-token'],
     ['a made-up signed token', 'better-auth.session_token=abc.c2lnbmF0dXJl'],
     ['the secure cookie name over plain HTTP', '__Secure-better-auth.session_token=abc.def'],
-  ])('GET /api/me with %s is 401: the cookie is checked, not only looked for', async (_n, cookie) => {
-    const response = await request(app.getHttpServer()).get('/api/me').set('Cookie', cookie);
+  ])(
+    'GET /api/me with %s is 401: the cookie is checked, not only looked for',
+    async (_n, cookie) => {
+      const response = await request(app.getHttpServer()).get('/api/me').set('Cookie', cookie);
 
-    expect(response.status).toBe(401);
-    expect(response.type).toBe('application/json');
-    expectNoInternals(response.text);
-  });
+      expect(response.status).toBe(401);
+      expect(response.type).toBe('application/json');
+      expectNoInternals(response.text);
+    },
+  );
 
   it('an unknown /api route is still 404, not 401', async () => {
     const response = await request(app.getHttpServer()).get('/api/does-not-exist');
