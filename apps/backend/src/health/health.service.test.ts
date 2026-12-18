@@ -1,5 +1,6 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { DATABASE } from '../database/database.tokens.js';
@@ -42,12 +43,27 @@ describe('HealthService', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('answers 503 and logs the reason when the query fails', async () => {
-    const service = await serviceWith(() => Promise.reject(new Error('connect ECONNREFUSED')));
+  it('answers 503 and logs the driver reason when the query fails', async () => {
+    // The shape the real stack produces: Drizzle wraps the pg error (message: only the SQL),
+    // and for `localhost` Node's connect error is an AggregateError with an empty message.
+    const refused = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
+    const service = await serviceWith(() =>
+      Promise.reject(new DrizzleQueryError('select 1', [], refused)),
+    );
 
     await expectDown(service.check());
     expect(warn).toHaveBeenCalledOnce();
     expect(String(warn.mock.calls[0]?.[0])).toContain('ECONNREFUSED');
+  });
+
+  it('logs the message of the underlying error when it has one', async () => {
+    const cause = new Error('password authentication failed for user "loopsnap"');
+    const service = await serviceWith(() =>
+      Promise.reject(new DrizzleQueryError('select 1', [], cause)),
+    );
+
+    await expectDown(service.check());
+    expect(String(warn.mock.calls[0]?.[0])).toContain('password authentication failed');
   });
 
   it('answers 503 once the timeout passes when the database does not answer', async () => {
