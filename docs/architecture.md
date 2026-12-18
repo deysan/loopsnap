@@ -43,7 +43,7 @@ All three are required checks in the `main` ruleset. Actions are pinned to commi
 ## Environments
 | Env | Web | API | DB | Media |
 |---|---|---|---|---|
-| local | localhost:3000 | localhost:3001 | Docker Postgres | `./uploads` |
+| local | localhost:3000 | localhost:4000 | Docker Postgres | `./uploads` |
 
 ## Decisions
 See `docs/adr/`.

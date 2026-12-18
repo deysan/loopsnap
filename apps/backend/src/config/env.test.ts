@@ -15,7 +15,7 @@ function issuePaths(input: Record<string, unknown>): string[] {
 
 describe('envSchema', () => {
   it('accepts the example values and fills in defaults', () => {
-    expect(envSchema.parse(valid)).toEqual({ ...valid, PORT: 3001, NODE_ENV: 'development' });
+    expect(envSchema.parse(valid)).toEqual({ ...valid, PORT: 4000, NODE_ENV: 'development' });
   });
 
   it('accepts the short postgres:// scheme and coerces PORT from a string', () => {
@@ -31,7 +31,7 @@ describe('envSchema', () => {
     expect(issuePaths(input)).toEqual(['DATABASE_URL']);
   });
 
-  it.each(['abc', '0', '70000', '3001.5'])('rejects PORT=%s', (port) => {
+  it.each(['abc', '0', '70000', '4000.5'])('rejects PORT=%s', (port) => {
     expect(issuePaths({ ...valid, PORT: port })).toEqual(['PORT']);
   });
 

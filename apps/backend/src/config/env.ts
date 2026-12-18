@@ -23,7 +23,7 @@ export const envSchema = z.object({
     .int({ error: 'must be a whole number between 1 and 65535' })
     .min(1, { error: 'must be a whole number between 1 and 65535' })
     .max(65535, { error: 'must be a whole number between 1 and 65535' })
-    .default(3001),
+    .default(4000),
   NODE_ENV: z
     .enum(['development', 'test', 'production'], { error: 'must be development, test or production' })
     .default('development'),
