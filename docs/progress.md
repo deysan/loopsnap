@@ -15,7 +15,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 1 | T-1.2 | Form primitives | shipped | [#13](https://github.com/deysan/loopsnap/pull/13) |
 | Epic 1 | T-1.3 | Signup and login forms | shipped | [#14](https://github.com/deysan/loopsnap/pull/14) |
 | Epic 2 | T-2.1 | PostgreSQL with Docker Compose | shipped | [#17](https://github.com/deysan/loopsnap/pull/17) |
-| Epic 2 | T-2.2 | NestJS app in the monorepo | analyzing | |
+| Epic 2 | T-2.2 | NestJS app in the monorepo | planned | |
 | Epic 2 | T-2.3 | Drizzle ORM and DatabaseModule | todo | |
 | Epic 3 | T-3.1 | Better Auth in NestJS | todo | |
 | Epic 3 | T-3.2 | Auth schema and migrations | todo | |
