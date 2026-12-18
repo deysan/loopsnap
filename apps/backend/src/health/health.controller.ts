@@ -1,12 +1,13 @@
-import { NotImplementedException } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 
-import type { HealthStatus } from './health.service.js';
+import { HealthService, type HealthStatus } from './health.service.js';
 
-// TODO(human): mark this class as a controller for the `health` path (the global `api` prefix is added in app.setup.ts).
-// TODO(human): ask Nest for a HealthService through the constructor (import it as a value, not `import type`).
+@Controller('health')
 export class HealthController {
-  // TODO(human): answer GET requests and return what the service reports.
+  constructor(private readonly healthService: HealthService) {}
+
+  @Get()
   check(): HealthStatus {
-    throw new NotImplementedException();
+    return this.healthService.check();
   }
 }
