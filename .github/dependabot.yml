@@ -34,3 +34,18 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # A new PostgreSQL major changes the data layout and must match the production database:
+      # upgrade it in its own ticket, not through a routine bump.
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
