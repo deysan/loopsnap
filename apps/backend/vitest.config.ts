@@ -9,6 +9,9 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap',
+      BETTER_AUTH_SECRET: 'test-only-secret-never-use-it-anywhere',
+      UI_URL: 'http://localhost:3000',
+      BETTER_AUTH_URL: 'http://localhost:4000',
     },
     projects: [
       {

@@ -1,30 +1,11 @@
 import { createServer } from 'node:net';
 
 import { type INestApplication, Logger } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/app.setup.js';
-import { createPool } from '../src/database/database.pool.js';
-import { DATABASE_POOL } from '../src/database/database.tokens.js';
-
-/** The app as `main.ts` builds it, optionally with the pool swapped out. */
-async function createApp(databaseUrl?: string): Promise<INestApplication<App>> {
-  let builder = Test.createTestingModule({ imports: [AppModule] });
-  if (databaseUrl !== undefined) {
-    builder = builder
-      .overrideProvider(DATABASE_POOL)
-      .useFactory({ factory: () => createPool(databaseUrl, new Logger('TestPool')) });
-  }
-  const moduleRef = await builder.compile();
-  const app = configureApp(
-    moduleRef.createNestApplication<INestApplication<App>>({ logger: false }),
-  );
-  return app.init();
-}
+import { createApp } from './support/app.js';
 
 /** A localhost port with nothing listening on it: connections are refused at once. */
 async function closedPort(): Promise<number> {

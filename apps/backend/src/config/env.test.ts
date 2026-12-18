@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { configModuleOptions, envSchema, ROOT_ENV_FILE } from './env.js';
 
-const valid = { DATABASE_URL: 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap' };
+const valid = {
+  DATABASE_URL: 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap',
+  BETTER_AUTH_SECRET: 'test-only-secret-0123456789abcdef',
+  UI_URL: 'http://localhost:3000',
+};
 
 function issuePaths(input: Record<string, unknown>): string[] {
   const result = envSchema.safeParse(input);
@@ -15,22 +19,29 @@ function issuePaths(input: Record<string, unknown>): string[] {
 
 describe('envSchema', () => {
   it('accepts the example values and fills in defaults', () => {
-    expect(envSchema.parse(valid)).toEqual({ ...valid, PORT: 4000, NODE_ENV: 'development' });
+    expect(envSchema.parse(valid)).toEqual({
+      ...valid,
+      PORT: 4000,
+      NODE_ENV: 'development',
+      BETTER_AUTH_URL: 'http://localhost:4000',
+    });
   });
 
   it('accepts the short postgres:// scheme and coerces PORT from a string', () => {
     const parsed = envSchema.parse({
+      ...valid,
       DATABASE_URL: 'postgres://u:p@db:5432/app',
       PORT: '4000',
       NODE_ENV: 'production',
+      BETTER_AUTH_URL: 'https://api.example.com',
     });
     expect(parsed.PORT).toBe(4000);
   });
 
   it.each([
-    ['missing', {}],
-    ['not a URL', { DATABASE_URL: 'not-a-url' }],
-    ['another database', { DATABASE_URL: 'mysql://u:p@localhost:3306/app' }],
+    ['missing', { ...valid, DATABASE_URL: undefined }],
+    ['not a URL', { ...valid, DATABASE_URL: 'not-a-url' }],
+    ['another database', { ...valid, DATABASE_URL: 'mysql://u:p@localhost:3306/app' }],
   ])('rejects DATABASE_URL: %s', (_name, input) => {
     expect(issuePaths(input)).toEqual(['DATABASE_URL']);
   });
@@ -41,6 +52,46 @@ describe('envSchema', () => {
 
   it('rejects an unknown NODE_ENV', () => {
     expect(issuePaths({ ...valid, NODE_ENV: 'staging' })).toEqual(['NODE_ENV']);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['31 characters', 'x'.repeat(31)],
+  ])('rejects BETTER_AUTH_SECRET: %s', (_name, secret) => {
+    expect(issuePaths({ ...valid, BETTER_AUTH_SECRET: secret })).toEqual(['BETTER_AUTH_SECRET']);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['not a URL', 'not-a-url'],
+    ['not http(s)', 'ftp://localhost:3000'],
+  ])('rejects UI_URL: %s', (_name, url) => {
+    expect(issuePaths({ ...valid, UI_URL: url })).toEqual(['UI_URL']);
+  });
+
+  it('keeps only the origin of UI_URL, so it matches a browser Origin header', () => {
+    expect(envSchema.parse({ ...valid, UI_URL: 'https://Loopsnap.example/app/' }).UI_URL).toBe(
+      'https://loopsnap.example',
+    );
+  });
+
+  it('defaults BETTER_AUTH_URL to localhost on PORT outside production', () => {
+    expect(envSchema.parse({ ...valid, PORT: '4100' }).BETTER_AUTH_URL).toBe(
+      'http://localhost:4100',
+    );
+    expect(
+      envSchema.parse({ ...valid, BETTER_AUTH_URL: 'http://127.0.0.1:4000' }).BETTER_AUTH_URL,
+    ).toBe('http://127.0.0.1:4000');
+  });
+
+  it('requires BETTER_AUTH_URL in production', () => {
+    expect(issuePaths({ ...valid, NODE_ENV: 'production' })).toEqual(['BETTER_AUTH_URL']);
+  });
+
+  it('rejects a BETTER_AUTH_URL that is not http(s)', () => {
+    expect(issuePaths({ ...valid, BETTER_AUTH_URL: 'localhost:4000' })).toEqual([
+      'BETTER_AUTH_URL',
+    ]);
   });
 });
 
@@ -66,6 +117,20 @@ describe('configModuleOptions', () => {
     });
 
     await expect(startup).rejects.toThrow(/DATABASE_URL/);
+    await expect(startup).rejects.not.toThrow(new RegExp(secret));
+  });
+
+  it('stops startup on a short auth secret without printing it', async () => {
+    const secret = 'short-secret-value';
+    vi.stubEnv('BETTER_AUTH_SECRET', secret);
+
+    const startup = ConfigModule.forRoot({
+      ...configModuleOptions,
+      cache: false,
+      ignoreEnvFile: true,
+    });
+
+    await expect(startup).rejects.toThrow(/BETTER_AUTH_SECRET/);
     await expect(startup).rejects.not.toThrow(new RegExp(secret));
   });
 });

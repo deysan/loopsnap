@@ -1,0 +1,69 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { createApp } from './support/app.js';
+
+/** The response carries no stack trace, file paths or other internals. */
+function expectNoInternals(text: string): void {
+  expect(text).not.toMatch(/node_modules|\/src\/|\.ts\b|at \w+ \(|stack/);
+}
+
+describe('auth over HTTP', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    app = await createApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('GET /api/auth/ok reports that auth is up, without any cookie', async () => {
+    const response = await request(app.getHttpServer()).get('/api/auth/ok');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true });
+  });
+
+  it('GET /api/health stays public', async () => {
+    const response = await request(app.getHttpServer()).get('/api/health');
+
+    expect(response.status).toBe(200);
+  });
+
+  it('GET /api/me without a session cookie is a short JSON 401', async () => {
+    const response = await request(app.getHttpServer()).get('/api/me');
+
+    expect(response.status).toBe(401);
+    expect(response.type).toBe('application/json');
+    expect(response.body).toMatchObject({ statusCode: 401 });
+    expectNoInternals(response.text);
+  });
+
+  it.each([
+    ['a made-up token', 'better-auth.session_token=made-up-token'],
+    ['a made-up signed token', 'better-auth.session_token=abc.c2lnbmF0dXJl'],
+    ['the secure cookie name over plain HTTP', '__Secure-better-auth.session_token=abc.def'],
+  ])('GET /api/me with %s is 401: the cookie is checked, not only looked for', async (_n, cookie) => {
+    const response = await request(app.getHttpServer()).get('/api/me').set('Cookie', cookie);
+
+    expect(response.status).toBe(401);
+    expect(response.type).toBe('application/json');
+    expectNoInternals(response.text);
+  });
+
+  it('an unknown /api route is still 404, not 401', async () => {
+    const response = await request(app.getHttpServer()).get('/api/does-not-exist');
+
+    expect(response.status).toBe(404);
+  });
+
+  it('an unknown route under /api/auth is a 404 from the auth library', async () => {
+    const response = await request(app.getHttpServer()).get('/api/auth/does-not-exist');
+
+    expect(response.status).toBe(404);
+  });
+});
