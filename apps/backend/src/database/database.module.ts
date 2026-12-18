@@ -1,13 +1,38 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Inject, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
+
+import type { Env } from '../config/env.js';
+import { createPool } from './database.pool.js';
+import { DATABASE, DATABASE_POOL } from './database.tokens.js';
+import * as schema from './schema.js';
 
 /**
  * Provides the shared Drizzle instance (`DATABASE`) to every module. Global, so feature
  * modules need no import; only `DATABASE` is exported, the raw pool stays private.
- *
- * TODO(human): two factory providers (`DATABASE_POOL` from `ConfigService` + `createPool`,
- * `DATABASE` from the pool + `drizzle(pool, { schema })`), export `DATABASE`, and close the
- * pool in `onApplicationShutdown`. See "For the human" in docs/tickets/T-2.3.md.
  */
 @Global()
-@Module({})
-export class DatabaseModule {}
+@Module({
+  providers: [
+    {
+      provide: DATABASE_POOL,
+      useFactory: (config: ConfigService<Env, true>) =>
+        createPool(config.get('DATABASE_URL', { infer: true }), new Logger('DatabasePool')),
+      inject: [ConfigService],
+    },
+    {
+      provide: DATABASE,
+      useFactory: (pool: Pool) => drizzle(pool, { schema }),
+      inject: [DATABASE_POOL],
+    },
+  ],
+  exports: [DATABASE],
+})
+export class DatabaseModule implements OnApplicationShutdown {
+  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.pool.end();
+  }
+}

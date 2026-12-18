@@ -1,4 +1,8 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+
+import { withTimeout } from '../common/with-timeout.js';
+import { DATABASE, type Database } from '../database/database.tokens.js';
 
 /** How long `GET /api/health` waits for the database before it reports it as down. */
 export const HEALTH_TIMEOUT_MS = 2_000;
@@ -17,11 +21,20 @@ export interface HealthDownStatus {
 
 @Injectable()
 export class HealthService {
-  // TODO(human): inject the Drizzle instance (`@Inject(DATABASE)`), run `select 1` within
-  // HEALTH_TIMEOUT_MS (`withTimeout`), return `{ status: 'ok', database: 'up' }`; on any error
-  // log a warning (message only) and throw ServiceUnavailableException with a HealthDownStatus.
-  // See "For the human" in docs/tickets/T-2.3.md.
-  check(): Promise<HealthStatus> {
-    return Promise.reject(new NotImplementedException('TODO(human): HealthService.check'));
+  private readonly logger = new Logger(HealthService.name);
+
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  async check(): Promise<HealthStatus> {
+    try {
+      await withTimeout(this.db.execute(sql`select 1`), HEALTH_TIMEOUT_MS);
+      return { status: 'ok', database: 'up' };
+    } catch (error) {
+      this.logger.warn(error instanceof Error ? error.message : String(error));
+      throw new ServiceUnavailableException({
+        status: 'error',
+        database: 'down',
+      } satisfies HealthDownStatus);
+    }
   }
 }
