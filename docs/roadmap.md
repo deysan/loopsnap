@@ -118,7 +118,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 ### T-3.1 Better Auth in NestJS
 - **Lessons**: 014 NestJS Better Auth (errata `.md`), 015 Better Auth (+ resources)
 - **Reference**: `src/app.module.ts` (AuthModule.forRootAsync), `src/main.ts` (`bodyParser: false`), `src/auth/auth.ts`
-- **Build**: `@thallesp/nestjs-better-auth` with the Drizzle adapter, email + password, `trustedOrigins` from `UI_URL`, global `AuthGuard`.
+- **Build**: `@thallesp/nestjs-better-auth` with the Drizzle adapter, email + password, `trustedOrigins` from `UI_URL`, global `AuthGuard`. Keep one small private route, `GET /api/me` (the signed-in user's id, name and email), so the guard is testable before Epic 6 (acceptance A3.2, A3.11).
 - **Learn**: session-cookie auth vs JWT; why Nest's body parser is disabled for Better Auth; how a global guard works and how routes opt out.
 - **Commercial bar**: `BETTER_AUTH_SECRET` required by env validation; cookie flags documented (HttpOnly, Secure, SameSite).
 
