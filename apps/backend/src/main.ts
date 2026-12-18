@@ -15,8 +15,9 @@ try {
   await app.listen(port);
   logger.log(`Backend ready on http://localhost:${port}/api`);
 } catch (error) {
-  // One readable line instead of a stack trace. Config errors name the variable and
-  // never contain its value (@nestjs/config redacts it).
+  // Nest has already logged the error with a short stack; this adds one summary line and a
+  // clean exit code instead of process.abort(). Config errors name the variable and never
+  // contain its value (@nestjs/config redacts it).
   logger.error(`Startup failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 }
