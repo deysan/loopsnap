@@ -118,14 +118,14 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 ### T-3.1 Better Auth in NestJS
 - **Lessons**: 014 NestJS Better Auth (errata `.md`), 015 Better Auth (+ resources)
 - **Reference**: `src/app.module.ts` (AuthModule.forRootAsync), `src/main.ts` (`bodyParser: false`), `src/auth/auth.ts`
-- **Build**: `@thallesp/nestjs-better-auth` with the Drizzle adapter, email + password, `trustedOrigins` from `UI_URL`, global `AuthGuard`. Keep one small private route, `GET /api/me` (the signed-in user's id, name and email), so the guard is testable before Epic 6 (acceptance A3.2, A3.11).
+- **Build**: `@thallesp/nestjs-better-auth` with the Drizzle adapter, email + password, `trustedOrigins` from `UI_URL`, global `AuthGuard`. Keep one small private route, `GET /api/me` (the signed-in user's id, name and email), so the guard is testable before Epic 6 (acceptance A3.2, A3.11). Also the auth tables and their first migration (moved here from T-3.2: Better Auth 1.7 refuses requests until its Drizzle schema exists; see the T-3.1 ticket).
 - **Learn**: session-cookie auth vs JWT; why Nest's body parser is disabled for Better Auth; how a global guard works and how routes opt out.
 - **Commercial bar**: `BETTER_AUTH_SECRET` required by env validation; cookie flags documented (HttpOnly, Secure, SameSite).
 
 ### T-3.2 Auth schema and migrations
 - **Lessons**: 016 Auth Schema (+ resources)
 - **Reference**: `src/auth/schema.ts`, `drizzle/0000_*.sql`
-- **Build**: `user`, `session`, `account`, `verification` tables; migration generated and applied.
+- **Build**: the tables and migration already landed in T-3.1; this ticket proves the flow end to end (sign up, sign in, session, sign out), fixes error codes (4xx not 500) and checks trusted origins (A3.4–A3.15).
 - **Learn**: Better Auth data model; `$defaultFn` vs SQL defaults; cascade deletes.
 - **Commercial bar**: integration test: sign up, sign in, get session, sign out against a test database (Testcontainers or the CI Postgres service).
 - **Done when**: the integration test passes in CI.
