@@ -28,7 +28,13 @@ export function createAuth(db: Database, env: AuthEnv) {
     // this list into app-wide credentialed CORS (all routes; methods GET, POST, PUT, DELETE).
     trustedOrigins: [env.UI_URL],
     emailAndPassword: { enabled: true },
-    advanced: { useSecureCookies: env.NODE_ENV === 'production' },
+    advanced: {
+      useSecureCookies: env.NODE_ENV === 'production',
+      // Better Auth skips its origin (CSRF) check when NODE_ENV is "test" or TEST is set. Keep it
+      // on everywhere, so a misconfigured environment never loses it and tests prove the real
+      // behaviour: state-changing requests from an untrusted Origin get 403.
+      disableOriginCheck: false,
+    },
     // Explicitly off, so a change of default in the library never starts sending data.
     telemetry: { enabled: false },
   });

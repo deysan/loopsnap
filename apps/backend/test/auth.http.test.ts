@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
-
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from './support/app.js';
+import { TRUSTED_ORIGIN, UNTRUSTED_ORIGIN, sessionSetCookie, signUp } from './support/auth.js';
 
 /** The response carries no stack trace, file paths or other internals. */
 function expectNoInternals(text: string): void {
@@ -74,7 +73,6 @@ describe('auth over HTTP', () => {
 });
 
 describe('auth with a real session', () => {
-  const origin = 'http://localhost:3000';
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -86,38 +84,31 @@ describe('auth with a real session', () => {
   });
 
   it('a session cookie from sign-up opens GET /api/me with only id, name and email', async () => {
-    const email = `ada+${randomUUID()}@example.com`;
-    const signUp = await request(app.getHttpServer())
-      .post('/api/auth/sign-up/email')
-      .set('Origin', origin)
-      .send({ name: 'Ada Lovelace', email, password: 'password123' });
+    const { response, email, cookie } = await signUp(app);
 
-    expect(signUp.status).toBe(200);
-    const cookies = signUp.get('Set-Cookie') ?? [];
-    const session = cookies.find((cookie) => cookie.startsWith('better-auth.session_token='));
+    expect(response.status).toBe(200);
+    const session = sessionSetCookie(response);
     expect(session).toMatch(/HttpOnly/i);
     expect(session).toMatch(/SameSite=Lax/i);
 
-    const me = await request(app.getHttpServer())
-      .get('/api/me')
-      .set('Cookie', session?.split(';')[0] ?? '');
+    const me = await request(app.getHttpServer()).get('/api/me').set('Cookie', cookie);
 
     expect(me.status).toBe(200);
-    const { user } = signUp.body as { user: { id: string } };
+    const { user } = response.body as { user: { id: string } };
     expect(me.body).toStrictEqual({ id: user.id, name: 'Ada Lovelace', email });
   });
 
   it('allows credentialed CORS from the web app only', async () => {
     const allowed = await request(app.getHttpServer())
       .options('/api/me')
-      .set('Origin', origin)
+      .set('Origin', TRUSTED_ORIGIN)
       .set('Access-Control-Request-Method', 'GET');
-    expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+    expect(allowed.headers['access-control-allow-origin']).toBe(TRUSTED_ORIGIN);
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
 
     const refused = await request(app.getHttpServer())
       .options('/api/me')
-      .set('Origin', 'http://evil.example')
+      .set('Origin', UNTRUSTED_ORIGIN)
       .set('Access-Control-Request-Method', 'GET');
     expect(refused.headers['access-control-allow-origin']).toBeUndefined();
   });

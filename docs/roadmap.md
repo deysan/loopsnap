@@ -194,6 +194,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: `nestjs-trpc` 2.x (not the course's `nestjs-trpc-v2`, see `docs/stack.md`) with `basePath: /api/trpc`, `AppRouter` type generated into `packages/trpc` (use the library's current mechanism: its CLI or `autoSchemaFile`), `AppContext`.
 - **Learn**: what tRPC gives (shared types, no REST schemas); how the router type file is generated from decorators and when; internal packages in Turborepo.
 - **ADR**: why `nestjs-trpc` 2.x, and the fallback if it stops being maintained (tRPC mounted directly on the Nest HTTP adapter, or oRPC).
+- **Follow-up of T-3.2**: Better Auth's origin (CSRF) check covers only `/api/auth/*`. Decide how tRPC mutations are protected from cross-site requests: `SameSite=Lax` plus CORS alone, or an `Origin` check against `UI_URL` in the tRPC context or a middleware, with a test.
 
 ### T-6.3 Posts router and shared Zod schemas · you build
 - **Lessons**: 029 Posts Router, 030 Create & Find Posts (+ resources)

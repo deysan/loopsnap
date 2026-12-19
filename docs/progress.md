@@ -18,7 +18,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 2 | T-2.2 | NestJS app in the monorepo | shipped | [#19](https://github.com/deysan/loopsnap/pull/19) |
 | Epic 2 | T-2.3 | Drizzle ORM and DatabaseModule | shipped | [#20](https://github.com/deysan/loopsnap/pull/20) |
 | Epic 3 | T-3.1 | Better Auth in NestJS | shipped | [#24](https://github.com/deysan/loopsnap/pull/24) |
-| Epic 3 | T-3.2 | Auth schema and migrations | todo | |
+| Epic 3 | T-3.2 | Auth schema and migrations | shipped | [#26](https://github.com/deysan/loopsnap/pull/26) |
 | Epic 4 | T-4.1 | Auth client and API rewrites | todo | |
 | Epic 4 | T-4.2 | Route protection | todo | |
 | Epic 4 | T-4.3 | Redirects and error handling | todo | |
