@@ -420,7 +420,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
 
 ### T-15.2 Security pass
-- `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered.
+- `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
