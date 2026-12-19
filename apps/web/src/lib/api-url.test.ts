@@ -23,10 +23,14 @@ describe('resolveApiUrl', () => {
     );
   });
 
-  it.each(['localhost:4000', 'not a url', 'ftp://example.com', 'http://localhost:4000/?a=1'])(
-    'rejects %s with a message that names API_URL',
-    (value) => {
-      expect(() => resolveApiUrl({ API_URL: value })).toThrow(/^Invalid API_URL: /);
-    },
-  );
+  it.each([
+    'localhost:4000',
+    'not a url',
+    'ftp://example.com',
+    'http://localhost:4000/?a=1',
+    'http://localhost:4000/api',
+    'http://localhost:4000/api/',
+  ])('rejects %s with a message that names API_URL', (value) => {
+    expect(() => resolveApiUrl({ API_URL: value })).toThrow(/^Invalid API_URL: /);
+  });
 });

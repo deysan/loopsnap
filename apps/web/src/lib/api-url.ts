@@ -9,11 +9,16 @@ const apiUrlSchema = z
     error: 'must be an http(s) address without /api, like http://localhost:4000',
   })
   .refine((value) => {
-    // Zod still runs refinements after the URL check failed; that issue is already reported.
+    // Zod 4 checks do not abort by default, so this runs on invalid URLs too; that issue is already reported.
     if (!URL.canParse(value)) return true;
     const url = new URL(value);
     return !url.search && !url.hash;
   }, 'must not have a query string or a #fragment')
+  // The rewrite adds `/api` itself; `.../api` would send every call to `/api/api/...` (404s).
+  .refine(
+    (value) => !URL.canParse(value) || !/\/api\/*$/.test(new URL(value).pathname),
+    'must not end with /api: the rewrite adds it',
+  )
   // Keeps a path prefix (a backend behind a reverse proxy) but drops trailing slashes, so the
   // rewrite never builds `//api`.
   .transform((value) => {

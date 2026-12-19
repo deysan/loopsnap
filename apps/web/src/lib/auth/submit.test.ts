@@ -49,7 +49,18 @@ describe('submitSignup', () => {
     const error = await submitSignup(signup).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(AuthRequestError);
-    expect(error).toMatchObject({ status: 422, code: 'USER_ALREADY_EXISTS' });
+    expect(error).toMatchObject({
+      status: 422,
+      code: 'USER_ALREADY_EXISTS',
+      message: 'User already exists',
+    });
+  });
+
+  it('rejects when the request itself fails (backend down)', async () => {
+    const network = new TypeError('Failed to fetch');
+    signUp.mockRejectedValue(network);
+
+    await expect(submitSignup(signup)).rejects.toBe(network);
   });
 });
 
