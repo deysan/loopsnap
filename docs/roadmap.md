@@ -393,6 +393,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Lessons**: 089 Vercel UI
 - **Build**: Vercel project for `apps/web`; `API_URL`; backend `UI_URL` for trusted origins.
 - **Commercial bar**: preview deployments for PRs pointing at a non-production backend.
+- **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. `API_URL` is fixed at build time: set it per Vercel environment.
 - **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against production with a test account.
 
 ---

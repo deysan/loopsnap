@@ -1,8 +1,39 @@
+import { authClient } from './client';
 import type { LoginData, SignupData } from './schemas';
 
-// Stubs until the auth client exists (T-4.1): the types fix the contract, the bodies do nothing yet.
-// They must never log the data: it holds a password.
+// The only callers of the auth client for the forms. They must never log the data: it holds a password.
 
-export const submitSignup: (data: SignupData) => Promise<void> = async () => {};
+type AuthClientError = { status: number; code?: string | undefined; message?: string | undefined };
 
-export const submitLogin: (data: LoginData) => Promise<void> = async () => {};
+/**
+ * The backend refused an auth request. `code` is Better Auth's machine-readable code (for example
+ * `INVALID_EMAIL_OR_PASSWORD`); the forms map it to a message in T-4.3. `message` comes from the
+ * server and is not shown to the user as is.
+ */
+export class AuthRequestError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+
+  constructor({ status, code, message }: AuthClientError) {
+    super(message || `Auth request failed with status ${status}`);
+    this.name = 'AuthRequestError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** The Better Auth client resolves with `{ error }` instead of throwing; turn that into a rejection. */
+async function unwrap(request: Promise<{ error: AuthClientError | null }>): Promise<void> {
+  const { error } = await request;
+  if (error) throw new AuthRequestError(error);
+}
+
+/** Creates the account. Better Auth signs the new user in (`autoSignIn`), so the session cookie is set too. */
+export function submitSignup({ name, email, password }: SignupData): Promise<void> {
+  return unwrap(authClient.signUp.email({ name, email, password }));
+}
+
+/** Starts a session: the backend sets the `HttpOnly` session cookie. */
+export function submitLogin({ email, password }: LoginData): Promise<void> {
+  return unwrap(authClient.signIn.email({ email, password }));
+}
