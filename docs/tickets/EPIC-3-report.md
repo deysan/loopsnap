@@ -64,7 +64,7 @@ $0. No cloud or AI accounts; no recurring cost.
 | Roadmap scope did not fit the library: T-3.2 owned the tables, but Better Auth 1.7 refuses requests without them, so T-3.1 could not be tested | The roadmap was written from the course order, not from the current library | Moved the tables to T-3.1 in the roadmap during planning. Habit for `plan-ticket`: check whether the current library forces work across ticket lines, and move the scope in the plan instead of stubbing | #24 |
 | Both reviews asked for a test of a path the plan had pushed to a later ticket (T-3.1: the positive guard path; T-3.2: cookie without origin) | Plans deferred tests together with the feature, even when the feature had moved earlier | Fixed in both PRs. No skill change yet; watch it in Epic 4 | #24, #26 |
 | A library default that weakens a security check in tests (`isTest()` turns off the origin check) | Library behaviour, not ours | Forced the check on and added a mutation check during verify (remove the line, see the tests fail) | #26 |
-| The high-risk second review was requested in both PRs but did not run before merge; it ran after the epic, at report time | `ship-ticket` asks for it in the PR body; nothing records whether it ran before merge | Proposal (needs your OK, `chore(factory)`): `ship-ticket` asks the second-review question in its final message and writes the answer (ran / skipped by choice) into the ticket metrics before setting `waiting-for-human-merge` | — |
+| The high-risk second review was requested in both PRs but did not run before merge; it ran after the epic, at report time | `ship-ticket` asks for it in the PR body; nothing records whether it ran before merge | Proposal (needs your OK, `chore(factory)`): `ship-ticket` asks the second-review question in its final message and writes the answer (ran / skipped by choice) into the ticket metrics before setting `waiting-for-human-merge`. Approved by the human | #28 |
 | Ticket metrics say "PR open" after the merge (both tickets) | Same as Epic 2: metrics are written before the merge | No change: the PR link holds the real state, and this report records the merges | — |
 
 - Autonomy: keep **MEDIUM**. `CLAUDE.md` keeps it until the Epic 3–4 gate, and e2e tests arrive only in T-4.3. Across Epics 1–3: 0 blockers or majors in 8 tickets, CI green on the first run in 7 of them, 2 rescues in total (a deliberate holdout check in Epic 2 and the journal guard gap here, now closed). Propose HIGH at the end of Epic 4 if T-4.3 adds Playwright to CI.
@@ -74,6 +74,5 @@ $0. No cloud or AI accounts; no recurring cost.
 - [T-3.2 Auth flow end to end](../learning/T-3.2-auth-flow.md)
 
 ## Decision needed
-- **Optional factory change**: should `ship-ticket` record the second-review result in the ticket (retro row 5)? Yes/no.
 - Epic 4 acceptance scenarios are already merged (#22), so T-4.1 is ready. No secrets or accounts needed.
 - Then: merge this PR and reply "continue".
