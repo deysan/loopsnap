@@ -32,4 +32,11 @@ describe('createAuth', () => {
       createAuth(db, { ...env, NODE_ENV: 'production' }).options.advanced?.useSecureCookies,
     ).toBe(true);
   });
+
+  it.each(['development', 'test', 'production'] as const)(
+    'keeps the origin check on when NODE_ENV is %s',
+    (NODE_ENV) => {
+      expect(createAuth(db, { ...env, NODE_ENV }).options.advanced?.disableOriginCheck).toBe(false);
+    },
+  );
 });
