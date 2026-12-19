@@ -108,7 +108,7 @@ A ticket is done when all of these are true:
 
 At most three review rounds. If blockers remain after the third, mark the ticket `BLOCKED` with the open findings.
 
-The review runs in the `code-reviewer` subagent, a fresh context that sees the result but not the reasoning behind it. Because the same model can share blind spots with the author, high-risk tickets (auth, authorization, uploads, migrations on existing data, infra, Motion cost control) also get a second, different review that the human runs (`/security-review` or `/code-review`). Details in the `review-change` skill.
+The review runs in the `code-reviewer` subagent, a fresh context that sees the result but not the reasoning behind it. Because the same model can share blind spots with the author, high-risk tickets (auth, authorization, uploads, migrations on existing data, infra, Motion cost control) also get a second, different review that the human runs (`/security-review` or `/code-review`). `ship-ticket` asks for it before the PR is handed over and records the result (ran, with findings, or skipped, with the human's reason) in the ticket and in `docs/agent-metrics.md`. Details in the `review-change` and `ship-ticket` skills.
 
 ## Human gates
 

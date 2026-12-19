@@ -14,7 +14,7 @@ The author must not review their own work in the same context. The caller (usual
 A fresh context does not remove the blind spots a model shares with itself. Three things make up for that here:
 - the acceptance scenarios, written before the code and approved by the human (`verify-change` runs them);
 - this explicit checklist, worked through item by item instead of a general impression;
-- for high-risk tickets (auth, authorization, uploads, migrations on existing data, infra, Motion cost control), a second, different review: the caller asks the human to run `/security-review` or `/code-review` on the branch and appends its findings as the same round. Note in the ticket whether it ran.
+- for high-risk tickets (auth, authorization, uploads, migrations on existing data, infra, Motion cost control), a second, different review: the caller asks the human to run `/security-review` or `/code-review` on the branch and appends its findings as the same round. `ship-ticket` asks for it and records whether it ran (step 4).
 
 If the subagent cannot run, review in the current session, say so in the review section, and record it in the ticket's Metrics as a rescue-intervention risk.
 
