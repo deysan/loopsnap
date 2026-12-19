@@ -244,6 +244,7 @@ describe('auth flow', () => {
       const response = await signIn(email, PASSWORD, UNTRUSTED_ORIGIN);
 
       expect(response.status).toBe(403);
+      expect((response.body as { message: string }).message).toMatch(/origin/i);
       expect(sessionSetCookie(response)).toBeUndefined();
       expect(await sessionsOf(userId(signedUp))).toHaveLength(sessionsBefore.length);
     });
@@ -255,6 +256,15 @@ describe('auth flow', () => {
         .post('/api/auth/sign-out')
         .set('Origin', UNTRUSTED_ORIGIN)
         .set('Cookie', cookie);
+
+      expect(response.status).toBe(403);
+      expect((await http().get('/api/me').set('Cookie', cookie)).status).toBe(200);
+    });
+
+    it('refuses a request that carries the cookie but no Origin or Referer', async () => {
+      const { cookie } = await signUp(app);
+
+      const response = await http().post('/api/auth/sign-out').set('Cookie', cookie);
 
       expect(response.status).toBe(403);
       expect((await http().get('/api/me').set('Cookie', cookie)).status).toBe(200);
