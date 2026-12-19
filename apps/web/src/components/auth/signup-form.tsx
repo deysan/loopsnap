@@ -1,10 +1,12 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { FormRootError } from '@/components/form/form-root-error';
 import { TextField } from '@/components/form/text-field';
+import { useRestoreFocusAfterSubmit } from '@/components/form/use-restore-focus-after-submit';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
 import { signupSchema, type SignupData, type SignupFormValues } from '@/lib/auth/schemas';
@@ -21,7 +23,9 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
     resolver: zodResolver(signupSchema),
     defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
   });
-  const { isSubmitting } = form.formState;
+  const { isSubmitting, errors } = form.formState;
+  const submitButton = useRef<HTMLButtonElement>(null);
+  useRestoreFocusAfterSubmit({ isSubmitting, errors }, submitButton);
 
   const submit = form.handleSubmit(async (data) => {
     try {
@@ -71,8 +75,8 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
             autoComplete="new-password"
             placeholder="Confirm your password"
           />
-          <FormRootError error={form.formState.errors.root} />
-          <Button type="submit" className="w-full">
+          <FormRootError error={errors.root} />
+          <Button ref={submitButton} type="submit" className="w-full">
             {isSubmitting ? 'Creating account…' : 'Create account'}
           </Button>
         </FieldGroup>
