@@ -1,6 +1,7 @@
-import type { Post, Story, UserSummary } from './types';
+import type { Post, Story, SuggestedUser, UserSummary } from './types';
 
-// Placeholder data for the dashboard until the posts (Epic 6) and stories (Epic 10) APIs exist.
+// Placeholder data for the dashboard until the posts (Epic 6), stories (Epic 10) and follows
+// (Epic 11) APIs exist.
 // The pictures are local files in `public/mock/`, so no page view or test depends on another site.
 
 const MINUTE = 60_000;
@@ -26,6 +27,15 @@ export const mockStories: readonly Story[] = Object.values(users).map((storyUser
   id: index + 1,
   user: storyUser,
 }));
+
+/** People to follow in the side column; some are followed by someone the viewer follows. */
+export const mockSuggestions: readonly SuggestedUser[] = [
+  { ...users.elena, followedBy: users.maya.name },
+  { ...users.jonas, followedBy: null },
+  { ...users.aiko, followedBy: users.leo.name },
+  { ...users.omar, followedBy: users.priya.name },
+  { ...users.sam, followedBy: null },
+];
 
 /** Posts newest first, created at fixed offsets before `now`, so their ages read naturally. */
 export function getMockPosts(now: Date): Post[] {

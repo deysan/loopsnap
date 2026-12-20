@@ -29,3 +29,9 @@ export type Post = {
   /** ISO 8601 timestamp of when the post was created. */
   createdAt: string;
 };
+
+/** A user the side column suggests following (the follows API arrives in Epic 11). */
+export type SuggestedUser = UserSummary & {
+  /** Name of someone the viewer follows who follows this user; null when there is no one. */
+  followedBy: string | null;
+};
