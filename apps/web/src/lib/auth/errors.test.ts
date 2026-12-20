@@ -28,6 +28,8 @@ describe('authErrorMessage', () => {
       new AuthRequestError({ status: 502, message: 'Bad Gateway' }),
     ],
     ['an unknown code', new AuthRequestError({ status: 400, code: 'PASSWORD_TOO_SHORT' })],
+    ['an empty code', new AuthRequestError({ status: 400, code: '' })],
+    ['an inherited property name as code', new AuthRequestError({ status: 400, code: 'toString' })],
     ['a network failure', new TypeError('Failed to fetch')],
     ['a plain error', new Error('boom')],
     ['a thrown string', 'boom'],

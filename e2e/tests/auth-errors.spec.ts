@@ -25,7 +25,12 @@ function formAlert(page: Page) {
 async function expectAboveFirstField(page: Page) {
   const alertBox = await formAlert(page).boundingBox();
   const fieldBox = await page.locator('form').getByRole('textbox').first().boundingBox();
-  expect(alertBox && fieldBox && alertBox.y + alertBox.height <= fieldBox.y).toBe(true);
+  expect(alertBox, 'the form alert is rendered').not.toBeNull();
+  expect(fieldBox, 'the first field is rendered').not.toBeNull();
+  if (!alertBox || !fieldBox) return;
+  expect(alertBox.y + alertBox.height, 'the alert ends above the first field').toBeLessThanOrEqual(
+    fieldBox.y,
+  );
 }
 
 /** Holds each matching request for `ms` before it goes on, and counts them. */
