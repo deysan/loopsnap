@@ -64,7 +64,7 @@ One ticket is one branch and one PR. The ticket file in `docs/tickets/` holds al
 
 ## Autonomy and human gates
 
-Autonomy: **MEDIUM**. The agent plans, codes, tests, gets an independent review, opens the PR and gets CI green; then it sets `waiting-for-human-merge` and the human reads the diff and the learning note and merges. Keep MEDIUM at least until the Epic 3–4 gate, when CI, unit, integration and e2e tests exist. After that the human may switch this line to **HIGH**: the agent then merges by itself once CI is green and the review has no blocking findings. Acceptance scenarios and gated areas (infra, production, destructive migrations) always wait for the human.
+Autonomy: **HIGH** (since the Epic 3–4 gate, 2026-12-20). The agent plans, codes, tests, gets an independent review, opens the PR, gets CI green and merges by itself once CI is green and the review has no blocking findings. High-risk tickets also need their second-review result recorded first (`ship-ticket`). These always wait for the human's merge (`waiting-for-human-merge`): acceptance scenarios, `· you build` tickets and gated areas (infra, production, destructive migrations). The human reads the merged diffs and learning notes at the epic gate. To go back to **MEDIUM** (the human merges every PR), change this line.
 
 Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the ticket file and in `docs/progress.md`, post it to Slack (`docs/workflow.md → Notify the human in Slack`), then continue with any ticket that does not depend on the blocked one.
 
