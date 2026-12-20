@@ -30,6 +30,10 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime(new Date('2026-11-01T08:00:00Z'), now)).toBe('November 1, 2026');
   });
 
+  it('gives an empty string for an invalid date', () => {
+    expect(formatRelativeTime(new Date('not a date'), now)).toBe('');
+  });
+
   it('treats a time in the future as just now', () => {
     expect(formatRelativeTime(new Date(now.getTime() + 5 * MINUTE), now)).toBe('just now');
   });

@@ -19,7 +19,7 @@ type UserAvatarProps = {
  */
 export function UserAvatar({ user, size, eager = false, className }: UserAvatarProps) {
   const label = `${user.name}'s profile picture`;
-  const classes = cn('shrink-0 rounded-full bg-muted object-cover', className);
+  const classes = cn('shrink-0 rounded-full bg-muted', className);
 
   if (!user.image) {
     return (
@@ -41,7 +41,7 @@ export function UserAvatar({ user, size, eager = false, className }: UserAvatarP
       width={size}
       height={size}
       loading={eager ? 'eager' : 'lazy'}
-      className={classes}
+      className={cn(classes, 'object-cover')}
       style={{ width: size, height: size }}
     />
   );

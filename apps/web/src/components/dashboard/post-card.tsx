@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
-import { formatCount, formatRelativeTime } from '@/lib/format';
+import { formatCount, formatNumber, formatRelativeTime } from '@/lib/format';
 
 import { UserAvatar } from './user-avatar';
 
@@ -60,7 +60,9 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
 
           {post.comments > 0 && (
             <p className="text-sm text-muted-foreground">
-              {post.comments === 1 ? 'View 1 comment' : `View all ${post.comments} comments`}
+              {post.comments === 1
+                ? 'View 1 comment'
+                : `View all ${formatNumber(post.comments)} comments`}
             </p>
           )}
 
