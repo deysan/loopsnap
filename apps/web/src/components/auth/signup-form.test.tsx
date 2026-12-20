@@ -199,7 +199,10 @@ describe('SignupForm', () => {
   });
 
   it('says the email is taken when the backend refuses it, and stays on the page', async () => {
-    const taken = new AuthRequestError({ status: 422, code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL' });
+    const taken = new AuthRequestError({
+      status: 422,
+      code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+    });
     const { user, fields, button, fill } = setup(vi.fn().mockRejectedValue(taken));
 
     await fill(valid);

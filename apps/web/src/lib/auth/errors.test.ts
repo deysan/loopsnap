@@ -23,7 +23,10 @@ describe('authErrorMessage', () => {
 
   it.each([
     ['a server error', new AuthRequestError({ status: 500 })],
-    ['a bad gateway from the rewrite', new AuthRequestError({ status: 502, message: 'Bad Gateway' })],
+    [
+      'a bad gateway from the rewrite',
+      new AuthRequestError({ status: 502, message: 'Bad Gateway' }),
+    ],
     ['an unknown code', new AuthRequestError({ status: 400, code: 'PASSWORD_TOO_SHORT' })],
     ['a network failure', new TypeError('Failed to fetch')],
     ['a plain error', new Error('boom')],

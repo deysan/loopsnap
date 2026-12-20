@@ -1,3 +1,4 @@
+import { SignOutButton } from '@/components/auth/sign-out-button';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -19,16 +20,19 @@ const previewButtonVariants = [
   'link',
 ] as const;
 
-// Temporary showcase of the UI kit (T-0.3). The auth pages (Epic 1) and the feed (Epic 5)
-// replace this page, so it is a static preview: no form and nothing is submitted.
+// Temporary home page: the UI kit showcase (T-0.3) plus sign-out (T-4.3). The feed (Epic 5)
+// replaces it, and sign-out moves into the sidebar. The preview controls submit nothing.
 export default function HomePage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-8 px-6 py-12">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight">Loopsnap</h1>
-        <p className="text-muted-foreground">
-          Share photos and stories, and turn a photo into a short animated loop.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold tracking-tight">Loopsnap</h1>
+          <p className="text-muted-foreground">
+            Share photos and stories, and turn a photo into a short animated loop.
+          </p>
+        </div>
+        <SignOutButton />
       </header>
 
       <Card>

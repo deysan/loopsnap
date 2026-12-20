@@ -37,3 +37,11 @@ export function submitSignup({ name, email, password }: SignupData): Promise<voi
 export function submitLogin({ email, password }: LoginData): Promise<void> {
   return unwrap(authClient.signIn.email({ email, password }));
 }
+
+/**
+ * Ends the session: the backend deletes it and clears the cookie. Resolves only when the backend
+ * confirmed, so the caller never shows a signed-out page while the session is still alive.
+ */
+export function signOut(): Promise<void> {
+  return unwrap(authClient.signOut());
+}

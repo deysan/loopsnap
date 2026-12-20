@@ -2,11 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
-import { router } from './router';
+import { router, routerInstance } from './router';
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
-  useRouter: () => router,
+  useRouter: () => routerInstance,
 }));
 
 // Vitest does not expose globals, so Testing Library cannot register its own cleanup.
