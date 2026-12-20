@@ -48,6 +48,8 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
           Disabled until hydration too (`useHydrated`). */}
       <fieldset disabled={!hydrated || isBusy} className="contents">
         <FieldGroup>
+          {/* At the top: a refusal from the server is about the whole form, not one field. */}
+          <FormRootError error={errors.root} />
           <TextField
             control={form.control}
             name="name"
@@ -81,7 +83,6 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
             autoComplete="new-password"
             placeholder="Confirm your password"
           />
-          <FormRootError error={errors.root} />
           <Button ref={submitButton} type="submit" className="w-full">
             {isBusy ? 'Creating account…' : 'Create account'}
           </Button>

@@ -22,6 +22,12 @@ function formAlert(page: Page) {
   return page.locator('form').getByRole('alert');
 }
 
+async function expectAboveFirstField(page: Page) {
+  const alertBox = await formAlert(page).boundingBox();
+  const fieldBox = await page.locator('form').getByRole('textbox').first().boundingBox();
+  expect(alertBox && fieldBox && alertBox.y + alertBox.height <= fieldBox.y).toBe(true);
+}
+
 /** Holds each matching request for `ms` before it goes on, and counts them. */
 async function slowDown(page: Page, url: string, ms: number) {
   const seen = { count: 0 };
@@ -48,8 +54,9 @@ test.describe('sign-in errors', () => {
     await expect(alert).toHaveText(INVALID_CREDENTIALS);
     await expect(page).toHaveURL('/login');
     await expect(page.getByLabel('Email')).toHaveValue(user.email);
-    // The message sits above the button, not under a field.
+    // The message sits at the top of the form, above the first field, and marks no field invalid.
     await expect(page.getByLabel('Email')).toHaveAttribute('aria-invalid', 'false');
+    await expectAboveFirstField(page);
     await expect(signIn).toBeFocused();
 
     await page.getByLabel('Password').fill(user.password);
@@ -113,6 +120,7 @@ test.describe('sign-up errors', () => {
     await page.getByRole('button', { name: 'Create account' }).click();
 
     await expect(formAlert(page)).toHaveText(EMAIL_TAKEN);
+    await expectAboveFirstField(page);
     await expect(page).toHaveURL('/signup');
     expect(await currentSession(page)).toBeNull();
   });
@@ -164,6 +172,7 @@ test.describe('server failures', () => {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await submit.click();
         await expect(formAlert(page)).toHaveText(GENERIC);
+        await expectAboveFirstField(page);
         await expect(page).toHaveURL(`/${path}`);
         await expect(submit).toBeEnabled();
         await expect(submit).toBeFocused();

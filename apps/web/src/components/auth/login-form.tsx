@@ -44,6 +44,8 @@ export function LoginForm({ onSubmit = submitLogin }: LoginFormProps) {
     <form method="post" noValidate onSubmit={submit}>
       <fieldset disabled={!hydrated || isBusy} className="contents">
         <FieldGroup>
+          {/* At the top: a refusal from the server is about the whole form, not one field. */}
+          <FormRootError error={errors.root} />
           <TextField
             control={form.control}
             name="email"
@@ -60,7 +62,6 @@ export function LoginForm({ onSubmit = submitLogin }: LoginFormProps) {
             autoComplete="current-password"
             placeholder="Enter your password"
           />
-          <FormRootError error={errors.root} />
           <Button ref={submitButton} type="submit" className="w-full">
             {isBusy ? 'Signing in…' : 'Sign in'}
           </Button>
