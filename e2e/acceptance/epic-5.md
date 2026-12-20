@@ -98,7 +98,7 @@ Tickets: T-5.2
 Tickets: T-5.2
 
 - Given a signed-in user on `/`
-- Then at least one post shows a line "View all N comments" with its number of comments
+- Then at least one post shows a line "View all N comments" with its number of comments (a large N may be written with or without thousands separators, like "View all 1,284 comments")
 - And no post says "View all 0 comments" (a post without comments shows no such line)
 
 ### A5.12 The profile card shows the signed-in user
