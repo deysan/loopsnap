@@ -8,6 +8,7 @@ import { useForm } from 'react-hook-form';
 import { FormRootError } from '@/components/form/form-root-error';
 import { TextField } from '@/components/form/text-field';
 import { useFormSubmit } from '@/components/form/use-form-submit';
+import { useHydrated } from '@/components/form/use-hydrated';
 import { useRestoreFocusAfterSubmit } from '@/components/form/use-restore-focus-after-submit';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
@@ -33,6 +34,7 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
     onSuccess: () => router.replace(HOME_PATH),
     errorMessage: authErrorMessage,
   });
+  const hydrated = useHydrated();
   const { isSubmitting, errors } = form.formState;
   const submitButton = useRef<HTMLButtonElement>(null);
   useRestoreFocusAfterSubmit({ isSubmitting, errors }, submitButton);
@@ -42,8 +44,9 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
     // method="post": a submit before hydration goes to the browser, and a GET would put the password in the URL.
     <form method="post" noValidate onSubmit={submit}>
       {/* A native disabled fieldset, not RHF's `disabled`: RHF leaves disabled fields out of the submitted
-          data, and `isSubmitting` turns true before validation runs, so the handler would get `{}`. */}
-      <fieldset disabled={isBusy} className="contents">
+          data, and `isSubmitting` turns true before validation runs, so the handler would get `{}`.
+          Disabled until hydration too (`useHydrated`). */}
+      <fieldset disabled={!hydrated || isBusy} className="contents">
         <FieldGroup>
           <TextField
             control={form.control}

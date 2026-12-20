@@ -8,6 +8,7 @@ import { useForm } from 'react-hook-form';
 import { FormRootError } from '@/components/form/form-root-error';
 import { TextField } from '@/components/form/text-field';
 import { useFormSubmit } from '@/components/form/use-form-submit';
+import { useHydrated } from '@/components/form/use-hydrated';
 import { useRestoreFocusAfterSubmit } from '@/components/form/use-restore-focus-after-submit';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
@@ -33,6 +34,7 @@ export function LoginForm({ onSubmit = submitLogin }: LoginFormProps) {
     onSuccess: () => router.replace(HOME_PATH),
     errorMessage: authErrorMessage,
   });
+  const hydrated = useHydrated();
   const { isSubmitting, errors } = form.formState;
   const submitButton = useRef<HTMLButtonElement>(null);
   useRestoreFocusAfterSubmit({ isSubmitting, errors }, submitButton);
@@ -40,7 +42,7 @@ export function LoginForm({ onSubmit = submitLogin }: LoginFormProps) {
   return (
     // method, noValidate and the disabled fieldset: see SignupForm.
     <form method="post" noValidate onSubmit={submit}>
-      <fieldset disabled={isBusy} className="contents">
+      <fieldset disabled={!hydrated || isBusy} className="contents">
         <FieldGroup>
           <TextField
             control={form.control}

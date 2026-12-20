@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthRequestError } from '@/lib/auth/submit';
@@ -173,6 +174,13 @@ describe('LoginForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Too many attempts. Please wait a moment and try again.',
     );
+  });
+
+  it('is disabled in the server HTML, until React can handle the submit', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<LoginForm />);
+
+    expect(container.querySelector('fieldset')).toBeDisabled();
   });
 
   it('posts the form, so a submit before hydration never puts the password in the URL', () => {
