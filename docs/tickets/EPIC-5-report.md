@@ -34,7 +34,7 @@ $0. No cloud or AI calls; no new recurring cost.
 
 ## Agent process
 - Tickets (by lane): 3 light.
-- Acceptance scenarios: 15 total, 15 passing, 0 changed after approval. Holdout observation: A5.11's regex `^view all \d+ comments?$` would not match a count with a thousands separator ("1,284"); the mock counts are small, so it passes. Worth fixing on a `test/*` branch before comments become real (T-9.3).
+- Acceptance scenarios: 15 total, 15 passing, 0 changed after approval. Holdout observation: A5.11's regex `^view all \d+ comments?$` would not match a count with a thousands separator ("1,284"); the mock counts are small, so it passes. Fixed on a `test/*` branch: [#40](https://github.com/deysan/loopsnap/pull/40) (waits for the human's merge).
 - Review rounds: 3 (one per ticket); findings 0 blocker / 0 major / 3 minor / 7 nit, all minors fixed. Second review: T-5.3 (session read counts as auth), `/security-review`, 0 findings.
 - Rescue interventions: 0.
 - Learning interventions: 0.
@@ -42,8 +42,8 @@ $0. No cloud or AI calls; no new recurring cost.
 ## Retro
 | Rescue intervention or repeated finding | Root cause | Fix (guard, CI check, skill edit, roadmap change) | PR |
 |---|---|---|---|
-| Verification round 1 failed on approved scenarios twice (T-5.1 A5.3/A5.5: the menu stayed open after a choice; T-5.3 A5.15: axe caught the theme menu mid-close) | Unit tests mock `next-themes` and Base UI, so real menu behaviour (open state, exit animation, focus guards) is only seen in a browser | The holdout caught both before review, which is its job. Proposal: `implement-ticket` runs the epic's acceptance scenarios for its own ticket before handing to verify, not only in verify | — (proposal, needs "continue" or a `chore(factory)` PR) |
-| The same "every picture is a loaded `<img>`" scenario line shaped two designs (T-5.2 kept every mock author with a picture, T-5.3 turned the fallback icon into an image) | `plan-ticket` read the scenario lines it maps but not the helpers they use (`expectImagesLoaded`) | Skill edit for `plan-ticket`: when mapping scenario lines, also read the spec helpers they call | — (proposal) |
+| Verification round 1 failed on approved scenarios twice (T-5.1 A5.3/A5.5: the menu stayed open after a choice; T-5.3 A5.15: axe caught the theme menu mid-close) | Unit tests mock `next-themes` and Base UI, so real menu behaviour (open state, exit animation, focus guards) is only seen in a browser | The holdout caught both before review, which is its job. Proposal: `implement-ticket` runs the epic's acceptance scenarios for its own ticket before handing to verify, not only in verify | [#41](https://github.com/deysan/loopsnap/pull/41) |
+| The same "every picture is a loaded `<img>`" scenario line shaped two designs (T-5.2 kept every mock author with a picture, T-5.3 turned the fallback icon into an image) | `plan-ticket` read the scenario lines it maps but not the helpers they use (`expectImagesLoaded`) | Skill edit for `plan-ticket`: when mapping scenario lines, also read the spec helpers they call | [#41](https://github.com/deysan/loopsnap/pull/41) |
 | Guard false positive on `sed -i ''` at the repo root (T-5.2) | The shell parser reads the empty suffix argument as `.` | Recorded in memory; use Edit. Could be fixed in `scripts/hooks/shell.mjs` | — |
 
 - Autonomy: keep HIGH. Three tickets shipped with 0 rescue interventions, CI green on the first run each time, and the holdout caught both real defects before merge.
