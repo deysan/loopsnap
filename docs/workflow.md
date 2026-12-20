@@ -27,7 +27,7 @@ flowchart LR
 | 3. Implement | `implement-ticket` | Branch `feat/T-x.y-<slug>`, code, tests, migrations, docs |
 | 4. Verify | `verify-change` | A "Verification" section with command results, acceptance criteria and acceptance scenarios checked one by one |
 | 5. Review | `review-change` | A "Review" section with findings by severity, from the `code-reviewer` subagent, which did not write the code |
-| 6. Ship | `ship-ticket` | Final learning note, progress and metrics on the branch, PR, green CI, merge (by the human under MEDIUM) |
+| 6. Ship | `ship-ticket` | Final learning note, progress and metrics on the branch, PR, green CI, merge (by the agent under HIGH, except acceptance PRs, `· you build` tickets and gated areas) |
 
 `run-ticket` runs all of them. A ticket skips step 1 when it has no lessons (tickets marked "beyond course").
 
@@ -71,7 +71,7 @@ Skills describe the rules; guards enforce the ones that matter most. See the tab
 
 `todo → analyzing → planned → in-progress → verifying → in-review → shipped`
 
-Side states: `BLOCKED: <reason>` (needs the human), `waiting-for-human-code` (`· you build` tickets) and `waiting-for-human-merge` (autonomy MEDIUM, acceptance PRs, gated areas).
+Side states: `BLOCKED: <reason>` (needs the human), `waiting-for-human-code` (`· you build` tickets) and `waiting-for-human-merge` (autonomy MEDIUM, acceptance PRs, `· you build` tickets, gated areas).
 
 A new session resumes by reading the ticket file and continuing from the status. Never keep plans only in chat.
 
@@ -116,7 +116,8 @@ See `CLAUDE.md → Autonomy and human gates`. In practice the human:
 - approves the roadmap and the project name once (T-0.1);
 - approves each epic's acceptance scenarios;
 - writes the core code of `· you build` tickets;
-- under MEDIUM autonomy, reads the diff and the learning note, answers the self-check questions and merges;
+- merges acceptance PRs, `· you build` tickets and gated areas after reading the diff and the learning note (under MEDIUM autonomy: every PR);
+- under HIGH autonomy, reads the merged diffs, learning notes and self-check questions at each epic gate;
 - creates accounts, pays and puts secrets in place when a ticket is `BLOCKED` for it;
 - reads each epic report and replies "continue" or gives corrections;
 - approves `terraform apply`, DNS and production deploys.
@@ -178,4 +179,4 @@ The factory is a product too, built in stages and changed only on evidence:
 2. **Chained**: `run-ticket` end to end, autonomy MEDIUM.
 3. **Hardened**: after each epic the retro turns repeated failures into guards, CI checks or skill edits (one PR, type `chore(factory)`).
 4. **Automated**: T-F.1, a driver script that runs each step headless in a fresh context with budgets and retries.
-5. **Autonomous**: T-F.2, HIGH autonomy when the metrics show few rescue interventions.
+5. **Autonomous**: HIGH autonomy for ticket PRs since the Epic 3–4 gate (2026-12-20, after 2 rescues in 11 tickets and none since Epic 3); T-F.2 reviews it against the metrics.

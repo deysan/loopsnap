@@ -24,7 +24,7 @@ Goal: a plan another engineer (or a fresh agent session) could implement without
    - A Mermaid sequence diagram if more than two parts talk to each other.
 4. **Tasks**: an ordered checklist of small steps, each one commit-sized. Put tests next to the step they cover, not at the end.
 5. **Test plan**: unit, integration and e2e cases, with the main edge cases (unauthenticated, not found, duplicate, invalid input, large file).
-6. **Acceptance criteria**: numbered, testable statements. Include the roadmap's "Done when" items and every "Commercial bar" item.
+6. **Acceptance criteria**: numbered, testable statements. Include the roadmap's "Done when" items and every "Commercial bar" item. Then walk the epic's acceptance scenarios (`e2e/acceptance/epic-<n>.md`) that this ticket makes pass: map every "Then" line to an acceptance criterion or a test, by scenario id, and carry its details (position on the page, exact wording, focus, redirect target) into the criterion. A detail the current code already has from an earlier ticket still gets checked. List any "Then" line left to a later ticket, with that ticket's id.
 7. **Risks**: what could break, and how to roll back.
 8. **Deviations from course**: differences in behaviour, tools, architecture or data model, and why. Code style and structure differences are not listed.
 
