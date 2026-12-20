@@ -7,7 +7,7 @@ type AuthClientError = { status: number; code?: string | undefined; message?: st
 
 /**
  * The backend refused an auth request. `code` is Better Auth's machine-readable code (for example
- * `INVALID_EMAIL_OR_PASSWORD`); the forms map it to a message in T-4.3. `message` comes from the
+ * `INVALID_EMAIL_OR_PASSWORD`); `authErrorMessage` (`errors.ts`) maps it to a message. `message` comes from the
  * server and is not shown to the user as is.
  */
 export class AuthRequestError extends Error {
