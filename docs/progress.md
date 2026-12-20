@@ -20,7 +20,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 3 | T-3.1 | Better Auth in NestJS | shipped | [#24](https://github.com/deysan/loopsnap/pull/24) |
 | Epic 3 | T-3.2 | Auth schema and migrations | shipped | [#26](https://github.com/deysan/loopsnap/pull/26) |
 | Epic 4 | T-4.1 | Auth client and API rewrites | shipped | [#29](https://github.com/deysan/loopsnap/pull/29) |
-| Epic 4 | T-4.2 | Route protection | verifying | |
+| Epic 4 | T-4.2 | Route protection | in-review | |
 | Epic 4 | T-4.3 | Redirects and error handling | todo | |
 | Epic 5 | T-5.1 | Layout, sidebar and dark mode | todo | |
 | Epic 5 | T-5.2 | Stories bar and feed (mock) | todo | |
