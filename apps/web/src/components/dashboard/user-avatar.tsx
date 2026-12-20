@@ -1,8 +1,10 @@
-import { UserIcon } from 'lucide-react';
 import { cn } from 'cn';
 import Image from 'next/image';
 
 import type { UserSummary } from '@/lib/dashboard/types';
+
+/** Shown for users who have not uploaded a picture yet (every new Better Auth user). */
+export const DEFAULT_AVATAR_SRC = '/avatars/default.svg';
 
 type UserAvatarProps = {
   user: Pick<UserSummary, 'name' | 'image'>;
@@ -14,34 +16,18 @@ type UserAvatarProps = {
 };
 
 /**
- * A user's round profile picture, or a placeholder icon when they have none. Both carry the same
- * accessible name, so assistive technology announces the picture the same way.
+ * A user's round profile picture, or the default picture when they have none. Both are real
+ * images with the same accessible name, so the page looks and reads the same either way.
  */
 export function UserAvatar({ user, size, eager = false, className }: UserAvatarProps) {
-  const label = `${user.name}'s profile picture`;
-  const classes = cn('shrink-0 rounded-full bg-muted', className);
-
-  if (!user.image) {
-    return (
-      <span
-        role="img"
-        aria-label={label}
-        className={cn(classes, 'flex items-center justify-center text-muted-foreground')}
-        style={{ width: size, height: size }}
-      >
-        <UserIcon aria-hidden="true" className="size-1/2" />
-      </span>
-    );
-  }
-
   return (
     <Image
-      src={user.image}
-      alt={label}
+      src={user.image ?? DEFAULT_AVATAR_SRC}
+      alt={`${user.name}'s profile picture`}
       width={size}
       height={size}
       loading={eager ? 'eager' : 'lazy'}
-      className={cn(classes, 'object-cover')}
+      className={cn('shrink-0 rounded-full bg-muted object-cover', className)}
       style={{ width: size, height: size }}
     />
   );

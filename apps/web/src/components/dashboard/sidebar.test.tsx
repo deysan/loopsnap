@@ -1,16 +1,74 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+
+import type { SuggestedUser } from '@/lib/dashboard/types';
 
 import { Sidebar } from './sidebar';
 
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme: vi.fn() }) }));
 vi.mock('@/lib/auth/submit', () => ({ signOut: vi.fn() }));
 
-describe('Sidebar', () => {
-  it('holds the theme switcher and sign-out', () => {
-    render(<Sidebar />);
+const user = {
+  id: 'u1',
+  name: 'Ada Lovelace',
+  email: 'ada.lovelace.with.a.very.long.address@example.com',
+  image: null,
+};
 
+const suggestions: SuggestedUser[] = [
+  { id: 'maya', name: 'Maya Chen', image: '/mock/maya.svg', followedBy: 'Leo Novak' },
+  { id: 'sam', name: 'Sam Okafor', image: null, followedBy: null },
+];
+
+describe('Sidebar', () => {
+  it('shows the signed-in user with the theme switcher and sign-out', () => {
+    render(<Sidebar user={user} suggestions={suggestions} />);
+
+    expect(screen.getByRole('heading', { name: 'Your account' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: "Ada Lovelace's profile picture" })).toBeInTheDocument();
+    const name = screen.getByText('Ada Lovelace');
+    const email = screen.getByText(user.email);
+    expect(name).toHaveClass('truncate');
+    expect(email).toHaveClass('truncate');
+    expect(email).toHaveAttribute('title', user.email);
+    // The name is the main line, the email comes after it.
+    expect(name.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('lists suggestions under the profile card, each with a Follow button', () => {
+    render(<Sidebar user={user} suggestions={suggestions} />);
+
+    const heading = screen.getByRole('heading', { name: 'Suggestions for you' });
+    expect(
+      screen.getByText('Ada Lovelace').compareDocumentPosition(heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+
+    const [maya, sam] = items as [HTMLElement, HTMLElement];
+    expect(within(maya).getByRole('img', { name: "Maya Chen's profile picture" })).toBeVisible();
+    expect(within(maya).getByText('Followed by Leo Novak')).toBeInTheDocument();
+    expect(within(sam).getByText('Sam Okafor')).toBeInTheDocument();
+    expect(within(sam).queryByText(/followed by/i)).not.toBeInTheDocument();
+  });
+
+  it('names every button "Follow" and describes it with the user it follows', () => {
+    render(<Sidebar user={user} suggestions={suggestions} />);
+
+    const buttons = screen.getAllByRole('button', { name: 'Follow' });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAccessibleDescription('Maya Chen');
+    expect(buttons[1]).toHaveAccessibleDescription('Sam Okafor');
+  });
+
+  it('leaves the suggestions out when there are none', () => {
+    render(<Sidebar user={user} suggestions={[]} />);
+
+    expect(screen.queryByRole('heading', { name: 'Suggestions for you' })).not.toBeInTheDocument();
+    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
   });
 });

@@ -222,6 +222,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Learn**: React Query cache keys, batching, `invalidate` vs `setData`; `next/image` remote patterns.
 - **Done when**: e2e: sign in → create a post with an image → it appears at the top of the feed.
 - **Follow-up of T-4.2**: the proxy lets any request with a session-cookie-shaped cookie through (expired, revoked or forged). When a tRPC call answers `UNAUTHORIZED`, send the user to `/login` (`LOGIN_PATH` from `src/lib/auth/routes.ts`) instead of showing a broken feed; e2e: a forged cookie on `/` ends on `/login` once the feed loads. Any server component, route handler or Server Function that reads user data must check the session itself, never rely on the proxy.
+- **Follow-up of T-5.3**: the dashboard reads the session on the server with `disableRefresh=true` (a server render cannot set cookies), so nothing extends the browser's session cookie yet. Decide where the sliding refresh happens (a browser-side `get-session` call, or a Route Handler or Server Function that can set cookies) and test that an active user stays signed in past `updateAge`.
 
 **Epic 5–6 gate**: demo report with a recording or screenshots of creating a post.
 
