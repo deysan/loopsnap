@@ -23,7 +23,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 4 | T-4.2 | Route protection | shipped | [#30](https://github.com/deysan/loopsnap/pull/30) |
 | Epic 4 | T-4.3 | Redirects and error handling | shipped | [#31](https://github.com/deysan/loopsnap/pull/31) |
 | Epic 5 | T-5.1 | Layout, sidebar and dark mode | shipped | [#36](https://github.com/deysan/loopsnap/pull/36) |
-| Epic 5 | T-5.2 | Stories bar and feed (mock) | in-progress | |
+| Epic 5 | T-5.2 | Stories bar and feed (mock) | shipped | [#37](https://github.com/deysan/loopsnap/pull/37) |
 | Epic 5 | T-5.3 | Profile card and suggested users (mock) | todo | |
 | Epic 6 | T-6.1 | Posts schema | todo | |
 | Epic 6 | T-6.2 | tRPC server inside NestJS | todo | |
