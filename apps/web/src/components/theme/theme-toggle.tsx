@@ -21,7 +21,8 @@ const THEMES = [
 /**
  * Menu to choose the light, dark or system theme. The icon is swapped by CSS (`dark:`), not by
  * the theme value, so the server and the first client render produce the same markup. The menu
- * only opens after hydration, when `theme` is known, so the checked item is always right.
+ * only opens after hydration, when `theme` is known, so the checked item is always right. Base UI
+ * keeps a menu open after a radio choice by default; this one closes, like a plain menu item.
  */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -43,7 +44,7 @@ export function ThemeToggle() {
       <DropdownMenuContent align="end" className="w-auto">
         <DropdownMenuRadioGroup value={theme} onValueChange={(value: string) => setTheme(value)}>
           {THEMES.map(({ value, label }) => (
-            <DropdownMenuRadioItem key={value} value={value}>
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
               {label}
             </DropdownMenuRadioItem>
           ))}

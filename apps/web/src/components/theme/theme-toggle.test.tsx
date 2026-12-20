@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useTheme } from 'next-themes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,5 +57,17 @@ describe('ThemeToggle', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: 'Dark' }));
 
     expect(setTheme).toHaveBeenCalledExactlyOnceWith('dark');
+  });
+
+  it('closes after a choice, so the next press opens it again', async () => {
+    render(<ThemeToggle />);
+
+    const user = await openMenu();
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Dark' }));
+
+    const trigger = screen.getByRole('button', { name: 'Toggle theme' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await user.click(trigger);
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
   });
 });
