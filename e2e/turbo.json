@@ -11,10 +11,11 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/acceptance-grep.mjs"]
     },
     // Not run through Turbo today (`pnpm test:e2e` calls Playwright directly), but declared so the
-    // env rule knows it: Playwright reads CI to pick the server commands, retries and workers.
+    // env rule knows it: Playwright reads CI to pick the server commands, retries and workers, and
+    // ACCEPTANCE_TICKETS to add tickets still in work to the acceptance filter.
     "test:e2e": {
       "cache": false,
-      "passThroughEnv": ["CI"]
+      "passThroughEnv": ["CI", "ACCEPTANCE_TICKETS"]
     }
   }
 }

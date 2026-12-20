@@ -26,7 +26,7 @@ Go through the numbered criteria in `## Plan`. For each one write: `✅ / ❌ �
 ## Acceptance scenarios (holdout)
 
 Check `e2e/acceptance/epic-<n>.md` for scenarios whose `Tickets:` line names this ticket or an earlier one.
-- If the epic has a `.spec.ts`, run the scenarios tagged with this ticket and every shipped ticket (`pnpm test:e2e -- --grep "@<id>"`, plus the acceptance script from T-4.3 for the shipped ones).
+- If the epic has a `.spec.ts`, run the scenarios tagged with this ticket and every shipped ticket: `ACCEPTANCE_TICKETS=<id> pnpm test:e2e --project acceptance`. The variable adds the ticket to the shipped-ticket filter of the `acceptance` project; `--grep "@<id>"` alone finds no tests while the ticket is unshipped, because Playwright requires both filters to match. "No tests found" for a ticket that has scenarios is a FAIL, not a pass.
 - If there is only Markdown (before T-4.3), walk each scenario in a real browser and record what you saw, with a screenshot.
 - Write one row per scenario: `id — ✅ / ❌ — evidence`. A failing scenario is a FAIL even if every acceptance criterion in the plan passes: the plan may be wrong, the scenario was approved by the human.
 - Confirm that `git diff main...HEAD -- e2e/acceptance` is empty. If not, FAIL.
