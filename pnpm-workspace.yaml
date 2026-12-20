@@ -4,6 +4,8 @@ packages:
   - packages/*
   # Repository tooling (CI guards, prepare, hooks) with its own tests.
   - scripts
+  # Playwright end-to-end tests and the acceptance scenarios.
+  - e2e
 
 # `pnpm add` (and `shadcn add`, which runs it) writes exact versions, never `^` ranges.
 saveExact: true

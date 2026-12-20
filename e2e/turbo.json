@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Not run through Turbo today (`pnpm test:e2e` calls Playwright directly), but declared so the
+    // env rule knows it: Playwright reads CI to pick the server commands, retries and workers.
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["CI"]
+    }
+  }
+}
