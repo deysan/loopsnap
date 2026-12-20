@@ -1,5 +1,6 @@
 'use client';
 
+import { LogOutIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -16,6 +17,7 @@ type SignOutState = 'idle' | 'pending' | 'done' | 'failed';
  * backend confirmed: on a failure the button shows an error and stays where it is. After success
  * it stays disabled while the page changes, and `refresh` drops pages the client router cached
  * while the user was signed in, so Back or a link never shows them without the proxy's check.
+ * It is an icon button; its accessible name ("Sign out", then "Signing out…") says what it does.
  */
 export function SignOutButton() {
   const router = useRouter();
@@ -47,14 +49,18 @@ export function SignOutButton() {
       <Button
         ref={button}
         type="button"
-        variant="outline"
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground"
+        aria-label={busy ? 'Signing out…' : 'Sign out'}
+        title="Sign out"
         disabled={busy}
         onClick={() => void handleClick()}
       >
-        {busy ? 'Signing out…' : 'Sign out'}
+        <LogOutIcon aria-hidden />
       </Button>
       {state === 'failed' && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="max-w-48 text-right text-sm text-destructive">
           {SIGN_OUT_FAILED_MESSAGE}
         </p>
       )}
