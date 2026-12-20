@@ -2,6 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AuthRequestError } from '@/lib/auth/submit';
+import { router } from '@/test/router';
+
 import { LoginForm } from './login-form';
 
 const errors = {
@@ -122,13 +125,66 @@ describe('LoginForm', () => {
 
     finish();
 
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
-    expect(email).toBeEnabled();
-    expect(email).toHaveValue('ada@example.com');
+    // Success navigates away; the form stays disabled until the page changes.
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
+    expect(email).toBeDisabled();
   });
 
-  it('shows a form-level alert when submitting fails', async () => {
-    const { user, button, fill } = setup(vi.fn().mockRejectedValue(new Error('network')));
+  it('goes to the home page after a successful sign-in, replacing the history entry', async () => {
+    const { user, button, fill } = setup();
+
+    await fill({ email: 'ada@example.com', password: 'password123' });
+    await user.click(button);
+
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('shows one message for wrong credentials, keeps the email and lets the user retry', async () => {
+    const refused = new AuthRequestError({ status: 401, code: 'INVALID_EMAIL_OR_PASSWORD' });
+    const onSubmit = vi.fn().mockRejectedValueOnce(refused).mockResolvedValue(undefined);
+    const { user, email, button, fill } = setup(onSubmit);
+
+    await fill({ email: 'ada@example.com', password: 'wrongpass1' });
+    await user.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invalid email or password. Please try again.',
+    );
+    expect(email).toHaveValue('ada@example.com');
+    expect(email).toHaveAttribute('aria-invalid', 'false');
+    expect(router.replace).not.toHaveBeenCalled();
+
+    await fill({ password: 'password123' });
+    await user.click(button);
+
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('asks the user to wait when the backend rate-limits sign-in', async () => {
+    const limited = new AuthRequestError({ status: 429 });
+    const { user, button, fill } = setup(vi.fn().mockRejectedValue(limited));
+
+    await fill({ email: 'ada@example.com', password: 'password123' });
+    await user.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Please wait a moment and try again.',
+    );
+  });
+
+  it('posts the form, so a submit before hydration never puts the password in the URL', () => {
+    const { button } = setup();
+
+    expect(button.closest('form')).toHaveAttribute('method', 'post');
+  });
+
+  it('shows the generic alert when the server fails, never as a wrong password', async () => {
+    const { user, button, fill } = setup(
+      vi.fn().mockRejectedValue(new AuthRequestError({ status: 502, message: 'Bad Gateway' })),
+    );
 
     await fill({ email: 'ada@example.com', password: 'password123' });
     await user.click(button);
@@ -136,5 +192,7 @@ describe('LoginForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Something went wrong. Please try again.',
     );
+    expect(button).toBeEnabled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

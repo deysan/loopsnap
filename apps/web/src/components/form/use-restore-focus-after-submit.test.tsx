@@ -1,8 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { LoginForm } from '@/components/auth/login-form';
+import { router } from '@/test/router';
 
 // The hook is tested through a real form. jsdom does not move focus off a control that becomes
 // disabled, so each test blurs it while the submit is pending, as a browser does.
@@ -58,14 +59,16 @@ describe('useRestoreFocusAfterSubmit', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus();
   });
 
-  it('focuses the submit button after a successful submit dropped focus to the page', async () => {
+  it('moves no focus after a successful submit: the form stays disabled while the page navigates', async () => {
     const { request, submitValid, loseFocus } = setup();
     await submitValid();
     loseFocus();
 
     act(() => request.resolve());
 
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveFocus();
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
+    expect(document.body).toHaveFocus();
   });
 
   it('leaves focus where the user moved it during the submit', async () => {
