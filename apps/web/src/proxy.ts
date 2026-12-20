@@ -32,9 +32,11 @@ export const config = {
     // - `/api` and `/api/*`: forwarded to the backend, which checks the session itself and answers
     //   JSON. Skipping it also keeps request bodies (uploads) out of the proxy's body buffering.
     // - Next.js build output and image optimisation.
-    // - Metadata files at the root (some not served yet, listed so adding one later works).
+    // - Root metadata files: the favicon, icon and apple-icon images (also numbered, like
+    //   `icon1.png`), Open Graph and Twitter images, robots, sitemap and manifest. Only `icon.svg`
+    //   exists today; the others are listed so adding one later does not redirect it.
     // Each exclusion ends at a `/` or the end of the path, so `/apiary` is still protected.
     // A file added to `public/` that signed-out visitors need must be added here too.
-    '/((?!api(?:/|$)|_next/static/|_next/image(?:/|$)|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$).*)',
+    '/((?!api(?:/|$)|_next/static/|_next/image(?:/|$)|favicon\\.ico$|(?:apple-)?icon\\d*\\.(?:svg|png|jpe?g|ico)$|(?:opengraph|twitter)-image\\d*\\.(?:png|jpe?g|gif)$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$).*)',
   ],
 };

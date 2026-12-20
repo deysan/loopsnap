@@ -57,6 +57,8 @@ describe('proxy', () => {
 });
 
 describe('proxy matcher', () => {
+  // `unstable_doesMiddlewareMatch` is experimental: after a Next.js upgrade these tests may fail
+  // because the helper changed, not the matcher (see the ticket's Risks, T-4.2).
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
 
   it.each([
@@ -69,6 +71,8 @@ describe('proxy matcher', () => {
     '/api-docs',
     '/icon.svg.html',
     '/favicon.ico/x',
+    '/icon.png/x',
+    '/iconography',
     '/_next/staticky',
   ])('runs for %s', (url) => {
     expect(matches(url)).toBe(true);
@@ -84,6 +88,10 @@ describe('proxy matcher', () => {
     '/favicon.ico',
     '/icon.svg',
     '/icon.svg?2f1e3d',
+    '/icon.png',
+    '/icon1.png',
+    '/apple-icon.jpg',
+    '/opengraph-image.png',
     '/robots.txt',
   ])('skips %s', (url) => {
     expect(matches(url)).toBe(false);
