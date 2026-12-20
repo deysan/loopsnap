@@ -27,8 +27,10 @@ const getSessionResponseSchema = z.object({ user: sessionUserSchema }).nullable(
  * fault (backend down, unexpected body) and throws, so the page shows an error instead of an
  * empty profile.
  *
- * The backend may refresh the session's expiry while answering and send a new cookie; a server
- * render cannot set cookies, so that header is dropped. The browser keeps its original cookie.
+ * `disableRefresh`: answering may otherwise extend the session in the database and send a new
+ * cookie, which a server render cannot pass on to the browser. The row would then outlive the
+ * browser's cookie, and a later browser-side check would see a "fresh" session and never re-issue
+ * the cookie. So this read only reads; refreshing stays with requests that can set cookies.
  */
 export async function fetchSessionUser(
   cookie: string | null,
@@ -37,7 +39,7 @@ export async function fetchSessionUser(
 ): Promise<SessionUser | null> {
   if (!cookie) return null;
 
-  const response = await fetchImpl(`${apiUrl}/api/auth/get-session`, {
+  const response = await fetchImpl(`${apiUrl}/api/auth/get-session?disableRefresh=true`, {
     headers: { cookie, accept: 'application/json' },
     cache: 'no-store',
   });

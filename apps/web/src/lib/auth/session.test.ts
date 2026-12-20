@@ -25,12 +25,12 @@ describe('fetchSessionUser', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('forwards the cookie to the session endpoint without caching', async () => {
+  it('forwards the cookie to the session endpoint without caching or refreshing', async () => {
     const fetchImpl = answer({ session: { id: 's1' }, user });
 
     await fetchSessionUser('better-auth.session_token=abc; theme=dark', API, fetchImpl);
 
-    expect(fetchImpl).toHaveBeenCalledWith(`${API}/api/auth/get-session`, {
+    expect(fetchImpl).toHaveBeenCalledWith(`${API}/api/auth/get-session?disableRefresh=true`, {
       headers: { cookie: 'better-auth.session_token=abc; theme=dark', accept: 'application/json' },
       cache: 'no-store',
     });
