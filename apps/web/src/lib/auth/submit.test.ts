@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authClient } from './client';
-import { AuthRequestError, submitLogin, submitSignup } from './submit';
+import { AuthRequestError, signOut, submitLogin, submitSignup } from './submit';
 
 vi.mock('./client', () => ({
-  authClient: { signUp: { email: vi.fn() }, signIn: { email: vi.fn() } },
+  authClient: { signUp: { email: vi.fn() }, signIn: { email: vi.fn() }, signOut: vi.fn() },
 }));
 
 const signUp = vi.mocked(authClient.signUp.email);
 const signIn = vi.mocked(authClient.signIn.email);
+const signOutRequest = vi.mocked(authClient.signOut);
 
 // The helpers only read `error`; the rest of the client's result type does not matter here.
 const ok = { data: {}, error: null } as unknown as Awaited<ReturnType<typeof signIn>>;
@@ -89,5 +90,31 @@ describe('submitLogin', () => {
     signIn.mockRejectedValue(network);
 
     await expect(submitLogin(login)).rejects.toBe(network);
+  });
+});
+
+describe('signOut', () => {
+  const done = { data: { success: true }, error: null } as unknown as Awaited<
+    ReturnType<typeof signOutRequest>
+  >;
+
+  it('resolves when the backend confirmed', async () => {
+    signOutRequest.mockResolvedValue(done);
+
+    await expect(signOut()).resolves.toBeUndefined();
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it('rejects when the backend fails, so the caller does not treat the user as signed out', async () => {
+    signOutRequest.mockResolvedValue(failed({ status: 500 }));
+
+    await expect(signOut()).rejects.toMatchObject({ name: 'AuthRequestError', status: 500 });
+  });
+
+  it('rejects when the request itself fails', async () => {
+    const network = new TypeError('Failed to fetch');
+    signOutRequest.mockRejectedValue(network);
+
+    await expect(signOut()).rejects.toBe(network);
   });
 });

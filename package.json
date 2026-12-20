@@ -16,6 +16,7 @@
     "lint:root": "eslint --max-warnings 0 \"*.{js,mjs,cjs}\"",
     "check-types": "turbo run check-types",
     "test": "turbo run test",
+    "test:e2e": "pnpm --filter @repo/e2e test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

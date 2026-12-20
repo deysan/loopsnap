@@ -22,7 +22,8 @@ jobs:
   checks:
     name: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Includes the Playwright run against the real stack (browser install on a cache miss).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,10 +64,47 @@ jobs:
             echo "$drift"
             exit 1
           fi
+      # The compose database stays up for the end-to-end tests below; the backend integration tests
+      # start their own PostgreSQL container and do not touch it.
+      - run: pnpm turbo run lint check-types test build
+      # End-to-end: Playwright starts the built backend and web app (`start`) against the migrated
+      # compose database and drives Chromium through them. Inside `checks`, so it is a required check.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @repo/e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium and its system libraries
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @repo/e2e exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @repo/e2e exec playwright install-deps chromium
+      # The backend reads real variables here (there is no root env file in CI). Public, test-only
+      # values; NODE_ENV stays development because production requires https addresses.
+      - name: End-to-end tests
+        env:
+          DATABASE_URL: postgresql://loopsnap:loopsnap@localhost:5432/loopsnap
+          BETTER_AUTH_SECRET: test-only-e2e-secret-0123456789abcdef
+          UI_URL: http://localhost:3000
+        run: pnpm test:e2e
+      # Report and traces hold generated test data only (fresh emails, a fixed test password).
+      - name: Keep the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
       - name: Stop the compose database
         if: always()
         run: docker compose --env-file .env.example down -v
-      - run: pnpm turbo run lint check-types test build
 
   guards:
     name: guards

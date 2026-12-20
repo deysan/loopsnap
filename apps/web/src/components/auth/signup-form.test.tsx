@@ -2,6 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AuthRequestError } from '@/lib/auth/submit';
+import { router } from '@/test/router';
+
 import { SignupForm } from './signup-form';
 
 const errors = {
@@ -179,9 +182,44 @@ describe('SignupForm', () => {
 
     finish();
 
-    expect(await screen.findByRole('button', { name: 'Create account' })).toBeEnabled();
-    expect(fields.email).toBeEnabled();
+    // Success navigates away; the form stays disabled until the page changes.
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(screen.getByRole('button', { name: 'Creating account…' })).toBeDisabled();
+    expect(fields.email).toBeDisabled();
+  });
+
+  it('goes to the home page after a successful sign-up, replacing the history entry', async () => {
+    const { user, button, fill } = setup();
+
+    await fill(valid);
+    await user.click(button);
+
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('says the email is taken when the backend refuses it, and stays on the page', async () => {
+    const taken = new AuthRequestError({
+      status: 422,
+      code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+    });
+    const { user, fields, button, fill } = setup(vi.fn().mockRejectedValue(taken));
+
+    await fill(valid);
+    await user.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'An account with this email already exists.',
+    );
     expect(fields.email).toHaveValue('ada@example.com');
+    expect(button).toBeEnabled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('posts the form, so a submit before hydration never puts the password in the URL', () => {
+    const { button } = setup();
+
+    expect(button.closest('form')).toHaveAttribute('method', 'post');
   });
 
   it('shows a form-level alert when submitting fails, and keeps the values', async () => {
@@ -204,5 +242,6 @@ describe('SignupForm', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
     expect(onSubmit).toHaveBeenLastCalledWith(valid);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(router.replace).toHaveBeenCalledOnce();
   });
 });

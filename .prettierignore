@@ -6,6 +6,8 @@ dist/
 coverage/
 next-env.d.ts
 pnpm-lock.yaml
+playwright-report/
+test-results/
 # drizzle-kit writes migrations and their metadata; reformatting them would show up as drift
 # on the next `db:generate`, and merged migrations must never change.
 apps/backend/drizzle/

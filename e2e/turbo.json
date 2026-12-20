@@ -1,0 +1,20 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // playwright.config.ts imports this script from outside the package; hash it, or a change to
+    // its signature would replay a cached green lint or check-types.
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/acceptance-grep.mjs"]
+    },
+    "check-types": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/acceptance-grep.mjs"]
+    },
+    // Not run through Turbo today (`pnpm test:e2e` calls Playwright directly), but declared so the
+    // env rule knows it: Playwright reads CI to pick the server commands, retries and workers.
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["CI"]
+    }
+  }
+}

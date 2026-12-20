@@ -1,4 +1,6 @@
-/** Where signed-out visitors are sent, and where sign-out (T-4.3) lands. */
+/** Where sign-in and sign-up land. */
+export const HOME_PATH = '/';
+/** Where signed-out visitors are sent, and where sign-out lands. */
 export const LOGIN_PATH = '/login';
 export const SIGNUP_PATH = '/signup';
 

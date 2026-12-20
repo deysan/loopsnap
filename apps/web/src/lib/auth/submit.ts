@@ -7,7 +7,7 @@ type AuthClientError = { status: number; code?: string | undefined; message?: st
 
 /**
  * The backend refused an auth request. `code` is Better Auth's machine-readable code (for example
- * `INVALID_EMAIL_OR_PASSWORD`); the forms map it to a message in T-4.3. `message` comes from the
+ * `INVALID_EMAIL_OR_PASSWORD`); `authErrorMessage` (`errors.ts`) maps it to a message. `message` comes from the
  * server and is not shown to the user as is.
  */
 export class AuthRequestError extends Error {
@@ -36,4 +36,12 @@ export function submitSignup({ name, email, password }: SignupData): Promise<voi
 /** Starts a session: the backend sets the `HttpOnly` session cookie. */
 export function submitLogin({ email, password }: LoginData): Promise<void> {
   return unwrap(authClient.signIn.email({ email, password }));
+}
+
+/**
+ * Ends the session: the backend deletes it and clears the cookie. Resolves only when the backend
+ * confirmed, so the caller never shows a signed-out page while the session is still alive.
+ */
+export function signOut(): Promise<void> {
+  return unwrap(authClient.signOut());
 }
