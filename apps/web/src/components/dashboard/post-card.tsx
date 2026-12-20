@@ -12,7 +12,7 @@ type PostCardProps = {
   post: Post;
   /** The moment the post's age is measured from (the time of the request). */
   now: Date;
-  /** Load the photo eagerly: true for the first post, which is on screen when the page opens. */
+  /** Load the pictures at once: true for the first post, which is on screen when the page opens. */
   priority?: boolean;
 };
 
@@ -27,7 +27,7 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
     <article aria-label={`Post by ${post.user.name}`}>
       <Card className="gap-0 py-0">
         <header className="flex items-center gap-3 p-4">
-          <UserAvatar user={post.user} size={32} />
+          <UserAvatar user={post.user} size={32} eager={priority} />
           <span className="text-sm font-semibold">{post.user.name}</span>
         </header>
 

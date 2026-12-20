@@ -8,6 +8,8 @@ type UserAvatarProps = {
   user: Pick<UserSummary, 'name' | 'image'>;
   /** Rendered width and height in pixels. */
   size: number;
+  /** Load at once instead of lazily: for pictures that are on screen when the page opens. */
+  eager?: boolean;
   className?: string;
 };
 
@@ -15,7 +17,7 @@ type UserAvatarProps = {
  * A user's round profile picture, or a placeholder icon when they have none. Both carry the same
  * accessible name, so assistive technology announces the picture the same way.
  */
-export function UserAvatar({ user, size, className }: UserAvatarProps) {
+export function UserAvatar({ user, size, eager = false, className }: UserAvatarProps) {
   const label = `${user.name}'s profile picture`;
   const classes = cn('shrink-0 rounded-full bg-muted object-cover', className);
 
@@ -38,6 +40,7 @@ export function UserAvatar({ user, size, className }: UserAvatarProps) {
       alt={label}
       width={size}
       height={size}
+      loading={eager ? 'eager' : 'lazy'}
       className={classes}
       style={{ width: size, height: size }}
     />
