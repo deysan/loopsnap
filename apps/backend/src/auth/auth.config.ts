@@ -17,6 +17,9 @@ export type AuthEnv = Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'UI_U
  * SameSite=Lax (default, not sent on cross-site POSTs) and Secure in production (set below,
  * sent over HTTPS only). The cookie holds a signed, opaque session token, not a JWT: the
  * session itself lives in the `session` table, so deleting the row signs the user out.
+ *
+ * The web app's proxy (`apps/web/src/proxy.ts`) finds the cookie by its default name. Setting
+ * `advanced.cookiePrefix` here means passing the same prefix to `getSessionCookie` there.
  */
 export function createAuth(db: Database, env: AuthEnv) {
   return betterAuth({
