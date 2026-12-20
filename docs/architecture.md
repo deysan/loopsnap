@@ -20,21 +20,46 @@ pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `
 
 | Package | Purpose | Since |
 |---|---|---|
-| `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*`. Styling: Tailwind v4 with the theme in `src/app/globals.css`; shadcn/ui components (Base UI) owned in `src/components/ui/`, `cn()` in `src/lib/utils.ts` (hand-written code imports it from `@/lib/utils`; generated `components/ui` files keep the CLI's `from 'cn'`). `src/proxy.ts` (Next.js proxy) sends signed-out visitors to `/login` before a page renders: it only checks that the Better Auth session cookie exists (optimistic, user experience only; the backend validates the session on every API call). It skips `/api/*`, Next.js build assets and root metadata files; `/login` and `/signup` (`src/lib/auth/routes.ts`) stay open with or without a cookie | T-0.2, T-0.3, T-4.2 |
+| `apps/web` (`web`) | Next.js 16 App Router UI; code in `src/`, `@/*` maps to `src/*`. Styling: Tailwind v4 with the theme in `src/app/globals.css`; shadcn/ui components (Base UI) owned in `src/components/ui/`, `cn()` in `src/lib/utils.ts` (hand-written code imports it from `@/lib/utils`; generated `components/ui` files keep the CLI's `from 'cn'`). `src/proxy.ts` (Next.js proxy) sends signed-out visitors to `/login` before a page renders: it only checks that the Better Auth session cookie exists (optimistic, user experience only; the backend validates the session on every API call). It skips `/api/*`, Next.js build assets and root metadata files; `/login` and `/signup` (`src/lib/auth/routes.ts`) stay open with or without a cookie. Auth forms: one submit path (`components/form/use-form-submit.ts`: validate, call the handler, show a rejection as the form-level error, call `onSuccess`), errors mapped by Better Auth code and status in `lib/auth/errors.ts` (invalid credentials, email taken, rate limit, otherwise a generic message; the server's text is never shown), `router.replace('/')` on success, forms disabled until hydration and while busy, `method="post"`. Sign-out (`components/auth/sign-out-button.tsx`, on `/` until Epic 5) completes only when the backend confirms, then `replace('/login')` and `refresh()`. Tests: Vitest + Testing Library; `next/navigation`'s router is mocked for every test in `src/test/setup.ts` (`src/test/router.ts`) | T-0.2, T-0.3, T-4.2, T-4.3 |
 | `apps/backend` (`backend`) | NestJS 12 API, an ESM app ([ADR 0002](adr/0002-backend-module-system.md)); code in `src/`, one folder per feature module (`health/`, `database/`). `main.ts` only bootstraps; `app.setup.ts` holds the HTTP setup shared with tests (global prefix `/api`, shutdown hooks); `config/env.ts` validates the environment with Zod at startup and serves it through a global, typed `ConfigService`. `database/` is a global `DatabaseModule`: a `pg` pool (bounded connect timeout, `error` listener, closed on shutdown) and a Drizzle instance injected with `@Inject(DATABASE)` as type `Database`; `database/schema.ts` is the one list of tables, read by the app and by `drizzle-kit` (`drizzle.config.ts`, migrations in `drizzle/`). `GET /api/health` pings the database: 200 up, 503 down within 2 s. `auth/` mounts Better Auth on `/api/auth` (email and password, database sessions, `trustedOrigins` from `UI_URL`, which the adapter also turns into app-wide credentialed CORS for GET, POST, PUT and DELETE; the library's origin check is forced on in every environment, so a state-changing request to `/api/auth/*` from another origin gets 403; other routes rely on the `SameSite=Lax` cookie and CORS, see T-6.2) and its global guard: every route needs a session unless marked `@AllowAnonymous()`; `GET /api/me` returns the signed-in user's id, name and email; `auth/auth.schema.ts` holds the `user`, `session`, `account` and `verification` tables. Tests: Vitest `unit` (next to the code) and `integration` (`test/`, PostgreSQL in Testcontainers with the migrations applied; `test/support/auth.ts` signs up test users; `auth-flow.http.test.ts` covers sign-up, sign-in, session, sign-out and origins). Planned: tRPC, uploads | T-2.2, T-2.3, T-3.1, T-3.2 |
 | `packages/trpc` (`@repo/trpc`) | Shared Zod schemas and the generated `AppRouter` type | planned, T-6.3 |
 | `packages/typescript-config` (`@repo/typescript-config`) | tsconfig presets: `base.json` (strict, NodeNext), `nextjs.json`, `nestjs.json` (base + decorator options) | T-0.2, T-2.2 |
-| `scripts` (`@repo/scripts`) | Repository tooling with Vitest tests: CI guards (`ci/guards.mjs`), the `prepare` script, the Claude Code guard hook (`hooks/guard.mjs`) | T-0.4 |
+| `scripts` (`@repo/scripts`) | Repository tooling with Vitest tests: CI guards (`ci/guards.mjs`), the `prepare` script, the Claude Code guard hook (`hooks/guard.mjs`), the acceptance filter (`acceptance-grep.mjs`) | T-0.4, T-4.3 |
+| `e2e` (`@repo/e2e`) | Playwright 1.66.1 (Chromium) against the real web app, backend and database. `playwright.config.ts` starts both servers (`webServer`; backend ready when `/api/health` is 200). Projects: `e2e` (`tests/`: full auth journey, auth errors, focus, busy states, server failures simulated with `page.route`) and `acceptance` (`acceptance/**/*.spec.ts`, filtered by `scripts/acceptance-grep.mjs` to the tags of shipped tickets in `docs/progress.md`). `support/auth.ts`: fresh emails, form helpers that wait for hydration, sign-up through the backend | T-4.3 |
 | `packages/eslint-config` (`@repo/eslint-config`) | Flat config factories: `base` (typed `typescript-eslint`, turbo env rule, Prettier), `next` (adds `eslint-config-next`) | T-0.2 |
 
 ## Key flows
 <!-- Add sequence diagrams as features land: auth, create post, like (optimistic), stories, Motion job. -->
 
+### Auth (Epics 3–4)
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Web as Next.js (proxy, rewrites)
+  participant API as NestJS (Better Auth)
+  participant DB as Postgres
+  Browser->>Web: GET / without cookie
+  Web-->>Browser: 307 to /login (proxy, cookie check only)
+  Browser->>Web: POST /api/auth/sign-in/email
+  Web->>API: rewrite
+  API->>DB: check password, insert session
+  API-->>Browser: 200, Set-Cookie session token (HttpOnly)
+  Browser->>Web: router.replace to /, cookie present
+  Web-->>Browser: home page
+  Browser->>Web: POST /api/auth/sign-out
+  Web->>API: rewrite
+  API->>DB: delete session
+  API-->>Browser: 200, cookie cleared, replace to /login
+```
+
+A refused sign-in or sign-up comes back as `{ error: { status, code } }`; `lib/auth/errors.ts` turns the code into the message above the form.
+
 ## CI (GitHub Actions)
 
 | Workflow / job | Runs on | What it does |
 |---|---|---|
-| `ci.yml` → `checks` | PRs, pushes to `main` | Composite `.github/actions/setup` (Node from `.nvmrc`, pnpm from `packageManager` with a store cache, `pnpm install --frozen-lockfile`), `pnpm format:check`, the compose database from `.env.example` with `db:migrate` run twice and a `db:generate` drift check on `apps/backend/drizzle`, then one `turbo run lint check-types test build` (backend integration tests start their own PostgreSQL container) with `.turbo/cache` kept in `actions/cache` |
+| `ci.yml` → `checks` | PRs, pushes to `main` | Composite `.github/actions/setup` (Node from `.nvmrc`, pnpm from `packageManager` with a store cache, `pnpm install --frozen-lockfile`), `pnpm format:check`, the compose database from `.env.example` with `db:migrate` run twice and a `db:generate` drift check on `apps/backend/drizzle`, then one `turbo run lint check-types test build` (backend integration tests start their own PostgreSQL container) with `.turbo/cache` kept in `actions/cache`, then `pnpm test:e2e` against the built apps and the still-running compose database (Chromium cached by Playwright version; report and traces uploaded on failure) |
 | `ci.yml` → `guards` | PRs | `node scripts/ci/guards.mjs` (Node built-ins only, no install): acceptance holdout, merged migrations, env files, `minimumReleaseAgeExclude` |
 | `pr-title.yml` → `pr-title` | PR opened, edited, synchronized | commitlint on the PR title |
 
