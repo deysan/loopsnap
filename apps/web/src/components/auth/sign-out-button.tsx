@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOutIcon } from 'lucide-react';
+import { Loader2Icon, LogOutIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -43,6 +43,7 @@ export function SignOutButton() {
   }
 
   const busy = state === 'pending' || state === 'done';
+  const label = busy ? 'Signing out…' : 'Sign out';
 
   return (
     <div className="flex flex-col items-end gap-1">
@@ -52,12 +53,12 @@ export function SignOutButton() {
         variant="ghost"
         size="icon"
         className="text-muted-foreground"
-        aria-label={busy ? 'Signing out…' : 'Sign out'}
-        title="Sign out"
+        aria-label={label}
+        title={label}
         disabled={busy}
         onClick={() => void handleClick()}
       >
-        <LogOutIcon aria-hidden />
+        {busy ? <Loader2Icon aria-hidden className="animate-spin" /> : <LogOutIcon aria-hidden />}
       </Button>
       {state === 'failed' && (
         <p role="alert" className="max-w-48 text-right text-sm text-destructive">

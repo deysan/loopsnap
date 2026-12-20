@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Home' };
  */
 export default function HomePage() {
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-3">
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
