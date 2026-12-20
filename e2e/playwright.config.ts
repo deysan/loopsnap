@@ -1,11 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { loadAcceptanceGrep } from '../scripts/acceptance-grep.mjs';
+import { API_URL, WEB_URL } from './support/urls.ts';
 
 const inCI = Boolean(process.env.CI);
-
-const WEB_URL = 'http://localhost:3000';
-const API_URL = 'http://localhost:4000';
 
 /**
  * End-to-end tests against the real stack: the web app, the backend and a migrated PostgreSQL

@@ -4,6 +4,8 @@
     "types": ["node"],
     // The config imports scripts/acceptance-grep.mjs, typed with JSDoc.
     "allowJs": true,
+    // Playwright loads TypeScript directly, so imports name the real .ts files.
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["**/*.ts"],
