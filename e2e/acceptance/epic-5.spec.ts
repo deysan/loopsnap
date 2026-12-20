@@ -323,7 +323,8 @@ test.describe('Epic 5 dashboard', () => {
     await openDashboard(page);
     await expect(posts(page).first()).toBeVisible();
 
-    const counts = posts(page).getByText(/^view all \d+ comments?$/i);
+    // N may be written with or without thousands separators ("View all 1,284 comments").
+    const counts = posts(page).getByText(/^view all (?:\d{1,3}(?:,\d{3})+|\d+) comments?$/i);
     expect(await counts.count()).toBeGreaterThanOrEqual(1);
     await expect(posts(page).getByText(/view all 0 comments?/i)).toHaveCount(0);
   });
