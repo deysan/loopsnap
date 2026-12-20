@@ -41,5 +41,6 @@ description: Implement a planned ticket on its own branch with small commits, te
 ## Finish
 
 - All tasks ticked, all tests you wrote pass locally.
+- If the epic has acceptance specs tagged with this ticket, run them before handing over: `ACCEPTANCE_TICKETS=<id> pnpm test:e2e --project acceptance --grep @<id>` (database up and migrated). Unit tests mock libraries (themes, menus, animations), so real browser behaviour often shows up only here. Fix failures now; they are part of implementing, not a verification round. `verify-change` still runs the full set.
 - Update `CLAUDE.md` (commands) and `docs/architecture.md` if they changed.
 - Push the branch. Set `Status: verifying` and hand over to `verify-change`.

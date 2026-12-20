@@ -58,7 +58,7 @@ The plan's acceptance criteria are written by the same pipeline that writes the 
 
 - Where: `e2e/acceptance/epic-<n>.md`; from T-4.3 also `epic-<n>.spec.ts` with role- and text-based locators and a `@T-x.y` tag per test.
 - Who changes them: only `write-acceptance` on a `test/*` branch, merged by the human at any autonomy level.
-- Who runs them: `verify-change` for the current and shipped tickets of the epic; CI for all shipped tickets (from T-4.3).
+- Who runs them: `implement-ticket` for its own ticket's tests before handing over (an early check, not evidence); `verify-change` for the current and shipped tickets of the epic; CI for all shipped tickets (from T-4.3).
 - A failing scenario fails verification even when every plan criterion passes. If a scenario is wrong, the implementer writes why and sets `BLOCKED`; it never edits the file.
 
 ## Guards
