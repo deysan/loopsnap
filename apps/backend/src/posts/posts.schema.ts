@@ -31,8 +31,9 @@ export const post = pgTable(
     // A user's profile, newest first. Its leading column also serves the foreign key (lookups
     // and the cascade on user delete), so `user_id` needs no index of its own.
     index('post_user_id_created_at_idx').on(table.userId, table.createdAt),
-    // The API validates captions too; this keeps blank ones out of every other writer.
-    check('post_caption_not_blank', sql`btrim(${table.caption}) <> ''`),
+    // The API validates captions too; this keeps blank ones out of every other writer. A
+    // character class, not `btrim`, which strips only spaces and would let tabs and newlines in.
+    check('post_caption_not_blank', sql`${table.caption} ~ '[^[:space:]]'`),
   ],
 );
 

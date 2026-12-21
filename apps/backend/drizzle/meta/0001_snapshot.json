@@ -1,5 +1,5 @@
 {
-  "id": "e62d46b9-dc43-49c4-85e3-dcca925c43fb",
+  "id": "29d3b808-2a31-40e0-ada7-a231e11fcca3",
   "prevId": "8f5204cd-2971-4492-862d-18fc3bd833b9",
   "version": "7",
   "dialect": "postgresql",
@@ -463,7 +463,7 @@
       "checkConstraints": {
         "post_caption_not_blank": {
           "name": "post_caption_not_blank",
-          "value": "btrim(\"post\".\"caption\") <> ''"
+          "value": "\"post\".\"caption\" ~ '[^[:space:]]'"
         }
       },
       "isRLSEnabled": false
