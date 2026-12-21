@@ -8,10 +8,11 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { UploadedImage } from '@repo/trpc/schemas';
+import { IMAGE_UPLOAD_FIELD } from '@repo/trpc/schemas/media';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { TrustedOriginGuard } from '../common/trusted-origin.guard.js';
-import { UPLOAD_FIELD, uploadLimits } from './upload-limits.js';
+import { uploadLimits } from './upload-limits.js';
 import { UploadsService } from './uploads.service.js';
 
 export const NO_FILE = 'No image file was given';
@@ -29,7 +30,7 @@ export class UploadsController {
   // No storage option: Multer keeps the file in memory, so the bytes go to sharp and never to
   // disk as uploaded. It stops reading at the limits, so an oversized file never fills memory
   // (413 "File too large").
-  @UseInterceptors(FileInterceptor(UPLOAD_FIELD, { limits: uploadLimits }))
+  @UseInterceptors(FileInterceptor(IMAGE_UPLOAD_FIELD, { limits: uploadLimits }))
   async uploadImage(
     @Session() session: UserSession,
     @UploadedFile() file: Express.Multer.File | undefined,
