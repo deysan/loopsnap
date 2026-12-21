@@ -165,6 +165,17 @@ Tickets: T-7.1
 - When they press Escape
 - Then the dialog closes and the focus is back on the "Change avatar" button
 
+### A7.16 A profile picture can only be the user's own upload
+Tickets: T-7.1
+
+- Given Grace uploaded a photo, and Alan is signed in and has the default picture
+- When Alan skips the dialog and asks the account API (`POST /api/auth/update-user`, which the course uses to save the picture) to set his picture to an address on another website, to the stored name of Grace's photo, or to the address of Grace's photo
+- Then each request is refused with a client error (4xx) or changes nothing: after a reload Alan's profile card still shows the default picture
+- And when Alan creates a post, Grace's feed still works and shows Alan's post with the default picture
+- When somebody signs up through the API with a picture address on another website
+- Then the sign-up is refused with a client error (4xx), or the new user has the default picture
+- (Otherwise one user could make everybody's browser load a file from a website they chose, or break the feed for everybody. The course accepts any text; posts already have this rule, see A7.5.)
+
 ---
 
 ## Change to an Epic 6 scenario

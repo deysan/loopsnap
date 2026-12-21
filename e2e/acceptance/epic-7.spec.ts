@@ -11,7 +11,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { SESSION_COOKIE } from '../support/auth.ts';
+import { PASSWORD, SESSION_COOKIE, freshEmail } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
 import {
   authorPicture,
@@ -475,5 +475,45 @@ test.describe('Epic 7 profile picture', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(changeAvatarButton(page)).toBeFocused();
+  });
+
+  test('A7.16 a profile picture can only be the own upload @T-7.1', async ({ page, browser }) => {
+    await signUpAs(page);
+    const graces = await uploadedPhoto(page);
+    const alan = await anotherUser(browser);
+    await openDashboard(alan.page);
+    await expectPictureLoaded(cardPicture(alan.page));
+    const byDefault = await picturePath(cardPicture(alan.page));
+
+    const elsewhere = 'https://pictures.example.com/me.png';
+    for (const image of [elsewhere, graces, `/api/uploads/${graces}`]) {
+      const response = await alan.page.request.post('/api/auth/update-user', {
+        data: { image },
+        headers: { Origin: WEB_URL },
+      });
+      expect(response.status(), image).toBeLessThan(500);
+      await openDashboard(alan.page);
+      await expectPicture(cardPicture(alan.page), byDefault);
+    }
+
+    const { caption } = await createPost(alan.page);
+    await openDashboard(page);
+    const seen = authorPicture(postWithCaption(page, caption));
+    await expectPicture(seen, byDefault);
+    await expectPictureLoaded(seen);
+    await alan.context.close();
+
+    const context = await browser.newContext({ viewport: DESKTOP });
+    const newcomer = await context.newPage();
+    const signUp = await newcomer.request.post('/api/auth/sign-up/email', {
+      data: { name: 'Mallory', email: freshEmail(), password: PASSWORD, image: elsewhere },
+      headers: { Origin: WEB_URL },
+    });
+    expect(signUp.status()).toBeLessThan(500);
+    if (signUp.ok()) {
+      await openDashboard(newcomer);
+      await expectPicture(cardPicture(newcomer), byDefault);
+    }
+    await context.close();
   });
 });
