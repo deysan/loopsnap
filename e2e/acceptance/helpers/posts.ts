@@ -261,11 +261,47 @@ export async function createPost(
  * so nothing is created.
  */
 export async function ensurePosts(page: Page, count: number): Promise<void> {
-  await expect(posts(page).first().or(createPostButton(page))).toBeVisible();
+  // Either may show first; once both show, `.or()` matches two elements, so take the first.
+  await expect(posts(page).first().or(createPostButton(page)).first()).toBeVisible();
+  await waitForFeed(page);
   for (let existing = await posts(page).count(); existing < count; existing += 1) {
     await createPost(page);
   }
   await expect.poll(() => posts(page).count()).toBeGreaterThanOrEqual(count);
+}
+
+/**
+ * Waits until the feed on the open dashboard has loaded: no request in flight, and the number of
+ * posts unchanged across two looks half a second apart. An empty feed settles too, so this never
+ * waits for a post that will not come.
+ */
+export async function waitForFeed(page: Page): Promise<void> {
+  await expect(page.getByRole('main')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  let previous = -1;
+  await expect
+    .poll(
+      async () => {
+        const current = await posts(page).count();
+        const settled = current === previous;
+        previous = current;
+        return settled;
+      },
+      { intervals: [500] },
+    )
+    .toBe(true);
+}
+
+/**
+ * The stored-image addresses of the first `limit` posts in the feed. Every upload is stored under
+ * its own name, so the address identifies a post even when other tests add posts meanwhile.
+ */
+export async function postPhotoUrls(page: Page, limit = 20): Promise<string[]> {
+  const urls: string[] = [];
+  for (const post of (await posts(page).all()).slice(0, limit)) {
+    urls.push(await storedImageUrl(await postPhoto(post)));
+  }
+  return urls;
 }
 
 /** The biggest picture of a post: its photo. */

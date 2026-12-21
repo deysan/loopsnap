@@ -29,6 +29,8 @@ import {
   storedImageUrl,
   uniqueTag,
   uploadImage,
+  waitForFeed,
+  postPhotoUrls,
   type TestFile,
 } from './helpers/posts.ts';
 
@@ -295,10 +297,13 @@ test.describe('Epic 6 creating posts', () => {
 
   test('A6.12 a new post appears at the top of the feed @T-6.6', async ({ page }) => {
     await signedInOnDashboard(page);
-    // The photo of the post that was on top before, to compare positions afterwards.
-    const firstBefore = (await posts(page).count())
-      ? await storedImageUrl(await postPhoto(posts(page).first()))
-      : null;
+    await waitForFeed(page);
+    // The posts that were there before, by photo. On an empty feed, make one first, so "above
+    // every earlier post" is always checked. Posts that parallel tests add meanwhile may land
+    // anywhere above these, so only the order against these earlier posts is checked.
+    if ((await posts(page).count()) === 0) await createPost(page);
+    const earlier = await postPhotoUrls(page, 5);
+    expect(earlier.length).toBeGreaterThan(0);
     const navigations = countNavigations(page);
 
     const caption = `Sunset over the bay ${uniqueTag()}`;
@@ -321,15 +326,17 @@ test.describe('Epic 6 creating posts', () => {
     const ownIndex = await indexOfPost(page, async (candidate) =>
       (await candidate.innerText()).includes(caption),
     );
-    if (firstBefore) {
-      const previousIndex = await indexOfPost(
+    expect(ownIndex).toBeGreaterThanOrEqual(0);
+    const earlierIndexes: number[] = [];
+    for (const url of earlier) {
+      const index = await indexOfPost(
         page,
-        async (candidate) => (await storedImageUrl(await postPhoto(candidate))) === firstBefore,
+        async (candidate) => (await storedImageUrl(await postPhoto(candidate))) === url,
       );
-      if (previousIndex >= 0) expect(ownIndex).toBeLessThan(previousIndex);
-    } else {
-      expect(ownIndex).toBe(0);
+      if (index >= 0) earlierIndexes.push(index);
     }
+    expect(earlierIndexes.length).toBeGreaterThan(0);
+    expect(ownIndex).toBeLessThan(Math.min(...earlierIndexes));
 
     const dialog = await openCreatePost(page);
     await expect(dialog.getByRole('img')).toHaveCount(0);
@@ -425,6 +432,8 @@ test.describe('Epic 6 creating posts', () => {
 
   test('A6.16 a blank caption cannot be shared @T-6.6', async ({ page }) => {
     await signedInOnDashboard(page);
+    await waitForFeed(page);
+    const before = new Set(await postPhotoUrls(page));
     const dialog = await openCreatePost(page);
     await choosePhoto(page, dialog, await photo(page));
     await dialog.getByLabel('Caption').fill('     ');
@@ -435,6 +444,23 @@ test.describe('Epic 6 creating posts', () => {
       await expect(dialog).toBeVisible();
     } else {
       await expect(shareButton(dialog)).toBeDisabled();
+    }
+
+    // No post was created: every post that is new since the start (parallel tests may add some)
+    // has a real caption, a "<author> <caption>" line with text after the author's name.
+    await page.reload();
+    await waitForFeed(page);
+    for (const post of (await posts(page).all()).slice(0, 20)) {
+      if (before.has(await storedImageUrl(await postPhoto(post)))) continue;
+      const lines = (await post.innerText())
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const author = lines[0] ?? '';
+      const hasCaption = lines.some(
+        (line, index) => index > 0 && line.startsWith(`${author} `) && line.length > author.length,
+      );
+      expect(hasCaption, `post by ${author} has a caption`).toBe(true);
     }
   });
 

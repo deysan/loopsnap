@@ -75,6 +75,7 @@ Tickets: T-6.5
 - Then they see a "Create post" button (it may also be called "New post" or "Create new post") without scrolling
 - When they click it
 - Then a dialog named "Create new post" opens, with a drop area that invites them to drag a photo, a "Select from computer" button, a "Caption" field, and "Back" and "Share" buttons
+- And the "Caption" field, "Back" and "Share" are visible before any photo is chosen (the course shows them only after a photo is picked; showing the whole form from the start lets the user see every step at once and gives "Share" a visible disabled state to explain)
 - And "Share" is disabled while there is no photo or no caption
 - When they press Escape
 - Then the dialog closes
@@ -112,7 +113,7 @@ Tickets: T-6.6
 
 - Given a signed-in user on `/`
 - When they create a post with a photo and a unique caption and press "Share"
-- Then the dialog closes and, without a page reload, their post appears in the feed above every post that was there before
+- Then the dialog closes and, without a page reload, their post appears in the feed above every post that was there before (posts other users add at the same moment may sit above it too)
 - And the post shows the photo (it loads), the author's name followed by the caption, "0 likes", and that it was posted just now (for example "just now" or "1 minute ago")
 - And it shows no "View all 0 comments" line
 - When they open the dialog again
@@ -150,7 +151,7 @@ Tickets: T-6.6
 - Given a signed-in user with a photo in the dialog
 - When the caption holds only spaces
 - Then "Share" is disabled, or pressing it shows an error in the dialog and keeps it open
-- And no post is created
+- And no post is created: after a reload, no new post in the feed is without a caption
 
 ### A6.17 A caption is shown as plain text
 Tickets: T-6.6
