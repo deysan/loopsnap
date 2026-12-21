@@ -1,5 +1,6 @@
 import { Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import type { CreatePostInput, Post } from '@repo/trpc/schemas';
+import { desc } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import type { TrpcUser } from '../trpc/app-context.js';
@@ -33,7 +34,7 @@ export class PostsService {
           columns: { id: true, name: true, image: true },
         },
       },
-      orderBy: (post, { desc }) => [desc(post.createdAt), desc(post.id)],
+      orderBy: [desc(post.createdAt), desc(post.id)],
       limit: FEED_LIMIT,
     });
 

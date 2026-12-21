@@ -26,8 +26,8 @@ export const postSchema = z.object({
   user: postAuthorSchema,
   image: z.string().min(1),
   caption: z.string(),
-  likes: z.number().int().nonnegative(),
-  comments: z.number().int().nonnegative(),
+  likes: z.int().nonnegative(),
+  comments: z.int().nonnegative(),
   createdAt: z.iso.datetime(),
 });
 
