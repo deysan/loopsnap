@@ -5,3 +5,4 @@
  */
 export * from '../auth/auth.schema.js';
 export * from '../posts/posts.schema.js';
+export * from '../uploads/uploads.schema.js';
