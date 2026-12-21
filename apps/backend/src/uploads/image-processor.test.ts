@@ -4,12 +4,7 @@ import { BadRequestException } from '@nestjs/common';
 import sharp, { type Sharp } from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import {
-  IMAGE_TOO_LARGE,
-  ImageProcessor,
-  MAX_EDGE,
-  UNSUPPORTED_IMAGE,
-} from './image-processor.js';
+import { IMAGE_TOO_LARGE, ImageProcessor, MAX_EDGE, UNSUPPORTED_IMAGE } from './image-processor.js';
 
 const processor = new ImageProcessor();
 const EXIF_HEADER = Buffer.from('Exif\0\0', 'latin1');
@@ -88,7 +83,10 @@ describe('ImageProcessor.toWebp', () => {
   it('drops EXIF data, GPS included', async () => {
     const jpeg = await solid(20, 10)
       .jpeg()
-      .withExif({ IFD0: { Copyright: 'Ada' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1' } })
+      .withExif({
+        IFD0: { Copyright: 'Ada' },
+        IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1' },
+      })
       .toBuffer();
     expect(jpeg.includes(EXIF_HEADER)).toBe(true);
 
@@ -110,15 +108,23 @@ describe('ImageProcessor.toWebp', () => {
   });
 
   it(`shrinks a large image to ${MAX_EDGE} px on its longest edge`, async () => {
-    const meta = await sharp(await processor.toWebp(await solid(4000, 1000).png().toBuffer())).metadata();
+    const meta = await sharp(
+      await processor.toWebp(await solid(4000, 1000).png().toBuffer()),
+    ).metadata();
     expect(meta).toMatchObject({ width: MAX_EDGE, height: 512 });
   });
 
   it('keeps an animated GIF animated', async () => {
-    const frames = await Promise.all(['#c33', '#3c3', '#33c'].map((colour) =>
-      sharp({ create: { width: 6, height: 6, channels: 3, background: colour } }).png().toBuffer(),
-    ));
-    const gif = await sharp(frames, { join: { animated: true } }).gif({ loop: 0 }).toBuffer();
+    const frames = await Promise.all(
+      ['#c33', '#3c3', '#33c'].map((colour) =>
+        sharp({ create: { width: 6, height: 6, channels: 3, background: colour } })
+          .png()
+          .toBuffer(),
+      ),
+    );
+    const gif = await sharp(frames, { join: { animated: true } })
+      .gif({ loop: 0 })
+      .toBuffer();
     expect((await sharp(gif, { animated: true }).metadata()).pages).toBe(3);
 
     const meta = await sharp(await processor.toWebp(gif), { animated: true }).metadata();
