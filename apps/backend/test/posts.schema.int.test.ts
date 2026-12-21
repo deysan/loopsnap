@@ -130,7 +130,7 @@ describe('post relations', () => {
       with: { posts: { orderBy: [desc(post.createdAt), desc(post.id)] } },
     });
 
-    // Same transaction time is possible, so the id (UUIDv7, time-ordered) breaks the tie.
+    // `created_at` orders them; `id` is the same tiebreaker the feed uses.
     expect(found?.posts).toEqual([second, first]);
   });
 });
