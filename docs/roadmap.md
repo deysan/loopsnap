@@ -210,6 +210,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: `POST /api/upload/image` with Multer memory storage, size and type validation pipes, `StorageProvider` interface + `LocalStorageProvider`, static serving of `/uploads`.
 - **Learn**: `multipart/form-data`; interceptors vs pipes; the strategy pattern behind `StorageProvider` (Motion reuses it).
 - **Commercial bar**: check the real file type by magic bytes, not the extension; re-encode with `sharp` and strip EXIF (GPS location is a privacy leak); limit pixel dimensions; tests for rejected files.
+- **Follow-up of T-6.3**: return keys that match `imageKeySchema` (`@repo/trpc/schemas/media`: a bare lower-case `<name>.<avif|gif|jpg|png|webp>`, no folders; widen the pattern there if needed); replace `publicUrl` (`apps/backend/src/storage/public-url.ts`) with the storage provider; record which user uploaded each key so `posts.create` can refuse a key the caller did not upload.
 
 ### T-6.5 Post dialog and file upload UI
 - **Lessons**: 031 Post Dialog, 034 UI File Upload (+ resources)
