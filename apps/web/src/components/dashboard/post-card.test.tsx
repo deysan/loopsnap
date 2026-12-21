@@ -9,7 +9,7 @@ const now = new Date('2026-12-20T12:00:00Z');
 
 function post(overrides: Partial<Post> = {}): Post {
   return {
-    id: 1,
+    id: '0193b6a0-7c1e-7000-8000-000000000001',
     user: { id: 'maya', name: 'Maya Chen', image: '/mock/maya.svg' },
     image: '/mock/photo.svg',
     caption: 'Last light over the ridge.',

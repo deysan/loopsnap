@@ -1,0 +1,112 @@
+import {
+  CAPTION_MAX_LENGTH,
+  captionSchema,
+  createPostInput,
+  feedSchema,
+  postSchema,
+} from '@repo/trpc/schemas/post';
+import { describe, expect, it } from 'vitest';
+
+const validPost = {
+  id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
+  user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: null },
+  image: '/uploads/0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f.webp',
+  caption: 'Sunset',
+  likes: 0,
+  comments: 0,
+  createdAt: '2026-12-21T10:00:00.000Z',
+};
+
+/** The messages of a failed parse, so a test proves which rule refused the value. */
+function messages(result: { success: boolean; error?: { issues: { message: string }[] } }) {
+  return result.error?.issues.map((issue) => issue.message) ?? [];
+}
+
+describe('captionSchema', () => {
+  it('trims the caption', () => {
+    expect(captionSchema.parse('  Sunset at the lake \n')).toBe('Sunset at the lake');
+  });
+
+  it('keeps markup and quotes as typed (the web renders the caption as text)', () => {
+    const caption = '<b>Bold?</b> <i>no</i> & "quotes"';
+    expect(captionSchema.parse(caption)).toBe(caption);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['spaces only', '   '],
+    ['whitespace only', '\t\n \u00a0'],
+  ])('refuses a caption that is %s', (_name, caption) => {
+    const result = captionSchema.safeParse(caption);
+    expect(result.success).toBe(false);
+    expect(messages(result)).toEqual(['Write a caption']);
+  });
+
+  it(`accepts ${CAPTION_MAX_LENGTH} characters and refuses one more`, () => {
+    expect(captionSchema.safeParse('a'.repeat(CAPTION_MAX_LENGTH)).success).toBe(true);
+    const result = captionSchema.safeParse('a'.repeat(CAPTION_MAX_LENGTH + 1));
+    expect(result.success).toBe(false);
+    expect(messages(result)).toEqual(['Caption is too long']);
+  });
+
+  it('counts the length after trimming', () => {
+    expect(captionSchema.safeParse(` ${'a'.repeat(CAPTION_MAX_LENGTH)} `).success).toBe(true);
+  });
+});
+
+describe('createPostInput', () => {
+  it('takes an image key and a caption, trimmed', () => {
+    expect(createPostInput.parse({ image: 'a.webp', caption: ' Hi ' })).toEqual({
+      image: 'a.webp',
+      caption: 'Hi',
+    });
+  });
+
+  it('refuses a missing caption or image', () => {
+    expect(createPostInput.safeParse({ image: 'a.webp' }).success).toBe(false);
+    expect(createPostInput.safeParse({ caption: 'Hi' }).success).toBe(false);
+  });
+
+  it('refuses an image key with a path', () => {
+    expect(createPostInput.safeParse({ image: '../a.webp', caption: 'Hi' }).success).toBe(false);
+  });
+});
+
+describe('postSchema', () => {
+  it('accepts a post as the API returns it', () => {
+    expect(postSchema.parse(validPost)).toEqual(validPost);
+  });
+
+  it('accepts an author with a profile picture', () => {
+    const post = { ...validPost, user: { ...validPost.user, image: '/uploads/me.webp' } };
+    expect(postSchema.safeParse(post).success).toBe(true);
+  });
+
+  it('drops fields that are not part of the contract, such as the author email', () => {
+    const post = { ...validPost, user: { ...validPost.user, email: 'ada@example.com' } };
+    expect(postSchema.parse(post).user).toEqual(validPost.user);
+  });
+
+  it.each([
+    ['a numeric id', { id: 4 }],
+    ['an id that is not a UUID', { id: 'post-4' }],
+    ['a date that is not ISO 8601', { createdAt: 'Mon Dec 21 2026' }],
+    ['negative likes', { likes: -1 }],
+    ['fractional comments', { comments: 1.5 }],
+    ['an empty image', { image: '' }],
+    ['a missing author', { user: undefined }],
+    ['an author without a name', { user: { id: 'u1', image: null } }],
+    ['an author picture that is undefined instead of null', { user: { id: 'u1', name: 'A' } }],
+  ])('refuses %s', (_name, change) => {
+    expect(postSchema.safeParse({ ...validPost, ...change }).success).toBe(false);
+  });
+});
+
+describe('feedSchema', () => {
+  it('is a list of posts', () => {
+    expect(feedSchema.parse([validPost, validPost])).toHaveLength(2);
+    expect(feedSchema.parse([])).toEqual([]);
+    expect(feedSchema.safeParse([{ ...validPost, id: 4 }]).success).toBe(false);
+    expect(feedSchema.safeParse(validPost).success).toBe(false);
+  });
+});

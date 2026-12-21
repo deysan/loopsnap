@@ -210,6 +210,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: `POST /api/upload/image` with Multer memory storage, size and type validation pipes, `StorageProvider` interface + `LocalStorageProvider`, static serving of `/uploads`.
 - **Learn**: `multipart/form-data`; interceptors vs pipes; the strategy pattern behind `StorageProvider` (Motion reuses it).
 - **Commercial bar**: check the real file type by magic bytes, not the extension; re-encode with `sharp` and strip EXIF (GPS location is a privacy leak); limit pixel dimensions; tests for rejected files.
+- **Follow-up of T-6.3**: return keys that match `imageKeySchema` (`@repo/trpc/schemas/media`: a bare lower-case `<name>.<avif|gif|jpg|png|webp>`, no folders; widen the pattern there if needed); replace `publicUrl` (`apps/backend/src/storage/public-url.ts`) with the storage provider; record which user uploaded each key so `posts.create` can refuse a key the caller did not upload.
 
 ### T-6.5 Post dialog and file upload UI
 - **Lessons**: 031 Post Dialog, 034 UI File Upload (+ resources)
@@ -218,6 +219,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Commercial bar**: use `URL.createObjectURL` and revoke it on cleanup; disable double submit; show upload errors from the API.
 
 ### T-6.6 tRPC client and create-post mutation
+- **Depends on T-7.2** (decided in T-6.3, 2026-12-21): `posts.create` needs the signed-in user, and no stub or stand-in author is allowed. Run order: T-6.3, T-6.4, T-6.5, Epic 7 acceptance scenarios (separate session), T-7.2, then T-6.6.
 - **Lessons**: 035 tRPC Client (+ resources), 036 Create Post Mutation
 - **Reference**: `lib/trpc/client.ts`, `components/trpc/trpc-provider.tsx`, `app/page.tsx`
 - **Build**: tRPC client with the TanStack React Query integration (`@trpc/tanstack-react-query`; the course uses the classic `createTRPCReact`), `httpBatchLink` to `/api/trpc`, provider; feed from `findAll`; create post then invalidate.
@@ -238,6 +240,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: upload and show the user avatar everywhere the user appears.
 
 ### T-7.2 tRPC auth middleware · you build
+- **Runs before T-6.6** (see T-6.6). T-6.3 leaves `user: null` on the tRPC context and an inline `UNAUTHORIZED` check in `posts.create`; T-7.2 resolves the session there and replaces the inline check with the middleware.
 - **Lessons**: 040 tRPC + Better Auth
 - **Reference**: `src/auth/auth-trpc.middleware.ts`, `src/app-context.interface.ts`, any `@UseMiddlewares` usage
 - **Build**: middleware that reads the session from request headers and puts `user` and `session` on the context; all routers use it; remove any stub user id.

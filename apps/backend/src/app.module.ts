@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { configModuleOptions } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PostsModule } from './posts/posts.module.js';
 import { TrpcModule } from './trpc/trpc.module.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { TrpcModule } from './trpc/trpc.module.js';
     DatabaseModule,
     AuthModule,
     HealthModule,
+    PostsModule,
     TrpcModule,
   ],
 })

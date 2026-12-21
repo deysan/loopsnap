@@ -1,4 +1,9 @@
-import type { INestApplication } from '@nestjs/common';
+import {
+  ConflictException,
+  type INestApplication,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Input, Mutation, Query, Router } from 'nestjs-trpc';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -32,6 +37,22 @@ class TestRouter {
   @Query()
   boom(): never {
     throw new Error('secret detail from /src/database/thing.ts');
+  }
+
+  // Nest exceptions, as a service shared with a controller throws them (ADR 0005).
+  @Query()
+  missing(): never {
+    throw new NotFoundException('Post not found');
+  }
+
+  @Mutation()
+  duplicate(): never {
+    throw new ConflictException('Already saved');
+  }
+
+  @Query()
+  unavailable(): never {
+    throw new ServiceUnavailableException('database down at 10.0.0.5');
   }
 }
 
@@ -157,6 +178,35 @@ describe('tRPC over HTTP', () => {
     });
     expect(response.body).not.toHaveProperty('error.data.stack');
     expectNoInternals(response.text);
+  });
+
+  it('answers a Nest NotFoundException with 404 NOT_FOUND and its message', async () => {
+    const response = await request(app.getHttpServer()).get('/api/trpc/test.missing');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      error: { message: 'Post not found', data: { code: 'NOT_FOUND', httpStatus: 404 } },
+    });
+    expectNoInternals(response.text);
+  });
+
+  it('answers a Nest ConflictException in a mutation with 409 CONFLICT', async () => {
+    const response = await post('test.duplicate').set('Origin', TRUSTED_ORIGIN).send({});
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      error: { message: 'Already saved', data: { code: 'CONFLICT' } },
+    });
+  });
+
+  it('keeps a Nest server error a generic 500 without its message', async () => {
+    const response = await request(app.getHttpServer()).get('/api/trpc/test.unavailable');
+
+    expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({
+      error: { message: INTERNAL_ERROR_MESSAGE, data: { code: 'INTERNAL_SERVER_ERROR' } },
+    });
+    expect(response.text).not.toContain('10.0.0.5');
   });
 
   it('leaves the other routes as they were', async () => {

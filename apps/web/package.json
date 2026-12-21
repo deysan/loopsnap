@@ -17,6 +17,7 @@
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@hookform/resolvers": "7.0.21",
+    "@repo/trpc": "workspace:*",
     "better-auth": "1.7.30",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
