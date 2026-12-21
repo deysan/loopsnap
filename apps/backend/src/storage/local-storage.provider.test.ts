@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { LocalStorageProvider } from './local-storage.provider.js';
+import type { StorageProvider } from './storage.provider.js';
 
 describe('LocalStorageProvider', () => {
   let dir: string;
-  let storage: LocalStorageProvider;
+  let storage: StorageProvider;
 
   beforeEach(async () => {
     // A folder that does not exist yet: save creates it.
