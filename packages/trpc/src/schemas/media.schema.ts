@@ -8,3 +8,12 @@ import { z } from 'zod';
 export const imageKeySchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,63}\.(avif|gif|jpg|png|webp)$/, 'Invalid image');
+
+/** What `POST /api/upload/image` answers: the key to pass to `posts.create` and where to load it. */
+export const uploadedImageSchema = z.object({
+  key: imageKeySchema,
+  /** Address the browser loads the stored image from (same origin, under `/api`). */
+  url: z.string().min(1),
+});
+
+export type UploadedImage = z.infer<typeof uploadedImageSchema>;

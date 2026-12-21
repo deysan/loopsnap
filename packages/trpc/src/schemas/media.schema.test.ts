@@ -1,4 +1,4 @@
-import { imageKeySchema } from '@repo/trpc/schemas/media';
+import { imageKeySchema, uploadedImageSchema } from '@repo/trpc/schemas/media';
 import { describe, expect, it } from 'vitest';
 
 describe('imageKeySchema', () => {
@@ -23,5 +23,21 @@ describe('imageKeySchema', () => {
     ['a key over 64 characters before the extension', `${'a'.repeat(65)}.png`],
   ])('rejects %s', (_name, key) => {
     expect(imageKeySchema.safeParse(key).success).toBe(false);
+  });
+});
+
+describe('uploadedImageSchema', () => {
+  const key = '0193b6a0-7c1e-4000-8000-1a2b3c4d5e6f.webp';
+
+  it('accepts a key with its address', () => {
+    expect(uploadedImageSchema.parse({ key, url: `/api/uploads/${key}` })).toEqual({
+      key,
+      url: `/api/uploads/${key}`,
+    });
+  });
+
+  it('rejects a key that is not a storage key, or a missing address', () => {
+    expect(uploadedImageSchema.safeParse({ key: '../a.png', url: '/x' }).success).toBe(false);
+    expect(uploadedImageSchema.safeParse({ key, url: '' }).success).toBe(false);
   });
 });
