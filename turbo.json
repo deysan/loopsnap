@@ -24,7 +24,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["DATABASE_URL", "PORT", "API_URL"]
+      "passThroughEnv": ["DATABASE_URL", "PORT", "API_URL", "UPLOAD_DIR"]
     },
     "trpc:watch": {
       "cache": false,

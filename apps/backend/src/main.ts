@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AppModule } from './app.module.js';
 import { APP_OPTIONS, configureApp } from './app.setup.js';
@@ -9,7 +10,9 @@ import type { Env } from './config/env.js';
 const logger = new Logger('Bootstrap');
 
 try {
-  const app = configureApp(await NestFactory.create(AppModule, APP_OPTIONS));
+  const app = configureApp(
+    await NestFactory.create<NestExpressApplication>(AppModule, APP_OPTIONS),
+  );
   const port = app.get(ConfigService<Env, true>).get('PORT', { infer: true });
   await app.listen(port);
   logger.log(`Backend ready on http://localhost:${port}/api`);
