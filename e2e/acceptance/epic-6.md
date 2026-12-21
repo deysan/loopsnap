@@ -1,6 +1,6 @@
 # Epic 6 — tRPC and posts: acceptance scenarios
 
-Holdout set for Epic 6 (T-6.1 … T-6.6), plus one scenario that waits for T-7.2. Written from the course (lessons 026–037) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 6 must not change this file or `epic-6.spec.ts`; changes go through a `test/*` branch and the human's merge.
+Holdout set for Epic 6 (T-6.1 … T-6.6). Written from the course (lessons 026–037) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 6 must not change this file or `epic-6.spec.ts`; changes go through a `test/*` branch and the human's merge.
 
 Scope: a signed-in user creates a post. A button on the dashboard opens a "Create new post" dialog; the user picks or drops a photo, sees a preview, writes a caption and shares it. The photo goes to an image upload endpoint of the backend, the post is saved, and the feed on `/` now shows real posts from the database, newest first, instead of the placeholder posts of Epic 5. Likes, comments and profile pictures are still out of scope: a new post has 0 likes and no comments, and its author is shown with a default picture. Stories and suggestions stay placeholder data.
 
@@ -185,12 +185,12 @@ Tickets: T-6.5
 - Then the dialog closes and the focus is back on the "Create post" button
 
 ### A6.21 A post shows its real author
-Tickets: T-7.2
+Tickets: T-6.6
 
 - Given a user who signed up as `Grace <random>` creates a post
 - Then the post in the feed shows `Grace <random>` as its author, above the photo and before the caption
 - And another signed-in user sees the same author name on that post
-- (The roadmap lets Epic 6 save posts under a stand-in user until the tRPC auth middleware of T-7.2; from then on the author must be the signed-in user.)
+- (Amended by the Epic 7 acceptance PR: the ticket was T-7.2, which now ships before T-6.6. The scenario needs the dialog and the real feed, so it must pass after T-6.6.)
 
 ---
 

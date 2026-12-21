@@ -316,7 +316,7 @@ test.describe('Epic 6 creating posts', () => {
     await expect(post.getByText(/^0 likes$/i)).toBeVisible();
     await expect(post.getByText(/just now|\bago\b/i)).toBeVisible();
     await expect(post.getByText(/view all 0 comments?/i)).toHaveCount(0);
-    // "<author> <caption>": the author is checked in A6.21 (T-7.2), here only that one comes first.
+    // "<author> <caption>": the author is checked in A6.21, here only that one comes first.
     const captionLine = (await post.innerText())
       .split('\n')
       .map((line) => line.trim())
@@ -516,7 +516,7 @@ test.describe('Epic 6 creating posts', () => {
 test.describe('Epic 6 authorship', () => {
   test.use({ viewport: DESKTOP });
 
-  test('A6.21 a post shows its real author @T-7.2', async ({ page, browser }) => {
+  test('A6.21 a post shows its real author @T-6.6', async ({ page, browser }) => {
     const { name } = await signedInOnDashboard(page, `Grace ${uniqueTag()}`);
     const { caption } = await createPost(page);
 
