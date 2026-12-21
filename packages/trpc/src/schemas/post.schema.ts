@@ -12,12 +12,14 @@ export const captionSchema = z.string();
 export const createPostInput = z.object({ image: imageKeySchema });
 
 // TODO(human): the author shown with a post: `id`, `name`, and `image` (profile picture URL, or
-// null when they have none). Only public fields.
-export const postAuthorSchema = z.object({});
+// null when they have none). Only public fields. (`looseObject` only keeps the code around it
+// compiling until then: use `z.object`.)
+export const postAuthorSchema = z.looseObject({});
 
 // TODO(human): a post as the API returns it: UUID `id`, `user` (the author), `image` (URL),
 // `caption`, `likes` and `comments` (whole numbers, not negative), `createdAt` (ISO date-time).
-export const postSchema = z.object({});
+// Use `z.object`, as above.
+export const postSchema = z.looseObject({});
 
 // TODO(human): output of `posts.findAll`: a list of posts.
 export const feedSchema = z.unknown();
