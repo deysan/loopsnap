@@ -7,6 +7,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { TrpcModule } from './trpc/trpc.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { TrpcModule } from './trpc/trpc.module.js';
     HealthModule,
     PostsModule,
     TrpcModule,
+    UploadsModule,
   ],
 })
 export class AppModule {}

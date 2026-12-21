@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -12,6 +15,8 @@ export default defineConfig({
       BETTER_AUTH_SECRET: 'test-only-secret-never-use-it-anywhere',
       UI_URL: 'http://localhost:3000',
       BETTER_AUTH_URL: 'http://localhost:4000',
+      // Never the developer's uploads folder: tests write their files to the system temp folder.
+      UPLOAD_DIR: join(tmpdir(), 'loopsnap-test-uploads'),
     },
     projects: [
       {

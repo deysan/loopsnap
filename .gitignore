@@ -19,7 +19,7 @@ test-results/
 blob-report/
 
 # Local uploads (dev storage provider)
-uploads/
+/uploads/
 
 # Secrets: never commit env files, only the example
 .env

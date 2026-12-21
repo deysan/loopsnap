@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { ConfigModule } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { configModuleOptions, envSchema, ROOT_ENV_FILE } from './env.js';
+import { configModuleOptions, DEFAULT_UPLOAD_DIR, envSchema, ROOT_ENV_FILE } from './env.js';
 
 const valid = {
   DATABASE_URL: 'postgresql://loopsnap:loopsnap@localhost:5432/loopsnap',
@@ -24,6 +24,7 @@ describe('envSchema', () => {
       PORT: 4000,
       NODE_ENV: 'development',
       BETTER_AUTH_URL: 'http://localhost:4000',
+      UPLOAD_DIR: DEFAULT_UPLOAD_DIR,
     });
   });
 
@@ -120,6 +121,21 @@ describe('envSchema', () => {
         expect(JSON.stringify(result.error?.issues)).not.toContain(secret);
       },
     );
+  });
+
+  it('keeps uploads in the git-ignored uploads/ folder of the repo root by default', () => {
+    expect(envSchema.parse(valid).UPLOAD_DIR).toBe(join(dirname(ROOT_ENV_FILE), 'uploads'));
+  });
+
+  it.each([
+    ['an absolute path as is', '/var/lib/loopsnap/uploads', '/var/lib/loopsnap/uploads'],
+    ['a relative path from the repo root', 'tmp/up', join(dirname(ROOT_ENV_FILE), 'tmp/up')],
+  ])('takes UPLOAD_DIR: %s', (_name, input, expected) => {
+    expect(envSchema.parse({ ...valid, UPLOAD_DIR: input }).UPLOAD_DIR).toBe(expected);
+  });
+
+  it('rejects a blank UPLOAD_DIR', () => {
+    expect(issuePaths({ ...valid, UPLOAD_DIR: '  ' })).toEqual(['UPLOAD_DIR']);
   });
 
   it('rejects a BETTER_AUTH_URL that is not http(s)', () => {

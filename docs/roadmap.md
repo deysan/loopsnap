@@ -433,6 +433,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
+- **Follow-up of T-6.4**: uploads that no post, avatar or story uses stay on disk and in the `upload` table forever (a user can upload without posting). Add a cleanup job that removes records and files older than a day that nothing references, and removes a deleted user's files (the `upload` rows cascade, the files do not). A key may back several posts of its uploader (decided in T-6.4 review, finding 2), and later an avatar or a story too, so a file is deleted only when no post, avatar or story references its key any more.
 
 ### T-15.4 Observability
 - Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.
