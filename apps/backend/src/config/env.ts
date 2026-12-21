@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import type { ConfigModuleOptions } from '@nestjs/config';
 import { z } from 'zod';
@@ -11,7 +11,11 @@ import { databaseUrlSchema } from './database-url.js';
  * depend on the directory the process starts in. A missing file is fine: CI and production
  * set real variables, and real variables always win over the file.
  */
-export const ROOT_ENV_FILE = resolve(import.meta.dirname, '../../../../.env');
+const REPO_ROOT = resolve(import.meta.dirname, '../../../..');
+export const ROOT_ENV_FILE = resolve(REPO_ROOT, '.env');
+
+/** Where the local storage provider keeps uploads by default: the git-ignored `uploads/`. */
+export const DEFAULT_UPLOAD_DIR = resolve(REPO_ROOT, 'uploads');
 
 const HTTP_URL = /^https?$/;
 const MIN_SECRET_LENGTH = 32;
@@ -58,6 +62,16 @@ export const envSchema = z
     BETTER_AUTH_URL: z
       .url({ protocol: HTTP_URL, error: 'must be an http(s) address like http://localhost:4000' })
       .optional(),
+    /**
+     * Folder of the local storage provider (T-6.4). A relative path counts from the repo root,
+     * not from the folder the process starts in, like the env file above.
+     */
+    UPLOAD_DIR: z
+      .string()
+      .trim()
+      .min(1, { error: 'must be a folder path' })
+      .default(DEFAULT_UPLOAD_DIR)
+      .transform((dir) => (isAbsolute(dir) ? dir : resolve(REPO_ROOT, dir))),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
