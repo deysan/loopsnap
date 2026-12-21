@@ -3,14 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "license": "UNLICENSED",
-  "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type",
+  "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type and the Zod schemas of every procedure",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas/index.ts",
+    "./schemas/*": "./src/schemas/*.schema.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "peerDependencies": {
     "@trpc/server": "11.37.2",
@@ -22,6 +26,7 @@
     "@trpc/server": "11.37.2",
     "eslint": "10.17.0",
     "typescript": "6.0.3",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   }
 }
