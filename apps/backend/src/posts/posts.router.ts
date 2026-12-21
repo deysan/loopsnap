@@ -1,4 +1,10 @@
-import type { CreatePostInput, Post } from '@repo/trpc/schemas';
+import {
+  createPostInput,
+  feedSchema,
+  postSchema,
+  type CreatePostInput,
+  type Post,
+} from '@repo/trpc/schemas';
 import { TRPCError } from '@trpc/server';
 import { Ctx, Input, Mutation, Query, Router } from 'nestjs-trpc';
 
@@ -10,17 +16,17 @@ import { PostsService } from './posts.service.js';
 export class PostsRouter {
   constructor(private readonly postsService: PostsService) {}
 
-  // TODO(human): declare the input and output schemas from `@repo/trpc/schemas` in `@Mutation`;
-  // refuse a call without `ctx.user` (TRPCError UNAUTHORIZED); then delegate to the service.
-  @Mutation()
+  @Mutation({ input: createPostInput, output: postSchema })
   create(@Input() input: CreatePostInput, @Ctx() ctx: TrpcContext): Promise<Post> {
-    void [this.postsService, input, ctx]; // stub only: delete with the TODO
-    throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'posts.create' });
+    if (!ctx.user) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in to create a post' });
+    }
+
+    return this.postsService.create(ctx.user, input);
   }
 
-  // TODO(human): declare the output schema in `@Query`, then delegate to the service.
-  @Query()
+  @Query({ output: feedSchema })
   findAll(): Promise<Post[]> {
-    throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'posts.findAll' });
+    return this.postsService.findAll();
   }
 }
