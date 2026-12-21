@@ -34,5 +34,6 @@ Option A. Services may throw a Nest `HttpException` (the convention `CLAUDE.md` 
 ## Consequences
 - `apps/backend/src/trpc/http-exception.middleware.ts`, registered in `TrpcModule`; its status-to-code table has unit tests and an HTTP test with a test router.
 - Only 4xx messages reach the client. A 5xx `HttpException` keeps the generic message, so services must not put internals into 4xx messages either: they are written for the user.
+- Our code loads the ESM build of `@trpc/server`, `nestjs-trpc` the CommonJS build: two `TRPCError` classes. Never test a tRPC error with `instanceof TRPCError` in code that tRPC errors reach; check `name === 'TRPCError'` (as tRPC does) or the `code`.
 - The middleware cannot see errors thrown while the context is built (`AppContext.create`); those throw `TRPCError` themselves, as the origin check already does.
 - Revisit if the number of shared error cases grows (Option C), or if the adapter is replaced (ADR 0004 fallback: the same logic becomes a plain tRPC middleware).

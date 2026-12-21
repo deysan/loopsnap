@@ -3,6 +3,7 @@ import { TRPCModule } from 'nestjs-trpc';
 
 import { AppContext } from './app-context.js';
 import { formatTrpcError } from './error-formatter.js';
+import { HttpExceptionMiddleware } from './http-exception.middleware.js';
 import { TrpcErrorLogger } from './trpc-error-logger.js';
 
 /**
@@ -22,6 +23,8 @@ import { TrpcErrorLogger } from './trpc-error-logger.js';
       basePath: '/api/trpc',
       context: AppContext,
       onError: TrpcErrorLogger,
+      // Runs around every procedure: a 4xx Nest HttpException gets its tRPC code (ADR 0005).
+      globalMiddlewares: [HttpExceptionMiddleware],
       trpc: {
         // Error responses never carry `data.stack` (tRPC adds it whenever NODE_ENV is not
         // "production", so tests and staging would leak it). The stack goes to the server log
@@ -31,6 +34,6 @@ import { TrpcErrorLogger } from './trpc-error-logger.js';
       },
     }),
   ],
-  providers: [AppContext, TrpcErrorLogger],
+  providers: [AppContext, TrpcErrorLogger, HttpExceptionMiddleware],
 })
 export class TrpcModule {}
