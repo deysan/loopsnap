@@ -19,8 +19,35 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
+  # Tells `checks` whether a PR changes only documentation.
+  changes:
+    name: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: scope
+        run: node scripts/ci/docs-only.mjs | tee -a "$GITHUB_OUTPUT"
+        env:
+          GUARDS_BASE_REF: ${{ github.base_ref }}
+
   checks:
     name: checks
+    needs: changes
+    # Skipped for a documentation-only PR; GitHub counts a skipped required check as passed. It runs
+    # in every other case: also on main (where `changes` is skipped) and when `changes` fails, so
+    # that a broken detection can never let code through unchecked.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     # Includes the Playwright run against the real stack (browser install on a cache miss).
     timeout-minutes: 25
