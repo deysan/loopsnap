@@ -101,6 +101,28 @@ describe('tRPC over HTTP', () => {
     expect(mutationCalls).not.toHaveBeenCalled();
   });
 
+  it('refuses every call of a batched mutation from another origin', async () => {
+    const response = await post('test.add,test.add?batch=1')
+      .set('Origin', UNTRUSTED_ORIGIN)
+      .send({ 0: { a: 1, b: 2 }, 1: { a: 3, b: 4 } });
+
+    expect(response.status).toBe(403);
+    const codes = (response.body as { error: { data: { code: string } } }[]).map(
+      (item) => item.error.data.code,
+    );
+    expect(codes).toEqual(['FORBIDDEN', 'FORBIDDEN']);
+    expect(mutationCalls).not.toHaveBeenCalled();
+  });
+
+  it('refuses a mutation sent as GET (GET skips the origin check, so it must never mutate)', async () => {
+    const input = encodeURIComponent(JSON.stringify({ a: 2, b: 3 }));
+    const response = await request(app.getHttpServer()).get(`/api/trpc/test.add?input=${input}`);
+
+    expect(response.status).toBe(405);
+    expect(response.body).toMatchObject({ error: { data: { code: 'METHOD_NOT_SUPPORTED' } } });
+    expect(mutationCalls).not.toHaveBeenCalled();
+  });
+
   it('refuses a form-data mutation from another origin (no CORS preflight for it)', async () => {
     const response = await post('test.add')
       .set('Origin', UNTRUSTED_ORIGIN)

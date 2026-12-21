@@ -2,7 +2,11 @@ import type { IncomingMessage } from 'node:http';
 
 import { TRPCError } from '@trpc/server';
 
-/** Methods that must not change state, so a cross-site request to them is harmless. */
+/**
+ * Methods that must not change state, so a cross-site request to them is harmless. In tRPC 11
+ * these are queries and subscriptions (both GET, subscriptions as server-sent events): both must
+ * stay side-effect free. Check the origin in a subscription that ever needs to change state.
+ */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
