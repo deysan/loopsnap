@@ -65,7 +65,7 @@ function errorMessage(status: number, json: unknown): string {
     const body = errorBodySchema.safeParse(json);
     if (body.success) {
       const { message } = body.data;
-      return typeof message === 'string' ? message : message[0];
+      return typeof message === 'string' ? message : (message[0] ?? UPLOAD_FAILED_MESSAGE);
     }
   }
   return UPLOAD_FAILED_MESSAGE;

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Feed } from '@/components/dashboard/feed';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { StoriesBar } from '@/components/dashboard/stories-bar';
+import { CreatePost } from '@/components/posts/create-post';
 import { LOGIN_PATH } from '@/lib/auth/routes';
 import { getSessionUser } from '@/lib/auth/session';
 import { getMockPosts, mockStories, mockSuggestions } from '@/lib/dashboard/mock-data';
@@ -27,7 +28,8 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-dvh">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-3">
+      {/* Bottom padding: the fixed "Create post" button never covers the end of the page. */}
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 pt-8 pb-24 lg:grid-cols-3">
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
           <StoriesBar stories={mockStories} />
@@ -37,6 +39,7 @@ export default async function HomePage() {
           <Sidebar user={user} suggestions={mockSuggestions} />
         </aside>
       </div>
+      <CreatePost />
     </div>
   );
 }
