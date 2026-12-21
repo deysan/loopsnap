@@ -28,7 +28,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 6 | T-6.1 | Posts schema | shipped | [#43](https://github.com/deysan/loopsnap/pull/43) |
 | Epic 6 | T-6.2 | tRPC server inside NestJS | shipped | [#44](https://github.com/deysan/loopsnap/pull/44) |
 | Epic 6 | T-6.3 | Posts router and shared Zod schemas | shipped | [#45](https://github.com/deysan/loopsnap/pull/45) |
-| Epic 6 | T-6.4 | Upload pipeline (backend) | todo | |
+| Epic 6 | T-6.4 | Upload pipeline (backend) | planned | |
 | Epic 6 | T-6.5 | Post dialog and file upload UI | todo | |
 | Epic 7 | T-7.2 | tRPC auth middleware | todo | |
 | Epic 6 | T-6.6 | tRPC client and create-post mutation | todo | |
