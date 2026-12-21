@@ -1,4 +1,9 @@
-import { imageKeySchema, uploadedImageSchema } from '@repo/trpc/schemas/media';
+import {
+  IMAGE_UPLOAD_MAX_BYTES,
+  IMAGE_UPLOAD_TYPES,
+  imageKeySchema,
+  uploadedImageSchema,
+} from '@repo/trpc/schemas/media';
 import { describe, expect, it } from 'vitest';
 
 describe('imageKeySchema', () => {
@@ -39,5 +44,20 @@ describe('uploadedImageSchema', () => {
   it('rejects a key that is not a storage key, or a missing address', () => {
     expect(uploadedImageSchema.safeParse({ key: '../a.png', url: '/x' }).success).toBe(false);
     expect(uploadedImageSchema.safeParse({ key, url: '' }).success).toBe(false);
+  });
+});
+
+describe('image upload limits', () => {
+  it('allows files up to 5 MiB', () => {
+    expect(IMAGE_UPLOAD_MAX_BYTES).toBe(5 * 1024 * 1024);
+  });
+
+  it('offers the four formats the backend accepts, and no SVG', () => {
+    expect([...IMAGE_UPLOAD_TYPES].sort()).toEqual([
+      'image/gif',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
   });
 });

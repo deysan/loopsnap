@@ -17,3 +17,15 @@ export const uploadedImageSchema = z.object({
 });
 
 export type UploadedImage = z.infer<typeof uploadedImageSchema>;
+
+/** The form field of `POST /api/upload/image` that carries the file. */
+export const IMAGE_UPLOAD_FIELD = 'image';
+
+/** Largest file the upload endpoint reads: 5 MiB. */
+export const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * File types a browser may offer for upload, matching the formats the backend accepts. Only a
+ * hint for the file chooser and an early check: the backend reads the real format from the bytes.
+ */
+export const IMAGE_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
