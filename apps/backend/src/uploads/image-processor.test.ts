@@ -1,8 +1,8 @@
 import { deflateSync } from 'node:zlib';
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import sharp, { type Sharp } from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { IMAGE_TOO_LARGE, ImageProcessor, MAX_EDGE, UNSUPPORTED_IMAGE } from './image-processor.js';
 
@@ -64,9 +64,18 @@ describe('ImageProcessor.toWebp', () => {
     expect((await rejection(input)).message).toBe(UNSUPPORTED_IMAGE);
   });
 
-  it('refuses a truncated PNG', async () => {
-    const png = await solid(40, 40).png().toBuffer();
-    expect((await rejection(png.subarray(0, 60))).message).toBe(UNSUPPORTED_IMAGE);
+  it.each([
+    ['JPEG', (image: Sharp) => image.jpeg()],
+    ['PNG', (image: Sharp) => image.png()],
+    ['WebP', (image: Sharp) => image.webp()],
+    ['GIF', (image: Sharp) => image.gif()],
+  ])('refuses a truncated %s, early or late in the file', async (_name, encode) => {
+    const whole = await encode(solid(300, 200)).toBuffer();
+    for (const length of [20, Math.floor(whole.length / 2)]) {
+      expect((await rejection(whole.subarray(0, length))).message, `${length} bytes`).toBe(
+        UNSUPPORTED_IMAGE,
+      );
+    }
   });
 
   it('refuses a TIFF, a real image of a format we do not take', async () => {
@@ -129,5 +138,30 @@ describe('ImageProcessor.toWebp', () => {
 
     const meta = await sharp(await processor.toWebp(gif), { animated: true }).metadata();
     expect(meta).toMatchObject({ format: 'webp', pages: 3, width: 6 });
+  });
+
+  describe('failures that are not the file', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** Makes the WebP encoding step fail with `message`, as a libvips fault would. */
+    function failEncodingWith(message: string): void {
+      vi.spyOn(sharp.prototype, 'toBuffer').mockRejectedValue(new Error(message));
+    }
+
+    it('answers a time-out with 503, not "not an image"', async () => {
+      const input = await solid(8, 6).png().toBuffer();
+      failEncodingWith('timeout: 42% complete');
+      const error: unknown = await processor.toWebp(input).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+    });
+
+    it('rethrows a server-side fault unchanged, so it becomes a logged 500', async () => {
+      const input = await solid(8, 6).png().toBuffer();
+      failEncodingWith('vips_region_buffer: out of memory');
+      await expect(processor.toWebp(input)).rejects.toThrow('out of memory');
+      await expect(processor.toWebp(input)).rejects.not.toBeInstanceOf(BadRequestException);
+    });
   });
 });

@@ -34,7 +34,8 @@ export class PostsService {
    */
   async create(author: TrpcUser, input: CreatePostInput): Promise<Post> {
     // A separate read is safe: an upload record disappears only with its user, and then the
-    // insert below fails on the post's foreign key anyway.
+    // insert below fails on the post's foreign key anyway. The uploader may use one key in
+    // several posts on purpose (T-6.4 review, finding 2): file cleanup must count references.
     const owned = await this.db.query.upload.findFirst({
       columns: { key: true },
       where: and(eq(upload.key, input.image), eq(upload.userId, author.id)),

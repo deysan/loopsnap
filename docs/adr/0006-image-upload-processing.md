@@ -34,5 +34,6 @@ As B, but the output is always WebP (animated GIFs become animated WebP).
 ## Consequences
 - Keys end in `.webp`; `imageKeySchema` still accepts the other extensions, so a later change of output format needs no migration.
 - Processing is CPU work on libuv's thread pool (sharp does not block the event loop); under heavy load, uploads queue for it. Revisit with a worker or direct-to-S3 uploads plus an async processor (T-16.4) if upload latency grows.
+- sharp reports bad input only by message text. Unreadable input maps to 400, the time-out to 503, and every other failure stays a logged 500; a sharp upgrade that rewords its messages shows up as failing unit tests (one per format) before it can turn bad files into 500s in production.
 - The originals are not kept. If a better encoder or a bigger size is needed later, old posts stay as they are.
 - sharp's prebuilt binary must match the platform of the deploy target (Linux x64 or arm64); the Docker image (T-15.5) and the build (T-13.2) must install on that platform, not copy `node_modules` from macOS.

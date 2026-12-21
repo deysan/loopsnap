@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
@@ -86,6 +86,8 @@ describe('image uploads over HTTP', () => {
 
   afterAll(async () => {
     await app.close();
+    // Only this file writes to the test folder (vitest.config.ts); leave nothing behind.
+    await rm(uploadDir, { recursive: true, force: true });
   });
 
   function post(file: TestFile | null, options: { origin?: string | null; field?: string } = {}) {
@@ -245,6 +247,7 @@ describe('image uploads over HTTP', () => {
     it('answers an unknown key with a JSON 404', async () => {
       const response = await request(app.getHttpServer()).get(`/api/uploads/${randomUUID()}.webp`);
       expect(response.status).toBe(404);
+      expect(response.type).toBe('application/json');
     });
 
     it('never serves dot files or anything outside the folder', async () => {
