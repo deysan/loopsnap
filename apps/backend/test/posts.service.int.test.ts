@@ -8,8 +8,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, user } from '../src/database/schema.js';
+import { post, upload, user } from '../src/database/schema.js';
 import { FEED_LIMIT, PostsService } from '../src/posts/posts.service.js';
+import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import type { TrpcUser } from '../src/trpc/app-context.js';
 import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
 
@@ -21,12 +22,14 @@ let database: FreshDatabase;
 let pool: Pool;
 let db: Database;
 let service: PostsService;
+// Only `publicUrl` is used here; nothing is written to this folder.
+const storage = new LocalStorageProvider('/nonexistent');
 
 beforeAll(async () => {
   database = await createFreshDatabase();
   pool = new Pool({ connectionString: database.url });
   db = drizzle(pool, { schema });
-  service = new PostsService(db);
+  service = new PostsService(db, storage);
 });
 
 beforeEach(async () => {
@@ -45,6 +48,13 @@ async function createUser(name = 'Ada Lovelace', image: string | null = null): P
   return { id, name, image };
 }
 
+/** A new image key recorded as uploaded by `userId`, as `POST /api/upload/image` leaves it. */
+async function uploadedBy(userId: string): Promise<string> {
+  const key = `${randomUUID()}.webp`;
+  await db.insert(upload).values({ key, userId });
+  return key;
+}
+
 /** A post stored directly, with a chosen creation time. */
 async function insertPost(userId: string, createdAt: Date, caption = 'Stored') {
   const [row] = await db
@@ -60,12 +70,14 @@ describe('PostsService.create', () => {
     const author = await createUser('Grace Hopper', '/uploads/grace.webp');
     const before = Date.now();
 
-    const created = await service.create(author, { image: 'a1b2.webp', caption: 'Sunset' });
+    const image = await uploadedBy(author.id);
+
+    const created = await service.create(author, { image, caption: 'Sunset' });
 
     expect(postSchema.parse(created)).toEqual(created);
     expect(created).toMatchObject({
       user: { id: author.id, name: 'Grace Hopper', image: '/uploads/grace.webp' },
-      image: '/uploads/a1b2.webp',
+      image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
       comments: 0,
@@ -73,15 +85,41 @@ describe('PostsService.create', () => {
     expect(Date.parse(created.createdAt)).toBeGreaterThanOrEqual(before - 1_000);
 
     const [stored] = await db.select().from(post).where(eq(post.id, created.id));
-    expect(stored).toMatchObject({ userId: author.id, image: 'a1b2.webp', caption: 'Sunset' });
+    expect(stored).toMatchObject({ userId: author.id, image, caption: 'Sunset' });
   });
 
   it('gives every post its own id', async () => {
     const author = await createUser();
-    const first = await service.create(author, { image: 'a.webp', caption: 'One' });
-    const second = await service.create(author, { image: 'b.webp', caption: 'Two' });
+    const first = await service.create(author, {
+      image: await uploadedBy(author.id),
+      caption: 'One',
+    });
+    const second = await service.create(author, {
+      image: await uploadedBy(author.id),
+      caption: 'Two',
+    });
 
     expect(first.id).not.toBe(second.id);
+  });
+
+  it('refuses an image uploaded by someone else, storing nothing', async () => {
+    const author = await createUser();
+    const image = await uploadedBy((await createUser('Eve')).id);
+
+    await expect(service.create(author, { image, caption: 'Not mine' })).rejects.toThrow(
+      'Unknown image',
+    );
+    await expect(db.select().from(post).where(eq(post.userId, author.id))).resolves.toEqual([]);
+  });
+
+  it('accepts the same uploaded image in a second post by its uploader', async () => {
+    const author = await createUser();
+    const image = await uploadedBy(author.id);
+    await service.create(author, { image, caption: 'One' });
+
+    await expect(service.create(author, { image, caption: 'Two' })).resolves.toMatchObject({
+      caption: 'Two',
+    });
   });
 
   it('fails for an author that does not exist, storing nothing', async () => {
@@ -173,7 +211,7 @@ describe('PostsService.findAll', () => {
     await Promise.all(authors.map((author, index) => insertPost(author.id, new Date(at + index))));
     queries.length = 0;
 
-    await new PostsService(counting).findAll();
+    await new PostsService(counting, storage).findAll();
 
     expect(queries).toHaveLength(1);
   });

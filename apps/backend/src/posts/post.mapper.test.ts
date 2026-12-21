@@ -15,10 +15,10 @@ describe('toPost', () => {
   it('shapes a stored post for the API', () => {
     const author = { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: '/uploads/ada.webp' };
 
-    expect(toPost(row, author)).toEqual({
+    expect(toPost(row, author, '/api/uploads/a1b2.webp')).toEqual({
       id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
       user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: '/uploads/ada.webp' },
-      image: '/uploads/a1b2.webp',
+      image: '/api/uploads/a1b2.webp',
       caption: 'Sunset',
       likes: 0,
       comments: 0,
@@ -27,7 +27,7 @@ describe('toPost', () => {
   });
 
   it('keeps a missing profile picture as null', () => {
-    expect(toPost(row, { id: 'u1', name: 'Ada', image: null })).toMatchObject({
+    expect(toPost(row, { id: 'u1', name: 'Ada', image: null }, '/x.webp')).toMatchObject({
       user: { image: null },
     });
   });
@@ -41,6 +41,10 @@ describe('toPost', () => {
       emailVerified: false,
     };
 
-    expect(toPost(row, userRow).user).toStrictEqual({ id: 'u1', name: 'Ada', image: null });
+    expect(toPost(row, userRow, '/x.webp').user).toStrictEqual({
+      id: 'u1',
+      name: 'Ada',
+      image: null,
+    });
   });
 });

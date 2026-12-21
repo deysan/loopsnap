@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, user } from '../src/database/schema.js';
+import { post, upload, user } from '../src/database/schema.js';
 import type { TrpcContext, TrpcUser } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
 import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
@@ -59,6 +59,13 @@ beforeEach(async () => {
   await db.delete(post);
 });
 
+/** A new image key recorded as uploaded by `userId`, as `POST /api/upload/image` leaves it. */
+async function uploadedBy(userId: string): Promise<string> {
+  const key = `${crypto.randomUUID()}.webp`;
+  await db.insert(upload).values({ key, userId });
+  return key;
+}
+
 async function createUser(name = 'Ada Lovelace'): Promise<TrpcUser> {
   const id = crypto.randomUUID();
   await db.insert(user).values({ id, name, email: `ada+${id}@example.com` });
@@ -76,14 +83,15 @@ function callerFor(signedIn: TrpcUser | null): PostsCaller {
 describe('posts.create through a caller', () => {
   it('stores a post for the signed-in user and returns it', async () => {
     const author = await createUser('Grace Hopper');
+    const image = await uploadedBy(author.id);
 
     const created = postSchema.parse(
-      await callerFor(author).posts.create({ image: 'a1b2.webp', caption: '  Sunset  ' }),
+      await callerFor(author).posts.create({ image, caption: '  Sunset  ' }),
     );
 
     expect(created).toMatchObject({
       user: { id: author.id, name: 'Grace Hopper', image: null },
-      image: '/uploads/a1b2.webp',
+      image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
       comments: 0,
@@ -113,11 +121,25 @@ describe('posts.create through a caller', () => {
     await expect(db.select().from(post).where(eq(post.userId, author.id))).resolves.toEqual([]);
   });
 
+  it.each([
+    ['uploaded by another user', async () => uploadedBy((await createUser('Eve')).id)],
+    ['never uploaded', () => Promise.resolve(`${crypto.randomUUID()}.webp`)],
+  ])('refuses an image %s with BAD_REQUEST and stores nothing', async (_name, keyOf) => {
+    const author = await createUser();
+    const image = await keyOf();
+
+    await expect(
+      codeOf(callerFor(author).posts.create({ image, caption: 'Not mine' })),
+    ).resolves.toBe('BAD_REQUEST');
+    await expect(db.select().from(post)).resolves.toEqual([]);
+  });
+
   it('keeps markup in a caption as typed', async () => {
     const caption = '<b>Bold?</b> <i>no</i> & "quotes"';
+    const author = await createUser();
 
     const created = postSchema.parse(
-      await callerFor(await createUser()).posts.create({ image: 'a.webp', caption }),
+      await callerFor(author).posts.create({ image: await uploadedBy(author.id), caption }),
     );
 
     expect(created.caption).toBe(caption);
@@ -129,10 +151,10 @@ describe('posts.findAll through a caller', () => {
     const ada = await createUser('Ada');
     const grace = await createUser('Grace');
     const first = postSchema.parse(
-      await callerFor(ada).posts.create({ image: 'a.webp', caption: 'First' }),
+      await callerFor(ada).posts.create({ image: await uploadedBy(ada.id), caption: 'First' }),
     );
     const second = postSchema.parse(
-      await callerFor(grace).posts.create({ image: 'b.webp', caption: 'Second' }),
+      await callerFor(grace).posts.create({ image: await uploadedBy(grace.id), caption: 'Second' }),
     );
 
     const feed = feedSchema.parse(await callerFor(null).posts.findAll());
@@ -149,7 +171,7 @@ describe('posts over HTTP', () => {
 
   it('answers GET /api/trpc/posts.findAll in the tRPC format', async () => {
     const author = await createUser('Ada');
-    await callerFor(author).posts.create({ image: 'a.webp', caption: 'Hello' });
+    await callerFor(author).posts.create({ image: await uploadedBy(author.id), caption: 'Hello' });
 
     const response = await server().get('/api/trpc/posts.findAll');
 
