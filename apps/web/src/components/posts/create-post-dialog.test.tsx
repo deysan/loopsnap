@@ -168,7 +168,8 @@ describe('CreatePostDialog', () => {
     expect(shareButton(dialog)).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Back' })).toBeDisabled();
 
-    // The dialog cannot be closed while sharing.
+    // The dialog cannot be closed while sharing, and offers no close button.
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'Create new post' })).toBeInTheDocument();
 
@@ -199,6 +200,23 @@ describe('CreatePostDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Create new post' })).toBeInTheDocument();
     expect(caption(dialog)).toHaveValue('Sunset');
     expect(within(dialog).getByRole('img')).toBeInTheDocument();
+    expect(shareButton(dialog)).toBeEnabled();
+  });
+
+  it('drops the alert of a failed share when the photo is replaced', async () => {
+    const onShare = vi.fn(() => Promise.reject(new Error('The file is not a supported image')));
+    const { user, dialog } = await openDialog(onShare);
+    await user.upload(fileInput(dialog), png('broken.png'));
+    await user.type(caption(dialog), 'Sunset');
+    await waitFor(() => expect(shareButton(dialog)).toBeEnabled());
+    await user.click(shareButton(dialog));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove photo' }));
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+
+    await user.upload(fileInput(dialog), png('good.png'));
+    expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(shareButton(dialog)).toBeEnabled();
   });
 

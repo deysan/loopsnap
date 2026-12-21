@@ -84,11 +84,14 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
     const problem = checkPhoto(file);
     setPickError(problem);
     if (problem) return;
+    // A failed share's message was about the old photo.
+    form.clearErrors('root');
     form.setValue('photo', file, { shouldDirty: true });
     setPreviewFile(file);
   };
 
   const removePhoto = () => {
+    form.clearErrors('root');
     form.setValue('photo', null, { shouldDirty: true });
     setPreviewFile(null);
   };
@@ -105,7 +108,11 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
       >
         <Plus aria-hidden className="size-6" />
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent
+        // While sharing the dialog cannot close, so its close button is not offered.
+        showCloseButton={!isBusy}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle>Create new post</DialogTitle>
         </DialogHeader>
