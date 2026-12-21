@@ -64,6 +64,16 @@ jobs:
             echo "$drift"
             exit 1
           fi
+      # The committed AppRouter type matches the backend's routers: regenerating writes nothing.
+      - name: Check the tRPC router type matches the routers
+        run: |
+          pnpm --filter backend trpc:generate
+          drift="$(git status --porcelain -- packages/trpc/src/server)"
+          if [ -n "$drift" ]; then
+            echo "::error::trpc:generate changed packages/trpc/src/server. Run pnpm --filter backend trpc:generate and commit the result."
+            echo "$drift"
+            exit 1
+          fi
       # The compose database stays up for the end-to-end tests below; the backend integration tests
       # start their own PostgreSQL container and do not touch it.
       - run: pnpm turbo run lint check-types test build
