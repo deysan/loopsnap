@@ -1,0 +1,57 @@
+import { relations, sql } from 'drizzle-orm';
+import { check, index, pgTable, text } from 'drizzle-orm/pg-core';
+
+import { user } from '../auth/auth.schema.js';
+import { createdAt, primaryId } from '../database/columns.js';
+
+/**
+ * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes and
+ * comments get their own tables (Epics 11 and 12) and are counted in SQL, never stored here.
+ */
+export const post = pgTable(
+  'post',
+  {
+    id: primaryId(),
+    // A user's posts go with the user.
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    // Storage key of the photo, not a URL: the storage provider turns it into one, so moving
+    // the files (local disk, S3, a CDN) needs no data migration.
+    image: text('image').notNull(),
+    caption: text('caption').notNull(),
+    createdAt: createdAt(),
+  },
+  // Both indexes are ascending on purpose: PostgreSQL reads them backwards for
+  // `order by created_at desc, id desc`. Drizzle's `.desc()` would write `DESC NULLS LAST`, which
+  // does not match a plain `desc` order (nulls first), so the planner could not use it to sort.
+  (table) => [
+    // The feed, newest first; `id` breaks ties so the order (and later keyset paging) is stable.
+    index('post_created_at_id_idx').on(table.createdAt, table.id),
+    // A user's profile, newest first. Its leading column also serves the foreign key (lookups
+    // and the cascade on user delete), so `user_id` needs no index of its own.
+    index('post_user_id_created_at_idx').on(table.userId, table.createdAt),
+    // The API validates captions too; this keeps blank ones out of every other writer. A
+    // character class, not `btrim`, which strips only spaces and would let tabs and newlines in.
+    check('post_caption_not_blank', sql`${table.caption} ~ '[^[:space:]]'`),
+  ],
+);
+
+export type Post = typeof post.$inferSelect;
+export type NewPost = typeof post.$inferInsert;
+
+/**
+ * Relations only tell Drizzle's relational queries (`with`) how to join; the foreign key above is
+ * what the database enforces.
+ */
+export const postRelations = relations(post, ({ one }) => ({
+  user: one(user, { fields: [post.userId], references: [user.id] }),
+}));
+
+/**
+ * The user's side, declared here so the auth schema does not import every feature. Drizzle merges
+ * all `relations(user, …)` declarations by relation name.
+ */
+export const userPostsRelations = relations(user, ({ many }) => ({
+  posts: many(post),
+}));

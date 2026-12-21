@@ -1,5 +1,7 @@
 import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
+import { createdAt, updatedAt } from '../database/columns.js';
+
 /**
  * Better Auth's core tables (better-auth 1.7, email and password). Table and field names are
  * the library's model names; the library checks this schema against its own model on the first
@@ -9,13 +11,6 @@ import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
  * in TypeScript (the library fills them on insert) and in SQL (rows written by hand or by seed
  * scripts get them too).
  */
-
-const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
-const updatedAt = () =>
-  timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date());
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
