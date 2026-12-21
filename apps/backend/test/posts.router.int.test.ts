@@ -1,0 +1,199 @@
+import type { INestApplication } from '@nestjs/common';
+import { feedSchema, postSchema } from '@repo/trpc/schemas';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { AppRouterHost } from 'nestjs-trpc';
+import { Pool } from 'pg';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import type { Database } from '../src/database/database.tokens.js';
+import * as schema from '../src/database/schema.js';
+import { post, user } from '../src/database/schema.js';
+import type { TrpcContext, TrpcUser } from '../src/trpc/app-context.js';
+import { createApp } from './support/app.js';
+import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
+import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
+
+/**
+ * The part of the router these tests call. The real router is built by `nestjs-trpc` at runtime
+ * and typed `AnyRouter`; results are checked against the shared schemas instead.
+ */
+interface PostsCaller {
+  posts: {
+    create: (input: unknown) => Promise<unknown>;
+    findAll: () => Promise<unknown>;
+  };
+}
+
+/** The code of a rejected tRPC call. */
+async function codeOf(call: Promise<unknown>): Promise<string | undefined> {
+  const error: unknown = await call.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  return (error as { code?: string } | undefined)?.code;
+}
+
+// The app as it runs, on a database of its own (the feed is checked as a whole).
+let database: FreshDatabase;
+let app: INestApplication<App>;
+let pool: Pool;
+let db: Database;
+
+beforeAll(async () => {
+  database = await createFreshDatabase();
+  app = await createApp(database.url);
+  pool = new Pool({ connectionString: database.url });
+  db = drizzle(pool, { schema });
+});
+
+afterAll(async () => {
+  await app.close();
+  await pool.end();
+  await database.drop();
+});
+
+beforeEach(async () => {
+  await db.delete(post);
+});
+
+async function createUser(name = 'Ada Lovelace'): Promise<TrpcUser> {
+  const id = crypto.randomUUID();
+  await db.insert(user).values({ id, name, email: `ada+${id}@example.com` });
+  return { id, name, image: null };
+}
+
+/** A caller as the procedures see a request: through every middleware, without HTTP. */
+function callerFor(signedIn: TrpcUser | null): PostsCaller {
+  const ctx: Omit<TrpcContext, 'req' | 'res'> = { user: signedIn };
+  const router = app.get(AppRouterHost).appRouter;
+  // `AnyRouter` gives a caller of unknown shape; PostsCaller names the procedures used here.
+  return router.createCaller(ctx) as unknown as PostsCaller;
+}
+
+describe('posts.create through a caller', () => {
+  it('stores a post for the signed-in user and returns it', async () => {
+    const author = await createUser('Grace Hopper');
+
+    const created = postSchema.parse(
+      await callerFor(author).posts.create({ image: 'a1b2.webp', caption: '  Sunset  ' }),
+    );
+
+    expect(created).toMatchObject({
+      user: { id: author.id, name: 'Grace Hopper', image: null },
+      image: '/uploads/a1b2.webp',
+      caption: 'Sunset',
+      likes: 0,
+      comments: 0,
+    });
+    const feed = feedSchema.parse(await callerFor(null).posts.findAll());
+    expect(feed.map((item) => item.id)).toEqual([created.id]);
+  });
+
+  it('refuses a call without a signed-in user and stores nothing', async () => {
+    await expect(
+      codeOf(callerFor(null).posts.create({ image: 'a.webp', caption: 'Hi' })),
+    ).resolves.toBe('UNAUTHORIZED');
+    await expect(db.select().from(post)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ['a blank caption', { image: 'a.webp', caption: '   ' }],
+    ['a caption over 2,200 characters', { image: 'a.webp', caption: 'a'.repeat(2201) }],
+    ['no caption', { image: 'a.webp' }],
+    ['an image key with a path', { image: '../secret.png', caption: 'Hi' }],
+    ['an image URL', { image: 'https://evil.example/a.png', caption: 'Hi' }],
+    ['no image', { caption: 'Hi' }],
+  ])('refuses %s with BAD_REQUEST and stores nothing', async (_name, input) => {
+    const author = await createUser();
+
+    await expect(codeOf(callerFor(author).posts.create(input))).resolves.toBe('BAD_REQUEST');
+    await expect(db.select().from(post).where(eq(post.userId, author.id))).resolves.toEqual([]);
+  });
+
+  it('keeps markup in a caption as typed', async () => {
+    const caption = '<b>Bold?</b> <i>no</i> & "quotes"';
+
+    const created = postSchema.parse(
+      await callerFor(await createUser()).posts.create({ image: 'a.webp', caption }),
+    );
+
+    expect(created.caption).toBe(caption);
+  });
+});
+
+describe('posts.findAll through a caller', () => {
+  it('lists the posts newest first', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    const first = postSchema.parse(
+      await callerFor(ada).posts.create({ image: 'a.webp', caption: 'First' }),
+    );
+    const second = postSchema.parse(
+      await callerFor(grace).posts.create({ image: 'b.webp', caption: 'Second' }),
+    );
+
+    const feed = feedSchema.parse(await callerFor(null).posts.findAll());
+
+    expect(feed.map((item) => [item.id, item.user.name])).toEqual([
+      [second.id, 'Grace'],
+      [first.id, 'Ada'],
+    ]);
+  });
+});
+
+describe('posts over HTTP', () => {
+  const server = () => request(app.getHttpServer());
+
+  it('answers GET /api/trpc/posts.findAll in the tRPC format', async () => {
+    const author = await createUser('Ada');
+    await callerFor(author).posts.create({ image: 'a.webp', caption: 'Hello' });
+
+    const response = await server().get('/api/trpc/posts.findAll');
+
+    expect(response.status).toBe(200);
+    const body = response.body as { result: { data: unknown } };
+    expect(feedSchema.parse(body.result.data)).toMatchObject([
+      { caption: 'Hello', user: { name: 'Ada' } },
+    ]);
+  });
+
+  it('answers posts.create without a session with 401 UNAUTHORIZED', async () => {
+    const response = await server()
+      .post('/api/trpc/posts.create')
+      .set('Origin', TRUSTED_ORIGIN)
+      .send({ image: 'a.webp', caption: 'Hi' });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
+    await expect(db.select().from(post)).resolves.toEqual([]);
+  });
+
+  // The session is not read on tRPC until T-7.2 (AppContext sets `user: null`), so even a
+  // signed-in browser cannot post yet. T-7.2 turns this test into "creates the post".
+  it('answers posts.create with a session cookie with 401 too, until T-7.2', async () => {
+    const { cookie } = await signUp(app);
+    expect(cookie).not.toBe('');
+
+    const response = await server()
+      .post('/api/trpc/posts.create')
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', cookie)
+      .send({ image: 'a.webp', caption: 'Hi' });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('answers invalid input with 400 BAD_REQUEST and no internals', async () => {
+    const response = await server()
+      .post('/api/trpc/posts.create')
+      .set('Origin', TRUSTED_ORIGIN)
+      .send({ image: '../../etc/passwd', caption: '' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
+    expect(response.text).not.toMatch(/node_modules|\/src\/|\.ts\b|at \w+ \(/);
+  });
+});
