@@ -6,6 +6,8 @@ Scope: the home page `/` becomes the dashboard. A main column holds a stories ro
 
 Wording: the user acts in a browser on the web app at `http://localhost:3000`, with the backend and a migrated database running, and is signed in unless the scenario says otherwise (the page protection from Epic 4 still holds and is not repeated here). Quoted text is what the user sees or what assistive technology announces (the accessible name); letter case does not matter. "Desktop" is a 1280 × 800 window, "mobile" a 390 × 844 window. "Dark" and "light" mean what the user sees: a dark page background with light text, or the reverse.
 
+Amendment (Epic 6 acceptance PR): A5.2, A5.10, A5.14 and A5.15 need posts in the feed. Once T-6.6 shows real posts, their tests create posts through the "Create new post" dialog when the feed has too few; while the feed is placeholder data nothing is created. See A5.10 and A5.11 for the two changed expectations.
+
 Test data: each scenario that signs in uses its own fresh account (name `Ada Lovelace`, a fresh email such as `ada+<random>@example.com`), created through sign-up.
 
 ---
@@ -93,13 +95,15 @@ Tickets: T-5.2
 - Then under the stories row they see a feed of at least 2 posts, each one a separate post (an article)
 - And each post shows, from top to bottom: the author's round picture and name; the photo; a "Like" button and a "Comment" button; the number of likes (for example "142 likes", or "1 like"); the author's name followed by the caption; and when it was posted (for example "2 hours ago")
 - And the photo has a text alternative and loads (no broken images)
+- From T-6.6 the feed shows real posts (amended by the Epic 6 acceptance PR): when the feed holds fewer than 2 posts, the test first creates them through the "Create new post" dialog of Epic 6. An author without a profile picture is shown with a default picture, which counts as the author's round picture when it has a text alternative; only real image files are checked for loading.
 
 ### A5.11 The comment count shows only when there are comments
 Tickets: T-5.2
 
 - Given a signed-in user on `/`
-- Then at least one post shows a line "View all N comments" with its number of comments (a large N may be written with or without thousands separators, like "View all 1,284 comments")
+- Then a post with comments shows a line "View all N comments" with its number of comments (a large N may be written with or without thousands separators, like "View all 1,284 comments")
 - And no post says "View all 0 comments" (a post without comments shows no such line)
+- Amended by the Epic 6 acceptance PR: this scenario no longer requires that some post has comments. The placeholder feed had them; real posts (from T-6.6) have none before Epic 9, whose scenarios cover comment counts again.
 
 ### A5.12 The profile card shows the signed-in user
 Tickets: T-5.3

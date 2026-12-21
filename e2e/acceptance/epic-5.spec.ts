@@ -4,6 +4,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 import { freshEmail, registerUser } from '../support/auth.ts';
+import { ensurePosts } from './helpers/posts.ts';
 
 // Acceptance scenarios of Epic 5, one test per scenario in epic-5.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.
@@ -73,7 +74,10 @@ async function expectTheme(page: Page, theme: 'dark' | 'light'): Promise<void> {
   else await expect.poll(() => pageLightness(page)).toBeGreaterThan(0.6);
 }
 
-/** Scrolls each image into view (they may load lazily) and checks that it loaded. */
+/**
+ * Scrolls each image into view (they may load lazily) and checks that it loaded. A picture that is
+ * not an image file (a default avatar drawn as an icon with a text alternative) only has to show.
+ */
 async function expectImagesLoaded(images: Locator): Promise<void> {
   const count = await images.count();
   for (let index = 0; index < count; index += 1) {
@@ -82,8 +86,8 @@ async function expectImagesLoaded(images: Locator): Promise<void> {
     await expect
       .poll(() =>
         image.evaluate((element) => {
-          const img = element as HTMLImageElement;
-          return img.complete && img.naturalWidth > 0;
+          if (!(element instanceof HTMLImageElement)) return true;
+          return element.complete && element.naturalWidth > 0;
         }),
       )
       .toBe(true);
@@ -126,6 +130,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.2 the side column stays in view while the feed scrolls @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 3);
     await expect(posts(page).first()).toBeVisible();
 
     const scrollable = await page.evaluate(
@@ -275,6 +280,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.10 the feed shows post cards @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 2);
 
     const articles = posts(page);
     expect(await articles.count()).toBeGreaterThanOrEqual(2);
@@ -321,11 +327,15 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.11 the comment count shows only when there are comments @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
-    await expect(posts(page).first()).toBeVisible();
+    await ensurePosts(page, 1);
 
-    // N may be written with or without thousands separators ("View all 1,284 comments").
-    const counts = posts(page).getByText(/^view all (?:\d{1,3}(?:,\d{3})+|\d+) comments?$/i);
-    expect(await counts.count()).toBeGreaterThanOrEqual(1);
+    // Real posts (from T-6.6) have no comments before Epic 9, so a count line is not required.
+    // Where one shows, N is a number, with or without thousands separators ("View all 1,284
+    // comments"), and never 0.
+    const lines = posts(page).getByText(/^view all .* comments?$/i);
+    for (const line of await lines.all()) {
+      await expect(line).toHaveText(/^view all (?:\d{1,3}(?:,\d{3})+|\d+) comments?$/i);
+    }
     await expect(posts(page).getByText(/view all 0 comments?/i)).toHaveCount(0);
   });
 
@@ -377,6 +387,7 @@ test.describe('Epic 5 dashboard', () => {
     await page.setViewportSize(MOBILE);
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 1);
 
     const lastPost = await box(posts(page).last());
     const firstPost = await box(posts(page).first());
@@ -400,6 +411,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.15 the dashboard has no serious accessibility problems @T-5.3', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 1);
 
     for (const name of ['Like', 'Comment']) {
       await expect(posts(page).first().getByRole('button', { name })).toBeVisible();
