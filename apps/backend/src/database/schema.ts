@@ -4,3 +4,4 @@
  * so a table can never be migrated without the typed query API knowing it, or the other way round.
  */
 export * from '../auth/auth.schema.js';
+export * from '../posts/posts.schema.js';
