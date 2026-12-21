@@ -1,4 +1,4 @@
-import { type INestApplication, Logger } from '@nestjs/common';
+import { type INestApplication, Logger, type Provider } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 
@@ -7,9 +7,15 @@ import { APP_OPTIONS, configureApp } from '../../src/app.setup.js';
 import { createPool } from '../../src/database/database.pool.js';
 import { DATABASE_POOL } from '../../src/database/database.tokens.js';
 
-/** The app as `main.ts` builds it, optionally with the pool swapped out. */
-export async function createApp(databaseUrl?: string): Promise<INestApplication<App>> {
-  let builder = Test.createTestingModule({ imports: [AppModule] });
+/**
+ * The app as `main.ts` builds it, optionally with the pool swapped out and with extra providers
+ * (e.g. a test-only tRPC router).
+ */
+export async function createApp(
+  databaseUrl?: string,
+  providers: Provider[] = [],
+): Promise<INestApplication<App>> {
+  let builder = Test.createTestingModule({ imports: [AppModule], providers });
   if (databaseUrl !== undefined) {
     builder = builder
       .overrideProvider(DATABASE_POOL)

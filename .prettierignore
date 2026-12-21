@@ -11,6 +11,8 @@ test-results/
 # drizzle-kit writes migrations and their metadata; reformatting them would show up as drift
 # on the next `db:generate`, and merged migrations must never change.
 apps/backend/drizzle/
+# Written by `pnpm --filter backend trpc:generate`; CI fails when it differs from a fresh run.
+packages/trpc/src/server/server.ts
 
 # Markdown (docs, skills, tickets) is hand-wrapped prose with tables; not formatted for now.
 *.md

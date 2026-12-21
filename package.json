@@ -10,7 +10,7 @@
   },
   "scripts": {
     "prepare": "node scripts/prepare.mjs",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev trpc:watch",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "lint:root": "eslint --max-warnings 0 \"*.{js,mjs,cjs}\"",

@@ -5,8 +5,15 @@ import { AuthModule } from './auth/auth.module.js';
 import { configModuleOptions } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { TrpcModule } from './trpc/trpc.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot(configModuleOptions), DatabaseModule, AuthModule, HealthModule],
+  imports: [
+    ConfigModule.forRoot(configModuleOptions),
+    DatabaseModule,
+    AuthModule,
+    HealthModule,
+    TrpcModule,
+  ],
 })
 export class AppModule {}

@@ -202,6 +202,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: `create` and `findAll` procedures with input and output schemas from `@repo/trpc/schemas`; Drizzle relational queries.
 - **Commercial bar**: `TRPCError` codes; unit tests for `PostsService`; integration test for the router through a tRPC caller.
 - **Follow-up of T-6.1**: post ids are UUID strings (ADR 0003), so the web app's placeholder `Post.id: number` (`apps/web/src/lib/dashboard/types.ts`) becomes a string validated with `z.uuid()`; the table stores the photo's storage key in `image`, and the API returns a URL built from it.
+- **Follow-up of T-6.2**: tRPC turns a Nest `HttpException` thrown inside a procedure (e.g. `NotFoundException` from a service shared with a controller) into a 500 with a generic message. Decide: procedures and their services throw `TRPCError`, or a small mapping turns `HttpException` into the matching `TRPCError` code; test it.
 
 ### T-6.4 Upload pipeline (backend)
 - **Lessons**: 032 Multer Uploads, 033 File Interceptor, 037 Serve Static (+ resources)
