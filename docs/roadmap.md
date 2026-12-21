@@ -201,6 +201,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Reference**: `src/posts/posts.router.ts`, `src/posts/posts.service.ts`, `packages/trpc/src/schemas/post.schema.ts`
 - **Build**: `create` and `findAll` procedures with input and output schemas from `@repo/trpc/schemas`; Drizzle relational queries.
 - **Commercial bar**: `TRPCError` codes; unit tests for `PostsService`; integration test for the router through a tRPC caller.
+- **Follow-up of T-6.1**: post ids are UUID strings (ADR 0003), so the web app's placeholder `Post.id: number` (`apps/web/src/lib/dashboard/types.ts`) becomes a string validated with `z.uuid()`; the table stores the photo's storage key in `image`, and the API returns a URL built from it.
 
 ### T-6.4 Upload pipeline (backend)
 - **Lessons**: 032 Multer Uploads, 033 File Interceptor, 037 Serve Static (+ resources)
@@ -390,6 +391,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Reference**: `src/database/database.module.ts` (SSL), `drizzle.config.ts`, `global-bundle.pem` usage
 - **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
 - **Commercial bar**: automated backups on; credentials in Secrets Manager or SSM Parameter Store instead of plain env if the budget allows (otherwise documented as tech debt).
+- **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail.
 
 ### T-13.4 Web on Vercel
 - **Lessons**: 089 Vercel UI
