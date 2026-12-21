@@ -42,7 +42,7 @@ export function getMockPosts(now: Date): Post[] {
   const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
   return [
     {
-      id: 4,
+      id: '0193b6a0-7c1e-7000-8000-000000000004',
       user: users.maya,
       image: '/mock/photo-mountains.svg',
       caption: 'Last light over the ridge. Worth every step of the climb.',
@@ -51,7 +51,7 @@ export function getMockPosts(now: Date): Post[] {
       createdAt: ago(2 * HOUR),
     },
     {
-      id: 3,
+      id: '0193b6a0-7c1e-7000-8000-000000000003',
       user: users.leo,
       image: '/mock/photo-sea.svg',
       caption: 'Morning swim, then coffee by the water.',
@@ -60,7 +60,7 @@ export function getMockPosts(now: Date): Post[] {
       createdAt: ago(5 * HOUR),
     },
     {
-      id: 2,
+      id: '0193b6a0-7c1e-7000-8000-000000000002',
       user: users.priya,
       image: '/mock/photo-city.svg',
       caption: 'The city never really sleeps.',
@@ -69,7 +69,7 @@ export function getMockPosts(now: Date): Post[] {
       createdAt: ago(DAY + 3 * HOUR),
     },
     {
-      id: 1,
+      id: '0193b6a0-7c1e-7000-8000-000000000001',
       user: users.sam,
       image: '/mock/photo-forest.svg',
       caption: 'Weekend in the woods, no signal and no complaints.',
