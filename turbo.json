@@ -25,6 +25,10 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["DATABASE_URL", "PORT", "API_URL"]
+    },
+    "trpc:watch": {
+      "cache": false,
+      "persistent": true
     }
   }
 }

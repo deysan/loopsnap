@@ -9,8 +9,9 @@ import { TrpcErrorLogger } from './trpc-error-logger.js';
  * Serves tRPC (ADR 0004). Feature routers are `@Router()` classes in `<feature>/*.router.ts`,
  * provided by their feature module; the adapter collects them into one router.
  *
- * `pnpm --filter backend trpc:generate` reads this file and the routers (statically, without
- * starting the app) and writes the `AppRouter` type to `packages/trpc/src/server/server.ts`.
+ * `pnpm --filter backend trpc:generate` reads the app module, finds this `forRoot` and every
+ * `*.router.ts` file under `src` (statically, without starting the app), and writes the
+ * `AppRouter` type to `packages/trpc/src/server/server.ts`.
  */
 @Module({
   imports: [

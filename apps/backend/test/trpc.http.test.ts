@@ -65,6 +65,13 @@ describe('tRPC over HTTP', () => {
     expect(response.body).toEqual({ result: { data: { ok: true } } });
   });
 
+  it('answers health.ping without a session', async () => {
+    const response = await request(app.getHttpServer()).get('/api/trpc/health.ping');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ result: { data: { ok: true } } });
+  });
+
   it('is not served outside /api', async () => {
     const response = await request(app.getHttpServer()).get('/trpc/test.ping');
 

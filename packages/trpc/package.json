@@ -1,0 +1,27 @@
+{
+  "name": "@repo/trpc",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "check-types": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@trpc/server": "11.37.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@trpc/server": "11.37.2",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "zod": "4.6.7"
+  }
+}

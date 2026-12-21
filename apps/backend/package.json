@@ -14,7 +14,9 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "trpc:generate": "nestjs-trpc generate --entrypoint src/app.module.ts --output ../../packages/trpc/src/server",
+    "trpc:watch": "nestjs-trpc watch --entrypoint src/app.module.ts --output ../../packages/trpc/src/server"
   },
   "dependencies": {
     "@nestjs/common": "12.7.2",
