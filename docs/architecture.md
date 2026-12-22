@@ -80,7 +80,7 @@ sequenceDiagram
 | Workflow / job | Runs on | What it does |
 |---|---|---|
 | `ci.yml` → `checks` | PRs, pushes to `main` | Composite `.github/actions/setup` (Node from `.nvmrc`, pnpm from `packageManager` with a store cache, `pnpm install --frozen-lockfile`), `pnpm format:check`, the compose database from `.env.example` with `db:migrate` run twice and a `db:generate` drift check on `apps/backend/drizzle`, a `trpc:generate` drift check on `packages/trpc/src/server`, then one `turbo run lint check-types test build` (backend integration tests start their own PostgreSQL container) with `.turbo/cache` kept in `actions/cache`, then `pnpm test:e2e` against the built apps and the still-running compose database (Chromium cached by Playwright version; report and traces uploaded on failure) |
-| `ci.yml` → `guards` | PRs | `node scripts/ci/guards.mjs` (Node built-ins only, no install): acceptance holdout, merged migrations, env files, `minimumReleaseAgeExclude` |
+| `ci.yml` → `guards` | PRs | `node scripts/ci/guards.mjs` (Node built-ins only, no install): acceptance holdout, merged migrations, env files, `minimumReleaseAgeExclude`, paths that differ from another one only by letter case |
 | `pr-title.yml` → `pr-title` | PR opened, edited, synchronized | commitlint on the PR title |
 
 All three are required checks in the `main` ruleset. Actions are pinned to commit SHAs; Dependabot (`.github/dependabot.yml`) updates npm packages and actions weekly with a 3-day cooldown. Workflows get read-only `contents` permission.

@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   diffChanges,
+  findCaseClashes,
   findViolations,
   formatAnnotation,
+  listTracked,
   MIGRATION_JOURNAL,
   parseNameStatus,
   readJournalVersions,
@@ -210,6 +212,34 @@ describe('findViolations', () => {
         '# Never add minimumReleaseAgeExclude: see docs/stack.md\npackages:\n  - apps/*\n';
       expect(rules({ workspaceYaml })).toEqual([]);
     });
+  });
+});
+
+describe('findCaseClashes', () => {
+  const base = ['CLAUDE.md', '.claude/settings.json', 'scripts/ci/guards.mjs', 'apps/web/a.ts'];
+
+  it.each([
+    ['a file', 'Claude.md', 'CLAUDE.md'],
+    ['a folder', '.Claude/new.json', '.claude'],
+    ['a parent folder', 'Scripts/other.mjs', 'scripts'],
+    ['a file in place of a folder', 'scripts/CI', 'scripts/ci'],
+    ['a letter that folds to another', 'ſcripts/ci/guards.mjs', 'scripts'],
+    ['a nested agent file without an original', 'apps/web/claude.md', 'CLAUDE.md'],
+    ['an ordinary file', 'apps/web/A.ts', 'apps/web/a.ts'],
+  ])('finds %s in another letter case', (_name, path, clash) => {
+    expect(findCaseClashes([...base, path]).map((c) => c.clash)).toContain(clash);
+    expect(rules({ tracked: [...base, path] })).toContain('path-case');
+  });
+
+  it('accepts exact spellings, in nested folders too', () => {
+    const nested = ['apps/web/CLAUDE.md', 'apps/web/.claude/settings.json', '.mcp.json'];
+    expect(findCaseClashes([...base, ...nested])).toEqual([]);
+  });
+
+  it('finds none in this repository', () => {
+    const files = listTracked();
+    expect(files).toContain('CLAUDE.md');
+    expect(findCaseClashes(files)).toEqual([]);
   });
 });
 

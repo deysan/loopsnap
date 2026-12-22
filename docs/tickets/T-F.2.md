@@ -33,7 +33,8 @@ Two PRs, because CODEOWNERS must be on `main` before the ruleset can use it, and
 - `e2e/acceptance/**` is not in the roadmap's list, though the human must merge those PRs too. One more CODEOWNERS line would enforce it: a decision for the human.
 
 ### Design
-- **CODEOWNERS** names @deysan for `CLAUDE.md`, `.claude/`, `scripts/ci/`, `scripts/hooks/` and `.github/` (so also for itself). No default owner.
+- **CODEOWNERS** names @deysan for `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` and `.mcp.json` in any folder, `scripts/ci/`, `scripts/hooks/` and `.github/` (so also for itself). No default owner.
+- **`guards` rule `path-case`** (from the security review): rejects paths that a case-insensitive disk takes for another path or for an agent file.
 - **Ruleset `main protection`**: `require_code_owner_review: true`; `required_approving_review_count` stays 0, so other PRs need no approval. No bypass actors.
 - **Token**: `scripts/agent/github-app.mjs` signs a JWT with the App's key, finds the installation, asks for a token limited to this repo and caches it (mode 600) until 15 minutes before expiry. `git` uses it as a credential helper, `gh` through a small wrapper that sets `GH_TOKEN`.
 - **Isolation**: a standard macOS user for the agent, with its own clone, Docker runtime and Claude login ([ADR 0007](../adr/0007-agent-github-identity.md)).
@@ -51,6 +52,7 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] CODEOWNERS
 - [x] Token script and tests
 - [x] ADR 0007 and the runbook
+- [x] `guards` rule `path-case` and tests
 - [ ] Part 1 verified, reviewed and merged by the human
 - [ ] Human: runbook steps 1–5
 - [ ] Part 2: live checks, docs (also `CLAUDE.md`: the agent's user must not reuse the human's running server), learning note, close
@@ -111,3 +113,12 @@ All eight findings of round 1 are resolved. New findings:
 Still open, already in the plan: whether code-owner review holds with 0 required approvals. Part 2 must test criterion 1 before anyone relies on the rule.
 
 Verdict: APPROVE (0 blocker, 0 major, 0 minor, 2 nit). Both nits fixed.
+
+## Second review (part 1)
+`/security-review`, 2026-12-22: 0 high, 1 medium.
+
+| Severity | File | Finding | Result |
+|---|---|---|---|
+| medium | `.github/CODEOWNERS` | GitHub matches owners case-sensitively, macOS does not. A PR that adds `Claude.md` or `.Claude/settings.json` needs no owner, and a `git pull` on the Mac writes it over the protected file | Reproduced in a throwaway repo (the pull replaced the text of `CLAUDE.md`). Fixed with the `path-case` rule in `guards` |
+
+A candidate it dropped (confidence 6) was taken too: nested `CLAUDE.md`, `CLAUDE.local.md` and `.mcp.json` now have an owner. No findings in the token script.
