@@ -1,9 +1,9 @@
 # T-F.2 — Guard protection and agent identity
 
-Status: waiting-for-human-merge
+Status: shipped
 Lane: full
-Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2)
-PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2)
+Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2, merged), docs/T-F.2-close (closing)
+PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), CLOSING_PR (closing)
 Learning note: docs/learning/T-F.2-agent-identity.md (written in part 2, from the real setup)
 
 ## Roadmap entry
@@ -61,9 +61,10 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] `scripts/agent/probe.mjs`: asks from inside what the agent can reach, fails if it is too much
 - [x] `CLAUDE.md`, `docs/workflow.md`, `ship-ticket`: who opens and merges what now; `docs/architecture.md`
 - [x] Follow-ups into the roadmap (T-F.5)
-- [ ] An ordinary PR by the App merged without an approval (criterion 2), the token renewed after an hour (criterion 5)
-- [ ] The App tries to open a PR that changes `.github/workflows/` (the human pushes the throwaway branch); then remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook
-- [ ] Learning note, metrics, close: in a small PR after part 2. It touches no protected path, so it is also the proof for criterion 2
+- [x] The token renewed after an hour (criterion 5, see "Closing")
+- [x] An ordinary PR by the App merged without an approval (criterion 2): the closing PR itself, see "Closing"
+- [ ] Moved to T-F.5: the App tries to open a PR that changes `.github/workflows/`
+- [x] Learning note, metrics, close: in a small PR after part 2. It touches no protected path, so it is also the proof for criterion 2
 
 ### Test plan
 - Unit: JWT signature and claims; cache fresh, near expiry, broken; request limited to this repo; errors without secrets; key readable by others refused; the credential helper answers only `https://github.com` and drops a refused token.
@@ -298,7 +299,13 @@ Checked: where the JWT and the tokens go, the credential helper's host check, lo
 
 Dropped candidates worth remembering: dependencies and tests run as the user that can read the App's key (accepted in ADR 0007), and `foreignHelpers` trusts any command that ends in `github-app.mjs credential` (the probe is a diagnostic, not a boundary).
 
-## Metrics (filled when the ticket closes)
+## Metrics
+- Started and shipped: 2026-12-22
+- Review rounds: 5 (part 1: 3, part 2: 2). Findings B/M/m/n: 0/4/13/11, all fixed or answered
+- CI runs to green: part 1: 1, part 2: 1. A later push to part 1 failed once: a required parameter was added to the `path-case` rule and one test did not pass it; fixed with the next push
+- Rescue interventions: 1 (the human found that hooks could not start `node`, see "Human review")
+- Learning interventions: 0
+- Lines: +1828 / -126 (#59 and #64, without the closing PR)
 - Second review: part 1 ran (`/security-review`, 2026-12-22, 0 high, 1 medium, fixed); part 2 ran (`/security-review`, 2026-12-22, 0 findings)
 
 ## Human review (part 2, 2026-12-22)
@@ -307,4 +314,15 @@ Dropped candidates worth remembering: dependencies and tests run as the user tha
 |---|---|---|---|---|
 | 1 | major | `scripts/agent/setup.sh` | `node` was only in the bash environment, but Claude Code starts hooks with `/bin/sh`. In a new sandbox `scripts/hooks/guard.mjs` would fail with "node: not found" (127), and the command would run anyway. It worked here only because of a symlink made by hand. | Fixed. `setup.sh` links the Node from `.nvmrc` to `/usr/local/bin/node`, also on a rerun. `probe.mjs` runs the hook command from `.claude/settings.json` through `/bin/sh` with the PATH of process 1 and needs exit code 2. Tests cover both cases: with `node` (2) and without (127). |
 
-Neither the independent review nor `/security-review` found this. Rescue intervention: 1 (count it in the metrics row).
+Neither the independent review nor `/security-review` found this. Rescue intervention: 1.
+
+## Closing (2026-12-22)
+#64 was merged by @deysan at 19:06 UTC, after a new approval: the last push had dropped the first one.
+
+| Criterion | Evidence |
+|---|---|
+| 1, 3, 4 | "Live checks" above. `probe.mjs` again after a restart of the sandbox: 13 of 13. Docker and the database came back without help |
+| 5 | The token was valid until 17:23 UTC; the push at 17:08 renewed it to 18:08. After that hour had passed, `gh` and `git` got a new one by themselves (valid to 20:20) |
+| 2 | The closing PR: opened by the App, changes only `docs/`, no approval. Its page on GitHub shows who merged it; a file inside the PR cannot record its own merge |
+
+Not proven, moved to T-F.5: `setup.sh` on a brand-new sandbox, the App opening a PR that changes `.github/workflows/`, the ruleset's empty bypass list (GitHub does not show it to the App).

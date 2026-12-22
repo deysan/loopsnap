@@ -555,7 +555,9 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
   - CI race: `next typegen` (`web#check-types`) and `next build` write to `.next` at the same time, and `checks` failed once with ENOENT on `.next/types/routes.d.ts`. Make one wait for the other.
   - Files that run code but have no code owner: `package.json` scripts, `lefthook.yml` and the pnpm config run on the human's Mac after a pull; the ESLint, Vitest, Playwright and Turbo configs decide what `checks` checks. An owner for all of them would make most ticket PRs wait, so propose a `guards` rule that reports changes to them.
   - Parallel worktrees: `docker-compose.yml` has a fixed project name, and local e2e runs reuse any server on ports 3000 and 4000, so two worktrees share data and servers without a warning.
-- **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, and two worktrees can run the e2e tests at the same time.
+  - The guard hook lets a command run when it cannot start (exit 127 if `node` is missing; only 2 blocks). Add `|| exit 2` to the hook command in `.claude/settings.json`, if the human agrees.
+  - Not proven in T-F.2: `setup.sh` on a brand-new sandbox; the App opening a PR that changes `.github/workflows/` (the human pushes a throwaway branch), then remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook; the ruleset's bypass list is empty (only the human can see it).
+- **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, two worktrees can run the e2e tests at the same time, a hook that cannot start blocks the command, and each unproven point has a recorded result.
 
 ### T-F.1 Ticket driver script
 - **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
