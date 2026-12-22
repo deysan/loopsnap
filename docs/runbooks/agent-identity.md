@@ -21,21 +21,26 @@ After creating it:
 
 ## 2. Create the macOS user
 1. System Settings → Users & Groups → Add User: type **Standard**, account name `loopsnap-agent`.
-2. In your own terminal, close your home folder to other users. New users join the group `staff`, which can read it by default:
+2. Log in to macOS as `loopsnap-agent` once and log out again. This creates its home folder.
+3. In your own terminal, close your home folder to other users. New users join the group `staff`, which can read it by default:
    ```bash
    chmod 700 ~
+   ls -ld /Users/*
    ```
-3. Give the new user the key and the course files, then delete your copy of the key. Put the real file name in the first line:
+   Any other person's folder that still shows `drwxr-x---` is readable by the agent too. With that person's agreement, run `sudo chmod 700 /Users/<name>`.
+4. Give the new user the key. Put the real file name in the first line. Your copy is deleted only if the copying worked:
    ```bash
    KEY=~/Downloads/<name>.private-key.pem
    A=/Users/loopsnap-agent
    sudo install -d -m 700 -o loopsnap-agent -g staff $A/.config $A/.config/loopsnap-agent $A/Projects
-   sudo install -m 600 -o loopsnap-agent -g staff "$KEY" $A/.config/loopsnap-agent/private-key.pem
-   sudo cp -R ~/Projects/course-lite $A/Projects/course-lite
-   sudo chown -R loopsnap-agent:staff $A/Projects/course-lite
-   rm "$KEY"
+   sudo install -m 600 -o loopsnap-agent -g staff "$KEY" $A/.config/loopsnap-agent/private-key.pem && rm "$KEY"
    ```
-4. Install a Docker runtime that the new user can run by itself: `brew install colima`.
+5. Give it the course files:
+   ```bash
+   sudo cp -R ~/Projects/course-lite /Users/loopsnap-agent/Projects/
+   sudo chown -R loopsnap-agent:staff /Users/loopsnap-agent/Projects/course-lite
+   ```
+6. Install a Docker runtime that the new user can run by itself: `brew install colima`.
 
 ## 3. Set up the agent's user
 Log in to macOS as `loopsnap-agent` and open Terminal. Do **not** run `gh auth login` there and do not add an SSH key.
@@ -69,22 +74,28 @@ Log in to macOS as `loopsnap-agent` and open Terminal. Do **not** run `gh auth l
    git config --global user.name '<app-name>[bot]'
    git config --global user.email "$ID+<app-name>[bot]@users.noreply.github.com"
    ```
-5. Node through nvm and pnpm, as in `START-HERE.md`; load nvm in `~/.zprofile` too, because git and `gh` now need `node`. Then `colima start`, and for Testcontainers:
+5. Node through nvm and pnpm, as in `START-HERE.md`; load nvm in `~/.zprofile` too, because git and `gh` now need `node`. Then connect the Compose plugin, start Docker and point Testcontainers to it:
    ```bash
+   mkdir -p ~/.docker/cli-plugins
+   ln -s /Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose ~/.docker/cli-plugins/
+   colima start
    echo 'export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"' >> ~/.zprofile
    echo 'export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock' >> ~/.zprofile
    ```
-6. Create the root env file from the example with new values, not a copy of yours. Both users share localhost: pick a database port that your own setup does not use, and do not run both `pnpm dev` at once.
+6. Create the root env file from the example with new values, not a copy of yours. Both users share localhost: pick a database port that your own setup does not use, and stop your own `pnpm dev` while the agent works. Its end-to-end tests reuse any server that answers on ports 3000 and 4000, so they would test your checkout and write to your database.
 7. Install Claude Code and sign in with your Claude subscription. Do not set `ANTHROPIC_API_KEY`.
 
 ## 4. Check it
-In a new terminal of `loopsnap-agent`:
-```bash
-gh pr list                                                             # works, no login prompt
-/opt/homebrew/bin/gh auth status                                       # must say: not logged in
-ssh -T git@github.com                                                  # must be refused
-ls /Users/deysan                                                       # must say: Permission denied
-```
+In a new terminal of `loopsnap-agent`, in `~/Projects/loopsnap`, run these one by one:
+
+| Command | Expected |
+|---|---|
+| `gh api /installation/repositories --jq '.repositories[].full_name'` | only `deysan/loopsnap` |
+| `git push --dry-run origin HEAD:refs/heads/identity-check` | `[new branch]`, no password prompt |
+| `/opt/homebrew/bin/gh auth status` | not logged in |
+| `ssh -T git@github.com` | `Permission denied (publickey)` |
+| `ls /Users/deysan` | `Permission denied`; the same for every other person's folder |
+| `docker compose version` | a version number |
 
 ## 5. Switch the rule on
 In your own account: repo → Settings → Rules → Rulesets → `main protection` → Require a pull request before merging → tick **Require review from Code Owners**. Leave "Required approvals" at 0 and the bypass list empty.
@@ -96,4 +107,8 @@ Then start Claude Code as `loopsnap-agent` in `~/Projects/loopsnap` and say `con
 ## Undo
 Untick the rule from step 5, uninstall the App (GitHub → Settings → Applications), delete the macOS user, `chmod 750 ~`.
 
-If the key may have leaked: App settings → Private keys → delete it, generate a new one, repeat step 2.3.
+If the key may have leaked:
+1. Suspend the App (GitHub → Settings → Applications → the App → Suspend). Do this first: do not count on a deleted key to end tokens that were already issued, which live up to an hour.
+2. App settings → Private keys → generate a new key and delete the old one.
+3. Repeat step 2.4, delete `~/.config/loopsnap-agent/token.json` in the agent's user, and unsuspend the App.
+4. Check the latest commits, branches, tags and releases of the repo.

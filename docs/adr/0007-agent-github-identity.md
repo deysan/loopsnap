@@ -35,5 +35,5 @@ A and C. The App has no Administration permission (it cannot change the ruleset)
 ## Consequences
 - Protected paths wait for the human's approval; everything else merges as before.
 - The human pushes changes to `.github/workflows/`; the App opens the PR.
-- The agent holds the App's private key. If it leaks, the damage is limited to this repo's branches and PRs; delete the key in the App's settings.
+- The agent holds the App's private key. Whoever has it can merge to `main` on every unprotected path (with green CI) and write branches, tags and releases of this repo, but nothing outside it. The runbook says what to do after a leak.
 - Revisit with T-F.1 if the driver script moves to a cloud machine.

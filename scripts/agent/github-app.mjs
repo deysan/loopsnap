@@ -74,6 +74,8 @@ export async function requestToken({ clientId, privateKey, now, fetch }) {
         'Content-Type': 'application/json',
         'User-Agent': 'agent-github-app',
       },
+    }).catch((/** @type {unknown} */ cause) => {
+      throw new Error(`${step} failed: no answer from GitHub`, { cause });
     });
     if (!response.ok) throw new Error(`${step} failed: GitHub answered ${response.status}`);
     return await response.json();

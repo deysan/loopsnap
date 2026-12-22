@@ -98,6 +98,13 @@ describe('getToken', () => {
     expect(existsSync(join(dir, 'token.json'))).toBe(false);
   });
 
+  it('names the step when the network fails', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+    await expect(getToken({ dir, now: NOW, fetch })).rejects.toThrow(
+      'finding the App installation failed: no answer from GitHub',
+    );
+  });
+
   it('refuses a config without a client id', async () => {
     writeFileSync(join(dir, 'config.json'), '{}');
     await expect(getToken({ dir, now: NOW, fetch: fakeGitHub() })).rejects.toThrow('clientId');

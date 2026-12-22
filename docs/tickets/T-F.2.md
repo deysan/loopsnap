@@ -53,7 +53,7 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] ADR 0007 and the runbook
 - [ ] Part 1 verified, reviewed and merged by the human
 - [ ] Human: runbook steps 1–5
-- [ ] Part 2: live checks, docs, learning note, close
+- [ ] Part 2: live checks, docs (also `CLAUDE.md`: the agent's user must not reuse the human's running server), learning note, close
 
 ### Test plan
 - Unit: JWT signature and claims; cache fresh, near expiry, broken; request limited to this repo; errors without secrets; key readable by others refused; the credential helper answers only `https://github.com` and drops a refused token.
@@ -73,3 +73,25 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 
 ### Deviations from course
 None: beyond the course.
+
+## Verification (part 1, round 1)
+- `pnpm format:check`, lint, types, build: pass. `pnpm test`: scripts 254, contract 43, backend 287, web 295, all pass.
+- Without a config the script exits 1 with a clear message and no stack.
+- End-to-end tests: not run locally (no application code changed); CI runs them on the PR.
+- Acceptance criteria 1–5: open until part 2; they need the App and the ruleset switch.
+
+Verdict: PASS for part 1.
+
+## Review (part 1, round 1)
+Verdict of the `code-reviewer` subagent: CHANGES REQUESTED, 0 blocker / 2 major / 5 minor / 1 nit. Findings, shortened, with the fix:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | major | Runbook: the agent's user has no `docker compose` (the plugin is linked from the human's home folder) | plugin linked in step 3.5, checked in step 4 |
+| 2 | major | Runbook: zsh does not treat `#` as a comment when typed, so the pasted checks fail | checks are a table |
+| 3 | minor | The checks prove neither the App's identity nor the credential helper | dry-run push and installation repositories added |
+| 4 | minor | Other people's home folders on the Mac are readable through `staff` | steps 2.3 and 4 |
+| 5 | minor | The agent's e2e run would reuse the human's dev server | runbook now; `CLAUDE.md` in part 2 |
+| 6 | minor | The impact of a leaked key was understated, and the recovery incomplete | ADR and runbook |
+| 7 | minor | A failed key copy still deleted the key; the home folder may not exist yet | first login, `&&` |
+| 8 | nit | A network failure did not name the step | fixed with a test |
