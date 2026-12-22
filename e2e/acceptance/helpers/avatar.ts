@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { WEB_URL } from '../../support/urls.ts';
 import { choosePhoto, photo, removePhotoButton, storedImageUrl, type TestFile } from './posts.ts';
 
 // Helpers for the profile picture as a user sees it (Epic 7). Locators use only roles, labels and
@@ -43,9 +44,20 @@ export const authorPicture = (post: Locator): Locator => post.getByRole('img').f
 /**
  * Which stored picture is shown: the path of its address. Two places that show the same picture
  * may load it in different sizes or through different hosts, but the path is the same.
+ *
+ * A picture that has not started to load has no address yet, which would read as `/`. So this
+ * waits for an address first, as long as the callers that poll it do.
  */
 export async function picturePath(picture: Locator): Promise<string> {
-  return new URL(await storedImageUrl(picture)).pathname;
+  const noAddress = new URL(WEB_URL).toString();
+  let address = noAddress;
+  await expect
+    .poll(async () => (address = await storedImageUrl(picture)), {
+      message: 'the picture has an address',
+      timeout: 15_000,
+    })
+    .not.toBe(noAddress);
+  return new URL(address).pathname;
 }
 
 export async function expectPicture(picture: Locator, path: string): Promise<void> {
