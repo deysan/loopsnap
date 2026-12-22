@@ -31,7 +31,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 6 | T-6.4 | Upload pipeline (backend) | shipped | [#46](https://github.com/deysan/loopsnap/pull/46) |
 | Epic 6 | T-6.5 | Post dialog and file upload UI | shipped | [#47](https://github.com/deysan/loopsnap/pull/47) |
 | Epic 7 | T-7.2 | tRPC auth middleware | shipped | [#53](https://github.com/deysan/loopsnap/pull/53) |
-| Epic 6 | T-6.6 | tRPC client and create-post mutation | todo | |
+| Epic 6 | T-6.6 | tRPC client and create-post mutation | in-progress | |
 | Epic 7 | T-7.1 | Profile picture upload | todo | |
 | Epic 8 | T-8.1 | Likes schema and backend | todo | |
 | Epic 8 | T-8.2 | Likes UI and shared types | todo | |
