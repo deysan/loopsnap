@@ -1,5 +1,9 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { describe, expect, it, vi } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   APP_PERMISSIONS,
@@ -10,6 +14,7 @@ import {
   permissionDifferences,
   postgresAnswers,
   runChecks,
+  runEditHooks,
 } from './probe.mjs';
 
 describe('hostMounts', () => {
@@ -29,6 +34,38 @@ describe('hostMounts', () => {
       expect(hostMounts(`share /Users/someone ${type} rw 0 0`)).toEqual(['/Users/someone']);
     },
   );
+});
+
+// Windows has no /bin/sh.
+describe.skipIf(process.platform === 'win32')('runEditHooks', () => {
+  const repo = join(import.meta.dirname, '../..');
+  let root = '';
+  let bin = '';
+
+  // The real settings and the real hook in a project of its own, so that the branch of this checkout
+  // does not matter.
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'probe-hook-'));
+    bin = join(root, 'bin');
+    mkdirSync(bin);
+    cpSync(join(repo, '.claude/settings.json'), join(root, '.claude/settings.json'));
+    cpSync(join(repo, 'scripts/hooks'), join(root, 'scripts/hooks'), { recursive: true });
+    execFileSync('git', ['init', '--quiet', '--initial-branch', 'feat/x', root]);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('blocks the edit when node is on the PATH', () => {
+    symlinkSync(process.execPath, join(bin, 'node'));
+    const results = runEditHooks({ root, path: bin, home: root });
+    expect(results).toHaveLength(1);
+    expect(results[0].status).toBe(2);
+    expect(results[0].stderr).toContain('acceptance scenarios');
+  });
+
+  it('shows 127, which does not block, when node is missing', () => {
+    const results = runEditHooks({ root, path: bin, home: root });
+    expect(results.map(({ status }) => status)).toEqual([127]);
+  });
 });
 
 describe('loginAttempts', () => {

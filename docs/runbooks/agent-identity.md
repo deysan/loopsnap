@@ -66,7 +66,9 @@ The connectors of your claude.ai account (Slack, mail, documents) work in the sa
 node ~/workspace/loopsnap/scripts/agent/probe.mjs
 ```
 
-Every line must say `ok`. Run it while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
+Every line must say `ok`. If the line about the guard hook fails, stop the agent: Claude Code treats a hook that cannot start as "allowed". Run `setup.sh --skip-tests` again.
+
+Run it while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
 
 ## 5. Switch the rule on
 Once, after `.github/CODEOWNERS` is on `main`. Repo → Settings → Rules → Rulesets → `main protection` → Require a pull request before merging → tick **Require review from Code Owners**. Leave "Required approvals" at 0 and the bypass list empty.

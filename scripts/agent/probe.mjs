@@ -6,11 +6,11 @@
 // It changes nothing; it makes one short-lived token that can read only repository names. A check
 // that cannot get a clear answer fails too. The blocked requests show up in the human's
 // `sbx policy approval ls`; there is nothing to approve.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir, hostname } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -112,6 +112,35 @@ function ensure(condition, message) {
 /** @param {string} url @param {RequestInit} [init] */
 const request = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
 
+/**
+ * Runs the project's PreToolUse hooks for an edit of an acceptance scenario, the way Claude Code
+ * does: each command through /bin/sh, without the bash environment.
+ * @param {{ root: string, path: string | undefined, home: string }} input `path` is the PATH to use
+ * @returns {{ status: number | null, stderr: string }[]} one result per hook; only status 2 blocks
+ */
+export function runEditHooks({ root, path, home }) {
+  /** @type {{ hooks?: { PreToolUse?: { matcher?: string, hooks: { command: string }[] }[] } }} */
+  const settings = JSON.parse(readFileSync(join(root, '.claude', 'settings.json'), 'utf8'));
+  const input = JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Edit',
+    tool_input: { file_path: join(root, 'e2e', 'acceptance', 'epic-1.md') },
+    cwd: root,
+  });
+  return (settings.hooks?.PreToolUse ?? [])
+    .filter(({ matcher }) => !matcher || new RegExp(`^(?:${matcher})$`).test('Edit'))
+    .flatMap(({ hooks }) => hooks)
+    .map(({ command }) => {
+      const { status, stderr } = spawnSync('/bin/sh', ['-c', command], {
+        input,
+        encoding: 'utf8',
+        timeout: 15_000,
+        env: { PATH: path, HOME: home, CLAUDE_PROJECT_DIR: root },
+      });
+      return { status, stderr: stderr.trim() };
+    });
+}
+
 /** PostgreSQL's SSLRequest: a server answers it with one byte, before any login. */
 const SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]);
 
@@ -186,6 +215,23 @@ const createChecks = (env) => [
       const path = join(homedir(), '.claude', 'settings.json');
       const settings = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
       ensure(!settings.apiKeyHelper, 'apiKeyHelper is set in ~/.claude/settings.json');
+    },
+  ],
+  [
+    'the guard hook blocks an edit of the acceptance scenarios',
+    () => {
+      const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+      // Process 1 started without bash, like Claude Code, so its PATH is what the hooks get.
+      const path = readFileSync('/proc/1/environ', 'utf8')
+        .split('\0')
+        .find((entry) => entry.startsWith('PATH='))
+        ?.slice('PATH='.length);
+      ensure(path, 'process 1 has no PATH');
+      const results = runEditHooks({ root, path, home: homedir() });
+      ensure(
+        results.some(({ status }) => status === 2),
+        `not blocked (on a test/* branch that is right, use another one): ${JSON.stringify(results)}`,
+      );
     },
   ],
   [

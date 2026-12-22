@@ -300,3 +300,11 @@ Dropped candidates worth remembering: dependencies and tests run as the user tha
 
 ## Metrics (filled when the ticket closes)
 - Second review: part 1 ran (`/security-review`, 2026-12-22, 0 high, 1 medium, fixed); part 2 ran (`/security-review`, 2026-12-22, 0 findings)
+
+## Human review (part 2, 2026-12-22)
+
+| # | Severity | File | Finding | Result |
+|---|---|---|---|---|
+| 1 | major | `scripts/agent/setup.sh` | `node` was only in the bash environment, but Claude Code starts hooks with `/bin/sh`. In a new sandbox `scripts/hooks/guard.mjs` would fail with "node: not found" (127), and the command would run anyway. It worked here only because of a symlink made by hand. | Fixed. `setup.sh` links the Node from `.nvmrc` to `/usr/local/bin/node`, also on a rerun. `probe.mjs` runs the hook command from `.claude/settings.json` through `/bin/sh` with the PATH of process 1 and needs exit code 2. Tests cover both cases: with `node` (2) and without (127). |
+
+Neither the independent review nor `/security-review` found this. Rescue intervention: 1 (count it in the metrics row).

@@ -66,6 +66,9 @@ node_bin="$(dirname "$node_path")"
 export PATH="$node_bin:$PATH"
 # Only the folder, not nvm.sh: the file is sourced before every single command.
 persist "export PATH=\"$node_bin:\$PATH\""
+# Claude Code starts its hooks with /bin/sh, which never reads that file. Without this link the guard
+# hook ends with "node: not found" (127), and Claude Code then runs the command as if it were allowed.
+sudo ln -sfn "$node_path" /usr/local/bin/node
 pnpm_version="$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")"
 if [ "$(cd / && pnpm --version 2> /dev/null || true)" != "$pnpm_version" ]; then
   npm install --global --no-fund --no-audit "pnpm@$pnpm_version"
