@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   diffChanges,
+  findCaseClashes,
   findViolations,
   formatAnnotation,
+  listTracked,
   MIGRATION_JOURNAL,
   parseNameStatus,
   readJournalVersions,
@@ -16,9 +18,13 @@ import {
 
 /** @param {Partial<Parameters<typeof findViolations>[0]>} input */
 function rules(input) {
-  return findViolations({ changes: [], headRef: 'feat/x', workspaceYaml: '', ...input }).map(
-    (v) => v.rule,
-  );
+  return findViolations({
+    changes: [],
+    headRef: 'feat/x',
+    workspaceYaml: '',
+    tracked: [],
+    ...input,
+  }).map((v) => v.rule);
 }
 
 const add = (path) => ({ status: 'A', path });
@@ -213,6 +219,34 @@ describe('findViolations', () => {
   });
 });
 
+describe('findCaseClashes', () => {
+  const base = ['CLAUDE.md', '.claude/settings.json', 'scripts/ci/guards.mjs', 'apps/web/a.ts'];
+
+  it.each([
+    ['a file', 'Claude.md', 'CLAUDE.md'],
+    ['a folder', '.Claude/new.json', '.claude'],
+    ['a parent folder', 'Scripts/other.mjs', 'scripts'],
+    ['a file in place of a folder', 'scripts/CI', 'scripts/ci'],
+    ['a letter that folds to another', 'ſcripts/ci/guards.mjs', 'scripts'],
+    ['a nested agent file without an original', 'apps/web/claude.md', 'CLAUDE.md'],
+    ['an ordinary file', 'apps/web/A.ts', 'apps/web/a.ts'],
+  ])('finds %s in another letter case', (_name, path, clash) => {
+    expect(findCaseClashes([...base, path]).map((c) => c.clash)).toContain(clash);
+    expect(rules({ tracked: [...base, path] })).toContain('path-case');
+  });
+
+  it('accepts exact spellings, in nested folders too', () => {
+    const nested = ['apps/web/CLAUDE.md', 'apps/web/.claude/settings.json', '.mcp.json'];
+    expect(findCaseClashes([...base, ...nested])).toEqual([]);
+  });
+
+  it('finds none in this repository', () => {
+    const files = listTracked();
+    expect(files).toContain('CLAUDE.md');
+    expect(findCaseClashes(files)).toEqual([]);
+  });
+});
+
 describe('diffChanges (real git)', () => {
   /** @type {string | undefined} */
   let root;
@@ -264,9 +298,12 @@ describe('diffChanges (real git)', () => {
 
     const changes = diffChanges('main', repo);
     expect(changes.map((c) => c.path)).toContain('e2e/acceptance/\u00e9pic.md');
-    expect(
-      findViolations({ changes, headRef: 'feat/x', workspaceYaml: '' }).map((v) => v.rule),
-    ).toEqual(['acceptance-mixed', 'acceptance-branch', 'migration-changed', 'env-file']);
+    expect(rules({ changes, tracked: listTracked(repo) })).toEqual([
+      'acceptance-mixed',
+      'acceptance-branch',
+      'migration-changed',
+      'env-file',
+    ]);
   });
 
   it('reads the journal at the merge base and at HEAD, so an append passes', () => {
@@ -301,6 +338,7 @@ describe('diffChanges (real git)', () => {
         headRef: 'feat/x',
         workspaceYaml: '',
         journal,
+        tracked: listTracked(repo),
       }),
     ).toEqual([]);
   });

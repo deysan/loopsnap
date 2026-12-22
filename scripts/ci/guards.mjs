@@ -1,5 +1,5 @@
 // CI guards: workflow rules that every PR must follow, whoever made it.
-// The Claude Code hook (scripts/hooks/guard.mjs) enforces the same rules while an agent works;
+// The Claude Code hook (scripts/hooks/guard.mjs) enforces most of the same rules while an agent works (`path-case` runs only here);
 // this script enforces them on GitHub, including commits made outside Claude Code.
 //
 // Usage (CI, `guards` job): GUARDS_BASE_REF=main GUARDS_HEAD_REF=<branch> node scripts/ci/guards.mjs
@@ -17,6 +17,8 @@ const MIGRATIONS_DIR = 'apps/backend/drizzle/';
 /** drizzle-kit appends one entry here per new migration, so it may grow but never change. */
 export const MIGRATION_JOURNAL = `${MIGRATIONS_DIR}meta/_journal.json`;
 const TEST_BRANCH_PREFIX = 'test/';
+/** Names that steer Claude Code in any folder; CODEOWNERS protects exactly these spellings. */
+const AGENT_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'];
 const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
 
 /**
@@ -95,6 +97,39 @@ export function formatAnnotation({ rule, path, message }) {
   return `::error ${params}::${escapeData(message)}`;
 }
 
+/**
+ * The name a case-insensitive disk (macOS, Windows) sees. Upper-casing first also folds letters
+ * such as `ſ`, which lower-casing alone keeps.
+ * @param {string} path
+ */
+const foldCase = (path) => path.normalize('NFD').toUpperCase().toLowerCase().normalize('NFD');
+
+/**
+ * Paths that a case-insensitive disk takes for another file or folder of the repo, or for one of
+ * Claude Code's own files. CODEOWNERS is case-sensitive, so a new `Claude.md` has no owner, but a
+ * `git pull` on macOS writes it over `CLAUDE.md`.
+ * @param {string[]} tracked every file at HEAD
+ * @returns {{ path: string, clash: string }[]}
+ */
+export function findCaseClashes(tracked) {
+  /** @type {Map<string, string>} */
+  const seen = new Map(AGENT_NAMES.map((name) => [foldCase(name), name]));
+  /** @type {Map<string, { path: string, clash: string }>} */
+  const clashes = new Map();
+  for (const file of tracked) {
+    const parts = file.split('/');
+    parts.forEach((name, i) => {
+      const path = parts.slice(0, i + 1).join('/');
+      const agentName = AGENT_NAMES.find((known) => foldCase(known) === foldCase(name));
+      const other = seen.get(foldCase(path)) ?? path;
+      seen.set(foldCase(path), other);
+      const clash = agentName !== undefined && agentName !== name ? agentName : other;
+      if (clash !== path) clashes.set(path, { path, clash });
+    });
+  }
+  return [...clashes.values()];
+}
+
 /** @param {string} path */
 function isEnvFile(path) {
   const name = posix.basename(path);
@@ -102,11 +137,12 @@ function isEnvFile(path) {
 }
 
 /**
- * @param {{ changes: Change[], headRef: string, workspaceYaml: string, journal?: JournalVersions }} input
- *   `journal` is needed only when the diff modifies the migration journal.
+ * @param {{ changes: Change[], headRef: string, workspaceYaml: string, journal?: JournalVersions, tracked: string[] }} input
+ *   `journal` is needed only when the diff modifies the migration journal; `tracked` is every file
+ *   at HEAD.
  * @returns {Violation[]}
  */
-export function findViolations({ changes, headRef, workspaceYaml, journal }) {
+export function findViolations({ changes, headRef, workspaceYaml, journal, tracked }) {
   /** @type {Violation[]} */
   const violations = [];
   const touched = changes.flatMap((c) => (c.oldPath ? [c.oldPath, c.path] : [c.path]));
@@ -157,6 +193,14 @@ export function findViolations({ changes, headRef, workspaceYaml, journal }) {
     }
   }
 
+  for (const { path, clash } of findCaseClashes(tracked)) {
+    violations.push({
+      rule: 'path-case',
+      path,
+      message: `${path} is the same as ${clash} on a case-insensitive disk (macOS, Windows). Use the exact spelling or another name.`,
+    });
+  }
+
   if (RELEASE_AGE_EXCLUDE.test(workspaceYaml)) {
     violations.push({
       rule: 'release-age-exclude',
@@ -187,6 +231,16 @@ export function diffChanges(baseRef, cwd) {
 }
 
 /**
+ * Every file at HEAD.
+ * @param {string} [cwd]
+ */
+export function listTracked(cwd) {
+  return git(['ls-tree', '-r', '-z', '--full-tree', '--name-only', 'HEAD'], cwd)
+    .split('\0')
+    .filter(Boolean);
+}
+
+/**
  * The migration journal at the merge base (what the PR's diff compares against) and at HEAD.
  * @param {string} baseRef
  * @param {string} [cwd]
@@ -209,7 +263,13 @@ function main() {
     ? readJournalVersions(`origin/${baseRef}`)
     : undefined;
 
-  const violations = findViolations({ changes, headRef, workspaceYaml, journal });
+  const violations = findViolations({
+    changes,
+    headRef,
+    workspaceYaml,
+    journal,
+    tracked: listTracked(),
+  });
   if (violations.length === 0) {
     process.stdout.write(
       `guards: ${changes.length} changed file(s) against origin/${baseRef}, no violations\n`,
