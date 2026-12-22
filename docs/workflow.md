@@ -21,7 +21,7 @@ flowchart LR
 
 | Step | Skill | Output |
 |---|---|---|
-| 0. Acceptance (once per epic) | `write-acceptance` | `e2e/acceptance/epic-<n>.md` (later also `.spec.ts`) on a `test/` branch, merged by the human |
+| 0. Acceptance (once per epic) | `write-acceptance` | `e2e/acceptance/epic-<n>.md` and `epic-<n>.spec.ts` on a `test/` branch, merged by the human |
 | 1. Analyze | `analyze-lesson` | `docs/learning/T-x.y-<slug>.md` (draft) and a "Course findings" section in the ticket file |
 | 2. Plan | `plan-ticket` | Spec, design, tasks, test plan and acceptance criteria in `docs/tickets/T-x.y.md`; an ADR when there is a real choice |
 | 3. Implement | `implement-ticket` | Branch `feat/T-x.y-<slug>`, code, tests, migrations, docs |
@@ -63,7 +63,7 @@ The plan's acceptance criteria are written by the same pipeline that writes the 
 
 ## Guards
 
-Skills describe the rules; guards enforce the ones that matter most. See the table in `CLAUDE.md → Guards`: the Claude Code hook `scripts/hooks/guard.mjs` blocks the action while the agent works, CI (`guards`, `checks` and `pr-title`, required checks since T-0.4) and branch protection (T-0.1) block the PR whatever agent or human made it. When a rule from a skill is broken twice in the same way, the epic retro turns it into a guard.
+Skills describe the rules; guards enforce the ones that matter most. `CLAUDE.md → Guards` lists the rules, and the header of each script says exactly what it covers: the Claude Code hook `scripts/hooks/guard.mjs` blocks the action while the agent works, CI (`guards`, `checks` and `pr-title`, required checks since T-0.4) and branch protection (T-0.1) block the PR whatever agent or human made it. When a rule from a skill is broken twice in the same way, the epic retro turns it into a guard.
 
 ## Ticket file is the state
 
