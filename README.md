@@ -23,3 +23,5 @@ pnpm build && pnpm lint && pnpm check-types
 `docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
 
 > Work in progress. See `docs/roadmap.md` and `docs/progress.md`. This README is rewritten in ticket T-P.1.
+
+<!-- T-F.2 probe -->
