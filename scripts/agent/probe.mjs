@@ -3,10 +3,11 @@
 //
 //   node scripts/agent/probe.mjs     one line per check; exit code 1 when any of them fails
 //
-// It changes nothing; it makes one short-lived token that can read only repository names. A check that cannot get a clear answer fails too. The blocked requests show up in
-// the human's `sbx policy approval ls`; there is nothing to approve.
+// It changes nothing; it makes one short-lived token that can read only repository names. A check
+// that cannot get a clear answer fails too. The blocked requests show up in the human's
+// `sbx policy approval ls`; there is nothing to approve.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -116,22 +117,29 @@ const SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]);
 
 /**
  * Whether a PostgreSQL server answers. A connection alone proves nothing: the sandbox's network
- * accepts one to any port of the host and closes it without data.
+ * accepts one to any port of the host and closes it without data. Silence or an unknown host is no
+ * clear answer and rejects.
  * @param {string} host
  * @param {number} port
  * @returns {Promise<boolean>}
  */
 export function postgresAnswers(host, port) {
-  return new Promise((resolveAnswer) => {
+  return new Promise((resolveAnswer, reject) => {
     const socket = connect({ host, port }, () => socket.write(SSL_REQUEST));
     /** @param {boolean} answered */
     const finish = (answered) => {
       socket.destroy();
       resolveAnswer(answered);
     };
-    socket.setTimeout(5_000, () => finish(false));
+    socket.setTimeout(5_000, () => {
+      socket.destroy();
+      reject(new Error(`no clear answer from ${host}:${port}`));
+    });
     socket.on('data', () => finish(true));
-    socket.on('error', () => finish(false));
+    socket.on('error', (/** @type {NodeJS.ErrnoException} */ error) => {
+      if (error.code === 'ECONNREFUSED' || error.code === 'ECONNRESET') finish(false);
+      else reject(error);
+    });
     socket.on('close', () => finish(false));
   });
 }
@@ -155,9 +163,9 @@ const createChecks = (env) => [
     () => {
       ensure(!env.SSH_AUTH_SOCK, 'SSH_AUTH_SOCK is set');
       const dir = join(homedir(), '.ssh');
-      const keys = (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [])
-        .filter((entry) => entry.isFile())
-        .map((entry) => entry.name)
+      const keys = (existsSync(dir) ? readdirSync(dir) : [])
+        // statSync follows links, so a linked key counts too.
+        .filter((name) => statSync(join(dir, name)).isFile())
         .filter((name) => readFileSync(join(dir, name), 'utf8').includes('PRIVATE KEY'));
       ensure(keys.length === 0, `private keys in ~/.ssh: ${keys.join(', ')}`);
     },

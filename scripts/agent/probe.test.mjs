@@ -83,6 +83,12 @@ describe('postgresAnswers', () => {
   });
 });
 
+describe('postgresAnswers without a clear answer', () => {
+  it('rejects for an unknown host', async () => {
+    await expect(postgresAnswers('no-such-host.invalid', 5432)).rejects.toThrow();
+  });
+});
+
 describe('permissionDifferences', () => {
   it('accepts exactly the expected permissions', () => {
     expect(permissionDifferences({ ...APP_PERMISSIONS })).toEqual([]);

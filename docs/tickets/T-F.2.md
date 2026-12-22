@@ -62,7 +62,8 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] `CLAUDE.md`, `docs/workflow.md`, `ship-ticket`: who opens and merges what now; `docs/architecture.md`
 - [x] Follow-ups into the roadmap (T-F.5)
 - [ ] An ordinary PR by the App merged without an approval (criterion 2), the token renewed after an hour (criterion 5)
-- [ ] Learning note, metrics, close
+- [ ] The App tries to open a PR that changes `.github/workflows/` (the human pushes the throwaway branch); then remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook
+- [ ] Learning note, metrics, close: in a small PR after part 2. It touches no protected path, so it is also the proof for criterion 2
 
 ### Test plan
 - Unit: JWT signature and claims; cache fresh, near expiry, broken; request limited to this repo; errors without secrets; key readable by others refused; the credential helper answers only `https://github.com` and drops a refused token.
@@ -244,3 +245,48 @@ CHANGES REQUESTED: 0 blocker, 2 major, 6 minor, 3 nit
 Checked after the fixes: `scripts` lint and 287 of 287 tests, `setup.sh --skip-tests` in the real sandbox, `probe.mjs` 12 of 12, `git push --dry-run` and `gh` through the new copy of the script.
 
 Open, needs the human: push a throwaway branch with a small change in `.github/workflows/`, so that the App can try to open its PR.
+
+## Review (part 2, round 2)
+
+Scope: commit `58f65fd` (11 files), checked against the findings of round 1.
+- **Ran:** `probe.mjs` (12 of 12 ok, exit 0), the `scripts/agent` tests (39 of 39), the Prettier check on the changed `.md` and `.mjs` files, and read-only snippets.
+- **Did not run:** `setup.sh` or the full suite.
+- **Acceptance scenarios:** `e2e/acceptance/**` is unchanged.
+
+**Round 1 findings**
+
+| # | Was | Result |
+|---|---|---|
+| 1 | major | Closed. `loginAttempts` tries both variables, with a test for both set. `~/.git-credentials`, `~/.netrc` and foreign credential helpers now fail the check. |
+| 2 | major | Contradiction closed: every text now says patch, then push by the human. The route is marked as not tried, the HTTP 500 hint is back, and the runbook has a fallback that works without the App. The live test stays open (finding 1 below). |
+| 3 | minor | Closed. `apiKeyHelper` and `ANTHROPIC_AUTH_TOKEN` fail the check. |
+| 4 | minor | Closed. Only 401 passes. |
+| 5 | minor | Closed. Mount types are now an allow list, and SSH keys are found by content. One small gap remains (finding 3 below). |
+| 6 | minor | Closed. The author's reason against a plain TCP connect is sound. The handshake bytes are correct, and as a control the sandbox's own database answers (`true`). |
+| 7 | minor | Closed. `/scripts/agent/` is in `CODEOWNERS` and in the gated list of `CLAUDE.md`. The owner rule takes effect once this PR is on `main`. |
+| 8 | minor | Closed. `git` and `gh` use the copy in `~/.local/share/loopsnap-agent`. It is identical to the repo file, and `gh` works through it. The runbook says when to refresh it. |
+| 9 | nit | Closed. A failing `nvm which` now stops the script (confirmed with a stub). |
+| 10 | nit | Closed. |
+| 11 | nit | Closed. |
+
+**New or remaining findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `docs/tickets/T-F.2.md`, "Answers to round 1" | Whether the App can open a PR that changes `.github/workflows/` is still unknown. It no longer blocks, because the docs say so and give a fallback. But the open item is only a sentence at the end of the ticket, not a task, so it can be lost when the ticket closes. | Add it as an unchecked task next to criteria 2 and 5, or to T-F.5. After the test, remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook. |
+| 2 | nit | `scripts/agent/probe.mjs`, `postgresAnswers` | A connection error or a timeout counts as "no answer", so the line says `ok`. Confirmed: a host name that does not resolve gives `false`. The header still says that a check without a clear answer fails. The label covers only a database that is not running. | Let name-resolution errors and timeouts throw, or name this exception in the header. |
+| 3 | nit | `scripts/agent/probe.mjs`, SSH check | `entry.isFile()` is false for a symlink, so a linked key in `~/.ssh` is skipped. | Skip only directories and sockets, or use `statSync`, which follows links. |
+| 4 | nit | `scripts/agent/probe.mjs:6` | The edited header line is far longer than the rest of the comment. Prettier does not wrap comments. | Wrap it. |
+
+No other new problems found:
+- The stricter login check does not fail on the App's own helper or on the empty reset entry.
+- The copied script needs only Node built-ins, so it runs outside the repo.
+- The runbook, ADR 0007, `CLAUDE.md`, `docs/workflow.md` and `ship-ticket` agree with each other and with the code.
+
+Still open before the ticket closes: criteria 2 and 5, `setup.sh` on a brand-new sandbox, and finding 1. This PR touches protected paths, so it waits for @deysan's approval. Infra tickets also need the second-review result recorded for part 2 (`ship-ticket`, step 4); the ticket has one only for part 1.
+
+Verdict: APPROVE
+
+APPROVE: 0 blocker, 0 major, 1 minor, 3 nit
+
+All four fixed after the review.
