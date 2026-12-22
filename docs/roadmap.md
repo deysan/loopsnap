@@ -532,6 +532,17 @@ Facts to re-check in T-B.1, because this market changes monthly:
 
 Not in order: the human starts these at an epic gate, after the retro shows a need. The workflow itself changes only through these tickets or the "What to change in the skills or workflow" part of an epic report.
 
+### T-F.2 Guard protection and agent identity
+- **When**: at the Epic 7 gate, and at the latest before Epic 13 (AWS and production). Before T-F.1, so the driver script runs under the agent's own identity from the start.
+- **Build** (follow-up of T-0.4): protect the guard code itself. This was meant to happen before HIGH, which has been on since 2026-12-20. `guards` runs from the PR's own copy of `scripts/ci/guards.mjs`, so a PR could weaken it. Add CODEOWNERS for the factory's own rules (`CLAUDE.md`, `.claude/**`, `scripts/ci/**`, `scripts/hooks/**`, `.github/**`), plus a ruleset rule that requires the owner's review for those paths.
+- **The agent needs its own GitHub identity first**: its PRs are opened from the human's account today, and GitHub does not let an author approve their own PR, so the CODEOWNERS rule would block every such PR for good. Use a GitHub App (free on a personal account):
+  - The human creates it, installs it on this repo only and keeps the private key outside the repo. Permissions: Contents and Pull requests (write), Checks and Actions (read). No Administration, so the agent cannot change the ruleset. Add Workflows (write) only if the agent has to push changes to `.github/workflows/`.
+  - A script turns the key into an installation token for `git` and `gh`; the token lives for one hour, so long runs must renew it.
+  - Run the agent without the human's GitHub login (a container or a separate macOS user). While it can use that login, it can approve its own PRs as the human.
+  - A second (machine) account would also work, but its token lives longer and its permissions are coarser.
+- **Claude access**: the human's Claude subscription is enough; `claude -p` and the Agent SDK draw from the plan's limits when signed in with it (checked 2026-12-22, check again when the ticket starts). Where no browser login is possible, use a token from `claude setup-token` in `CLAUDE_CODE_OAUTH_TOKEN`, stored as a secret. Keep `ANTHROPIC_API_KEY` out of that environment (`-p` prefers it and bills the API) and do not use `--bare` (it ignores the subscription). Calls that Loopsnap itself makes for its users need an API key.
+- **Done when**: a PR opened by the App that touches a protected path cannot merge without the human's approval, an ordinary ticket PR by the App still merges by itself, and the agent's environment has no access to the human's GitHub login.
+
 ### T-F.1 Ticket driver script
 - **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
 - **Build**: `scripts/factory/run.mjs`: reads `Status:` from `docs/tickets/<id>.md`, runs each step as a separate headless process with a fresh context (`claude -p` or the Claude Agent SDK; the review step in its own process with a review-only prompt and read-only tools), checks that the step wrote its section and moved the status, retries a failed step at most twice, stops on `BLOCKED` and gated states, and writes tokens, cost and wall time per step to the ticket's Metrics.
@@ -545,16 +556,10 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Commercial bar**: the parser fails loudly on a malformed metrics row (names the file and line) instead of skipping it; unit tests on fixture files.
 - **Done when**: the page builds from the real `docs/` of the repo with one command and its numbers match the tables by hand check for one epic.
 
-### T-F.2 Autonomy review
-- **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic; propose HIGH autonomy (or keeping MEDIUM) in the epic report with the numbers. The human decides.
-- **Follow-up of T-0.4**: protect the guard code itself. This was meant to happen before HIGH, which has been on since 2026-12-20. `guards` runs from the PR's own copy of `scripts/ci/guards.mjs`, so a PR could weaken it. Add CODEOWNERS for the factory's own rules (`CLAUDE.md`, `.claude/**`, `scripts/ci/**`, `scripts/hooks/**`, `.github/**`), plus a ruleset rule that requires the owner's review for those paths.
-- **The agent needs its own GitHub identity first**: its PRs are opened from the human's account today, and GitHub does not let an author approve their own PR, so the CODEOWNERS rule would block every such PR for good. Use a GitHub App (free on a personal account):
-  - The human creates it, installs it on this repo only and keeps the private key outside the repo. Permissions: Contents and Pull requests (write), Checks and Actions (read). No Administration, so the agent cannot change the ruleset. Add Workflows (write) only if the agent has to push changes to `.github/workflows/`.
-  - A script turns the key into an installation token for `git` and `gh`; the token lives for one hour, so long runs must renew it.
-  - Run the agent without the human's GitHub login (a container or a separate macOS user). While it can use that login, it can approve its own PRs as the human.
-  - A second (machine) account would also work, but its token lives longer and its permissions are coarser.
-- **Claude access**: the human's Claude subscription is enough; `claude -p` and the Agent SDK draw from the plan's limits when signed in with it (checked 2026-12-22, check again when the ticket starts). Where no browser login is possible, use a token from `claude setup-token` in `CLAUDE_CODE_OAUTH_TOKEN`, stored as a secret. Keep `ANTHROPIC_API_KEY` out of that environment (`-p` prefers it and bills the API) and do not use `--bare` (it ignores the subscription). Calls that Loopsnap itself makes for its users need an API key.
-- **Done when**: a PR opened by the App that touches a protected path cannot merge without the human's approval, an ordinary ticket PR by the App still merges by itself, and the agent's environment has no access to the human's GitHub login.
+### T-F.4 Autonomy review
+- **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
+- **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.
+- **Done when**: the epic report has the numbers and the proposal, and the human's decision is recorded in it.
 
 ---
 

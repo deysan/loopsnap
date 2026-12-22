@@ -179,4 +179,4 @@ The factory is a product too, built in stages and changed only on evidence:
 2. **Chained**: `run-ticket` end to end, autonomy MEDIUM.
 3. **Hardened**: after each epic the retro turns repeated failures into guards, CI checks or skill edits (one PR, type `chore(factory)`).
 4. **Automated**: T-F.1, a driver script that runs each step headless in a fresh context with budgets and retries.
-5. **Autonomous**: HIGH autonomy for ticket PRs since the Epic 3–4 gate (2026-12-20, after 2 rescues in 11 tickets and none since Epic 3); T-F.2 reviews it against the metrics.
+5. **Autonomous**: HIGH autonomy for ticket PRs since the Epic 3–4 gate (2026-12-20, after 2 rescues in 11 tickets and none since Epic 3); T-F.4 reviews it against the metrics.
