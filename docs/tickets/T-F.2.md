@@ -3,7 +3,7 @@
 Status: shipped
 Lane: full
 Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2, merged), docs/T-F.2-close (closing)
-PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), CLOSING_PR (closing)
+PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), [#65](https://github.com/deysan/loopsnap/pull/65) (closing)
 Learning note: docs/learning/T-F.2-agent-identity.md (written in part 2, from the real setup)
 
 ## Roadmap entry
