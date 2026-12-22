@@ -7,9 +7,7 @@ const user = {
   id: 'u1',
   name: 'Ada Lovelace',
   email: 'ada@example.com',
-  image: null,
-  emailVerified: false,
-  createdAt: '2026-12-20T10:00:00.000Z',
+  image: '/api/uploads/ada.webp',
 };
 
 function answer(body: unknown, status = 200) {
@@ -25,44 +23,27 @@ describe('fetchSessionUser', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('forwards the cookie to the session endpoint without caching or refreshing', async () => {
-    const fetchImpl = answer({ session: { id: 's1' }, user });
+  it('forwards the cookie to /api/me without caching', async () => {
+    const fetchImpl = answer(user);
 
     await fetchSessionUser('better-auth.session_token=abc; theme=dark', API, fetchImpl);
 
-    expect(fetchImpl).toHaveBeenCalledWith(`${API}/api/auth/get-session?disableRefresh=true`, {
+    expect(fetchImpl).toHaveBeenCalledWith(`${API}/api/me`, {
       headers: { cookie: 'better-auth.session_token=abc; theme=dark', accept: 'application/json' },
       cache: 'no-store',
     });
   });
 
-  it('returns only the public fields of the user', async () => {
-    const result = await fetchSessionUser('c=1', API, answer({ session: { id: 's1' }, user }));
-
-    expect(result).toEqual({
-      id: 'u1',
-      name: 'Ada Lovelace',
-      email: 'ada@example.com',
-      image: null,
-    });
-  });
-
-  it('keeps a picture URL and turns a missing picture into null', async () => {
-    const withImage = await fetchSessionUser(
-      'c=1',
-      API,
-      answer({ user: { ...user, image: '/a.png' } }),
-    );
-    const withoutImageField: Partial<typeof user> = { ...user };
-    delete withoutImageField.image;
-    const missing = await fetchSessionUser('c=1', API, answer({ user: withoutImageField }));
-
-    expect(withImage?.image).toBe('/a.png');
-    expect(missing?.image).toBeNull();
+  it.each([
+    ['with a picture', user],
+    ['without a picture', { ...user, image: null }],
+  ])('returns the user %s', async (_name, body) => {
+    await expect(fetchSessionUser('c=1', API, answer(body))).resolves.toEqual(body);
   });
 
   it('returns null when the backend does not accept the session', async () => {
-    await expect(fetchSessionUser('c=made-up', API, answer(null))).resolves.toBeNull();
+    const refused = answer({ message: 'Unauthorized' }, 401);
+    await expect(fetchSessionUser('c=made-up', API, refused)).resolves.toBeNull();
   });
 
   it('throws when the backend fails', async () => {
@@ -71,9 +52,9 @@ describe('fetchSessionUser', () => {
     );
   });
 
-  it('throws on a body that is not a session', async () => {
+  it('throws on a body that is not a user', async () => {
     await expect(
-      fetchSessionUser('c=1', API, answer({ user: { id: 'u1', email: 'not-an-email' } })),
+      fetchSessionUser('c=1', API, answer({ id: 'u1', email: 'not-an-email' })),
     ).rejects.toThrow('unexpected response');
   });
 });

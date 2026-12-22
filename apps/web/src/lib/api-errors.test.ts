@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 
-import { isClientError, isUnauthorized, trpcErrorMessage } from './errors';
+import { isClientError, isUnauthorized, requestErrorMessage } from './api-errors';
+import { AuthRequestError } from './auth/submit';
+import { UploadImageError } from './photo/upload-image';
 
 function answered(httpStatus: number, code: string) {
   return TRPCClientError.from({
@@ -13,11 +15,14 @@ function answered(httpStatus: number, code: string) {
 
 const noAnswer = TRPCClientError.from(new TypeError('Failed to fetch'));
 
-describe('tRPC errors', () => {
+describe('API errors', () => {
   it.each([
     ['401', answered(401, 'UNAUTHORIZED'), true, true],
     ['400', answered(400, 'BAD_REQUEST'), false, true],
     ['500', answered(500, 'INTERNAL_SERVER_ERROR'), false, false],
+    ['an auth 401', new AuthRequestError({ status: 401 }), true, true],
+    ['an auth 400', new AuthRequestError({ status: 400 }), false, true],
+    ['an upload 401', new UploadImageError('text', 401), true, true],
     ['no answer', noAnswer, false, false],
     ['another kind of error', new Error('bug'), false, false],
   ])('classifies %s', (_name, error, unauthorized, client) => {
@@ -27,11 +32,18 @@ describe('tRPC errors', () => {
 
   it.each([
     ['an ended session', answered(401, 'UNAUTHORIZED'), SESSION_ENDED_MESSAGE],
+    [
+      'an ended session on an auth call',
+      new AuthRequestError({ status: 401 }),
+      SESSION_ENDED_MESSAGE,
+    ],
+    ['a refused auth call', new AuthRequestError({ status: 400, message: 'x' }), 'Not shared.'],
+    ['an upload, in its own words', new UploadImageError('Too large', 413), 'Too large'],
     ['no answer', noAnswer, OFFLINE_MESSAGE],
     ['a refusal, without the server text', answered(400, 'BAD_REQUEST'), 'Not shared.'],
     ['a server failure', answered(500, 'INTERNAL_SERVER_ERROR'), 'Not shared.'],
     ['a bug', new Error('internal detail'), 'Not shared.'],
   ])('explains %s', (_name, error, message) => {
-    expect(trpcErrorMessage(error, 'Not shared.')).toBe(message);
+    expect(requestErrorMessage(error, 'Not shared.')).toBe(message);
   });
 });

@@ -1,21 +1,28 @@
+import type { Me } from '@repo/trpc/schemas';
+
+import { ChangeAvatar } from '@/components/avatar/change-avatar';
+import { MyAvatar } from '@/components/avatar/my-avatar';
 import { SignOutButton } from '@/components/auth/sign-out-button';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Card, CardContent } from '@/components/ui/card';
-import type { SessionUser } from '@/lib/auth/session';
 
-import { UserAvatar } from './user-avatar';
+const AVATAR_SIZE = 56;
 
 /**
- * The signed-in user's card: picture, name and email, with the theme switcher and sign-out.
+ * The signed-in user's card: picture (with a button to change it), name and email, the theme
+ * switcher and sign-out.
  * Long names and emails are cut off with an ellipsis (the full text stays in `title`), so the card
  * never grows wider than the side column.
  */
-export function ProfileCard({ user }: { user: SessionUser }) {
+export function ProfileCard({ user }: { user: Me }) {
   return (
     <Card>
       <CardContent className="flex items-center gap-3">
         <h2 className="sr-only">Your account</h2>
-        <UserAvatar user={user} size={56} eager />
+        <div className="relative shrink-0">
+          <MyAvatar user={user} size={AVATAR_SIZE} />
+          <ChangeAvatar user={user} size={AVATAR_SIZE} />
+        </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold" title={user.name}>
             {user.name}

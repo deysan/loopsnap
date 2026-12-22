@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PHOTO_TOO_LARGE_MESSAGE, PHOTO_TYPE_MESSAGE } from '@/lib/posts/schemas';
+import { PHOTO_TOO_LARGE_MESSAGE, PHOTO_TYPE_MESSAGE } from '@/lib/photo/schemas';
 
 import { CreatePostDialog } from './create-post-dialog';
 

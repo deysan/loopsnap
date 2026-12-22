@@ -1,11 +1,12 @@
-import type { SessionUser } from '@/lib/auth/session';
+import type { Me } from '@repo/trpc/schemas';
+
 import type { SuggestedUser } from '@/lib/dashboard/types';
 
 import { ProfileCard } from './profile-card';
 import { SuggestionsCard } from './suggestions-card';
 
 type SidebarProps = {
-  user: SessionUser;
+  user: Me;
   suggestions: readonly SuggestedUser[];
 };
 

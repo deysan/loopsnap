@@ -30,7 +30,7 @@ export default async function HomePage() {
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 pt-8 pb-24 lg:grid-cols-3">
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
-          <StoriesBar stories={mockStories} />
+          <StoriesBar user={user} stories={mockStories} />
           <PostFeed />
         </main>
         <aside aria-label="Sidebar" className="min-w-0 lg:sticky lg:top-8 lg:h-fit">

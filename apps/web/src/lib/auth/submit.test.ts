@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authClient } from './client';
-import { AuthRequestError, signOut, submitLogin, submitSignup } from './submit';
+import { AuthRequestError, signOut, submitLogin, submitSignup, updateAvatar } from './submit';
 
 vi.mock('./client', () => ({
-  authClient: { signUp: { email: vi.fn() }, signIn: { email: vi.fn() }, signOut: vi.fn() },
+  authClient: {
+    signUp: { email: vi.fn() },
+    signIn: { email: vi.fn() },
+    signOut: vi.fn(),
+    updateUser: vi.fn(),
+  },
 }));
 
 const signUp = vi.mocked(authClient.signUp.email);
@@ -90,6 +95,23 @@ describe('submitLogin', () => {
     signIn.mockRejectedValue(network);
 
     await expect(submitLogin(login)).rejects.toBe(network);
+  });
+});
+
+describe('updateAvatar', () => {
+  const update = vi.mocked(authClient.updateUser);
+
+  it('sends only the key of the picture', async () => {
+    update.mockResolvedValue({ data: { status: true }, error: null });
+
+    await expect(updateAvatar('a.webp')).resolves.toBeUndefined();
+    expect(update).toHaveBeenCalledExactlyOnceWith({ image: 'a.webp' });
+  });
+
+  it('rejects when the backend refuses the picture', async () => {
+    update.mockResolvedValue(failed({ status: 400 }));
+
+    await expect(updateAvatar('a.webp')).rejects.toMatchObject({ status: 400 });
   });
 });
 

@@ -1,56 +1,41 @@
+import { meSchema, type Me } from '@repo/trpc/schemas';
 import { headers } from 'next/headers';
 import { cache } from 'react';
-import { z } from 'zod';
 
 import { resolveApiUrl } from '@/lib/api-url';
 
-/** The signed-in user as the web app shows them: Better Auth's user without its internal fields. */
-export const sessionUserSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  email: z.email(),
-  // Better Auth sends `null` for a user without a picture; older rows may leave it out.
-  image: z
-    .string()
-    .nullish()
-    .transform((value) => value ?? null),
-});
-
-export type SessionUser = z.infer<typeof sessionUserSchema>;
-
-/** `GET /api/auth/get-session` answers `null` without a valid session, else `{ session, user }`. */
-const getSessionResponseSchema = z.object({ user: sessionUserSchema }).nullable();
+const UNAUTHORIZED = 401;
 
 /**
- * Asks the backend who owns the session in `cookie`. Returns the user, or `null` when there is no
- * cookie or the backend does not accept it (expired, signed out, made up). Any other answer is a
- * fault (backend down, unexpected body) and throws, so the page shows an error instead of an
- * empty profile.
+ * Asks the backend who owns the session in `cookie` (`GET /api/me`). Returns the user, or `null`
+ * when there is no cookie or the backend does not accept it (expired, signed out, made up). Any
+ * other answer is a fault (backend down, unexpected body) and throws, so the page shows an error
+ * instead of an empty profile.
  *
- * `disableRefresh`: a server render cannot pass a new cookie on to the browser, so this read must
- * not extend the session. The backend's `deferSessionRefresh` already makes every GET read-only;
- * saying it here keeps the read safe on its own. `SessionKeepAlive` extends the session.
+ * This read never extends the session: a server render could not pass the new cookie on to the
+ * browser. The backend's `deferSessionRefresh` makes it so; `SessionKeepAlive` extends the session.
  */
 export async function fetchSessionUser(
   cookie: string | null,
   apiUrl: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<SessionUser | null> {
+): Promise<Me | null> {
   if (!cookie) return null;
 
-  const response = await fetchImpl(`${apiUrl}/api/auth/get-session?disableRefresh=true`, {
+  const response = await fetchImpl(`${apiUrl}/api/me`, {
     headers: { cookie, accept: 'application/json' },
     cache: 'no-store',
   });
+  if (response.status === UNAUTHORIZED) return null;
   if (!response.ok) {
     throw new Error(`Session check failed: the backend answered ${response.status}`);
   }
 
-  const parsed = getSessionResponseSchema.safeParse(await response.json());
+  const parsed = meSchema.safeParse(await response.json());
   if (!parsed.success) {
     throw new Error('Session check failed: unexpected response from the backend');
   }
-  return parsed.data?.user ?? null;
+  return parsed.data;
 }
 
 /**
@@ -58,7 +43,7 @@ export async function fetchSessionUser(
  * cookies to the backend. Unlike the proxy's cookie check, this validates the session. Cached per
  * request, so several server components can ask without extra calls.
  */
-export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+export const getSessionUser = cache(async (): Promise<Me | null> => {
   const cookie = (await headers()).get('cookie');
   return fetchSessionUser(cookie, resolveApiUrl(process.env));
 });

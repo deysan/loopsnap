@@ -1,12 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import type { SuggestedUser } from '@/lib/dashboard/types';
 
 import { Sidebar } from './sidebar';
 
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme: vi.fn() }) }));
-vi.mock('@/lib/auth/submit', () => ({ signOut: vi.fn() }));
 
 const user = {
   id: 'u1',
@@ -22,7 +22,7 @@ const suggestions: SuggestedUser[] = [
 
 describe('Sidebar', () => {
   it('shows the signed-in user with the theme switcher and sign-out', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />);
+    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
 
     expect(screen.getByRole('heading', { name: 'Your account' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: "Ada Lovelace's profile picture" })).toBeInTheDocument();
@@ -33,12 +33,13 @@ describe('Sidebar', () => {
     expect(email).toHaveAttribute('title', user.email);
     // The name is the main line, the email comes after it.
     expect(name.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change avatar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
   it('lists suggestions under the profile card, each with a Follow button', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />);
+    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
 
     const heading = screen.getByRole('heading', { name: 'Suggestions for you' });
     expect(
@@ -57,7 +58,7 @@ describe('Sidebar', () => {
   });
 
   it('names every button "Follow" and describes it with the user it follows', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />);
+    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
 
     const buttons = screen.getAllByRole('button', { name: 'Follow' });
     expect(buttons).toHaveLength(2);
@@ -66,7 +67,7 @@ describe('Sidebar', () => {
   });
 
   it('leaves the suggestions out when there are none', () => {
-    render(<Sidebar user={user} suggestions={[]} />);
+    render(<Sidebar user={user} suggestions={[]} />, { wrapper: TrpcProvider });
 
     expect(screen.queryByRole('heading', { name: 'Suggestions for you' })).not.toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
