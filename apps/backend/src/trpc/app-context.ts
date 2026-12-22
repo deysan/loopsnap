@@ -21,9 +21,9 @@ export type TrpcSession = {
 };
 
 /**
- * What every procedure receives as `ctx`, public ones included. A type alias,
- * not an interface: the adapter wants a `Record<string, unknown>`, which an interface does not
- * satisfy (no implicit index signature).
+ * What every procedure receives as `ctx`, public ones included. A type alias, not an interface:
+ * the adapter wants a `Record<string, unknown>`, which an interface does not satisfy (no implicit
+ * index signature).
  */
 export type TrpcContext = {
   req: CreateExpressContextOptions['req'];

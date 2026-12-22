@@ -1,12 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import { eq } from 'drizzle-orm';
 import { AppRouterHost } from 'nestjs-trpc';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { Auth } from '../src/auth/auth.config.js';
 import { DATABASE, type Database } from '../src/database/database.tokens.js';
 import { session } from '../src/database/schema.js';
+import { INTERNAL_ERROR_MESSAGE } from '../src/trpc/error-formatter.js';
 import { createApp } from './support/app.js';
 import { SESSION_COOKIE, signUp, TRUSTED_ORIGIN } from './support/auth.js';
 
@@ -107,10 +110,32 @@ describe('tRPC authentication', () => {
     expectUnauthorized(await readFeed(cookie));
   });
 
+  // Through the real chain: Better Auth wraps the database error in an error class of its own.
+  it('answers a failed session lookup with a generic 500, not a 401', async () => {
+    const { cookie } = await signedIn();
+    const { internalAdapter } = await app.get<AuthService<Auth>>(AuthService).instance.$context;
+    const lookup = vi
+      .spyOn(internalAdapter, 'findSession')
+      .mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432'));
+
+    try {
+      const response = await readFeed(cookie);
+
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(response.status).toBe(500);
+      expect(response.body).toMatchObject({
+        error: { message: INTERNAL_ERROR_MESSAGE, data: { code: 'INTERNAL_SERVER_ERROR' } },
+      });
+      expect(response.text).not.toMatch(/10\.0\.0\.5|node_modules|\/src\/|stack/);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
   // A tRPC answer does not carry Better Auth's new cookie. Extending only the database row would
   // tell the next cookie-setting call that nothing is due, and the browser's cookie would run out
   // under an active user.
-  it('does not extend a session it cannot send a new cookie for', async () => {
+  it('does not extend the session, because the new cookie would not reach the browser', async () => {
     const { id, cookie } = await signedIn();
     // Two days old out of seven: past Better Auth's `updateAge` (one day), so a refresh is due.
     const expiresAt = new Date(Date.now() + 5 * DAY);

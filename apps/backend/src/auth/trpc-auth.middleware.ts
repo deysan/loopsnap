@@ -18,8 +18,8 @@ export class TrpcAuthMiddleware implements TRPCMiddleware {
   constructor(private readonly auth: AuthService<Auth>) {}
 
   async use({ ctx, next }: MiddlewareOptions<TrpcContext>): MiddlewareResponse {
-    // No refresh: a tRPC answer cannot carry the new cookie. No try/catch either: a failed lookup
-    // is a server error, not a missing session.
+    // No refresh: it would extend the database row, but the new cookie would not reach the browser
+    // (T-6.6). No try/catch either: a failed lookup is a server error, not a missing session.
     const found = await this.auth.api.getSession({
       headers: fromNodeHeaders(ctx.req.headers),
       query: { disableRefresh: true },
