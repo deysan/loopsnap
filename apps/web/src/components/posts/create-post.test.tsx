@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 /** Opens the dashboard's feed and dialog, fills the dialog in and presses "Share". */
-async function share() {
+async function share({ feedLoaded = true } = {}) {
   const user = userEvent.setup();
   render(
     <TrpcProvider>
@@ -61,7 +61,7 @@ async function share() {
       <CreatePost />
     </TrpcProvider>,
   );
-  await screen.findByRole('article');
+  if (feedLoaded) await screen.findByRole('article');
   await user.click(screen.getByRole('button', { name: 'Create post' }));
   const dialog = await screen.findByRole('dialog');
   const photo = new File([new Uint8Array(10)], 'photo.png', { type: 'image/png' });
@@ -145,11 +145,57 @@ describe('CreatePost', () => {
     expect(callsTo(fetchMock, 'posts.create')).toHaveLength(0);
   });
 
-  it('goes to the sign-in page when the session ended before the post was created', async () => {
-    backend({ create: () => Promise.resolve(trpcError(401, 'UNAUTHORIZED')) });
+  it.each<[string, Partial<Backend>]>([
+    [
+      'the upload',
+      { upload: () => Promise.resolve(Response.json({ message: 'No' }, { status: 401 })) },
+    ],
+    ['posts.create', { create: () => Promise.resolve(trpcError(401, 'UNAUTHORIZED')) }],
+  ])('goes to the sign-in page when %s answers 401', async (_name, answers) => {
+    backend(answers);
     const dialog = await share();
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/login'));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(SESSION_ENDED_MESSAGE);
+  });
+
+  it('asks for the feed again when the first request was still running', async () => {
+    let feedCalls = 0;
+    let finishFirst: () => void = () => {};
+    backend({
+      feed: () => {
+        feedCalls += 1;
+        if (feedCalls > 1) return Promise.resolve(trpcData([created, older]));
+        return new Promise((resolve) => {
+          finishFirst = () => resolve(trpcData([older]));
+        });
+      },
+    });
+    await share({ feedLoaded: false });
+
+    await waitFor(() => expect(feedCalls).toBe(2));
+    // The late answer was read before the post existed; it must not replace the newer one.
+    finishFirst();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(captions()).toHaveLength(2));
+    expect(captions()[0]).toContain('Fresh post');
+  });
+
+  it('shows the post once when the feed already brought it in', async () => {
+    let feedCalls = 0;
+    backend({
+      feed: () => {
+        feedCalls += 1;
+        // The refetch after sharing never answers, so the test sees the merged cache.
+        return feedCalls === 1
+          ? Promise.resolve(trpcData([created, older]))
+          : new Promise(() => {});
+      },
+    });
+    await share({ feedLoaded: false });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(feedCalls).toBe(2));
+    expect(captions()).toHaveLength(2);
   });
 });

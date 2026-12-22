@@ -82,7 +82,7 @@ test('Share uploads the photo as form data and the post appears in the feed', as
   await expect(post.getByText('just now')).toBeVisible();
 });
 
-test('a post the backend could not store is reported, and sharing again works', async ({
+test('a connection lost while creating the post is reported, and sharing again works', async ({
   page,
 }) => {
   const dialog = await openDialog(page);

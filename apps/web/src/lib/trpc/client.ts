@@ -15,6 +15,9 @@ export function makeTRPCClient() {
 
 /**
  * `useTRPC()` gives typed React Query options for every procedure, for example
- * `useQuery(trpc.posts.findAll.queryOptions())`.
+ * `useQuery(trpc.posts.findAll.queryOptions())`. `useTRPCClient()` calls a procedure directly, for a
+ * mutation made of several requests.
  */
-export const { TRPCProvider, useTRPC } = createTRPCContext({ client: makeTRPCClient });
+export const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext({
+  client: makeTRPCClient,
+});

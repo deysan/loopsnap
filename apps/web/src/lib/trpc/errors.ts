@@ -2,9 +2,11 @@ import type { AppRouter } from '@repo/trpc';
 import { TRPCClientError } from '@trpc/client';
 
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
+import { UploadImageError } from '@/lib/posts/upload-image';
 
-/** The HTTP status the backend answered a tRPC call with, or `undefined` when no answer came. */
+/** The HTTP status the backend answered a call or an upload with; `undefined` without an answer. */
 function statusOf(error: unknown): number | undefined {
+  if (error instanceof UploadImageError) return error.status;
   if (!(error instanceof TRPCClientError)) return undefined;
   return (error as TRPCClientError<AppRouter>).data?.httpStatus;
 }
