@@ -49,3 +49,4 @@ updates:
       # upgrade it in its own ticket, not through a routine bump.
       - dependency-name: postgres
         update-types: ['version-update:semver-major']
+# T-F.2 probe

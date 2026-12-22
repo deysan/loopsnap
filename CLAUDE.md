@@ -104,3 +104,5 @@ The author built FotoSnap by hand, for teaching, with the shortcuts that videos 
 - **Never port the author's shortcuts**: stub ids, bare `Error`, `any`, loading whole tables to filter or count in memory, duplicated mapping code.
 - In the PR, list deviations only for behaviour, tools, architecture and data model.
 - Never copy transcripts, course text or reference code into this repo: it is public and the course is not ours. Write learning notes in your own words.
+
+<!-- T-F.2 probe -->

@@ -37,3 +37,4 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const changes = diffChanges(`origin/${process.env.GUARDS_BASE_REF || 'main'}`);
   process.stdout.write(`docs_only=${isDocsOnly(changes)}\n`);
 }
+// T-F.2 probe

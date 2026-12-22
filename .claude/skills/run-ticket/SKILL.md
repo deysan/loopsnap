@@ -42,3 +42,5 @@ Slack messages follow `docs/workflow.md → Notify the human in Slack`. Each one
 - Never push to `main` directly, never force-push shared branches, never disable checks, never work around a guard.
 - Ask the human only at the gates listed in `CLAUDE.md`.
 - Count every human intervention in the ticket's Metrics section, as rescue (the factory needed the human) or learning (the human chose to do it to learn). See `docs/workflow.md → Metrics`.
+
+<!-- T-F.2 probe -->
