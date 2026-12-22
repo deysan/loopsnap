@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.tokens.js';
+import { assertOwnAvatar } from './avatar.js';
 
 /** Where the auth library serves its endpoints. Kept in step with the global `/api` prefix. */
 export const AUTH_BASE_PATH = '/api/auth';
@@ -37,6 +38,15 @@ export function createAuth(db: Database, env: AuthEnv) {
       // the global `AuthGuard` extends the database row and drops the cookie: the next check then
       // sees nothing due, and the browser's cookie runs out under an active user.
       deferSessionRefresh: true,
+    },
+    // Runs on every write of a user, whichever endpoint makes it.
+    databaseHooks: {
+      user: {
+        create: { before: (user) => assertOwnAvatar(db, undefined, user.image) },
+        update: {
+          before: (user, ctx) => assertOwnAvatar(db, ctx?.context.session?.user.id, user.image),
+        },
+      },
     },
     advanced: {
       useSecureCookies: env.NODE_ENV === 'production',

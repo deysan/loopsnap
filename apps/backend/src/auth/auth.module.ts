@@ -4,6 +4,7 @@ import { AuthModule as BetterAuthModule } from '@thallesp/nestjs-better-auth';
 
 import type { Env } from '../config/env.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { createAuth } from './auth.config.js';
 import { MeController } from './me.controller.js';
 import { TrpcAuthMiddleware } from './trpc-auth.middleware.js';
@@ -15,6 +16,7 @@ import { TrpcAuthMiddleware } from './trpc-auth.middleware.js';
  */
 @Module({
   imports: [
+    StorageModule,
     BetterAuthModule.forRootAsync({
       useFactory: (db: Database, config: ConfigService<Env, true>) => ({
         auth: createAuth(db, {

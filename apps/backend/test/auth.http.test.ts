@@ -83,7 +83,7 @@ describe('auth with a real session', () => {
     await app.close();
   });
 
-  it('a session cookie from sign-up opens GET /api/me with only id, name and email', async () => {
+  it('a session cookie from sign-up opens GET /api/me with only the public profile', async () => {
     const { response, email, cookie } = await signUp(app);
 
     expect(response.status).toBe(200);
@@ -95,7 +95,7 @@ describe('auth with a real session', () => {
 
     expect(me.status).toBe(200);
     const { user } = response.body as { user: { id: string } };
-    expect(me.body).toStrictEqual({ id: user.id, name: 'Ada Lovelace', email });
+    expect(me.body).toStrictEqual({ id: user.id, name: 'Ada Lovelace', email, image: null });
   });
 
   it('allows credentialed CORS from the web app only', async () => {
