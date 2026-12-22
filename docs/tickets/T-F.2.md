@@ -1,8 +1,8 @@
 # T-F.2 — Guard protection and agent identity
 
-Status: BLOCKED: after PR #59 is merged, the human follows docs/runbooks/agent-identity.md, steps 1–5
+Status: in-progress
 Lane: full
-Branch: chore/T-F.2-agent-identity
+Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2)
 PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1)
 Learning note: docs/learning/T-F.2-agent-identity.md (written in part 2, from the real setup)
 
@@ -53,9 +53,16 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] ADR 0007 and the runbook
 - [x] `guards` rule `path-case` and tests
 - [x] Part 1 verified and reviewed
-- [ ] Part 1 merged by the human
-- [ ] Human: runbook steps 1–5
-- [ ] Part 2: live checks, docs (also `CLAUDE.md`: the agent's user must not reuse the human's running server), learning note, close
+- [x] Part 1 merged by the human
+- [x] Human: GitHub App, key moved to the sandbox, ruleset switched on
+- [x] Live checks (section "Live checks" below)
+- [ ] ADR 0007 and the runbook rewritten for the sandbox (see "Change of plan")
+- [ ] `scripts/agent/setup.sh` (or Node): from a clone to green tests in one command that asks nothing
+- [ ] `scripts/agent/probe`: asks from inside what the agent can reach, fails if it is too much
+- [ ] `CLAUDE.md`, `docs/workflow.md`, `ship-ticket`: who opens and merges what now; `docs/architecture.md`
+- [ ] Follow-ups into the roadmap (list below)
+- [ ] An ordinary PR by the App merged without an approval (criterion 2), the token renewed after an hour (criterion 5)
+- [ ] Learning note, metrics, close
 
 ### Test plan
 - Unit: JWT signature and claims; cache fresh, near expiry, broken; request limited to this repo; errors without secrets; key readable by others refused; the credential helper answers only `https://github.com` and drops a refused token.
@@ -135,3 +142,45 @@ Scope: commit `9acda8b` only (the `path-case` rule and the wider CODEOWNERS patt
 Checked, no finding: `foldCase` against this Mac's APFS disk over all of Unicode (no spelling reaches the same file unseen by the rule); file order; renames; symlinks and submodules in another case; PRs behind `main`; false positives.
 
 Verdict: APPROVE (0 blocker, 0 major, 1 minor, 2 nit). All three fixed.
+
+## Change of plan (2026-12-22, human's decision)
+The agent runs in a local **Docker Sandbox** (`sbx` 0.57.0, a microVM with its own Docker), not in a separate macOS user. No second account and no switching, its own ports, the human's home folder and those of other people on the Mac are out of reach. Local sandboxes are free. A plain container stays rejected, for the reason in ADR 0007.
+
+How the sandbox `loopsnap` was made:
+- On the host first: `sbx settings set ssh.agentForwardingEnabled false` (the default forwards the human's SSH agent, which holds a key), `telemetry.disabled true`, `sbx daemon restart`, `sbx policy init balanced`. No `sbx secret` for GitHub.
+- `sbx create --name loopsnap --memory 6g --cpus 6 --skills off claude`: no path, so no host folder is mounted.
+- Inside: clone to `~/workspace/loopsnap`; nvm and the Node from `.nvmrc`; `libatomic1` (Node 26 needs it, the image lacks it); pnpm; `PATH` and `unset NPM_CONFIG_PREFIX` in `/etc/sandbox-persistent.sh`; `libasound2-data` pinned to the version of `libasound2t64` before `playwright install-deps chromium`.
+- Identity: config and key in `~/.config/loopsnap-agent`, the credential helper, a `gh` wrapper in `~/.local/bin` (the sandbox sets a placeholder `GH_TOKEN`, the wrapper overrides it), commits as `loopsnap-agent[bot]`. The human copied the key with `sbx cp` and deleted the original.
+- The runbook's "Private keys" is under **Credentials** in GitHub's current interface.
+
+## Live checks (2026-12-22)
+From inside the sandbox:
+
+| Check | Result |
+|---|---|
+| Host files, SSH agent, host Docker | not visible |
+| Host ports 3000, 4000, 5433; example.com | blocked by the network policy |
+| Lint, types, build, format; `pnpm test`; `pnpm test:e2e` | pass; 889 of 889; 70 of 70 |
+
+As the App (criteria 1, 3):
+
+| Check | Result |
+|---|---|
+| Repositories of the installation | only `deysan/loopsnap` |
+| Delete a ruleset (an id that does not exist), change a repository setting | 403 |
+| Push a change to `.github/workflows/` | rejected: no `workflows` permission |
+| PR #60 with every factory path and a nested `.claude` symlink, CI green, rule off | `CLEAN`: could be merged |
+| The same PR, rule on, 0 required approvals | `BLOCKED`; `gh pr merge` and the API merge refused; the App cannot approve its own PR |
+| After the approval by @deysan | `CLEAN` |
+| After one more push | approval `DISMISSED`, `BLOCKED` |
+| PR #61, only `apps/web/.claude` (a symlink); PR #62, only `e2e/acceptance/epic-7.md` | @deysan requested as code owner |
+| PR #63, only `README.md` | no owner, `CLEAN` without an approval |
+
+All four PRs were closed without a merge.
+
+Criterion 4 holds for the sandbox only. Claude Code started on the Mac itself still has the human's GitHub login.
+
+## Follow-ups to add to the roadmap
+- CI race: `checks` failed once on #60, because `next typegen` (`web#check-types`) and `next build` write to `.next` at the same time (ENOENT on `.next/types/routes.d.ts`). A rerun passed.
+- `package.json` scripts, `lefthook.yml` and the pnpm config run code on the human's Mac after a pull and have no code owner.
+- Before T-F.1 or parallel agents: `docker-compose.yml` has a fixed project name, and local e2e runs reuse any server on ports 3000 and 4000, so two worktrees share data and servers silently.
