@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { TRPCError } from '@trpc/server';
+import { fromNodeHeaders } from 'better-auth/node';
 import type { MiddlewareOptions, MiddlewareResponse, TRPCMiddleware } from 'nestjs-trpc';
 
-import type { TrpcContext } from '../trpc/app-context.js';
+import type { AuthedTrpcContext, TrpcContext } from '../trpc/app-context.js';
 import type { Auth } from './auth.config.js';
 
 /**
@@ -16,15 +17,25 @@ import type { Auth } from './auth.config.js';
 export class TrpcAuthMiddleware implements TRPCMiddleware {
   constructor(private readonly auth: AuthService<Auth>) {}
 
-  // `async` stays: a refusal must be a rejected promise. The rule complains until you `await`.
-  // eslint-disable-next-line @typescript-eslint/require-await -- TODO(human): delete this line
   async use({ ctx, next }: MiddlewareOptions<TrpcContext>): MiddlewareResponse {
-    // TODO(human) 1: ask Better Auth (`this.auth.api`) for the session behind the request's
-    // headers, without letting it extend the session. An error of the lookup itself passes through.
-    // TODO(human) 2: no session: refuse with UNAUTHORIZED, before the procedure runs.
-    // TODO(human) 3: run the procedure with `user` (TrpcUser) and `session` (TrpcSession) added
-    // to `ctx`, only the fields those types name, and return its result.
-    void [this.auth, ctx, next];
-    throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'TrpcAuthMiddleware: TODO(human)' });
+    // No refresh: a tRPC answer cannot carry the new cookie. No try/catch either: a failed lookup
+    // is a server error, not a missing session.
+    const found = await this.auth.api.getSession({
+      headers: fromNodeHeaders(ctx.req.headers),
+      query: { disableRefresh: true },
+    });
+
+    if (!found) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in to continue' });
+    }
+
+    // Field by field: the rows also hold the email and the session token.
+    const { user, session } = found;
+    const authedCtx: AuthedTrpcContext = {
+      ...ctx,
+      user: { id: user.id, name: user.name, image: user.image ?? null },
+      session: { id: session.id, expiresAt: session.expiresAt },
+    };
+    return next({ ctx: authedCtx });
   }
 }
