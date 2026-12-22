@@ -7,14 +7,22 @@ description: Prove a ticket branch works - run lint, types, tests, build, migrat
 
 Goal: evidence, not belief. Every acceptance criterion gets a concrete proof.
 
-## Automated checks (run all, from the repo root)
+## Automated checks (from the repo root)
+
+Run each check once. In round 2 and later, run what failed and what the fix can affect; CI runs everything again on the PR. Repeat a passing test only to pin down a flaky one.
 
 1. `pnpm lint`
 2. `pnpm check-types`
 3. `pnpm test`
 4. `pnpm build`
-5. Migrations: on a fresh database (`docker compose down -v && docker compose up -d`) run `pnpm --filter backend db:migrate`; it must apply cleanly. Then check that `db:generate` produces no new migration (schema and migrations agree).
-6. `pnpm test:e2e` when the ticket touches UI, auth, uploads or any user flow.
+5. When the branch changes the schema or a migration, apply the migrations to an empty database. Use a throwaway compose project: `docker compose down -v` on the normal one wipes the human's development data.
+   ```sh
+   POSTGRES_PORT=5434 docker compose -p loopsnap-verify --env-file .env.example up -d --wait
+   DATABASE_URL=postgresql://loopsnap:loopsnap@localhost:5434/loopsnap pnpm --filter backend db:migrate
+   docker compose -p loopsnap-verify --env-file .env.example down -v
+   ```
+   Then check that `db:generate` produces no new migration (schema and migrations agree).
+6. `ACCEPTANCE_TICKETS=<id> pnpm test:e2e` when the ticket touches UI, auth, uploads or any user flow. One run covers our own e2e tests and the acceptance scenarios below.
 7. Security quick scan of the diff (`git diff main...HEAD`): no secrets or tokens, no `.env` files, no course transcripts, no disabled checks, no new `any`.
 
 Record each command with pass or fail and the important output lines (failing test names, error messages). Do not paste huge logs.
@@ -26,8 +34,8 @@ Go through the numbered criteria in `## Plan`. For each one write: `✅ / ❌ �
 ## Acceptance scenarios (holdout)
 
 Check `e2e/acceptance/epic-<n>.md` for scenarios whose `Tickets:` line names this ticket or an earlier one.
-- If the epic has a `.spec.ts`, run the scenarios tagged with this ticket and every shipped ticket: `ACCEPTANCE_TICKETS=<id> pnpm test:e2e --project acceptance`. The variable adds the ticket to the shipped-ticket filter of the `acceptance` project; `--grep "@<id>"` alone finds no tests while the ticket is unshipped, because Playwright requires both filters to match. "No tests found" for a ticket that has scenarios is a FAIL, not a pass.
-- If there is only Markdown (before T-4.3), walk each scenario in a real browser and record what you saw, with a screenshot.
+- If the epic has a `.spec.ts`, take the results from check 6: it runs the scenarios tagged with this ticket and every shipped ticket (add `--project acceptance` to run only those). If no scenario of this ticket appears in the output although it has some, that is a FAIL, not a pass.
+- If there is only Markdown (epics 1–4), walk each scenario in a real browser and record what you saw, with a screenshot.
 - Write one row per scenario: `id — ✅ / ❌ — evidence`. A failing scenario is a FAIL even if every acceptance criterion in the plan passes: the plan may be wrong, the scenario was approved by the human.
 - Confirm that `git diff main...HEAD -- e2e/acceptance` is empty. If not, FAIL.
 

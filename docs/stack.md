@@ -28,6 +28,6 @@ Rules:
 | IDs | `uuid` package | `crypto.randomUUID()` is built into Node | Use the built-in | T-6.4 |
 | Unit tests | Jest (Nest default in the course) | Vitest is the default for new Nest 12 ESM projects | **Vitest everywhere** + Playwright for e2e. Backend: Vitest 5.1.2 + supertest, no SWC plugin (Vite 8 emits decorator metadata, so Nest DI works in tests). E2E: `@playwright/test` 1.66.1, Chromium only, own workspace package `e2e` | T-1.3, T-2.2, T-4.3 |
 | API hosting | Elastic Beanstalk, manual console setup | Beanstalk is still supported. AWS App Runner is closed to new customers since 2026-04-30; AWS points container apps to ECS Express Mode | **Decide in T-13.0** (human gate): Beanstalk (course parity, cheapest) or ECS Express Mode / Fargate with Docker (needed later for the Motion worker with ffmpeg) | T-13.0 |
-| CI/CD | CodePipeline + CodeBuild | GitHub Actions is more common in job ads and already runs our CI | GitHub Actions with OIDC to AWS. Watch the CodePipeline lessons for the concepts | T-13.2, T-16.2 |
+| CI/CD | CodePipeline + CodeBuild | GitHub Actions is more common in job ads and already runs our CI | GitHub Actions with OIDC to AWS. Watch the CodePipeline lessons for the concepts. The course `buildspec.yml` uses Node 18, too old for NestJS 12, Next.js 16 and pnpm 12: use the version from `.nvmrc` | T-13.2, T-16.2 |
 | Web hosting, media | Vercel, S3 | Current | Keep | T-13.4, T-14.1 |
 | Video for Motion | — | OpenAI Sora API shut down 2026-09-24 | See Epic B | T-B.1 |
