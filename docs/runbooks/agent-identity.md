@@ -96,6 +96,7 @@ In a new terminal of `loopsnap-agent`, in `~/Projects/loopsnap`, run these one b
 | `ssh -T git@github.com` | `Permission denied (publickey)` |
 | `ls /Users/deysan` | `Permission denied`; the same for every other person's folder |
 | `docker compose version` | a version number |
+| `docker info --format '{{.Name}}'` | `colima` |
 
 ## 5. Switch the rule on
 In your own account: repo → Settings → Rules → Rulesets → `main protection` → Require a pull request before merging → tick **Require review from Code Owners**. Leave "Required approvals" at 0 and the bypass list empty.

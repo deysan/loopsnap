@@ -83,15 +83,31 @@ None: beyond the course.
 Verdict: PASS for part 1.
 
 ## Review (part 1, round 1)
-Verdict of the `code-reviewer` subagent: CHANGES REQUESTED, 0 blocker / 2 major / 5 minor / 1 nit. Findings, shortened, with the fix:
+Scope: part 1 of T-F.2, `origin/main...HEAD` (3 commits, 7 files). I read the full diff, the live `main protection` ruleset, the CI workflows, the GitHub docs for the ruleset fields, and the tool layout on this Mac. `scripts/agent` tests: 15 of 15 pass. I did not run the full suite. The ticket has no `## Verification` section yet, so this verdict does not cover it. `e2e/acceptance/**` is unchanged.
 
-| # | Severity | Finding | Fix |
-|---|---|---|---|
-| 1 | major | Runbook: the agent's user has no `docker compose` (the plugin is linked from the human's home folder) | plugin linked in step 3.5, checked in step 4 |
-| 2 | major | Runbook: zsh does not treat `#` as a comment when typed, so the pasted checks fail | checks are a table |
-| 3 | minor | The checks prove neither the App's identity nor the credential helper | dry-run push and installation repositories added |
-| 4 | minor | Other people's home folders on the Mac are readable through `staff` | steps 2.3 and 4 |
-| 5 | minor | The agent's e2e run would reuse the human's dev server | runbook now; `CLAUDE.md` in part 2 |
-| 6 | minor | The impact of a leaked key was understated, and the recovery incomplete | ADR and runbook |
-| 7 | minor | A failed key copy still deleted the key; the home folder may not exist yet | first login, `&&` |
-| 8 | nit | A network failure did not name the step | fixed with a test |
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `docs/runbooks/agent-identity.md:38`, `:72-76` | The agent's user will have no `docker compose`. The human's Docker CLI finds the plugin through `~/.docker/cli-plugins`, which is in the home folder that step 2 closes. `brew install colima` does not install the plugin. Confirmed: with an empty home folder, `docker compose version` answers `'compose' is not a docker command`. The database cannot be started there, so `verify-change` and the e2e tests fail. | In step 3.5, before `colima start`, link Docker.app's `docker-compose` into `~/.docker/cli-plugins/`. Add `docker compose version` to step 4. |
+| 2 | major | `docs/runbooks/agent-identity.md:82-87` | The checks fail when pasted. Interactive zsh does not treat `#` as a comment by default, so the comment words become arguments. Confirmed: `gh pr list # works, ...` gives `unknown arguments`. These commands are the evidence that the isolation works, and the human sees unrelated errors instead. | Move the expected results out of the code block. |
+| 3 | minor | `docs/runbooks/agent-identity.md:83` | The checks do not exercise the credential helper or prove the App's identity. The repo is public, so clone and fetch need no credentials, and `gh pr list` works with any valid token. | Add a dry-run push and `gh api /installation/repositories`. |
+| 4 | minor | `docs/runbooks/agent-identity.md:24-27` | Only the human's own home is closed. Another account's folder on this Mac has mode `750` and group `staff`, so the agent can list it and read whatever inside is group-readable. | Close the other home folders too, with that person's agreement. Add it to the step 4 check. |
+| 5 | minor | `docs/runbooks/agent-identity.md:77` | "Do not run both `pnpm dev` at once" misses the e2e case. `e2e/playwright.config.ts:47,54` reuses any server that already answers locally, so the agent's e2e run would test the human's checkout and write to the human's database. `CLAUDE.md` also tells the agent to reuse a running server. | Say that the human's `pnpm dev` must be stopped while the agent works. Add the `CLAUDE.md` change to part 2. |
+| 6 | minor | `docs/adr/0007-agent-github-identity.md:38`, runbook `:99` | The impact of a leaked key is understated: its holder can merge to `main` on every unprotected path, and write tags and releases. Deleting the key is not documented here as ending tokens already issued. "Repeat step 2.3" also nests a second copy of `course-lite`. | State the real impact. Suspend or uninstall the App first, then replace the key, delete `token.json`, and repeat only the key lines. |
+| 7 | minor | `docs/runbooks/agent-identity.md:32-36` | If the `sudo install` of the key fails, the last line still deletes the only copy. The home folder may not exist before the first login. | Ask for one login first, and join the key copy and removal with `&&`. |
+| 8 | nit | `scripts/agent/github-app.mjs:68` | A network failure surfaces as `fetch failed` without the step, although the doc comment says errors name it. | Catch around `fetch` and rethrow with `step`. |
+
+Checked, no finding: leakage in errors and logs; the credential protocol and the reset of the system helper; cache races; CODEOWNERS patterns; the ruleset (stale approvals are dismissed, required checks pinned to GitHub Actions, no bypass actors).
+
+Verdict: CHANGES REQUESTED (0 blocker, 2 major, 5 minor, 1 nit). All eight fixed in 988ed6c.
+
+## Review (part 1, round 2)
+All eight findings of round 1 are resolved. New findings:
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | `docs/runbooks/agent-identity.md:98` | `docker compose version` does not prove that Colima runs or that `DOCKER_HOST` points to it. | Add `docker info --format '{{.Name}}'`, expected `colima`. |
+| 2 | nit | `docs/tickets/T-F.2.md` (round 1) | The section was shortened, while `review-change` says to append the review unchanged. | Paste the full text. |
+
+Still open, already in the plan: whether code-owner review holds with 0 required approvals. Part 2 must test criterion 1 before anyone relies on the rule.
+
+Verdict: APPROVE (0 blocker, 0 major, 0 minor, 2 nit). Both nits fixed.
