@@ -1,6 +1,6 @@
 # Runbook: the agent's sandbox and GitHub identity
 
-For the human. Why it is built this way: [ADR 0007](../adr/0007-agent-github-identity.md). Never paste the private key or a token into a chat.
+For the human. Why it is built this way: [ADR 0007](../adr/0007-agent-github-identity.md). Never paste the private key, a token or the Slack webhook URL into a chat.
 
 Commands marked **Mac** run in your own terminal, commands marked **sandbox** run inside it (`sbx exec -it loopsnap bash`).
 
@@ -57,7 +57,7 @@ No path at the end of `sbx create`: a path would mount that folder of your Mac. 
 
 Then start Claude Code in `~/workspace/loopsnap` and sign in with your Claude subscription. Do not set `ANTHROPIC_API_KEY`: it bills the API.
 
-The connectors of your claude.ai account (Slack, mail, documents) work in the sandbox too, with your rights. The agent needs only Slack; switch the others off in `/mcp`.
+The connectors of your claude.ai account (Slack, mail, documents) work in the sandbox too, with your rights. The agent needs none of them, because it posts to Slack through its own app (step 6): switch them off in `/mcp`.
 
 ## 4. Check it
 **Sandbox**:
@@ -75,6 +75,39 @@ Once, after `.github/CODEOWNERS` is on `main`. Repo → Settings → Rules → R
 
 From now on, PRs on the protected paths must be opened by the App: GitHub does not let you approve your own PR. In an emergency, untick the rule, merge and tick it again.
 
+## 6. Let it post to Slack
+The agent posts to `#loopsnap` through a webhook of its own Slack app, so its messages do not come from you. The webhook can only post, and only to the channel you pick.
+
+1. Create the app: <https://api.slack.com/apps> → Create New App → From a manifest → your workspace → YAML:
+   ```yaml
+   display_information:
+     name: loopsnap-agent
+   features:
+     bot_user:
+       display_name: loopsnap-agent
+   oauth_config:
+     scopes:
+       bot:
+         - incoming-webhook
+   ```
+   Add no other scope: this one cannot read messages.
+2. Install the app to the workspace and pick `#loopsnap` when Slack asks for the channel. Then copy the URL from Features → Incoming Webhooks. The URL is a secret: whoever has it can post to the channel.
+3. **Sandbox**: store it. The command asks for the URL and does not show it, so it stays out of the shell history:
+   ```bash
+   FILE=~/.config/loopsnap-agent/slack-webhook
+   read -rsp 'Webhook URL: ' URL && (umask 077 && printf '%s\n' "$URL" > "$FILE") && chmod 600 "$FILE"; unset URL
+   ```
+4. **Mac**: allow the host for this sandbox:
+   ```bash
+   sbx policy allow network --sandbox loopsnap hooks.slack.com:443
+   ```
+5. **Sandbox**: send a test message. It must appear in `#loopsnap` under the app's name:
+   ```bash
+   echo 'Test message from the agent' | node ~/workspace/loopsnap/scripts/agent/slack.mjs
+   ```
+
+To revoke it, for example after a leak: <https://api.slack.com/apps> → the app → Incoming Webhooks → delete the URL, or delete the whole app under Basic Information. Then delete `~/.config/loopsnap-agent/slack-webhook` in the sandbox. For a new webhook, use Add New Webhook on the same page and repeat step 3.
+
 ## Daily use
 - Agent work happens in the sandbox. Claude Code started on the Mac has your GitHub login, so nothing there stops it from acting as you.
 - To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR. This is not tried yet. If GitHub refuses to let the App open it (HTTP 500 or 403), open the PR yourself and untick the rule from step 5 for the merge, because you cannot approve your own PR. Then write the result here.
@@ -82,7 +115,7 @@ From now on, PRs on the protected paths must be opened by the App: GitHub does n
 - Commits that were not pushed are lost when the sandbox is removed.
 
 ## Undo
-Untick the rule from step 5, uninstall the App (GitHub → Settings → Applications), remove the sandbox with `sbx rm loopsnap`.
+Untick the rule from step 5, uninstall the App (GitHub → Settings → Applications), delete the Slack app (step 6), remove the sandbox with `sbx rm loopsnap`.
 
 If the key may have leaked:
 1. Suspend the App (GitHub → Settings → Applications → the App → Suspend). Do this first: do not count on a deleted key to end tokens that were already issued, which live up to an hour.

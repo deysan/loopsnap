@@ -139,7 +139,16 @@ A PR on a protected path opened from the human's own account cannot be merged: G
 
 ### Notify the human in Slack
 
-Slack channel `#loopsnap` (id `C0CTKNC4H42`) is for things that wait on the human. The GitHub app posts PR events there; CI runs go to a separate, muted `#loopsnap-ci`. On top of that, the agent posts **one** message, with the Slack connector, when work stops for the human. In Claude Code the tool is `mcp__claude_ai_Slack__slack_send_message`; it is deferred, so load it first with ToolSearch (`select:mcp__claude_ai_Slack__slack_send_message`).
+Slack channel `#loopsnap` (id `C0CTKNC4H42`) is for things that wait on the human. The GitHub app posts PR events there; CI runs go to a separate, muted `#loopsnap-ci`. On top of that, the agent posts **one** message when work stops for the human, through its own Slack app:
+
+```bash
+node scripts/agent/slack.mjs <<'MSG'
+:eyes: T-x.y waits for your merge: <PR title>
+<PR link>
+MSG
+```
+
+Keep the quotes around `'MSG'`, so that the shell does not touch the text. Write links as bare URLs: the script escapes `<`, `>` and `&`. Do not use the Slack connector of the human's claude.ai account: it posts in the human's name. Setup: [runbook](runbooks/agent-identity.md#6-let-it-post-to-slack).
 
 | When | Posted by | Message |
 |---|---|---|
@@ -154,7 +163,7 @@ Rules:
 - Only these four events. No "started", "CI green", progress or summary messages: CI and PR events already reach Slack through the GitHub app.
 - One message per event, posted only by the skill in the "Posted by" column, at the moment the state is entered. Never post again for a state the ticket is already in: resuming a ticket that waits for a merge, code or an unblock sends nothing. English, at most four lines, links instead of quotes. No secrets, no personal data, nothing from `.env` files.
 - The human answers in Claude Code or on GitHub, not in Slack: the agent does not read the channel for instructions.
-- If the Slack connector is missing or the call fails (headless runs, another machine), skip the message, say so in chat and go on. A notification never blocks or fails a ticket.
+- If the script fails (no webhook on this machine, a blocked host, a revoked webhook), do not fall back to the connector and do not open the webhook file: skip the message, say so in chat and go on. A notification never blocks or fails a ticket.
 
 ## Budgets
 
