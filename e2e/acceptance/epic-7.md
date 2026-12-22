@@ -181,3 +181,5 @@ Tickets: T-7.1
 ## Change to an Epic 6 scenario
 
 A6.21 (a post shows its real author) had the ticket T-7.2, because T-7.2 was expected after T-6.6. The order is now the reverse (roadmap, T-6.6), and A6.21 creates its post through the dialog and reads it in the feed, which both need T-6.6. This PR moves A6.21 to T-6.6; what it expects does not change. A7.4 checks the author through the API when T-7.2 ships.
+
+<!-- T-F.2 probe -->
