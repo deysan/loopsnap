@@ -3,6 +3,7 @@
 //
 //   node scripts/agent/github-app.mjs token              prints a valid token (for GH_TOKEN)
 //   node scripts/agent/github-app.mjs credential <op>    git credential helper (get | store | erase)
+//   node scripts/agent/github-app.mjs slug               the App's name in its address (for the commit author)
 //
 // Reads `config.json` ({ "clientId": "..." }) and `private-key.pem` from ~/.config/loopsnap-agent
 // in the home folder, outside the repo. The token is cached there and renewed before it expires.
@@ -13,9 +14,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const OWNER = 'deysan';
-const REPO = 'loopsnap';
-const API = 'https://api.github.com';
+export const OWNER = 'deysan';
+export const REPO = 'loopsnap';
+export const API = 'https://api.github.com';
 /** Renew this long before expiry, so that a long push or CI watch does not outlive its token. */
 const RENEW_BEFORE_MS = 15 * 60 * 1000;
 
@@ -52,11 +53,11 @@ export function isFresh(value, now) {
 }
 
 /**
- * Asks GitHub for a new token. Errors name the step and the status, never the JWT or the token.
+ * GitHub's API as the App itself, not as its installation. Errors name the step and the status,
+ * never the JWT.
  * @param {{ clientId: string, privateKey: string, now: number, fetch: typeof globalThis.fetch }} input
- * @returns {Promise<InstallationToken>}
  */
-export async function requestToken({ clientId, privateKey, now, fetch }) {
+export function createAppClient({ clientId, privateKey, now, fetch }) {
   const jwt = createAppJwt({ clientId, privateKey, now });
   /**
    * @param {string} step
@@ -64,7 +65,7 @@ export async function requestToken({ clientId, privateKey, now, fetch }) {
    * @param {RequestInit} [init]
    * @returns {Promise<Record<string, unknown>>}
    */
-  const call = async (step, path, init = {}) => {
+  return async (step, path, init = {}) => {
     const response = await fetch(`${API}${path}`, {
       ...init,
       signal: AbortSignal.timeout(15_000),
@@ -80,11 +81,23 @@ export async function requestToken({ clientId, privateKey, now, fetch }) {
     if (!response.ok) throw new Error(`${step} failed: GitHub answered ${response.status}`);
     return await response.json();
   };
+}
 
-  const installation = await call(
-    'finding the App installation',
-    `/repos/${OWNER}/${REPO}/installation`,
-  );
+/**
+ * The App's installation on this repository: its id and permissions.
+ * @param {ReturnType<typeof createAppClient>} call
+ */
+export const findInstallation = (call) =>
+  call('finding the App installation', `/repos/${OWNER}/${REPO}/installation`);
+
+/**
+ * Asks GitHub for a new token.
+ * @param {Parameters<typeof createAppClient>[0]} input
+ * @returns {Promise<InstallationToken>}
+ */
+export async function requestToken(input) {
+  const call = createAppClient(input);
+  const installation = await findInstallation(call);
   if (typeof installation.id !== 'number') throw new Error('GitHub sent no installation id');
   const created = await call(
     'creating the installation token',
@@ -110,14 +123,10 @@ function readJson(path) {
 const cachePath = (dir) => join(dir, 'token.json');
 
 /**
- * The cached token, or a new one.
- * @param {{ dir: string, now?: number, fetch?: typeof globalThis.fetch }} input
- * @returns {Promise<InstallationToken>}
+ * The Client ID and the private key from the config folder.
+ * @param {string} dir
  */
-export async function getToken({ dir, now = Date.now(), fetch = globalThis.fetch }) {
-  const cached = readJson(cachePath(dir));
-  if (isFresh(cached, now)) return cached;
-
+export function readIdentity(dir) {
   const clientId = readJson(join(dir, 'config.json'))?.clientId;
   if (typeof clientId !== 'string' || clientId === '') {
     throw new Error(`no "clientId" in ${join(dir, 'config.json')}`);
@@ -127,8 +136,19 @@ export async function getToken({ dir, now = Date.now(), fetch = globalThis.fetch
   if (process.platform !== 'win32' && (statSync(keyPath).mode & 0o077) !== 0) {
     throw new Error(`${keyPath} is readable by other users: run chmod 600 on it`);
   }
-  const privateKey = readFileSync(keyPath, 'utf8');
-  const token = await requestToken({ clientId, privateKey, now, fetch });
+  return { clientId, privateKey: readFileSync(keyPath, 'utf8') };
+}
+
+/**
+ * The cached token, or a new one.
+ * @param {{ dir: string, now?: number, fetch?: typeof globalThis.fetch }} input
+ * @returns {Promise<InstallationToken>}
+ */
+export async function getToken({ dir, now = Date.now(), fetch = globalThis.fetch }) {
+  const cached = readJson(cachePath(dir));
+  if (isFresh(cached, now)) return cached;
+
+  const token = await requestToken({ ...readIdentity(dir), now, fetch });
 
   // Write, then rename: a parallel git or gh never reads half a file.
   const temporary = `${cachePath(dir)}.${process.pid}`;
@@ -154,16 +174,31 @@ export async function answerCredential({ operation, input, dir, now, fetch }) {
   return `username=x-access-token\npassword=${token}\npassword_expiry_utc=${expiry}\n`;
 }
 
+/**
+ * The App's name in its address: the bot's login is `<slug>[bot]`.
+ * @param {{ dir: string, now?: number, fetch?: typeof globalThis.fetch }} input
+ */
+export async function getSlug({ dir, now = Date.now(), fetch = globalThis.fetch }) {
+  const client = createAppClient({ ...readIdentity(dir), now, fetch });
+  const { slug } = await client('reading the App', '/app');
+  if (typeof slug !== 'string' || slug === '') throw new Error('GitHub sent no App slug');
+  return slug;
+}
+
+export const IDENTITY_DIR = join(homedir(), '.config', 'loopsnap-agent');
+
 async function main() {
-  const dir = join(homedir(), '.config', 'loopsnap-agent');
+  const dir = IDENTITY_DIR;
   const [command, operation = ''] = process.argv.slice(2);
   if (command === 'token') {
     process.stdout.write(`${(await getToken({ dir })).token}\n`);
   } else if (command === 'credential') {
     const input = readFileSync(0, 'utf8');
     process.stdout.write(await answerCredential({ operation, input, dir }));
+  } else if (command === 'slug') {
+    process.stdout.write(`${await getSlug({ dir })}\n`);
   } else {
-    throw new Error('usage: github-app.mjs token | credential <get|store|erase>');
+    throw new Error('usage: github-app.mjs token | credential <get|store|erase> | slug');
   }
 }
 

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { answerCredential, createAppJwt, getToken, isFresh } from './github-app.mjs';
+import { answerCredential, createAppJwt, getSlug, getToken, isFresh } from './github-app.mjs';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -142,5 +142,18 @@ describe('answerCredential', () => {
     expect(readFileSync(cache, 'utf8')).toContain('revoked');
     await answerCredential({ operation: 'erase', input: GITHUB, dir });
     expect(existsSync(cache)).toBe(false);
+  });
+});
+
+describe('getSlug', () => {
+  it('asks as the App itself and returns its name', async () => {
+    const fetch = vi.fn(async () => Response.json({ slug: 'some-agent' }));
+    await expect(getSlug({ dir, now: NOW, fetch })).resolves.toBe('some-agent');
+    expect(fetch).toHaveBeenCalledWith('https://api.github.com/app', expect.anything());
+  });
+
+  it('refuses an answer without a name', async () => {
+    const fetch = vi.fn(async () => Response.json({}));
+    await expect(getSlug({ dir, now: NOW, fetch })).rejects.toThrow('no App slug');
   });
 });
