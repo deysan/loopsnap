@@ -31,6 +31,13 @@ export function createAuth(db: Database, env: AuthEnv) {
     // this list into app-wide credentialed CORS (all routes; methods GET, POST, PUT, DELETE).
     trustedOrigins: [env.UI_URL],
     emailAndPassword: { enabled: true },
+    session: {
+      // Reading a session never extends it; only `POST /api/auth/get-session` does, and it sends
+      // the new cookie in the same answer (the web app's `SessionKeepAlive` calls it). Otherwise
+      // the global `AuthGuard` extends the database row and drops the cookie: the next check then
+      // sees nothing due, and the browser's cookie runs out under an active user.
+      deferSessionRefresh: true,
+    },
     advanced: {
       useSecureCookies: env.NODE_ENV === 'production',
       // Better Auth skips its origin (CSRF) check when NODE_ENV is "test" or TEST is set. Keep it

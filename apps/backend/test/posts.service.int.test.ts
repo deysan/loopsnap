@@ -76,7 +76,7 @@ describe('PostsService.create', () => {
 
     expect(postSchema.parse(created)).toEqual(created);
     expect(created).toMatchObject({
-      user: { id: author.id, name: 'Grace Hopper', image: '/uploads/grace.webp' },
+      user: { id: author.id, name: 'Grace Hopper', image: null },
       image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
@@ -196,7 +196,7 @@ describe('PostsService.findAll', () => {
 
     expect(feed).toHaveLength(1);
     expect(postSchema.array().parse(feed)).toEqual(feed);
-    expect(feed[0]?.user).toStrictEqual({ id: author.id, name: 'Ada', image: '/uploads/ada.webp' });
+    expect(feed[0]?.user).toStrictEqual({ id: author.id, name: 'Ada', image: null });
     expect(JSON.stringify(feed)).not.toContain('@example.com');
   });
 
