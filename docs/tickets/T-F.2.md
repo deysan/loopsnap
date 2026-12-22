@@ -1,9 +1,9 @@
 # T-F.2 — Guard protection and agent identity
 
-Status: in-progress
+Status: BLOCKED: after PR #59 is merged, the human follows docs/runbooks/agent-identity.md, steps 1–5
 Lane: full
 Branch: chore/T-F.2-agent-identity
-PR: —
+PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1)
 Learning note: docs/learning/T-F.2-agent-identity.md (written in part 2, from the real setup)
 
 ## Roadmap entry
@@ -53,7 +53,8 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] Token script and tests
 - [x] ADR 0007 and the runbook
 - [x] `guards` rule `path-case` and tests
-- [ ] Part 1 verified, reviewed and merged by the human
+- [x] Part 1 verified and reviewed
+- [ ] Part 1 merged by the human
 - [ ] Human: runbook steps 1–5
 - [ ] Part 2: live checks, docs (also `CLAUDE.md`: the agent's user must not reuse the human's running server), learning note, close
 
@@ -62,7 +63,7 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - Live (part 2): the acceptance criteria below.
 
 ### Acceptance criteria
-1. A PR by the App that touches each protected path is refused by GitHub on merge until @deysan approves; a push after the approval asks for it again.
+1. A PR by the App that touches each protected path is refused by GitHub on merge until @deysan approves; a push after the approval asks for it again. Include a nested `.claude` symlink.
 2. An ordinary PR by the App merges by itself with green CI.
 3. The App can neither change the ruleset nor push a change to `.github/workflows/`.
 4. In the agent's user: no GitHub login of the human, no SSH key accepted by GitHub, no access to the human's home folder.
@@ -122,3 +123,16 @@ Verdict: APPROVE (0 blocker, 0 major, 0 minor, 2 nit). Both nits fixed.
 | medium | `.github/CODEOWNERS` | GitHub matches owners case-sensitively, macOS does not. A PR that adds `Claude.md` or `.Claude/settings.json` needs no owner, and a `git pull` on the Mac writes it over the protected file | Reproduced in a throwaway repo (the pull replaced the text of `CLAUDE.md`). Fixed with the `path-case` rule in `guards` |
 
 A candidate it dropped (confidence 6) was taken too: nested `CLAUDE.md`, `CLAUDE.local.md` and `.mcp.json` now have an owner. No findings in the token script.
+
+## Review (part 1, round 3)
+Scope: commit `9acda8b` only (the `path-case` rule and the wider CODEOWNERS patterns). The reported hole is closed.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `.github/CODEOWNERS:9` | `.claude/` with a trailing slash matches folders only. A PR could add `apps/web/.claude` as a symlink to an unowned folder. Inferred from the documented rules, not tested on GitHub. | Drop the slash. |
+| 2 | nit | `scripts/ci/guards.mjs:2-3` | The header says the hook enforces the same rules, but `path-case` exists only here. | Say so. |
+| 3 | nit | `scripts/ci/guards.mjs:145`, `:271` | `tracked` defaults to `[]`: if `main()` stops passing it, the rule switches off silently. | Make it required. |
+
+Checked, no finding: `foldCase` against this Mac's APFS disk over all of Unicode (no spelling reaches the same file unseen by the rule); file order; renames; symlinks and submodules in another case; PRs behind `main`; false positives.
+
+Verdict: APPROVE (0 blocker, 0 major, 1 minor, 2 nit). All three fixed.

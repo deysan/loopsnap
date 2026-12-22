@@ -1,5 +1,5 @@
 // CI guards: workflow rules that every PR must follow, whoever made it.
-// The Claude Code hook (scripts/hooks/guard.mjs) enforces the same rules while an agent works;
+// The Claude Code hook (scripts/hooks/guard.mjs) enforces most of the same rules while an agent works (`path-case` runs only here);
 // this script enforces them on GitHub, including commits made outside Claude Code.
 //
 // Usage (CI, `guards` job): GUARDS_BASE_REF=main GUARDS_HEAD_REF=<branch> node scripts/ci/guards.mjs
@@ -137,12 +137,12 @@ function isEnvFile(path) {
 }
 
 /**
- * @param {{ changes: Change[], headRef: string, workspaceYaml: string, journal?: JournalVersions, tracked?: string[] }} input
+ * @param {{ changes: Change[], headRef: string, workspaceYaml: string, journal?: JournalVersions, tracked: string[] }} input
  *   `journal` is needed only when the diff modifies the migration journal; `tracked` is every file
  *   at HEAD.
  * @returns {Violation[]}
  */
-export function findViolations({ changes, headRef, workspaceYaml, journal, tracked = [] }) {
+export function findViolations({ changes, headRef, workspaceYaml, journal, tracked }) {
   /** @type {Violation[]} */
   const violations = [];
   const touched = changes.flatMap((c) => (c.oldPath ? [c.oldPath, c.path] : [c.path]));

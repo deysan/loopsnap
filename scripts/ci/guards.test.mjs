@@ -18,9 +18,13 @@ import {
 
 /** @param {Partial<Parameters<typeof findViolations>[0]>} input */
 function rules(input) {
-  return findViolations({ changes: [], headRef: 'feat/x', workspaceYaml: '', ...input }).map(
-    (v) => v.rule,
-  );
+  return findViolations({
+    changes: [],
+    headRef: 'feat/x',
+    workspaceYaml: '',
+    tracked: [],
+    ...input,
+  }).map((v) => v.rule);
 }
 
 const add = (path) => ({ status: 'A', path });
@@ -331,6 +335,7 @@ describe('diffChanges (real git)', () => {
         headRef: 'feat/x',
         workspaceYaml: '',
         journal,
+        tracked: listTracked(repo),
       }),
     ).toEqual([]);
   });

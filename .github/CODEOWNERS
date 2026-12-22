@@ -4,9 +4,10 @@
 # It is case-sensitive; the `path-case` rule in scripts/ci/guards.mjs rejects spellings such as `Claude.md`.
 # Every other path has no owner: ordinary ticket PRs merge without an approval.
 # Without a leading slash a pattern matches in every folder: Claude Code reads nested ones too.
+# `.claude` has no trailing slash, so that it also covers a symlink with that name.
 CLAUDE.md @deysan
 CLAUDE.local.md @deysan
-.claude/ @deysan
+.claude @deysan
 .mcp.json @deysan
 /scripts/ci/ @deysan
 /scripts/hooks/ @deysan
