@@ -1,0 +1,9 @@
+# The factory's own rules: a PR that changes them needs the owner's approval, whoever opened it.
+# Enforced by "Require review from Code Owners" in the `main` ruleset (T-F.2, docs/adr/0007-agent-github-identity.md).
+# GitHub reads this file from the base branch, so a PR cannot lift its own protection.
+# Every other path has no owner: ordinary ticket PRs merge without an approval.
+/CLAUDE.md @deysan
+/.claude/ @deysan
+/scripts/ci/ @deysan
+/scripts/hooks/ @deysan
+/.github/ @deysan
