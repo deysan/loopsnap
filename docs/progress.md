@@ -78,9 +78,10 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.8 | Safety | todo | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |
+| Epic F | T-F.2 | Guard protection and agent identity | todo | |
 | Epic F | T-F.1 | Ticket driver script | todo | |
 | Epic F | T-F.3 | Factory dashboard | todo | |
-| Epic F | T-F.2 | Autonomy review | todo | |
+| Epic F | T-F.4 | Autonomy review | todo | |
 | Epic P | T-P.1 | README and architecture | todo | |
 | Epic P | T-P.2 | Agentic development case study | todo | |
 | Epic P | T-P.3 | CV and LinkedIn material | todo | |
