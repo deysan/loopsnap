@@ -6,6 +6,7 @@ import type { Env } from '../config/env.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import { createAuth } from './auth.config.js';
 import { MeController } from './me.controller.js';
+import { TrpcAuthMiddleware } from './trpc-auth.middleware.js';
 
 /**
  * Mounts Better Auth on `/api/auth` and registers its `AuthGuard` as a global guard, so every
@@ -27,5 +28,7 @@ import { MeController } from './me.controller.js';
     }),
   ],
   controllers: [MeController],
+  // `nestjs-trpc` finds it for `@UseMiddlewares(TrpcAuthMiddleware)` in any module.
+  providers: [TrpcAuthMiddleware],
 })
 export class AuthModule {}

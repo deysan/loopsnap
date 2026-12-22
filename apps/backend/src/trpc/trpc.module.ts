@@ -18,8 +18,8 @@ import { TrpcErrorLogger } from './trpc-error-logger.js';
   imports: [
     TRPCModule.forRoot({
       // An Express path, not a Nest route: the adapter mounts tRPC on the raw Express app, so
-      // Nest's global `/api` prefix does not apply and the global AuthGuard does not run (T-7.2
-      // adds authentication as a tRPC middleware).
+      // Nest's global `/api` prefix does not apply and the global AuthGuard does not run: a
+      // router that needs a signed-in user says `@UseMiddlewares(TrpcAuthMiddleware)`.
       basePath: '/api/trpc',
       context: AppContext,
       onError: TrpcErrorLogger,

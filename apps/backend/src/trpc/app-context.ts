@@ -14,16 +14,26 @@ export type TrpcUser = {
   image: string | null;
 };
 
+/** The session behind the call. Never the token: whoever holds it can act as the user. */
+export type TrpcSession = {
+  id: string;
+  expiresAt: Date;
+};
+
 /**
- * What every procedure receives as `ctx`. A type alias,
- * not an interface: the adapter wants a `Record<string, unknown>`, which an interface does not
- * satisfy (no implicit index signature).
+ * What every procedure receives as `ctx`, public ones included. A type alias, not an interface:
+ * the adapter wants a `Record<string, unknown>`, which an interface does not satisfy (no implicit
+ * index signature).
  */
 export type TrpcContext = {
   req: CreateExpressContextOptions['req'];
   res: CreateExpressContextOptions['res'];
-  /** Who sent the request; null when nobody is signed in. */
-  user: TrpcUser | null;
+};
+
+/** `ctx` behind `TrpcAuthMiddleware`: somebody is signed in, so no procedure checks again. */
+export type AuthedTrpcContext = TrpcContext & {
+  user: TrpcUser;
+  session: TrpcSession;
 };
 
 /**
@@ -41,8 +51,8 @@ export class AppContext implements TRPCContext {
   // The app runs on the Express driver, so the adapter always passes Express options.
   create({ req, res }: CreateExpressContextOptions): TrpcContext {
     assertTrustedOrigin(req, this.uiUrl);
-    // T-7.2 resolves the Better Auth session here. Until then nobody counts as signed in, so
-    // procedures that need a user refuse every call with UNAUTHORIZED (never a stand-in user).
-    return { req, res, user: null };
+    // No session lookup here: public procedures (`health.ping`) must answer without the database.
+    // `TrpcAuthMiddleware` adds `user` and `session` for the routers that use it.
+    return { req, res };
   }
 }

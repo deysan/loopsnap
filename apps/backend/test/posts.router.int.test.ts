@@ -10,8 +10,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, upload, user } from '../src/database/schema.js';
-import type { TrpcContext, TrpcUser } from '../src/trpc/app-context.js';
+import { post, upload } from '../src/database/schema.js';
+import type { TrpcContext } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
 import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
 import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
@@ -66,15 +66,25 @@ async function uploadedBy(userId: string): Promise<string> {
   return key;
 }
 
-async function createUser(name = 'Ada Lovelace'): Promise<TrpcUser> {
-  const id = crypto.randomUUID();
-  await db.insert(user).values({ id, name, email: `ada+${id}@example.com` });
-  return { id, name, image: null };
+interface SignedInUser {
+  id: string;
+  name: string;
+  cookie: string;
+}
+
+/** A real account with a real session: the auth middleware looks the cookie up. */
+async function createUser(name = 'Ada Lovelace'): Promise<SignedInUser> {
+  const { response, cookie } = await signUp(app, { name });
+  expect(cookie).not.toBe('');
+  return { id: (response.body as { user: { id: string } }).user.id, name, cookie };
 }
 
 /** A caller as the procedures see a request: through every middleware, without HTTP. */
-function callerFor(signedIn: TrpcUser | null): PostsCaller {
-  const ctx: Omit<TrpcContext, 'req' | 'res'> = { user: signedIn };
+function callerFor(signedIn: SignedInUser | null): PostsCaller {
+  const ctx = {
+    req: { headers: signedIn ? { cookie: signedIn.cookie } : {} },
+    res: {},
+  } as TrpcContext;
   const router = app.get(AppRouterHost).appRouter;
   // `AnyRouter` gives a caller of unknown shape; PostsCaller names the procedures used here.
   return router.createCaller(ctx) as unknown as PostsCaller;
@@ -96,7 +106,7 @@ describe('posts.create through a caller', () => {
       likes: 0,
       comments: 0,
     });
-    const feed = feedSchema.parse(await callerFor(null).posts.findAll());
+    const feed = feedSchema.parse(await callerFor(author).posts.findAll());
     expect(feed.map((item) => item.id)).toEqual([created.id]);
   });
 
@@ -157,7 +167,7 @@ describe('posts.findAll through a caller', () => {
       await callerFor(grace).posts.create({ image: await uploadedBy(grace.id), caption: 'Second' }),
     );
 
-    const feed = feedSchema.parse(await callerFor(null).posts.findAll());
+    const feed = feedSchema.parse(await callerFor(ada).posts.findAll());
 
     expect(feed.map((item) => [item.id, item.user.name])).toEqual([
       [second.id, 'Grace'],
@@ -173,7 +183,7 @@ describe('posts over HTTP', () => {
     const author = await createUser('Ada');
     await callerFor(author).posts.create({ image: await uploadedBy(author.id), caption: 'Hello' });
 
-    const response = await server().get('/api/trpc/posts.findAll');
+    const response = await server().get('/api/trpc/posts.findAll').set('Cookie', author.cookie);
 
     expect(response.status).toBe(200);
     const body = response.body as { result: { data: unknown } };
@@ -193,25 +203,39 @@ describe('posts over HTTP', () => {
     await expect(db.select().from(post)).resolves.toEqual([]);
   });
 
-  // The session is not read on tRPC until T-7.2 (AppContext sets `user: null`), so even a
-  // signed-in browser cannot post yet. T-7.2 turns this test into "creates the post".
-  it('answers posts.create with a session cookie with 401 too, until T-7.2', async () => {
-    const { cookie } = await signUp(app);
-    expect(cookie).not.toBe('');
+  it('creates the post for the user of the session cookie, whatever user id is sent', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
 
     const response = await server()
       .post('/api/trpc/posts.create')
       .set('Origin', TRUSTED_ORIGIN)
-      .set('Cookie', cookie)
-      .send({ image: 'a.webp', caption: 'Hi' });
+      .set('Cookie', grace.cookie)
+      .send({ image: await uploadedBy(grace.id), caption: 'Mine', userId: alan.id });
+
+    expect(response.status).toBe(200);
+    const body = response.body as { result: { data: unknown } };
+    expect(postSchema.parse(body.result.data).user).toMatchObject({ id: grace.id, name: 'Grace' });
+    await expect(db.select({ userId: post.userId }).from(post)).resolves.toEqual([
+      { userId: grace.id },
+    ]);
+  });
+
+  it('answers invalid input without a session with 401, not with hints about the input', async () => {
+    const response = await server()
+      .post('/api/trpc/posts.create')
+      .set('Origin', TRUSTED_ORIGIN)
+      .send({ image: '../../etc/passwd', caption: '' });
 
     expect(response.status).toBe(401);
   });
 
   it('answers invalid input with 400 BAD_REQUEST and no internals', async () => {
+    const { cookie } = await createUser();
     const response = await server()
       .post('/api/trpc/posts.create')
       .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', cookie)
       .send({ image: '../../etc/passwd', caption: '' });
 
     expect(response.status).toBe(400);
