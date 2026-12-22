@@ -1,6 +1,6 @@
 # T-F.2 — Захист правил фабрики і власна особа агента
 
-> Уроки курсу: немає (понад курс) · PR: [#59](https://github.com/deysan/loopsnap/pull/59) (частина 1) · Статус: чернетка
+> Уроки курсу: немає (понад курс) · PR: [#59](https://github.com/deysan/loopsnap/pull/59) (частина 1), [#64](https://github.com/deysan/loopsnap/pull/64) (частина 2), [#65](https://github.com/deysan/loopsnap/pull/65) (закриття) · Статус: фінал
 
 ## Ідея простими словами
 Агент сам мерджить свої PR, коли CI зелений. Але CI запускає `guards` з коду того самого PR, тож PR може послабити перевірку, яка його судить. Ліки прості: зміни правил має схвалити людина. Та поки агент працює під логіном людини, GitHub бачить одну особу, і «схвалення людини» нічого не варте. Тому потрібні три речі разом:
@@ -67,8 +67,8 @@ sequenceDiagram
 ## Де це в нашому коді
 - `.github/CODEOWNERS` — захищені шляхи.
 - `scripts/agent/github-app.mjs` — `createAppJwt`, `getToken` (кеш і поновлення), `answerCredential` (відповідь для git).
-- `scripts/agent/setup.sh` — від клону до зелених тестів однією командою.
-- `scripts/agent/probe.mjs` — перевіряє зсередини, що агент не дістає зайвого.
+- `scripts/agent/setup.sh` — від клону до зелених тестів однією командою (на зовсім новому sandbox ще не перевірено, це в T-F.5).
+- `scripts/agent/probe.mjs` — перевіряє зсередини, що агент не дістає зайвого: `hostMounts` (теки Mac), `loginAttempts` (чужий логін), `runEditHooks` (чи hook справді блокує), `permissionDifferences` (права App).
 - `scripts/ci/guards.mjs` — правило `path-case`.
 - `docs/adr/0007-agent-github-identity.md` і `docs/runbooks/agent-identity.md` — рішення і кроки.
 
