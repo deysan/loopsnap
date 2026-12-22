@@ -38,3 +38,4 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   process.stdout.write(`docs_only=${isDocsOnly(changes)}\n`);
 }
 // T-F.2 probe
+// T-F.2 probe, after the approval
