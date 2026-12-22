@@ -12,3 +12,5 @@ CLAUDE.local.md @deysan
 /scripts/ci/ @deysan
 /scripts/hooks/ @deysan
 /.github/ @deysan
+# The acceptance scenarios: the agent must not change its own exam.
+/e2e/acceptance/ @deysan

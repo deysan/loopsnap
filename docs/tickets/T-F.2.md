@@ -30,10 +30,9 @@ Two PRs, because CODEOWNERS must be on `main` before the ruleset can use it, and
 
 ### Out of scope
 - `checks` also runs the PR's own `package.json` scripts and the ESLint, Vitest, Playwright and Turbo configs, so an ordinary PR could still weaken it. Owning those files would make most ticket PRs wait. Follow-up proposal: a `guards` rule that reports changes to them.
-- `e2e/acceptance/**` is not in the roadmap's list, though the human must merge those PRs too. One more CODEOWNERS line would enforce it: a decision for the human.
 
 ### Design
-- **CODEOWNERS** names @deysan for `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` and `.mcp.json` in any folder, `scripts/ci/`, `scripts/hooks/` and `.github/` (so also for itself). No default owner.
+- **CODEOWNERS** names @deysan for `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` and `.mcp.json` in any folder, `scripts/ci/`, `scripts/hooks/`, `.github/` (so also for itself) and `e2e/acceptance/` (not in the roadmap's list; added by the human's decision, 2026-12-22, because those PRs wait for the human's merge anyway). No default owner.
 - **`guards` rule `path-case`** (from the security review): rejects paths that a case-insensitive disk takes for another path or for an agent file.
 - **Ruleset `main protection`**: `require_code_owner_review: true`; `required_approving_review_count` stays 0, so other PRs need no approval. No bypass actors.
 - **Token**: `scripts/agent/github-app.mjs` signs a JWT with the App's key, finds the installation, asks for a token limited to this repo and caches it (mode 600) until 15 minutes before expiry. `git` uses it as a credential helper, `gh` through a small wrapper that sets `GH_TOKEN`.
