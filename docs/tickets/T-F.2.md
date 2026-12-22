@@ -1,6 +1,6 @@
 # T-F.2 — Guard protection and agent identity
 
-Status: in-progress
+Status: in-review
 Lane: full
 Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2)
 PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1)
@@ -56,11 +56,11 @@ Cost: $0. No data can be lost. Commit statuses (read) is one more permission tha
 - [x] Part 1 merged by the human
 - [x] Human: GitHub App, key moved to the sandbox, ruleset switched on
 - [x] Live checks (section "Live checks" below)
-- [ ] ADR 0007 and the runbook rewritten for the sandbox (see "Change of plan")
-- [ ] `scripts/agent/setup.sh` (or Node): from a clone to green tests in one command that asks nothing
-- [ ] `scripts/agent/probe`: asks from inside what the agent can reach, fails if it is too much
-- [ ] `CLAUDE.md`, `docs/workflow.md`, `ship-ticket`: who opens and merges what now; `docs/architecture.md`
-- [ ] Follow-ups into the roadmap (list below)
+- [x] ADR 0007 and the runbook rewritten for the sandbox (see "Change of plan")
+- [x] `scripts/agent/setup.sh`: from a clone to green tests in one command that asks nothing
+- [x] `scripts/agent/probe.mjs`: asks from inside what the agent can reach, fails if it is too much
+- [x] `CLAUDE.md`, `docs/workflow.md`, `ship-ticket`: who opens and merges what now; `docs/architecture.md`
+- [x] Follow-ups into the roadmap (T-F.5)
 - [ ] An ordinary PR by the App merged without an approval (criterion 2), the token renewed after an hour (criterion 5)
 - [ ] Learning note, metrics, close
 
@@ -184,3 +184,21 @@ Criterion 4 holds for the sandbox only. Claude Code started on the Mac itself st
 - CI race: `checks` failed once on #60, because `next typegen` (`web#check-types`) and `next build` write to `.next` at the same time (ENOENT on `.next/types/routes.d.ts`). A rerun passed.
 - `package.json` scripts, `lefthook.yml` and the pnpm config run code on the human's Mac after a pull and have no code owner.
 - Before T-F.1 or parallel agents: `docker-compose.yml` has a fixed project name, and local e2e runs reuse any server on ports 3000 and 4000, so two worktrees share data and servers silently.
+
+## Verification (part 2, round 1)
+Checked in the sandbox, 2026-12-22.
+
+| Check | Result |
+|---|---|
+| `pnpm format:check`, lint, types, build | pass |
+| `pnpm test` | 903 of 903: scripts 278, contract 43, backend 287, web 295 |
+| `pnpm test:e2e`, from a fresh clone with its own database | 70 of 70 |
+| `setup.sh --skip-tests` from a fresh clone with an empty home folder | pass. The first run stopped at the database because the main stack held port 5432; with another port the second run passed in 13 s, without duplicate lines in the environment file |
+| `probe.mjs` | 11 of 11 ok, exit 0 |
+
+Not proven:
+- `setup.sh` on a brand-new sandbox: the system packages were already installed here, and the tests ran next to the script, not through it.
+- The `sbx exec` and `sbx rm` commands in the runbook: `sbx` runs on the human's Mac only.
+- Criteria 2 and 5 are open: they need an ordinary PR merged by the App and a token renewed after its first hour.
+
+Verdict: PASS for part 2, with criteria 2 and 5 open.
