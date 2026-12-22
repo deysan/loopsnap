@@ -433,6 +433,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
 - **Follow-up of T-7.2** (security review): when a session lookup fails in the database, Better Auth logs the raw error, and Drizzle's error message includes the query parameters, so the session token could reach the server log (read in the sources, not reproduced). Reproduce it and redact tokens in the logs.
+- **Follow-up of T-6.6**: Better Auth's `get-session` answer includes the session token, so `SessionKeepAlive` puts it in page memory and an injected script could read it despite `HttpOnly`. Check whether the answer can leave the token out.
 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
