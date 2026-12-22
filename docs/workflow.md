@@ -124,6 +124,19 @@ See `CLAUDE.md → Autonomy and human gates`. In practice the human:
 
 Everything else is the agent's job, including fixing its own failing CI.
 
+### Who opens, approves and merges
+
+The agent acts as the GitHub App `loopsnap-agent` from its sandbox ([ADR 0007](adr/0007-agent-github-identity.md)).
+
+| PR | Opened by | Approval | Merged by |
+|---|---|---|---|
+| Ordinary ticket | App | none | App, once CI is green (HIGH) |
+| `· you build` ticket, infra, destructive migration | App | none required by GitHub; the agent waits because `CLAUDE.md` says so | human |
+| Paths in `.github/CODEOWNERS` (factory rules, acceptance scenarios) | App | @deysan, enforced by the ruleset; every new push needs it again | human |
+| `.github/workflows/**` | App, after the human pushed the branch | @deysan | human |
+
+A PR on a protected path opened from the human's own account cannot be merged: GitHub does not let authors approve their own PRs.
+
 ### Notify the human in Slack
 
 Slack channel `#loopsnap` (id `C0CTKNC4H42`) is for things that wait on the human. The GitHub app posts PR events there; CI runs go to a separate, muted `#loopsnap-ci`. On top of that, the agent posts **one** message, with the Slack connector, when work stops for the human. In Claude Code the tool is `mcp__claude_ai_Slack__slack_send_message`; it is deferred, so load it first with ToolSearch (`select:mcp__claude_ai_Slack__slack_send_message`).
