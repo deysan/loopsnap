@@ -298,9 +298,12 @@ describe('diffChanges (real git)', () => {
 
     const changes = diffChanges('main', repo);
     expect(changes.map((c) => c.path)).toContain('e2e/acceptance/\u00e9pic.md');
-    expect(
-      findViolations({ changes, headRef: 'feat/x', workspaceYaml: '' }).map((v) => v.rule),
-    ).toEqual(['acceptance-mixed', 'acceptance-branch', 'migration-changed', 'env-file']);
+    expect(rules({ changes, tracked: listTracked(repo) })).toEqual([
+      'acceptance-mixed',
+      'acceptance-branch',
+      'migration-changed',
+      'env-file',
+    ]);
   });
 
   it('reads the journal at the merge base and at HEAD, so an append passes', () => {
