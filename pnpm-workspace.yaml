@@ -27,6 +27,10 @@ allowBuilds:
 # Agent skills shipped inside dependencies are denied unless listed with `true`: agent instructions
 # in this repo live in `.claude/` and are reviewed in PRs, not pulled in with a package update.
 permissions:
-  # Ships tRPC usage skills (`skills/`); the official docs are the reference instead.
+  # The tRPC packages ship usage skills (`skills/`); the official docs are the reference instead.
+  '@trpc/client':
+    skills: false
   '@trpc/server':
+    skills: false
+  '@trpc/tanstack-react-query':
     skills: false

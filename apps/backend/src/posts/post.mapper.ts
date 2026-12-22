@@ -9,10 +9,16 @@ import type { Post as PostRow } from './posts.schema.js';
  * @param imageUrl where the browser loads the photo, from the storage provider (`row.image` is
  *   only the key).
  */
-export function toPost(row: PostRow, author: PostAuthor, imageUrl: string): Post {
+export function toPost(
+  row: PostRow,
+  author: Pick<PostAuthor, 'id' | 'name'>,
+  imageUrl: string,
+): Post {
   return {
     id: row.id,
-    user: { id: author.id, name: author.name, image: author.image },
+    // No profile picture until T-7.1 checks what goes into `user.image`: Better Auth stores any
+    // text there, and one address on another website would break the feed for everybody (A7.16).
+    user: { id: author.id, name: author.name, image: null },
     image: imageUrl,
     caption: row.caption,
     // Likes and comments get their own tables in Epics 8 and 9, counted in SQL from then on.

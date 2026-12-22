@@ -27,10 +27,9 @@ const getSessionResponseSchema = z.object({ user: sessionUserSchema }).nullable(
  * fault (backend down, unexpected body) and throws, so the page shows an error instead of an
  * empty profile.
  *
- * `disableRefresh`: answering may otherwise extend the session in the database and send a new
- * cookie, which a server render cannot pass on to the browser. The row would then outlive the
- * browser's cookie, and a later browser-side check would see a "fresh" session and never re-issue
- * the cookie. So this read only reads; refreshing stays with requests that can set cookies.
+ * `disableRefresh`: a server render cannot pass a new cookie on to the browser, so this read must
+ * not extend the session. The backend's `deferSessionRefresh` already makes every GET read-only;
+ * saying it here keeps the read safe on its own. `SessionKeepAlive` extends the session.
  */
 export async function fetchSessionUser(
   cookie: string | null,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -5,10 +6,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { registerUser } from '../support/auth.ts';
 
 // Sharing from the create-post dialog against the real backend: the photo goes to the upload
-// endpoint as form data and the backend's answer reaches the dialog. Until T-6.6 adds the
-// posts.create mutation, "Share" only uploads the photo.
+// endpoint as form data, posts.create stores the post, and failures of either reach the dialog.
 
 const UPLOAD = '**/api/upload/image';
+const CREATE = '**/api/trpc/posts.create*';
 
 function chunk(type: string, data: Buffer): Buffer {
   const length = Buffer.alloc(4);
@@ -47,17 +48,23 @@ async function openDialog(page: Page) {
 async function pickAndCaption(
   page: Page,
   file: { name: string; mimeType: string; buffer: Buffer },
+  caption = 'Sunset over the bay',
 ) {
   const dialog = page.getByRole('dialog', { name: 'Create new post' });
   const chooser = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'Select from computer' }).click();
   await (await chooser).setFiles(file);
-  await dialog.getByLabel('Caption').fill('Sunset over the bay');
+  await dialog.getByLabel('Caption').fill(caption);
 }
 
-test('Share uploads the photo as form data and closes the dialog', async ({ page }) => {
+test('Share uploads the photo as form data and the post appears in the feed', async ({ page }) => {
   const dialog = await openDialog(page);
-  await pickAndCaption(page, { name: 'sunset.png', mimeType: 'image/png', buffer: tinyPng() });
+  const caption = `Sunset ${randomUUID()}`;
+  await pickAndCaption(
+    page,
+    { name: 'sunset.png', mimeType: 'image/png', buffer: tinyPng() },
+    caption,
+  );
 
   const upload = page.waitForResponse(UPLOAD);
   await dialog.getByRole('button', { name: 'Share' }).click();
@@ -70,6 +77,33 @@ test('Share uploads the photo as form data and closes the dialog', async ({ page
     url: expect.stringMatching(/^\/api\/uploads\//),
   });
   await expect(dialog).toBeHidden();
+  const post = page.getByRole('main').getByRole('article').filter({ hasText: caption });
+  await expect(post).toHaveCount(1);
+  await expect(post.getByText('just now')).toBeVisible();
+});
+
+test('a connection lost while creating the post is reported, and sharing again works', async ({
+  page,
+}) => {
+  const dialog = await openDialog(page);
+  const caption = `Second try ${randomUUID()}`;
+  await pickAndCaption(
+    page,
+    { name: 'sunset.png', mimeType: 'image/png', buffer: tinyPng() },
+    caption,
+  );
+  await page.route(CREATE, (route) => route.abort('connectionreset'));
+  await dialog.getByRole('button', { name: 'Share' }).click();
+
+  await expect(dialog.getByRole('alert')).toContainText(/could not reach the server/i);
+  await expect(dialog.getByLabel('Caption')).toHaveValue(caption);
+
+  await page.unroute(CREATE);
+  await dialog.getByRole('button', { name: 'Share' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('main').getByRole('article').filter({ hasText: caption }),
+  ).toHaveCount(1);
 });
 
 test("a file the backend refuses shows the backend's reason in the dialog", async ({ page }) => {

@@ -239,6 +239,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 038 User Profile Picture, 039 Profile Upload
 - **Reference**: `components/dashboard/avatar-upload.tsx`, `lib/image.ts`
 - **Build**: upload and show the user avatar everywhere the user appears.
+- **Follow-up of T-6.6**: `toPost` (`posts/post.mapper.ts`) answers `user.image: null` for every author, because `user.image` can hold any text. Once A7.16 is enforced, return the real picture there and refetch the feed after an update (A7.9).
 
 ### T-7.2 tRPC auth middleware · you build
 - **Runs before T-6.6** (see T-6.6). T-6.3 leaves `user: null` on the tRPC context and an inline `UNAUTHORIZED` check in `posts.create`; T-7.2 resolves the session there and replaces the inline check with the middleware.
@@ -432,10 +433,12 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
 - **Follow-up of T-7.2** (security review): when a session lookup fails in the database, Better Auth logs the raw error, and Drizzle's error message includes the query parameters, so the session token could reach the server log (read in the sources, not reproduced). Reproduce it and redact tokens in the logs.
+- **Follow-up of T-6.6**: Better Auth's `get-session` answer includes the session token, so `SessionKeepAlive` puts it in page memory and an injected script could read it despite `HttpOnly`. Check whether the answer can leave the token out.
 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
 - **Follow-up of T-6.4**: uploads that no post, avatar or story uses stay on disk and in the `upload` table forever (a user can upload without posting). Add a cleanup job that removes records and files older than a day that nothing references, and removes a deleted user's files (the `upload` rows cascade, the files do not). A key may back several posts of its uploader (decided in T-6.4 review, finding 2), and later an avatar or a story too, so a file is deleted only when no post, avatar or story references its key any more.
+- **Follow-up of T-6.6**: with `deferSessionRefresh`, Better Auth no longer deletes an expired `session` row when it reads one. Delete expired rows in the same cleanup job. The feed loads in the browser after the page; measure whether prefetching it on the server is worth it.
 - **Follow-up of T-7.2**: `TrpcAuthMiddleware` looks the session up once per procedure, so a batch of N calls makes N queries. Measure it on the real pages and share the lookup per request if it matters.
 
 ### T-15.4 Observability

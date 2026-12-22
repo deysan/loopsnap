@@ -10,7 +10,7 @@ import { UserAvatar } from './user-avatar';
 
 type PostCardProps = {
   post: Post;
-  /** The moment the post's age is measured from (the time of the request). */
+  /** The moment the post's age is measured from (when the feed was loaded). */
   now: Date;
   /** Load the pictures at once: true for the first post, which is on screen when the page opens. */
   priority?: boolean;

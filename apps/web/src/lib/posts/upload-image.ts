@@ -1,14 +1,13 @@
 import { IMAGE_UPLOAD_FIELD, uploadedImageSchema, type UploadedImage } from '@repo/trpc/schemas';
 import { z } from 'zod';
 
+import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
+
 import { PHOTO_TOO_LARGE_MESSAGE } from './schemas';
 
 const UPLOAD_PATH = '/api/upload/image';
 
 export const UPLOAD_FAILED_MESSAGE = 'The photo could not be uploaded. Please try again.';
-export const UPLOAD_OFFLINE_MESSAGE =
-  'Could not reach the server. Check your connection and try again.';
-export const SESSION_ENDED_MESSAGE = 'Your session has ended. Sign in again to share a photo.';
 
 /** Nest's JSON error body (`HttpException`): one message, or a list from validation. */
 const errorBodySchema = z.object({
@@ -42,7 +41,7 @@ export async function uploadImage(file: File): Promise<UploadedImage> {
     // No Content-Type header: the browser writes it with the multipart boundary.
     response = await fetch(UPLOAD_PATH, { method: 'POST', body });
   } catch {
-    throw new UploadImageError(UPLOAD_OFFLINE_MESSAGE);
+    throw new UploadImageError(OFFLINE_MESSAGE);
   }
 
   const json: unknown = await response.json().catch(() => undefined);

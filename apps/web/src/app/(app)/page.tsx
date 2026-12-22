@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
-import { Feed } from '@/components/dashboard/feed';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { StoriesBar } from '@/components/dashboard/stories-bar';
 import { CreatePost } from '@/components/posts/create-post';
+import { PostFeed } from '@/components/posts/post-feed';
 import { LOGIN_PATH } from '@/lib/auth/routes';
 import { getSessionUser } from '@/lib/auth/session';
-import { getMockPosts, mockStories, mockSuggestions } from '@/lib/dashboard/mock-data';
+import { mockStories, mockSuggestions } from '@/lib/dashboard/mock-data';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -15,16 +15,14 @@ export const metadata: Metadata = { title: 'Home' };
  * The dashboard: a centred frame with the main column (stories and feed) and, on large screens,
  * a sticky side column on the right. On small screens the side column follows the main one.
  *
- * This page is the only place that knows where the dashboard's data comes from: the signed-in user
- * from the backend's session check, placeholder posts, stories and suggestions until their APIs
- * exist (Epic 6, 10 and 11).
+ * The signed-in user comes from the backend's session check, the posts from the tRPC API in the
+ * browser (`PostFeed`). Stories and suggestions are placeholders until their APIs exist (Epic 10
+ * and 11).
  */
 export default async function HomePage() {
-  // The proxy only saw a cookie; here the backend validates it. Reading the request's cookies
-  // also renders the page per request, so post ages ("2 hours ago") are measured from now.
+  // The proxy only saw a cookie; here the backend validates it.
   const user = await getSessionUser();
   if (!user) redirect(LOGIN_PATH);
-  const now = new Date();
 
   return (
     <div className="min-h-dvh">
@@ -33,7 +31,7 @@ export default async function HomePage() {
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
           <StoriesBar stories={mockStories} />
-          <Feed posts={getMockPosts(now)} now={now} />
+          <PostFeed />
         </main>
         <aside aria-label="Sidebar" className="min-w-0 lg:sticky lg:top-8 lg:h-fit">
           <Sidebar user={user} suggestions={mockSuggestions} />
