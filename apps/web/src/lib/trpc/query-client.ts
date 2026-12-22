@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
-import { isClientError, isUnauthorized } from './errors';
+import { isClientError, isUnauthorized } from '@/lib/api-errors';
 
 const MAX_RETRIES = 2;
 

@@ -5,7 +5,7 @@ import { ImageIcon, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { PHOTO_ACCEPT } from '@/lib/posts/schemas';
+import { PHOTO_ACCEPT } from '@/lib/photo/schemas';
 
 type PhotoDropZoneProps = {
   /** Receives the first file the user picked or dropped, whatever its type: the caller checks it. */

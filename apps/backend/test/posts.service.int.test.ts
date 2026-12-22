@@ -67,7 +67,7 @@ async function insertPost(userId: string, createdAt: Date, caption = 'Stored') {
 
 describe('PostsService.create', () => {
   it('stores the post for its author and returns it as the API shows it', async () => {
-    const author = await createUser('Grace Hopper', '/uploads/grace.webp');
+    const author = await createUser('Grace Hopper', 'grace.webp');
     const before = Date.now();
 
     const image = await uploadedBy(author.id);
@@ -76,7 +76,7 @@ describe('PostsService.create', () => {
 
     expect(postSchema.parse(created)).toEqual(created);
     expect(created).toMatchObject({
-      user: { id: author.id, name: 'Grace Hopper', image: null },
+      user: { id: author.id, name: 'Grace Hopper', image: '/api/uploads/grace.webp' },
       image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
@@ -189,14 +189,18 @@ describe('PostsService.findAll', () => {
   });
 
   it('returns only public author fields and valid posts', async () => {
-    const author = await createUser('Ada', '/uploads/ada.webp');
+    const author = await createUser('Ada', 'ada.webp');
     await insertPost(author.id, new Date());
 
     const feed = await service.findAll();
 
     expect(feed).toHaveLength(1);
     expect(postSchema.array().parse(feed)).toEqual(feed);
-    expect(feed[0]?.user).toStrictEqual({ id: author.id, name: 'Ada', image: null });
+    expect(feed[0]?.user).toStrictEqual({
+      id: author.id,
+      name: 'Ada',
+      image: '/api/uploads/ada.webp',
+    });
     expect(JSON.stringify(feed)).not.toContain('@example.com');
   });
 

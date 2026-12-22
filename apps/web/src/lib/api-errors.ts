@@ -1,12 +1,13 @@
 import type { AppRouter } from '@repo/trpc';
 import { TRPCClientError } from '@trpc/client';
 
-import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
-import { UploadImageError } from '@/lib/posts/upload-image';
+import { OFFLINE_MESSAGE, OfflineError, SESSION_ENDED_MESSAGE } from './api-messages';
+import { AuthRequestError } from './auth/submit';
+import { UploadImageError } from './photo/upload-image';
 
-/** The HTTP status the backend answered a call or an upload with; `undefined` without an answer. */
+/** The HTTP status the backend answered a tRPC, upload or auth request with; `undefined` without an answer. */
 function statusOf(error: unknown): number | undefined {
-  if (error instanceof UploadImageError) return error.status;
+  if (error instanceof UploadImageError || error instanceof AuthRequestError) return error.status;
   if (!(error instanceof TRPCClientError)) return undefined;
   return (error as TRPCClientError<AppRouter>).data?.httpStatus;
 }
@@ -22,8 +23,11 @@ export function isClientError(error: unknown): boolean {
   return status !== undefined && status >= 400 && status < 500;
 }
 
-/** What to tell the user about a failed tRPC call; `fallback` names the action that failed. */
-export function trpcErrorMessage(error: unknown, fallback: string): string {
+/** What to tell the user about a failed request; `fallback` names the action that failed. */
+export function requestErrorMessage(error: unknown, fallback: string): string {
+  // An upload error already carries a message for the user.
+  if (error instanceof UploadImageError) return error.message;
+  if (error instanceof OfflineError) return OFFLINE_MESSAGE;
   if (isUnauthorized(error)) return SESSION_ENDED_MESSAGE;
   if (error instanceof TRPCClientError && statusOf(error) === undefined) return OFFLINE_MESSAGE;
   return fallback;

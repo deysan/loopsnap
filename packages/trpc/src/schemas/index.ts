@@ -3,3 +3,4 @@
 // source (docs/stack.md, "Shared contracts package").
 export * from '@repo/trpc/schemas/media';
 export * from '@repo/trpc/schemas/post';
+export * from '@repo/trpc/schemas/user';

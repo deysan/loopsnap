@@ -11,13 +11,15 @@ const row: PostRow = {
   createdAt: new Date('2026-12-21T10:00:00.000Z'),
 };
 
+const storage = { publicUrl: (key: string) => `/api/uploads/${key}` };
+
 describe('toPost', () => {
   it('shapes a stored post for the API', () => {
-    const author = { id: 'u1JqZ8tY', name: 'Ada Lovelace' };
+    const author = { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: 'ada.webp' };
 
-    expect(toPost(row, author, '/api/uploads/a1b2.webp')).toEqual({
+    expect(toPost(row, author, storage)).toEqual({
       id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
-      user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: null },
+      user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: '/api/uploads/ada.webp' },
       image: '/api/uploads/a1b2.webp',
       caption: 'Sunset',
       likes: 0,
@@ -26,11 +28,10 @@ describe('toPost', () => {
     });
   });
 
-  // Until T-7.1 any text can be stored as a user's picture.
-  it("leaves out the author's picture, wherever it points", () => {
+  it("leaves out an author's picture that is not a stored file", () => {
     const author = { id: 'u1', name: 'Eve', image: 'https://evil.example/track.png' };
 
-    expect(toPost(row, author, '/x.webp').user.image).toBeNull();
+    expect(toPost(row, author, storage).user.image).toBeNull();
   });
 
   it('copies only the public author fields, even when given a whole user row', () => {
@@ -42,7 +43,7 @@ describe('toPost', () => {
       emailVerified: false,
     };
 
-    expect(toPost(row, userRow, '/x.webp').user).toStrictEqual({
+    expect(toPost(row, userRow, storage).user).toStrictEqual({
       id: 'u1',
       name: 'Ada',
       image: null,

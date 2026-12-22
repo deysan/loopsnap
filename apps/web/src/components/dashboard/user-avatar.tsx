@@ -6,6 +6,9 @@ import type { UserSummary } from '@/lib/dashboard/types';
 /** Shown for users who have not uploaded a picture yet (every new Better Auth user). */
 export const DEFAULT_AVATAR_SRC = '/avatars/default.svg';
 
+/** Size of the author's picture on a post. */
+export const POST_AVATAR_SIZE = 32;
+
 type UserAvatarProps = {
   user: Pick<UserSummary, 'name' | 'image'>;
   /** Rendered width and height in pixels. */

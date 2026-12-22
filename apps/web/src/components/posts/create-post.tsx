@@ -2,10 +2,10 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { requestErrorMessage } from '@/lib/api-errors';
+import { uploadImage } from '@/lib/photo/upload-image';
 import type { CreatePostFormData } from '@/lib/posts/schemas';
-import { UploadImageError, uploadImage } from '@/lib/posts/upload-image';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
-import { trpcErrorMessage } from '@/lib/trpc/errors';
 
 import { CreatePostDialog } from './create-post-dialog';
 
@@ -44,9 +44,7 @@ export function CreatePost() {
     try {
       await createPost.mutateAsync(data);
     } catch (error) {
-      // An upload error already carries a message for the user.
-      if (error instanceof UploadImageError) throw error;
-      throw new Error(trpcErrorMessage(error, CREATE_POST_FAILED_MESSAGE), { cause: error });
+      throw new Error(requestErrorMessage(error, CREATE_POST_FAILED_MESSAGE), { cause: error });
     }
   }
 

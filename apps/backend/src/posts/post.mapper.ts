@@ -1,25 +1,24 @@
-import type { Post, PostAuthor } from '@repo/trpc/schemas';
+import type { Post } from '@repo/trpc/schemas';
 
+import { avatarUrl } from '../auth/avatar.js';
+import type { StorageProvider } from '../storage/storage.provider.js';
+import type { TrpcUser } from '../trpc/app-context.js';
 import type { Post as PostRow } from './posts.schema.js';
 
 /**
  * A stored post as the API returns it (`postSchema`). The only place that shapes a post, so the
- * feed, a new post and later the profile grid cannot drift apart.
- *
- * @param imageUrl where the browser loads the photo, from the storage provider (`row.image` is
- *   only the key).
+ * feed, a new post and later the profile grid cannot drift apart. The database keeps the storage
+ * keys of the photo and of the author's picture; `storage` turns them into addresses.
  */
 export function toPost(
   row: PostRow,
-  author: Pick<PostAuthor, 'id' | 'name'>,
-  imageUrl: string,
+  author: TrpcUser,
+  storage: Pick<StorageProvider, 'publicUrl'>,
 ): Post {
   return {
     id: row.id,
-    // No profile picture until T-7.1 checks what goes into `user.image`: Better Auth stores any
-    // text there, and one address on another website would break the feed for everybody (A7.16).
-    user: { id: author.id, name: author.name, image: null },
-    image: imageUrl,
+    user: { id: author.id, name: author.name, image: avatarUrl(author.image, storage) },
+    image: storage.publicUrl(row.image),
     caption: row.caption,
     // Likes and comments get their own tables in Epics 8 and 9, counted in SQL from then on.
     likes: 0,

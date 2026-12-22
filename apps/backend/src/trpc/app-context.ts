@@ -10,7 +10,7 @@ import { assertTrustedOrigin } from './origin.js';
 export type TrpcUser = {
   id: string;
   name: string;
-  /** URL of the profile picture; null when the user has none. */
+  /** Storage key of the profile picture (`avatarUrl` makes the address); null when there is none. */
   image: string | null;
 };
 

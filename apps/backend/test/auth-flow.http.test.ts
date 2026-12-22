@@ -186,7 +186,12 @@ describe('auth flow', () => {
 
       const me = await http().get('/api/me').set('Cookie', cookie);
       expect(me.status).toBe(200);
-      expect(me.body).toStrictEqual({ id: userId(signedUp), name: 'Ada Lovelace', email });
+      expect(me.body).toStrictEqual({
+        id: userId(signedUp),
+        name: 'Ada Lovelace',
+        email,
+        image: null,
+      });
 
       expect((await http().get('/api/me')).status).toBe(401);
     });

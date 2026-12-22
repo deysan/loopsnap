@@ -8,6 +8,9 @@ import { useForm, useWatch } from 'react-hook-form';
 
 import { FormRootError } from '@/components/form/form-root-error';
 import { useFormSubmit } from '@/components/form/use-form-submit';
+import { PhotoDropZone } from '@/components/photo/photo-drop-zone';
+import { PhotoPreview } from '@/components/photo/photo-preview';
+import { usePhotoPicker } from '@/components/photo/use-photo-picker';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,15 +23,10 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  checkPhoto,
   createPostFormSchema,
   type CreatePostFormData,
   type CreatePostFormValues,
 } from '@/lib/posts/schemas';
-
-import { PhotoDropZone } from './photo-drop-zone';
-import { PhotoPreview } from './photo-preview';
-import { useObjectUrl } from './use-object-url';
 
 const EMPTY: CreatePostFormValues = { photo: null, caption: '' };
 
@@ -46,14 +44,16 @@ type CreatePostDialogProps = {
  */
 export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
   const [open, setOpen] = useState(false);
-  // A picked file that cannot be the photo: it is not kept, only the reason is shown.
-  const [pickError, setPickError] = useState<string | null>(null);
   const captionId = useId();
-  const [previewUrl, setPreviewFile] = useObjectUrl();
 
   const form = useForm<CreatePostFormValues, unknown, CreatePostFormData>({
     resolver: zodResolver(createPostFormSchema),
     defaultValues: EMPTY,
+  });
+  const picker = usePhotoPicker((photo) => {
+    // A failed share's message was about the old photo.
+    form.clearErrors('root');
+    form.setValue('photo', photo, { shouldDirty: true });
   });
   // Share is enabled from the current values, not `formState.isValid`: a failed share sets a root
   // error, which RHF counts as invalid, and the user must be able to try again at once.
@@ -66,9 +66,8 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
   });
 
   const clear = () => {
+    picker.clear();
     form.reset(EMPTY);
-    setPreviewFile(null);
-    setPickError(null);
   };
 
   const handleOpenChange = (next: boolean) => {
@@ -78,22 +77,6 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
     // keeps the form disabled until the dialog has closed.
     if (next && form.formState.isSubmitSuccessful) clear();
     setOpen(next);
-  };
-
-  const selectPhoto = (file: File) => {
-    const problem = checkPhoto(file);
-    setPickError(problem);
-    if (problem) return;
-    // A failed share's message was about the old photo.
-    form.clearErrors('root');
-    form.setValue('photo', file, { shouldDirty: true });
-    setPreviewFile(file);
-  };
-
-  const removePhoto = () => {
-    form.clearErrors('root');
-    form.setValue('photo', null, { shouldDirty: true });
-    setPreviewFile(null);
   };
 
   return (
@@ -118,12 +101,12 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
         </DialogHeader>
         <form onSubmit={submit} noValidate aria-busy={isBusy}>
           <fieldset disabled={isBusy} className="grid gap-4">
-            {previewUrl ? (
-              <PhotoPreview src={previewUrl} onRemove={removePhoto} />
+            {picker.previewUrl ? (
+              <PhotoPreview src={picker.previewUrl} onRemove={picker.clear} />
             ) : (
-              <PhotoDropZone onSelect={selectPhoto} />
+              <PhotoDropZone onSelect={picker.select} />
             )}
-            {pickError ? <FieldError>{pickError}</FieldError> : null}
+            {picker.error ? <FieldError>{picker.error}</FieldError> : null}
 
             <Field>
               <FieldLabel htmlFor={captionId}>Caption</FieldLabel>

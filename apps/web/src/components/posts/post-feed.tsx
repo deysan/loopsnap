@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Feed } from '@/components/dashboard/feed';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { isUnauthorized } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
-import { isUnauthorized } from '@/lib/trpc/errors';
 
 import { FeedSkeleton } from './feed-skeleton';
 
