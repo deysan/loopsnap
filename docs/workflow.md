@@ -133,7 +133,7 @@ The agent acts as the GitHub App `loopsnap-agent` from its sandbox ([ADR 0007](a
 | Ordinary ticket | App | none | App, once CI is green (HIGH) |
 | `· you build` ticket, infra, destructive migration | App | none required by GitHub; the agent waits because `CLAUDE.md` says so | human |
 | Paths in `.github/CODEOWNERS` (factory rules, acceptance scenarios) | App | @deysan, enforced by the ruleset; every new push needs it again | human |
-| `.github/workflows/**` | App, after the human pushed the branch | @deysan | human |
+| `.github/workflows/**` | App, after the human pushed the branch from the agent's patch (not tried yet) | @deysan | human |
 
 A PR on a protected path opened from the human's own account cannot be merged: GitHub does not let authors approve their own PRs.
 

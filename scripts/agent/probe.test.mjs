@@ -1,10 +1,14 @@
+import { createServer } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   APP_PERMISSIONS,
+  foreignHelpers,
   hostMounts,
   isBlockedByPolicy,
+  loginAttempts,
   permissionDifferences,
+  postgresAnswers,
   runChecks,
 } from './probe.mjs';
 
@@ -19,8 +23,63 @@ describe('hostMounts', () => {
     expect(hostMounts(mounts)).toEqual([]);
   });
 
-  it.each(['virtiofs', '9p', 'fuse.sshfs'])('reports a folder shared over %s', (type) => {
-    expect(hostMounts(`share /Users/someone ${type} rw 0 0`)).toEqual(['/Users/someone']);
+  it.each(['virtiofs', '9p', 'fuse', 'fuse.sshfs', 'nfs4', 'cifs'])(
+    'reports a folder shared over %s',
+    (type) => {
+      expect(hostMounts(`share /Users/someone ${type} rw 0 0`)).toEqual(['/Users/someone']);
+    },
+  );
+});
+
+describe('loginAttempts', () => {
+  it('tries no token and every different token variable', () => {
+    expect(loginAttempts({ GH_TOKEN: 'placeholder', GITHUB_TOKEN: 'personal' })).toEqual([
+      {},
+      { Authorization: 'Bearer placeholder' },
+      { Authorization: 'Bearer personal' },
+    ]);
+  });
+
+  it('tries without a token when no variable is set', () => {
+    expect(loginAttempts({ GH_TOKEN: '' })).toEqual([{}]);
+  });
+});
+
+describe('foreignHelpers', () => {
+  const app = 'credential.https://github.com.helper';
+
+  it("accepts the App's helper and the empty reset", () => {
+    const config = `${app} \n${app} !node /x/github-app.mjs credential\n${app} !node '/x y/github-app.mjs' credential\n`;
+    expect(foreignHelpers(config)).toEqual([]);
+  });
+
+  it('reports any other helper', () => {
+    expect(foreignHelpers(`credential.helper store\n${app} !gh auth git-credential\n`)).toEqual([
+      'store',
+      '!gh auth git-credential',
+    ]);
+  });
+});
+
+describe('postgresAnswers', () => {
+  /** @param {(socket: import('node:net').Socket) => void} onConnection */
+  async function listen(onConnection) {
+    const server = createServer(onConnection);
+    await new Promise((ready) => server.listen(0, '127.0.0.1', () => ready(undefined)));
+    const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+    return { port, server };
+  }
+
+  it('is true when the server answers the handshake', async () => {
+    const { port, server } = await listen((socket) => socket.once('data', () => socket.end('N')));
+    await expect(postgresAnswers('127.0.0.1', port)).resolves.toBe(true);
+    server.close();
+  });
+
+  it('is false when the connection is accepted and closed without data', async () => {
+    const { port, server } = await listen((socket) => socket.destroy());
+    await expect(postgresAnswers('127.0.0.1', port)).resolves.toBe(false);
+    server.close();
   });
 });
 

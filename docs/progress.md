@@ -78,7 +78,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.8 | Safety | todo | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |
-| Epic F | T-F.2 | Guard protection and agent identity | in-progress | [#59](https://github.com/deysan/loopsnap/pull/59) (part 1) |
+| Epic F | T-F.2 | Guard protection and agent identity | in-review | [#59](https://github.com/deysan/loopsnap/pull/59) (part 1) |
 | Epic F | T-F.5 | Gaps left by T-F.2 (follow-up of T-F.2) | todo | |
 | Epic F | T-F.1 | Ticket driver script | todo | |
 | Epic F | T-F.3 | Factory dashboard | todo | |

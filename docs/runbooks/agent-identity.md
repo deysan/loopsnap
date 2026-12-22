@@ -66,7 +66,7 @@ The connectors of your claude.ai account (Slack, mail, documents) work in the sa
 node ~/workspace/loopsnap/scripts/agent/probe.mjs
 ```
 
-Every line must say `ok`. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
+Every line must say `ok`. Run it while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
 
 ## 5. Switch the rule on
 Once, after `.github/CODEOWNERS` is on `main`. Repo → Settings → Rules → Rulesets → `main protection` → Require a pull request before merging → tick **Require review from Code Owners**. Leave "Required approvals" at 0 and the bypass list empty.
@@ -75,7 +75,8 @@ From now on, PRs on the protected paths must be opened by the App: GitHub does n
 
 ## Daily use
 - Agent work happens in the sandbox. Claude Code started on the Mac has your GitHub login, so nothing there stops it from acting as you.
-- To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR.
+- To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR. This is not tried yet. If GitHub refuses to let the App open it (HTTP 500 or 403), open the PR yourself and untick the rule from step 5 for the merge, because you cannot approve your own PR. Then write the result here.
+- After a change of `scripts/agent/github-app.mjs`, run `setup.sh --skip-tests` again: `git` and `gh` use a copy in `~/.local/share/loopsnap-agent`.
 - Commits that were not pushed are lost when the sandbox is removed.
 
 ## Undo

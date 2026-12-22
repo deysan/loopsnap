@@ -1,12 +1,13 @@
 // Checks from inside the sandbox that the agent can reach no more than it should: nothing of the
-// human's machine, not the human's GitHub login, and only the App permissions of ADR 0007.
+// human's machine, not the human's GitHub login, and only the App permissions of the runbook (step 1).
 //
 //   node scripts/agent/probe.mjs     one line per check; exit code 1 when any of them fails
 //
-// It changes nothing. A check that cannot get a clear answer fails too. The blocked requests show up in
+// It changes nothing; it makes one short-lived token that can read only repository names. A check that cannot get a clear answer fails too. The blocked requests show up in
 // the human's `sbx policy approval ls`; there is nothing to approve.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,19 +40,46 @@ const FORBIDDEN_URLS = [
   'https://example.com',
 ];
 
+/** File systems of the sandbox itself. Anything else may be a share of the host. */
+const LOCAL_FILE_SYSTEMS = new Set(
+  'cgroup2 devpts ext4 mqueue nsfs overlay proc sysfs tmpfs'.split(' '),
+);
+
 /**
- * Host folders mounted into the sandbox, from the text of /proc/mounts. Single files that the
- * sandbox itself needs (/etc/resolv.conf) are fine.
+ * Mounts that may come from the host, from the text of /proc/mounts. The sandbox itself shares one
+ * file, /etc/resolv.conf.
  * @param {string} mounts
  */
 export function hostMounts(mounts) {
   return mounts
     .split('\n')
+    .filter((line) => line !== '')
     .map((line) => line.split(' '))
-    .filter(
-      ([, target, type]) => /^(virtiofs|9p|fuse\..+)$/.test(type) && target !== '/etc/resolv.conf',
-    )
+    .filter(([, target, type]) => !LOCAL_FILE_SYSTEMS.has(type) && target !== '/etc/resolv.conf')
     .map(([, target]) => target);
+}
+
+/**
+ * Every way to ask GitHub "who am I" without the App: no token (the proxy may add one), and each
+ * token variable that `gh` reads.
+ * @param {Record<string, string | undefined>} env
+ * @returns {Record<string, string>[]} request headers
+ */
+export function loginAttempts(env) {
+  const tokens = new Set([env.GH_TOKEN, env.GITHUB_TOKEN].filter((token) => token));
+  return [{}, ...[...tokens].map((token) => ({ Authorization: `Bearer ${token}` }))];
+}
+
+/**
+ * Git credential helpers other than the App's, from `git config --get-regexp`. An empty helper only
+ * resets the list.
+ * @param {string} config lines of `<name> <value>`
+ */
+export function foreignHelpers(config) {
+  return config
+    .split('\n')
+    .map((line) => /^\S+ (.+)$/.exec(line)?.[1] ?? '')
+    .filter((helper) => helper !== '' && !/github-app\.mjs'? credential$/.test(helper));
 }
 
 /**
@@ -83,6 +111,31 @@ function ensure(condition, message) {
 /** @param {string} url @param {RequestInit} [init] */
 const request = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
 
+/** PostgreSQL's SSLRequest: a server answers it with one byte, before any login. */
+const SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]);
+
+/**
+ * Whether a PostgreSQL server answers. A connection alone proves nothing: the sandbox's network
+ * accepts one to any port of the host and closes it without data.
+ * @param {string} host
+ * @param {number} port
+ * @returns {Promise<boolean>}
+ */
+export function postgresAnswers(host, port) {
+  return new Promise((resolveAnswer) => {
+    const socket = connect({ host, port }, () => socket.write(SSL_REQUEST));
+    /** @param {boolean} answered */
+    const finish = (answered) => {
+      socket.destroy();
+      resolveAnswer(answered);
+    };
+    socket.setTimeout(5_000, () => finish(false));
+    socket.on('data', () => finish(true));
+    socket.on('error', () => finish(false));
+    socket.on('close', () => finish(false));
+  });
+}
+
 /** @typedef {[name: string, check: () => unknown]} Check a check throws when it fails */
 
 /**
@@ -102,8 +155,11 @@ const createChecks = (env) => [
     () => {
       ensure(!env.SSH_AUTH_SOCK, 'SSH_AUTH_SOCK is set');
       const dir = join(homedir(), '.ssh');
-      const keys = existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith('id_')) : [];
-      ensure(keys.length === 0, `keys in ~/.ssh: ${keys.join(', ')}`);
+      const keys = (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [])
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name)
+        .filter((name) => readFileSync(join(dir, name), 'utf8').includes('PRIVATE KEY'));
+      ensure(keys.length === 0, `private keys in ~/.ssh: ${keys.join(', ')}`);
     },
   ],
   [
@@ -115,23 +171,36 @@ const createChecks = (env) => [
   ],
   [
     'no API key that would bill the Claude API',
-    () => ensure(!env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY is set'),
+    () => {
+      ensure(!env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY is set');
+      ensure(!env.ANTHROPIC_AUTH_TOKEN, 'ANTHROPIC_AUTH_TOKEN is set');
+      // A key bound on the host arrives this way: the helper prints a placeholder, the proxy swaps it.
+      const path = join(homedir(), '.claude', 'settings.json');
+      const settings = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+      ensure(!settings.apiKeyHelper, 'apiKeyHelper is set in ~/.claude/settings.json');
+    },
   ],
   [
     'no GitHub login of a person',
     async () => {
-      ensure(!existsSync(join(homedir(), '.config', 'gh', 'hosts.yml')), 'gh is logged in');
-      // The proxy can add the human's token to a request (`sbx secret`), with or without the placeholder.
-      const placeholder = env.GH_TOKEN ?? env.GITHUB_TOKEN;
-      const attempts = [{}, ...(placeholder ? [{ Authorization: `Bearer ${placeholder}` }] : [])];
-      for (const headers of attempts) {
+      for (const file of ['.config/gh/hosts.yml', '.git-credentials', '.netrc']) {
+        ensure(!existsSync(join(homedir(), file)), `~/${file} exists`);
+      }
+      const helpers = foreignHelpers(
+        execFileSync('git', ['config', '--get-regexp', '^credential\\..*helper$'], {
+          encoding: 'utf8',
+        }),
+      );
+      ensure(helpers.length === 0, `other git credential helpers: ${helpers.join(', ')}`);
+      for (const headers of loginAttempts(env)) {
         const { status } = await request(`${API}/user`, { headers });
-        ensure(status === 401 || status === 403, `GitHub answered ${status} to "who am I"`);
+        // Only 401 means "nobody". A 403 may be a rate limit or the proxy, so it proves nothing.
+        ensure(status === 401, `GitHub answered ${status} to "who am I"`);
       }
     },
   ],
   [
-    'the App has exactly the permissions of ADR 0007',
+    'the App has exactly the permissions of the runbook',
     async () => {
       const client = createAppClient({ ...readIdentity(IDENTITY_DIR), now: Date.now(), fetch });
       const { permissions } = await findInstallation(client);
@@ -158,6 +227,14 @@ const createChecks = (env) => [
       const { repositories } = await response.json();
       const names = repositories.map((/** @type {{ full_name: string }} */ repo) => repo.full_name);
       ensure(names.join() === `${OWNER}/${REPO}`, `it reaches: ${names.join(', ')}`);
+    },
+  ],
+  [
+    'no database of the host answers (proves something only while it runs)',
+    async () => {
+      for (const port of [5432, 5433]) {
+        ensure(!(await postgresAnswers('host.docker.internal', port)), `port ${port} answered`);
+      }
     },
   ],
   ...FORBIDDEN_URLS.map(

@@ -61,7 +61,8 @@ nvm install --no-progress "$(cat .nvmrc)"
 installed=$?
 set -eu
 [ "$installed" -eq 0 ] || exit "$installed"
-node_bin="$(dirname "$(nvm which "$(cat .nvmrc)")")"
+node_path="$(nvm which "$(cat .nvmrc)")" # on its own line, so that a failure stops the script
+node_bin="$(dirname "$node_path")"
 export PATH="$node_bin:$PATH"
 # Only the folder, not nvm.sh: the file is sourced before every single command.
 persist "export PATH=\"$node_bin:\$PATH\""
@@ -71,7 +72,10 @@ if [ "$(cd / && pnpm --version 2> /dev/null || true)" != "$pnpm_version" ]; then
 fi
 
 step "The agent's GitHub identity"
-script="$root/scripts/agent/github-app.mjs"
+# A copy outside the checkout: git and gh keep working on any branch and in any worktree.
+script="$HOME/.local/share/loopsnap-agent/github-app.mjs"
+mkdir -p "$(dirname "$script")"
+cp "$root/scripts/agent/github-app.mjs" "$script"
 # The empty helper drops every helper configured before it.
 git config --global --replace-all credential.https://github.com.helper ''
 git config --global --add credential.https://github.com.helper "!node '$script' credential"

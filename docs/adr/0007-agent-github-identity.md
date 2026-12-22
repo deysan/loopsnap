@@ -39,7 +39,7 @@ A and E. The App has no Administration permission (it cannot change the ruleset)
 
 ## Consequences
 - Protected paths wait for the human's approval; everything else merges as before.
-- The human pushes changes to `.github/workflows/`; the App opens the PR.
+- The human pushes changes to `.github/workflows/`; the App should then open the PR. Not tried yet: GitHub may refuse that too.
 - The agent holds the App's private key. Whoever has it can merge to `main` on every unprotected path (with green CI) and write branches, tags and releases of this repo, but nothing outside it. The runbook says what to do after a leak.
 - The isolation covers the machine and GitHub. It does not cover the claude.ai account: connectors that the human turned on there (Slack, mail, documents) work in the sandbox too, with the human's rights.
 - Claude Code started on the Mac itself still has the human's GitHub login. Agent work belongs in the sandbox.

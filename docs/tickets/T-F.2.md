@@ -202,3 +202,45 @@ Not proven:
 - Criteria 2 and 5 are open: they need an ordinary PR merged by the App and a token renewed after its first hour.
 
 Verdict: PASS for part 2, with criteria 2 and 5 open.
+
+## Review (part 2, round 1)
+
+Scope: `origin/main...HEAD` (4 commits, 15 files) on `chore/T-F.2-sandbox`.
+- **Read:** the full diff, the live ruleset, and the file lists of PRs #60–#63.
+- **Ran:** `probe.mjs` (11 of 11 ok, exit 0) and a few read-only snippets. I did not run `setup.sh`, `sbx` or the test suites.
+- **Acceptance scenarios:** `e2e/acceptance/**` is unchanged.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/agent/probe.mjs`, "no GitHub login of a person" | **False pass.** `env.GH_TOKEN ?? env.GITHUB_TOKEN` tests only one variable. The sandbox always sets a placeholder `GH_TOKEN`, so `GITHUB_TOKEN` is never tried. I confirmed that with both set, the expression ignores `GITHUB_TOKEN`. A personal token there leaves the line `ok`, although this is the check that proves the agent cannot act as the human. `~/.git-credentials`, `~/.netrc` and extra git credential helpers are not checked either. | Try every distinct value of both variables. Fail on those two files, and on any github.com helper other than the App's. Move the logic into an exported function and test it with both variables set. |
+| 2 | major | `ship-ticket/SKILL.md` step 3; `CLAUDE.md:67`; `docs/workflow.md:136`; runbook "Daily use"; ADR 0007 | **The route for workflow changes is untested and contradictory.** (a) All of these say the App opens the PR after the human pushes the branch. In T-0.4, GitHub answered HTTP 500 when a token without the `workflow` scope opened such a PR. The App has no Workflows permission, and the live checks tested only the push; PR #60 held `.github/dependabot.yml`, not a workflow file. If opening fails too, the only way left is to untick the rule. This diff also removes the HTTP 500 hint from `ship-ticket`. (b) `ship-ticket` tells the human to "fetch and push that branch", but the branch exists only in the sandbox. The runbook says to use a patch. | Test it once: the human pushes a throwaway branch with a workflow change and the App opens the PR. Record the result under "Live checks". If it fails, document the real route. Make `ship-ticket` match the runbook (patch), and keep the 500 hint. |
+| 3 | minor | `scripts/agent/probe.mjs`, "no API key that would bill the Claude API" | It checks only `ANTHROPIC_API_KEY`. In this sandbox an API key bound on the host arrives another way: `apiKeyHelper` in `~/.claude/settings.json` returns a placeholder and the proxy inserts the real key. The variable stays empty and the check says `ok`. | Also fail on `apiKeyHelper` in the settings and on `ANTHROPIC_AUTH_TOKEN`. `SBX_CRED_ANTHROPIC_MODE` (`none` here) may be a direct signal; check its values first. |
+| 4 | minor | `scripts/agent/probe.mjs`, same check as 1 | A 403 from `/user` counts as "no login". A proxy block of `api.github.com` or a GitHub rate limit is also a 403. This contradicts the header: "A check that cannot get a clear answer fails too". Both requests really answer 401 today. | Accept only 401. If 403 must stay, accept only GitHub's "Resource not accessible by integration" body. |
+| 5 | minor | `scripts/agent/probe.mjs`, `hostMounts` and the SSH check | `hostMounts` lists known bad types, so plain `fuse`, `nfs4` and `cifs` pass (confirmed: it returns `[]`). The SSH check sees only `id_*` files, so `~/.ssh/github.pem` passes. | Allow the known local types and report the rest. Report any private key in `~/.ssh`, whatever its name. |
+| 6 | minor | `scripts/agent/probe.mjs`, `FORBIDDEN_URLS` | The database port is tested over HTTP only, through the proxy (`NODE_USE_ENV_PROXY=1`). PostgreSQL uses raw TCP, so the line does not prove that the human's database is out of reach. I did not test raw TCP. The default port 5432 from `.env.example` is not in the list. | Add a TCP connect check for 5432 and 5433, or name the check "over HTTP" and list the gap under "Not proven". |
+| 7 | minor | `.github/CODEOWNERS`; `CLAUDE.md` gated list | `scripts/agent/` has no owner and is not in the gated list. Under HIGH autonomy the agent can merge a PR that loosens `probe.mjs`, the check of its own isolation, or changes `setup.sh`, which the human is told to run. | Add `/scripts/agent/ @deysan` and the path in `CLAUDE.md`, or record in ADR 0007 why not. |
+| 8 | minor | `scripts/agent/setup.sh`, identity step | The git helper and the `gh` wrapper store the absolute path of the checkout that ran the script. A run from a second clone or a worktree repoints both globally, and deleting that checkout breaks `git push` and `gh` everywhere. They also break on any branch without `github-app.mjs`. | Copy `github-app.mjs` to `~/.local/share/loopsnap-agent/` and point both there. At least refuse to run from a linked worktree. |
+| 9 | nit | `scripts/agent/setup.sh`, `node_bin=` | `dirname "$(nvm which …)"` hides a failure of `nvm which`: the result is `.`, which is then saved to `PATH` for every later command. I confirmed the masking with a stub. It is unlikely right after a successful install. | Assign `nvm which` to its own variable first, so `set -e` stops the script. |
+| 10 | nit | `scripts/agent/probe.mjs`, header and `APP_PERMISSIONS` | "The permissions of ADR 0007": the ADR names only the two missing permissions; the list is in the runbook. "It changes nothing" is not exact either, because the probe creates an installation token. | Point to runbook step 1, and say it creates a short-lived, metadata-only token. |
+| 11 | nit | `docs/progress.md:81` | The board says `in-progress`, the ticket says `in-review`. | Use one status. |
+
+Checked, no finding:
+- **`github-app.mjs`:** the refactor keeps the request order, the limit to one repository, the cache and the error texts. `getSlug` is tested.
+- **Probe checks that can fail:** the installation check uses a token without the repository limit, so a second repository would show. An extra, wider or missing permission is reported. The URL checks need the proxy's own refusal text, so a timeout or a stopped service fails. The Docker check compares host names.
+- **`setup.sh`:** the credential helper reset is safe to repeat, environment lines are added once, a failed `nvm install` or slug request stops the script, and it refuses to run without `IS_SANDBOX=1`.
+- **Ruleset:** code-owner review is on, approvals are dropped on push, 0 approvals are required, and last-push approval is off, so the human can approve a branch they pushed. The API returned `bypass_actors: null` to the App, so I could not confirm that the bypass list is empty.
+
+Still open in the ticket, and rightly listed there: criteria 2 and 5, and `setup.sh` on a brand-new sandbox.
+
+Verdict: CHANGES REQUESTED
+
+CHANGES REQUESTED: 0 blocker, 2 major, 6 minor, 3 nit
+
+### Answers to round 1
+- 1, 3–5, 7–11: fixed. New tests cover both token variables, foreign helpers and the wider mount list.
+- 2: the texts agree now (patch, then the human pushes), keep the HTTP 500 hint and say that the App opening such a PR is not tried yet. The test itself needs a push by the human, so it is listed as open below.
+- 6: a plain TCP connect is no evidence: the sandbox's network accepts a connection to any host port, even port 1, and closes it without data. The probe now sends PostgreSQL's handshake to 5432 and 5433 and fails on an answer. The sandbox's own database, as a control, answers.
+
+Checked after the fixes: `scripts` lint and 287 of 287 tests, `setup.sh --skip-tests` in the real sandbox, `probe.mjs` 12 of 12, `git push --dry-run` and `gh` through the new copy of the script.
+
+Open, needs the human: push a throwaway branch with a small change in `.github/workflows/`, so that the App can try to open its PR.

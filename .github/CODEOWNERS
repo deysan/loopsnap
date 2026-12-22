@@ -11,6 +11,8 @@ CLAUDE.local.md @deysan
 .mcp.json @deysan
 /scripts/ci/ @deysan
 /scripts/hooks/ @deysan
+# The agent's identity and the check of its isolation.
+/scripts/agent/ @deysan
 /.github/ @deysan
 # The acceptance scenarios: the agent must not change its own exam.
 /e2e/acceptance/ @deysan
