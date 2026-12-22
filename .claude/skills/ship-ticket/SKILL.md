@@ -17,7 +17,7 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
    - fill "Where it lives in our code" with file paths and the key functions or components;
    - check that "Course vs now" and the self-check questions are complete;
    - add "What we changed compared to the course" from the plan's Deviations.
-2. **Rebase** on the latest `main` and re-run `pnpm lint && pnpm check-types && pnpm test` if `main` moved.
+2. **Rebase** on the latest `main` if it moved. CI checks the result; run the affected tests locally only when you resolved a conflict.
 3. **Open the PR** with `gh pr create`. If the branch changes `.github/workflows/**`, first check that `gh auth status` lists the `workflow` scope; without it GitHub answers HTTP 500 (not 403), so ask the human to run `gh auth refresh -s workflow` instead of retrying. Body from `.github/pull_request_template.md`: summary, ticket link, deviations from the course, test evidence, acceptance scenarios passed, screenshots, follow-ups.
 4. **Second review** (high-risk tickets only: auth, authorization, uploads, migrations on existing data, infra, Motion cost control; see `docs/workflow.md → Review severity`). If the ticket's Metrics line "Second review" does not already say `ran` or `skipped`, ask the human with AskUserQuestion, naming the ticket and the PR:
    - **Run `/security-review` now** (recommended): run it on the branch and append its findings to the latest `## Review` round as "Second review". Blocker or major findings send the ticket back to `implement-ticket`, then verify and review again.
@@ -32,8 +32,8 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
    The board says `shipped` once this PR is merged; until then the PR itself shows the state.
 6. **Wait for CI**. If it fails, fix on the branch (small commits), and if the fix is more than trivial, run `verify-change` again and update the metrics row (CI runs to green).
 7. **Merge** when CI is green:
-   - Autonomy HIGH (`CLAUDE.md → Autonomy and human gates`), not a `· you build` ticket and no gated area: `gh pr merge --squash --delete-branch`, then switch to `main` and pull. The ticket waits for nobody, so post no Slack message for it.
-   - Autonomy MEDIUM, a `· you build` ticket, or the ticket touches a gated area (infra, production deploy, destructive migration): do not change the files again; tell the human the PR is waiting for them, post the "waits for your merge" Slack message (`docs/workflow.md → Notify the human in Slack`) and stop. The human reads the diff and the learning note and merges. A ticket whose file says `shipped` while its PR is still open is in the `waiting-for-human-merge` state; `run-ticket` checks this with `gh pr view` when it resumes.
+   - Autonomy HIGH (`CLAUDE.md → Autonomy and human gates`), not a `· you build` ticket and no gated area (that section lists them): `gh pr merge --squash --delete-branch`, then switch to `main` and pull. The ticket waits for nobody, so post no Slack message for it.
+   - Autonomy MEDIUM, a `· you build` ticket, or the ticket touches a gated area: do not change the files again; tell the human the PR is waiting for them, post the "waits for your merge" Slack message (`docs/workflow.md → Notify the human in Slack`) and stop. The human reads the diff and the learning note and merges. A ticket whose file says `shipped` while its PR is still open is in the `waiting-for-human-merge` state; `run-ticket` checks this with `gh pr view` when it resumes.
 8. **Report** to the human in 3–5 lines: what shipped (or is waiting for their merge), PR link, anything they should look at, the learning note path and its self-check questions.
 
 ## Rules

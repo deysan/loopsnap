@@ -50,7 +50,8 @@ Severity levels are defined in `docs/workflow.md`. Then a verdict:
 ## Rules
 
 - Every finding names a place in the code and a concrete failure, not a vague worry.
-- Do not ask for rewrites that are only taste; mark taste as `nit`.
-- Do not edit any file during review, including the ticket file. You may run read-only commands and the test suite.
+- Do not ask for rewrites that are only taste; mark taste as `nit`, and report at most five nits.
+- If the author rejected an earlier finding, judge the reason on its merits: drop the finding, or keep it and say why the reason does not hold.
+- Do not edit any file during review, including the ticket file. You may run read-only commands. `verify-change` already ran the full suite and CI runs it again, so run a single test only to confirm a suspicion.
 - For a `· you build` ticket the code is the human's: explain each finding so it teaches (why it breaks, what to read), not only what to change.
 - Check that `e2e/acceptance/**` is not changed on this branch. If it is, that is a blocker.

@@ -9,7 +9,8 @@ description: Implement a planned ticket on its own branch with small commits, te
 
 1. Read `## Plan` in `docs/tickets/<id>.md`, plus `## Verification` and `## Review` if you are here to fix findings.
 2. `git switch main && git pull`, then create or switch to `feat/<id>-<slug>` (or `fix/…`, `infra/…`).
-3. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. Set `Status: in-progress`.
+3. When you are here to fix findings, check each one against the code first. If a finding is wrong, leave the code as it is and write why under the review table. A blocker or major you reject goes back to the reviewer in the next round; you cannot close it yourself.
+4. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. Set `Status: in-progress`.
 
 ## While coding
 
