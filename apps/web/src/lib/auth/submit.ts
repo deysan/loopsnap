@@ -1,7 +1,10 @@
+import { OfflineError } from '@/lib/api-messages';
+
 import { authClient } from './client';
 import type { LoginData, SignupData } from './schemas';
 
-// The only callers of the auth client for the forms and the profile picture. They must never log the data: it holds a password.
+// The only callers of the auth client for the forms and the profile picture. They must never log the
+// data: it holds a password.
 
 type AuthClientError = { status: number; code?: string | undefined; message?: string | undefined };
 
@@ -42,8 +45,14 @@ export function submitLogin({ email, password }: LoginData): Promise<void> {
  * Makes an uploaded photo the user's profile picture. `key` is the storage key the upload answered
  * with; the backend refuses anything the user did not upload.
  */
-export function updateAvatar(key: string): Promise<void> {
-  return unwrap(authClient.updateUser({ image: key }));
+export async function updateAvatar(key: string): Promise<void> {
+  try {
+    await unwrap(authClient.updateUser({ image: key }));
+  } catch (error) {
+    if (error instanceof AuthRequestError) throw error;
+    // The client answers every refusal with `error`; it rejects only when `fetch` itself failed.
+    throw new OfflineError({ cause: error });
+  }
 }
 
 /**

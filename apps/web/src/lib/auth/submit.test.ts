@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { OfflineError } from '@/lib/api-messages';
+
 import { authClient } from './client';
 import { AuthRequestError, signOut, submitLogin, submitSignup, updateAvatar } from './submit';
 
@@ -112,6 +114,12 @@ describe('updateAvatar', () => {
     update.mockResolvedValue(failed({ status: 400 }));
 
     await expect(updateAvatar('a.webp')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('says so when the request itself fails', async () => {
+    update.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(updateAvatar('a.webp')).rejects.toBeInstanceOf(OfflineError);
   });
 });
 

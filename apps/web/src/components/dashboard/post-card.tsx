@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
 import { formatCount, formatNumber, formatRelativeTime } from '@/lib/format';
 
-import { UserAvatar } from './user-avatar';
+import { POST_AVATAR_SIZE, UserAvatar } from './user-avatar';
 
 type PostCardProps = {
   post: Post;
@@ -27,7 +27,7 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
     <article aria-label={`Post by ${post.user.name}`}>
       <Card className="gap-0 py-0">
         <header className="flex items-center gap-3 p-4">
-          <UserAvatar user={post.user} size={32} eager={priority} />
+          <UserAvatar user={post.user} size={POST_AVATAR_SIZE} eager={priority} />
           <span className="text-sm font-semibold">{post.user.name}</span>
         </header>
 

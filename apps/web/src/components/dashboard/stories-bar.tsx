@@ -13,9 +13,10 @@ type StoriesBarProps = {
 };
 
 /**
- * The row of stories above the feed, starting with "Your story". It scrolls sideways when it does not fit; the list itself
- * takes keyboard focus, so it can be scrolled with the arrow keys too. Opening a story comes with
- * the story viewer (T-10.3). The row sits at the top of the page, so its pictures load at once.
+ * The row of stories above the feed, starting with "Your story". It scrolls sideways when it does
+ * not fit; the list itself takes keyboard focus, so it can be scrolled with the arrow keys too.
+ * Opening a story comes with the story viewer (T-10.3). The row sits at the top of the page, so its
+ * pictures load at once.
  */
 export function StoriesBar({ user, stories }: StoriesBarProps) {
   return (

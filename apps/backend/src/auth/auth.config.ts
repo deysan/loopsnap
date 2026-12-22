@@ -39,7 +39,8 @@ export function createAuth(db: Database, env: AuthEnv) {
       // sees nothing due, and the browser's cookie runs out under an active user.
       deferSessionRefresh: true,
     },
-    // Runs on every write of a user, whichever endpoint makes it.
+    // Runs on every write of a user through Better Auth, whichever endpoint makes it. A direct
+    // database write skips it.
     databaseHooks: {
       user: {
         create: { before: (user) => assertOwnAvatar(db, undefined, user.image) },

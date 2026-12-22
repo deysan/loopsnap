@@ -33,7 +33,7 @@ const refused = (status: number, message = 'server text') =>
   Promise.resolve(Response.json({ message }, { status }));
 
 /** A small backend: the feed, the upload and the status of Better Auth's `update-user`. */
-type Backend = { upload: () => Promise<Response>; updateStatus: number };
+type Backend = { upload: () => Promise<Response>; updateStatus: number | 'offline' };
 
 function backend({ upload = uploaded, updateStatus = 200 }: Partial<Backend> = {}): void {
   fetchMock.mockImplementation((input) => {
@@ -42,6 +42,10 @@ function backend({ upload = uploaded, updateStatus = 200 }: Partial<Backend> = {
     if (url.includes('posts.findAll')) return Promise.resolve(trpcData([makePost()]));
     throw new Error(`Unexpected request: ${url}`);
   });
+  if (updateStatus === 'offline') {
+    updateUser.mockRejectedValue(new TypeError('Failed to fetch'));
+    return;
+  }
   const error = updateStatus === 200 ? null : { status: updateStatus, message: 'server text' };
   // The app reads only `error`.
   updateUser.mockResolvedValue({ data: null, error });
@@ -176,6 +180,7 @@ describe('ChangeAvatar', () => {
       { upload: () => Promise.reject(new TypeError('Failed to fetch')) },
       OFFLINE_MESSAGE,
     ],
+    ['a connection lost on the update', { updateStatus: 'offline' }, OFFLINE_MESSAGE],
     ['a refused update', { updateStatus: 400 }, UPDATE_AVATAR_FAILED_MESSAGE],
     ['a server failure', { updateStatus: 500 }, UPDATE_AVATAR_FAILED_MESSAGE],
   ])('keeps the dialog and the photo after %s, ready to retry', async (_name, answers, message) => {

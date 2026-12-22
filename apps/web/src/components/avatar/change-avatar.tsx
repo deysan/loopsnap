@@ -3,6 +3,7 @@
 import type { Me } from '@repo/trpc/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { POST_AVATAR_SIZE } from '@/components/dashboard/user-avatar';
 import { requestErrorMessage } from '@/lib/api-errors';
 import { updateAvatar } from '@/lib/auth/submit';
 import { uploadImage } from '@/lib/photo/upload-image';
@@ -35,7 +36,8 @@ export function ChangeAvatar({ user, size }: ChangeAvatarProps) {
     mutationFn: async (photo: File) => {
       const { key, url } = await uploadImage(photo);
       await updateAvatar(key);
-      await preloadAvatar(url, size);
+      // "Your story" is close enough in size to load the same file as the card.
+      await Promise.all([preloadAvatar(url, size), preloadAvatar(url, POST_AVATAR_SIZE)]);
       return url;
     },
     onSuccess: async (image) => {

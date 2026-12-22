@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { focusManager } from '@tanstack/react-query';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import type { SuggestedUser } from '@/lib/dashboard/types';
@@ -20,6 +21,12 @@ const suggestions: SuggestedUser[] = [
   { id: 'sam', name: 'Sam Okafor', image: null, followedBy: null },
 ];
 
+afterEach(() => {
+  focusManager.setFocused(undefined);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
 describe('Sidebar', () => {
   it('shows the signed-in user with the theme switcher and sign-out', () => {
     render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
@@ -36,6 +43,25 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: 'Change avatar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('never mixes two users when another one signed in in a second tab', async () => {
+    const bob = { id: 'u2', name: 'Bob Kahn', email: 'bob@example.com', image: null };
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json(bob)));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    render(<Sidebar user={user} suggestions={[]} />, { wrapper: TrpcProvider });
+
+    // The tab gets the focus back after the user's data has gone stale.
+    vi.setSystemTime(Date.now() + 60_000);
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+    expect(await screen.findByText('Bob Kahn')).toBeInTheDocument();
+    expect(screen.getByText('bob@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: "Bob Kahn's profile picture" })).toBeInTheDocument();
+    expect(screen.queryByText(user.email)).not.toBeInTheDocument();
   });
 
   it('lists suggestions under the profile card, each with a Follow button', () => {

@@ -1,7 +1,7 @@
 import type { AppRouter } from '@repo/trpc';
 import { TRPCClientError } from '@trpc/client';
 
-import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from './api-messages';
+import { OFFLINE_MESSAGE, OfflineError, SESSION_ENDED_MESSAGE } from './api-messages';
 import { AuthRequestError } from './auth/submit';
 import { UploadImageError } from './photo/upload-image';
 
@@ -27,6 +27,7 @@ export function isClientError(error: unknown): boolean {
 export function requestErrorMessage(error: unknown, fallback: string): string {
   // An upload error already carries a message for the user.
   if (error instanceof UploadImageError) return error.message;
+  if (error instanceof OfflineError) return OFFLINE_MESSAGE;
   if (isUnauthorized(error)) return SESSION_ENDED_MESSAGE;
   if (error instanceof TRPCClientError && statusOf(error) === undefined) return OFFLINE_MESSAGE;
   return fallback;
