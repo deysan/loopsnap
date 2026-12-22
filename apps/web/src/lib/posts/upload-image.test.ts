@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
+
 import { PHOTO_TOO_LARGE_MESSAGE } from './schemas';
-import {
-  SESSION_ENDED_MESSAGE,
-  UPLOAD_FAILED_MESSAGE,
-  UPLOAD_OFFLINE_MESSAGE,
-  UploadImageError,
-  uploadImage,
-} from './upload-image';
+import { UPLOAD_FAILED_MESSAGE, UploadImageError, uploadImage } from './upload-image';
 
 const KEY = '0193b6a0-7c1e-4000-8000-1a2b3c4d5e6f.webp';
 const photo = new File([new Uint8Array([1, 2, 3])], 'photo.png', { type: 'image/png' });
@@ -93,7 +89,7 @@ describe('uploadImage', () => {
   it('says the server could not be reached when the request fails', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const error = await failure();
-    expect(error.message).toBe(UPLOAD_OFFLINE_MESSAGE);
+    expect(error.message).toBe(OFFLINE_MESSAGE);
     expect(error.status).toBeUndefined();
   });
 });
