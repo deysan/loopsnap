@@ -549,6 +549,14 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Claude access**: the human's Claude subscription is enough; `claude -p` and the Agent SDK draw from the plan's limits when signed in with it (checked 2026-12-22, check again when the ticket starts). Where no browser login is possible, use a token from `claude setup-token` in `CLAUDE_CODE_OAUTH_TOKEN`, stored as a secret. Keep `ANTHROPIC_API_KEY` out of that environment (`-p` prefers it and bills the API) and do not use `--bare` (it ignores the subscription). Calls that Loopsnap itself makes for its users need an API key.
 - **Done when**: a PR opened by the App that touches a protected path cannot merge without the human's approval, an ordinary ticket PR by the App still merges by itself, and the agent's environment has no access to the human's GitHub login.
 
+### T-F.5 Gaps left by T-F.2 (follow-up of T-F.2)
+- **When**: the CI race first, as a small fix; the rest before T-F.1 or any parallel agents.
+- **Build**:
+  - CI race: `next typegen` (`web#check-types`) and `next build` write to `.next` at the same time, and `checks` failed once with ENOENT on `.next/types/routes.d.ts`. Make one wait for the other.
+  - Files that run code but have no code owner: `package.json` scripts, `lefthook.yml` and the pnpm config run on the human's Mac after a pull; the ESLint, Vitest, Playwright and Turbo configs decide what `checks` checks. An owner for all of them would make most ticket PRs wait, so propose a `guards` rule that reports changes to them.
+  - Parallel worktrees: `docker-compose.yml` has a fixed project name, and local e2e runs reuse any server on ports 3000 and 4000, so two worktrees share data and servers without a warning.
+- **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, and two worktrees can run the e2e tests at the same time.
+
 ### T-F.1 Ticket driver script
 - **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
 - **Build**: `scripts/factory/run.mjs`: reads `Status:` from `docs/tickets/<id>.md`, runs each step as a separate headless process with a fresh context (`claude -p` or the Claude Agent SDK; the review step in its own process with a review-only prompt and read-only tools), checks that the step wrote its section and moved the status, retries a failed step at most twice, stops on `BLOCKED` and gated states, and writes tokens, cost and wall time per step to the ticket's Metrics.

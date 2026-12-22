@@ -34,6 +34,7 @@ Scripts are in the `package.json` files. This is what they do not tell you:
 - After changing a Drizzle schema, run `pnpm --filter backend db:generate` and read the SQL before committing it.
 - `pnpm test:e2e` needs the database up and migrated (`pnpm --filter backend db:migrate`); it starts the servers or reuses running ones. Acceptance tests run only for shipped tickets, so add the current one with `ACCEPTANCE_TICKETS=T-x.y`; `--grep` alone finds nothing for an unshipped ticket.
 - `pnpm --filter web ui:add <component>` pulls source from shadcn's live registry: review the diff, then run `pnpm format`.
+- The agent works in a Docker sandbox: `scripts/agent/setup.sh` prepares it (tools, identity, database, all tests), `node scripts/agent/probe.mjs` checks its isolation. If the human made no root env file there, load the example values before `pnpm dev`, `db:migrate` or `pnpm test:e2e`: `set -a; . ./.env.example; set +a`.
 - `node scripts/ci/guards.mjs` runs the CI `guards` rules against `origin/main`.
 
 ## How work is done
@@ -61,7 +62,9 @@ Autonomy: **HIGH** (since the Epic 3–4 gate, 2026-12-20). The agent plans, cod
 These always wait for the human's merge (`waiting-for-human-merge`):
 - acceptance scenarios and `· you build` tickets;
 - infra, production and destructive migrations;
-- the factory's own rules: `CLAUDE.md`, `.claude/`, `scripts/hooks/`, `scripts/ci/`, `.github/`. CI runs the guards from the PR's own copy, so such a PR could weaken the checks that judge it.
+- the factory's own rules: `CLAUDE.md`, `.claude/`, `scripts/hooks/`, `scripts/ci/`, `scripts/agent/`, `.github/`. CI runs the guards from the PR's own copy, so such a PR could weaken the checks that judge it. GitHub enforces this for the paths in `.github/CODEOWNERS`: the PR stays blocked until @deysan approves, and a new push drops the approval.
+
+The agent has its own GitHub identity, the App `loopsnap-agent`. The App opens every agent PR, because the human cannot approve a PR from their own account. It cannot push changes to `.github/workflows/`: the human pushes that branch from the agent's patch, then the App opens the PR (not tried yet, see the runbook).
 
 Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the ticket file and in `docs/progress.md`, post it to Slack (`docs/workflow.md → Notify the human in Slack`), then continue with any ticket that does not depend on the blocked one.
 
