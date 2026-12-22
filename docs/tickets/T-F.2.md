@@ -1,9 +1,9 @@
 # T-F.2 — Guard protection and agent identity
 
-Status: in-review
+Status: waiting-for-human-merge
 Lane: full
 Branch: chore/T-F.2-agent-identity (part 1, merged), chore/T-F.2-sandbox (part 2)
-PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1)
+PR: [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2)
 Learning note: docs/learning/T-F.2-agent-identity.md (written in part 2, from the real setup)
 
 ## Roadmap entry
@@ -290,3 +290,13 @@ Verdict: APPROVE
 APPROVE: 0 blocker, 0 major, 1 minor, 3 nit
 
 All four fixed after the review.
+
+## Second review (part 2)
+`/security-review`, 2026-12-22, in a fresh context: 0 high, 0 medium.
+
+Checked: where the JWT and the tokens go, the credential helper's host check, logs, shell injection in `setup.sh`, the probe's own token, CODEOWNERS and the live ruleset. The App cannot bypass the ruleset (`current_user_can_bypass: never`). Not confirmed: that the bypass list is empty, because GitHub does not show it to the App.
+
+Dropped candidates worth remembering: dependencies and tests run as the user that can read the App's key (accepted in ADR 0007), and `foreignHelpers` trusts any command that ends in `github-app.mjs credential` (the probe is a diagnostic, not a boundary).
+
+## Metrics (filled when the ticket closes)
+- Second review: part 1 ran (`/security-review`, 2026-12-22, 0 high, 1 medium, fixed); part 2 ran (`/security-review`, 2026-12-22, 0 findings)
