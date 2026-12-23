@@ -7,10 +7,13 @@
 // every word of the command as a possible target, erring towards "writes". Two kinds of variables are
 // clear enough to follow: one set once to a plain path at the start (`S=/tmp/x; … > $S/log`), and one
 // at the end of a redirect into a known folder outside the working one (`> /tmp/x/$name.log`).
+// A command line that relies on this trusts only the commands it can read (`READERS`, `GIT_READS` and
+// the writers in `analyze`): every word of any other program (`bash -c`, `prettier --write`) counts.
 //
 // Known gaps (CI still catches the result): a `cd` inside a subshell `( … )` stays in effect after
 // it, and `popd` is not followed; commands run from script files are not read, so a sourced file that
-// changes a followed variable goes unnoticed.
+// changes a followed variable goes unnoticed; without a variable or an unclear target, a program that
+// is not modelled (`bash -c "rm …"`, `prettier --write`, `patch`) counts as reading.
 import { isAbsolute, relative, resolve } from 'node:path';
 
 /** @typedef {{ words: string[], redirects: string[] }} SimpleCommand */
@@ -265,11 +268,25 @@ const PREFIXES = new Set([
 const WRITE_ALL = new Set(['rm', 'rmdir', 'unlink', 'shred', 'touch', 'truncate', 'tee', 'mv']);
 const WRITE_LAST = new Set(['cp', 'ln', 'install', 'rsync']);
 const GIT_WRITES = new Set(['checkout', 'restore', 'rm', 'mv', 'apply', 'reset', 'stash', 'clean']);
+// Commands that never write a path they name (redirects are read separately).
+const READERS = new Set(
+  (
+    'cat ls grep egrep fgrep rg head tail wc diff cmp stat file tree echo printf test [ [[ ' +
+    'true false : wait sleep mkdir cd pushd popd pwd set case esac done fi in }'
+  ).split(' '),
+);
+const GIT_READS = new Set(
+  (
+    'add blame branch cat-file commit diff fetch grep log ls-files ls-tree merge-base push ' +
+    'rev-list rev-parse show status'
+  ).split(' '),
+);
+const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'eval']);
 const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 // File writes in inline scripts (`node -e "…"`); grepping for these names is not a write.
 const INTERPRETERS = new Set(['node', 'tsx', 'bun', 'deno', 'python', 'python3', 'ruby']);
 const INLINE_FS_WRITE =
-  /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp|mkdir|cpSync|open)(Sync)?\s*\(/;
+  /\b(writeFile|appendFile|unlink|rm|rmdir|rename|rmtree|copyFile|truncate|cp|mkdir|cpSync|open)(Sync)?\s*\(/;
 
 /** The words after the options, honouring `--`. */
 function operands(args) {
@@ -285,10 +302,22 @@ function operands(args) {
 const isWriteCommand = (name) =>
   WRITE_ALL.has(name) || WRITE_LAST.has(name) || name === 'sed' || name === 'perl';
 
+/** The folder in `-t DIR`, `-rt DIR`, `-tDIR` or `--target-directory[=]DIR` (cp, mv, ln, install). */
+function targetDirectory(args) {
+  for (const [i, arg] of args.entries()) {
+    if (arg === '--') return undefined;
+    const match = /^(?:--target-directory(?:=(.*))?|-[a-zA-Z]*?t(.*))$/.exec(arg);
+    if (match) return match[1] || match[2] || (args[i + 1] ?? '');
+  }
+  return undefined;
+}
+
 /**
- * What one simple command writes.
+ * What one simple command writes. `unread` marks a program this file knows nothing about, and
+ * `loop` the variable of a `for` with its values.
  * @param {string[]} words
- * @returns {{ targets: string[], opaque: boolean, cd?: string, gitDir?: string }}
+ * @returns {{ targets: string[], opaque: boolean, unread?: boolean, cd?: string, gitDir?: string,
+ *   loop?: { name: string, values: string[] } }}
  */
 function analyze(words) {
   let k = 0;
@@ -306,14 +335,24 @@ function analyze(words) {
 
   if (name === 'cd' || name === 'pushd') return { targets: [], opaque: false, cd: args[0] };
   if (name === 'xargs') {
-    return { targets: [], opaque: args.some((arg) => isWriteCommand(arg) || arg === 'git') };
+    return {
+      targets: [],
+      opaque: args.some((arg) => isWriteCommand(arg) || arg === 'git' || SHELLS.has(arg)),
+      unread: !args.some((arg) => READERS.has(arg)),
+    };
   }
   if (name === 'find') {
     const execs = args.flatMap((arg, i) => (/^-(exec|execdir|ok)$/.test(arg) ? [args[i + 1]] : []));
-    const writes = args.includes('-delete') || execs.some((cmd) => isWriteCommand(cmd ?? ''));
+    // `-exec cp {} dir` writes elsewhere than under the roots, so its targets are not clear.
+    const opaque = execs.some((cmd = '') => isWriteCommand(cmd) || SHELLS.has(cmd));
+    const writes = args.includes('-delete') || opaque;
     const firstExpression = args.findIndex((arg) => /^[-(!]/.test(arg));
     const roots = firstExpression === -1 ? args : args.slice(0, firstExpression);
-    return { targets: writes ? (roots.length ? roots : ['.']) : [], opaque: false };
+    return {
+      targets: writes ? (roots.length ? roots : ['.']) : [],
+      opaque,
+      unread: execs.some((cmd = '') => !READERS.has(cmd)) || args.some((arg) => /^-f/.test(arg)),
+    };
   }
   if (name === 'git') {
     let j = 0;
@@ -332,18 +371,25 @@ function analyze(words) {
       (sub === 'reset' && !rest.some((arg) => /^--(hard|merge|keep)$/.test(arg)));
     return {
       targets: GIT_WRITES.has(sub) && !indexOnly ? operands(rest) : [],
-      opaque: false,
+      opaque: sub === 'apply', // the paths are inside the patch
+      unread: !GIT_WRITES.has(sub) && !GIT_READS.has(sub),
       gitDir,
     };
   }
   if (INTERPRETERS.has(name)) {
-    return { targets: [], opaque: args.some((arg) => INLINE_FS_WRITE.test(arg)) };
+    return { targets: [], opaque: args.some((arg) => INLINE_FS_WRITE.test(arg)), unread: true };
   }
-  if (WRITE_ALL.has(name)) return { targets: operands(args), opaque: false };
+  if (name === 'rsync') {
+    const all = args.includes('--remove-source-files');
+    return { targets: operands(args).slice(all ? 0 : -1), opaque: false };
+  }
+  if (WRITE_ALL.has(name)) {
+    const folder = name === 'mv' ? targetDirectory(args) : undefined;
+    return { targets: [...operands(args), ...(folder ? [folder] : [])], opaque: false };
+  }
   if (WRITE_LAST.has(name)) {
-    const targetDir = args.findIndex((arg) => arg === '-t' || arg === '--target-directory');
-    if (targetDir !== -1) return { targets: [args[targetDir + 1] ?? ''], opaque: false };
-    return { targets: operands(args).slice(-1), opaque: false };
+    const folder = targetDirectory(args);
+    return { targets: folder === undefined ? operands(args).slice(-1) : [folder], opaque: false };
   }
   if (name === 'dd') {
     return {
@@ -357,7 +403,14 @@ function analyze(words) {
   ) {
     return { targets: operands(args), opaque: false };
   }
-  return { targets: [], opaque: false };
+  if (name === 'for') {
+    return { targets: [], opaque: false, loop: { name: args[0] ?? '', values: args.slice(2) } };
+  }
+  return {
+    targets: [],
+    opaque: false,
+    unread: !(name === '' || name === 'sed' || READERS.has(name)),
+  };
 }
 
 const ASSIGNMENT = /(?:^|[;\n])[ \t]*([A-Za-z_]\w*)=(["']?)([\w./@+-]+)\2(?=[ \t]*(?:[;\n]|$))/g;
@@ -386,11 +439,13 @@ const withoutMarks = (text) => text.replaceAll(FOLLOWED, '');
  *   compound commands);
  * - the value is one plain word, so it cannot split or expand further;
  * - the shell does not set the name by itself;
+ * - no `eval` or `export $(…)` could set it from text we cannot see;
  * - the name appears nowhere else except as `$S` or `${S}` (no `read S`, `for S in`, `S+=`, `${S:=…}`).
  * Every other variable stays in the text and counts as unknown. Each value gets the `FOLLOWED` mark.
  * @param {string} text
  */
 function expandKnownVariables(text) {
+  if (/\beval\b|\b(export|declare|typeset|readonly|local)\b[^\n;]*[$`]\(?/.test(text)) return text;
   let result = text;
   for (const match of text.matchAll(ASSIGNMENT)) {
     const [assignment, name, , value] = match;
@@ -406,6 +461,40 @@ function expandKnownVariables(text) {
   }
   return result;
 }
+
+/** Every part of the words that could be a path, for when the real targets cannot be known. */
+function possiblePaths(words) {
+  // A glob in the first segment (`*`, or `[w]` from inline code) would stand for the whole working
+  // folder, so it is skipped here; as an explicit operand (`rm -rf *`) it still counts.
+  return words
+    .flatMap((w) => w.split(/[\s;&|<>()'"`=,]+/))
+    .filter((w) => w && !w.startsWith('-') && !/^[^/]*[*?[]/.test(w))
+    .flatMap((piece) => expandBraces(piece));
+}
+
+/**
+ * The words a program we cannot read may get, with the values of `for` variables put in, or null
+ * when they contain another variable.
+ * @param {string[]} words
+ * @param {Map<string, string[]>} loops
+ */
+function visibleWords(words, loops) {
+  const result = [...words];
+  for (const word of words) {
+    if (!isDynamic(word)) continue;
+    const rest = word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (use, braced, plain) => {
+      const values = loops.get(braced ?? plain);
+      if (!values?.length || values.some(isDynamic)) return use;
+      result.push(...values);
+      return '';
+    });
+    if (isDynamic(rest)) return null;
+  }
+  return result;
+}
+
+// More folders than an honest command visits; also keeps the time and memory of the hook bounded.
+const MAX_FOLDERS = 64;
 
 const resolveFrom = (base, path) => (isAbsolute(path) ? path : resolve(base, path));
 const isDynamic = (word) => /[$`]/.test(word);
@@ -438,12 +527,25 @@ export function writeTargets(command, cwd) {
   const text = expandKnownVariables(command);
   // With a `..` anywhere, a variable could lead out of the folder in front of it.
   const canClimb = hasParentSegment(withoutMarks(text));
+  // Whether some target is clear only because a variable was followed. Then the words of programs
+  // we cannot read count too, as they do when the target is not clear.
+  let relies = false;
+  const unread = [];
+  let unreadOpaque = false;
+  /** @type {Map<string, string[]>} */
+  const loops = new Map();
 
   for (const parsed of parseShell(text)) {
     const words = parsed.words.map(withoutMarks);
     const result = analyze(words);
     const followed = [...parsed.words, ...parsed.redirects].some((word) => word.includes(FOLLOWED));
     const from = followed ? [...visited] : bases;
+    const followedPaths = new Set(
+      [...parsed.words, ...parsed.redirects]
+        .filter((word) => word.includes(FOLLOWED))
+        .flatMap((word) => [word, word.replace(/^-[^=]*=/, '')])
+        .map(withoutMarks),
+    );
     const gitFrom = result.gitDir ? from.map((base) => resolveFrom(base, result.gitDir)) : from;
     const own = [
       ...result.targets.map((path) => ({ path, folders: gitFrom, redirect: false })),
@@ -456,6 +558,7 @@ export function writeTargets(command, cwd) {
     for (const { path, folders, redirect } of own) {
       // An empty word (`sed -i ''`) is not a path; it would resolve to the working folder.
       if (!path) continue;
+      relies ||= followedPaths.has(path);
       if (isDynamic(path)) {
         // Its static start still names where it writes: `> e2e/acceptance/$n.md`.
         const prefix = path.slice(0, path.search(/[$`]/));
@@ -464,6 +567,7 @@ export function writeTargets(command, cwd) {
         // does not contain the working folder. Any other variable could point anywhere.
         const known = redirect && isAbsolute(folder) && !isWithin(cwd, folder) && !canClimb;
         opaque ||= !known;
+        relies ||= known;
         if (folder) targets.push(...folders.map((base) => resolveFrom(base, folder)));
       } else {
         const paths = expandBraces(path);
@@ -471,23 +575,29 @@ export function writeTargets(command, cwd) {
       }
     }
     opaque ||= result.opaque;
+    if (result.loop) {
+      const { name, values } = result.loop;
+      loops.set(name, [...(loops.get(name) ?? []), ...values]);
+    }
+    if (result.unread) {
+      const visible = visibleWords(words, loops);
+      unreadOpaque ||= visible === null || words.includes('xargs');
+      for (const base of visited) {
+        unread.push(...possiblePaths(visible ?? []).map((each) => resolveFrom(base, each)));
+      }
+    }
     if (result.cd === undefined) {
-      // Every word that could be a path, for when the real targets cannot be known. A glob in the
-      // first segment (`*`, or `[w]` from inline code) would stand for the whole working folder,
-      // so it is skipped here; as an explicit operand (`rm -rf *`) it still counts.
-      const pieces = words
-        .flatMap((w) => w.split(/[\s;&|<>()'"`=,]+/))
-        .filter((w) => w && !w.startsWith('-') && !/^[^/]*[*?[]/.test(w))
-        .flatMap((piece) => expandBraces(piece));
+      const pieces = possiblePaths(words);
       fallback.push(...from.flatMap((base) => pieces.map((each) => resolveFrom(base, each))));
     } else if (result.cd && !isDynamic(result.cd) && !result.cd.startsWith('~')) {
       const moved = from.map((base) => resolveFrom(base, result.cd));
       bases = [...new Set(followed ? [...bases, ...moved] : moved)];
       for (const base of bases) visited.add(base);
+      if (visited.size > MAX_FOLDERS) return [cwd];
     }
   }
   // The working folders themselves are never fallback targets: `cd <root> && … | xargs rm`.
-  return opaque
-    ? [...targets, ...fallback.filter((path) => path !== cwd && path !== bases[0])]
-    : targets;
+  const notFolders = (paths) => paths.filter((path) => path !== cwd && path !== bases[0]);
+  if (opaque || (relies && unreadOpaque)) return [...targets, ...notFolders(fallback)];
+  return relies ? [...targets, ...notFolders(unread)] : targets;
 }

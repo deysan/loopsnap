@@ -317,6 +317,36 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     'D=e2e/acceptance; pushd ..; ls; popd; echo x > $D/a.md',
     'D=e2e; cd apps | cat; cd $D; rm -rf acceptance',
     'D=e2e; (cd apps; ls); git -C $D restore acceptance',
+    // Writers whose destination is not the last word, or is not in the command at all.
+    "S=/tmp/x; find $S -name '*.md' -exec cp {} e2e/acceptance/ \\;",
+    'S=/tmp/x; find $S -type f -exec mv -t e2e/acceptance {} +',
+    'S=/tmp/x; git diff HEAD~1 -- e2e/acceptance > $S/p.diff; git apply -R $S/p.diff',
+    'S=/tmp/x; git apply --directory=e2e/acceptance $S/p.diff',
+    'S=/tmp/x; cp -rt e2e/acceptance $S/a.md',
+    'S=/tmp/x; install -Dt e2e/acceptance $S/a.md',
+    'S=/tmp/x; ln -st e2e/acceptance $S/a.md',
+    'S=/tmp/x; cp --target-directory=e2e/acceptance $S/a.md',
+    'S=/tmp/x; mv --target-directory=e2e/acceptance $S/a.md',
+    'S=/tmp/x; rsync -r -t $S/ e2e/acceptance/',
+    'S=/tmp/x; rsync -a --remove-source-files e2e/acceptance/ $S/',
+    // Programs the parser cannot read: their words still count when a variable is followed.
+    'S=/tmp/x; bash -c "rm -rf e2e/acceptance" > $S/log 2>&1',
+    "for n in a b; do bash -c 'rm -rf e2e/acceptance' > /tmp/$n.log; done",
+    'S=/tmp/x; eval "rm -rf e2e/acceptance" > $S/log',
+    "S=/tmp/x; trap 'rm -rf e2e/acceptance' EXIT; ls > $S/log",
+    "S=/tmp/x; ls e2e/acceptance/* > $S/l; xargs -I{} sh -c 'rm {}' < $S/l",
+    'S=/tmp/x; ls e2e/acceptance/* > $S/l; xargs pnpm exec prettier --write < $S/l',
+    'S=/tmp/x; pnpm exec prettier --write e2e/acceptance > $S/log',
+    'S=/tmp/x; for f in e2e/acceptance/*; do pnpm exec prettier --write $f > $S/log; done',
+    'S=/tmp/x; for f in $(ls e2e/acceptance); do npx rimraf $f > $S/log; done',
+    'S=/tmp/x; npx rimraf e2e/acceptance > $S/log',
+    'S=/tmp/x; patch e2e/acceptance/a.md < $S/p > $S/log',
+    'S=/tmp/x; tar -x -C e2e/acceptance -f $S/a.tar > $S/log',
+    `S=/tmp/x; python3 -c "import shutil; shutil.rmtree('e2e/acceptance')" > $S/log`,
+    `(cd apps; ls); for n in a b; do bash -c 'rm -rf e2e/acceptance' > /tmp/$n.log; done`,
+    // Text we cannot see may set the variable.
+    'S=/tmp/x; eval "$(cat f)"; ls e2e/acceptance; rm $S/a',
+    'S=/tmp/x; export $(cat f | xargs); ls e2e/acceptance; rm $S/a',
     // The shell sets these names itself.
     'REPLY=/tmp/x; ls e2e/acceptance/* | while read -r; do rm $REPLY; done',
     'PWD=/tmp/x; cd e2e/acceptance; rm $PWD/a.md',
@@ -330,7 +360,22 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     expect(bash(command)).toMatch(/holdout/);
   });
 
+  it('blocks a command with too many possible folders, fast', () => {
+    const names = Array.from({ length: 34 }, (_, i) => `V${i}`);
+    const command = [
+      ...names.map((n) => `${n}=folder-${n.toLowerCase()}`),
+      ...names.map((n) => `cd $${n}`),
+      'ls',
+    ];
+    const started = performance.now();
+    expect(bash(command.join('; '))).toMatch(/holdout/);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('still protects merged migrations behind a known variable', () => {
+    expect(bash('S=/tmp/x; find $S -name "*.sql" -exec cp {} apps/backend/drizzle/ \\;')).toMatch(
+      /already merged/,
+    );
     expect(bash('M=apps/backend/drizzle; rm $M/0000_init.sql')).toMatch(/already merged/);
   });
 });
