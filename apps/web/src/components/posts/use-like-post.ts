@@ -12,7 +12,8 @@ export function useLikePost(postId: string): { toggleLike: () => void } {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const feed = trpc.posts.findAll.queryKey();
-  // Toggling twice gives the same post, so this both applies a click and undoes it.
+  // Toggling twice gives the same post, so this both applies a click and undoes it, as long as no
+  // feed request has replaced the post in between.
   const flipLike = () =>
     queryClient.setQueryData(feed, (posts) =>
       posts?.map((post) =>
@@ -32,6 +33,7 @@ export function useLikePost(postId: string): { toggleLike: () => void } {
         flipLike();
       },
       onSettled: () => {
+        // The settling like still counts itself, so 1 means that no other like is in flight.
         if (queryClient.isMutating({ mutationKey: trpc.posts.likePost.mutationKey() }) === 1) {
           void queryClient.invalidateQueries({ queryKey: feed });
         }
