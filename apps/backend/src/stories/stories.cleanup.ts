@@ -55,7 +55,8 @@ export class StoriesCleanup {
 
       await tx.delete(upload).where(eq(upload.key, image));
       // Last, before the commit: a failure here brings the rows back for the next run, while a
-      // failure after the commit would leave a file that nothing points to.
+      // failure after the commit would leave a file that nothing points to. Accepted: if the commit
+      // itself fails, the photo can be used again until the next run, without its file.
       await this.storage.delete(image);
     });
   }
