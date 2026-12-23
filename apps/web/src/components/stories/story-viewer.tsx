@@ -46,7 +46,7 @@ export function StoryViewer({ author, stories, title, openLabel, children }: Sto
         showCloseButton={false}
         // Not the first button: Enter would close the viewer that Enter has just opened.
         initialFocus={slideshow}
-        className="h-[90dvh] grid-rows-1 bg-black p-3 text-white sm:max-w-md"
+        className="h-[90dvh] grid-rows-1 bg-black p-0 text-white sm:max-w-md"
       >
         {/* Mounted at every opening, so it always starts with the first story. */}
         <Slideshow ref={slideshow} author={author} stories={stories} />
@@ -60,13 +60,14 @@ type SlideshowProps = Pick<StoryViewerProps, 'author' | 'stories'> & { ref: Ref<
 function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
   // A refetch while the viewer is open must not move the user to another photo.
   const [stories] = useState(latest);
-  const [isHeld, setIsHeld] = useState(false);
+  // The mouse or the fingers on the photo; lifting one of two fingers does not end the pause.
+  const [pointers, setPointers] = useState<number[]>([]);
   // The last photo that has loaded or failed.
   const [settled, setSettled] = useState<{ id: string; hasFailed: boolean }>();
   const { index, progress, next, previous } = useSlideshow({
     count: stories.length,
     // The time of a story starts when its photo is there.
-    isPaused: (current) => isHeld || settled?.id !== stories[current]?.id,
+    isPaused: (current) => pointers.length > 0 || settled?.id !== stories[current]?.id,
   });
   const story = stories[index];
   if (!story) return null;
@@ -83,7 +84,8 @@ function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
       ref={ref}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="flex min-h-0 min-w-0 flex-col gap-3 outline-none"
+      // The padding is here, not on the dialog, so that a click on the edge keeps the focus inside.
+      className="flex min-h-0 min-w-0 flex-col gap-3 p-3 outline-none"
     >
       <div className="flex gap-1">
         {stories.map(({ id }, position) => (
@@ -120,8 +122,10 @@ function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
         */}
         <div
           data-testid="story-photo"
-          onPointerEnter={() => setIsHeld(true)}
-          onPointerLeave={() => setIsHeld(false)}
+          onPointerEnter={({ pointerId }) => setPointers((ids) => [...ids, pointerId])}
+          onPointerLeave={({ pointerId }) =>
+            setPointers((ids) => ids.filter((id) => id !== pointerId))
+          }
           className="absolute inset-0 touch-none select-none"
         >
           {settled?.id === story.id && settled.hasFailed ? (

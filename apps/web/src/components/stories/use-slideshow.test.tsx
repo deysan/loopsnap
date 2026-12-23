@@ -72,9 +72,10 @@ describe('useSlideshow', () => {
   });
 
   it('goes from the last slide to the first, but not back from the first', () => {
-    const { result } = start(2, true);
+    const { result } = start(2);
+    pass(1_000);
     act(() => result.current.previous());
-    expect(result.current.index).toBe(0);
+    expect(result.current).toMatchObject({ index: 0, progress: 20 });
     act(() => result.current.next());
     act(() => result.current.next());
     expect(result.current.index).toBe(0);

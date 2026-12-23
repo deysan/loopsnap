@@ -23,7 +23,7 @@ function reducer(state: State, { type, count }: Action): State {
     case 'next':
       return next;
     case 'previous':
-      return { index: Math.max(0, state.index - 1), elapsed: 0 };
+      return state.index === 0 ? state : { index: state.index - 1, elapsed: 0 };
   }
 }
 

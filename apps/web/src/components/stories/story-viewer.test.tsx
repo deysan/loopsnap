@@ -8,6 +8,7 @@ import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { makeStory, makeStoryGroup } from '@/test/stories';
 import { addressOf, trpcData } from '@/test/trpc';
 
+import { StoryViewer } from './story-viewer';
 import { SLIDE_MS, TICK_MS } from './use-slideshow';
 
 const ada = {
@@ -185,6 +186,42 @@ describe('StoryViewer', () => {
     expect(bars()).toEqual([80, 0, 0]);
     pass(1_000);
     expectStory(1);
+  });
+
+  it('waits until the last of two fingers is lifted', async () => {
+    const { user } = await openGrace();
+    await loadPhoto();
+    await user.pointer([
+      { keys: '[TouchA>]', target: photoArea() },
+      { keys: '[TouchB>]', target: photoArea() },
+      { keys: '[/TouchA]', target: photoArea() },
+    ]);
+    pass(SLIDE_MS * 2);
+    expect(bars()).toEqual([0, 0, 0]);
+    await user.pointer({ keys: '[/TouchB]', target: photoArea() });
+    pass(SLIDE_MS);
+    expectStory(1);
+  });
+
+  it('keeps the stories it was opened with when the list changes', async () => {
+    const viewer = (stories: StoryGroup['stories']) => (
+      <StoryViewer
+        author={{ name: grace.username, image: null }}
+        stories={stories}
+        title="Grace's story"
+        openLabel="Open"
+      >
+        Grace
+      </StoryViewer>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(viewer(grace.stories));
+    await user.click(openButton('Open'));
+    await screen.findByRole('dialog');
+    // The first story has expired.
+    rerender(viewer(grace.stories.slice(1)));
+    expectStory(0);
+    expect(bars()).toHaveLength(3);
   });
 
   it('waits while the mouse is on the photo, and goes on when it leaves', async () => {
