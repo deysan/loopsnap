@@ -336,6 +336,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 071 Post Modal - Part 1, 072 Part 2, 073 Post Modal Comments, 074 Post Modal Likes & Cleanup
 - **Reference**: `components/users/post-modal.tsx`
 - **Learn**: keeping the feed cache and the modal in sync after likes and comments.
+- **Follow-up of T-8.2** (review findings 1 and 2): `useLikePost` undoes a failed like by flipping the cached post again. If the feed was read again while the like was pending, the flip lands on new data, and the heart stays wrong until the next successful read. Compute the heart when rendering instead (the server's state plus the pending likes, `useMutationState`), for the feed and the modal together, with a test that refreshes the feed while a like is pending. Also tell the user when a like fails: today the heart only goes back.
 
 ### T-11.6 Profile routing and edit profile
 - **Lessons**: 075 Profile Routing, 076 Edit Profile
