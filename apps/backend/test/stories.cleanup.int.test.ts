@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { BadRequestException, Logger } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Database } from '../src/database/database.tokens.js';
+import * as schema from '../src/database/schema.js';
+import { post, story, upload, user } from '../src/database/schema.js';
+import { PostsService } from '../src/posts/posts.service.js';
+import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
+import { StoriesCleanup } from '../src/stories/stories.cleanup.js';
+import { StoriesService } from '../src/stories/stories.service.js';
+import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
+
+// StoriesCleanup against PostgreSQL and real files, with a clock the test moves. A database of its
+// own: the cleanup covers the stories of all users.
+
+const HOUR = 60 * 60 * 1000;
+const START = new Date('2026-12-23T10:00:00.000Z').getTime();
+
+let database: FreshDatabase;
+let pool: Pool;
+let db: Database;
+let dir: string;
+let storage: LocalStorageProvider;
+let stories: StoriesService;
+let cleanup: StoriesCleanup;
+let ada: string;
+
+/** Only the date: the database driver needs its real timers. */
+const setClock = (now: number) => vi.useFakeTimers({ toFake: ['Date'], now });
+
+const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+beforeAll(async () => {
+  database = await createFreshDatabase();
+  pool = new Pool({ connectionString: database.url });
+  db = drizzle(pool, { schema });
+});
+
+beforeEach(async () => {
+  setClock(START);
+  logged.mockClear();
+  dir = await mkdtemp(join(tmpdir(), 'loopsnap-cleanup-'));
+  storage = new LocalStorageProvider(dir);
+  stories = new StoriesService(db, storage);
+  cleanup = new StoriesCleanup(db, storage);
+  ada = randomUUID();
+  await db.insert(user).values({ id: ada, name: 'Ada', email: `ada+${ada}@example.com` });
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await db.delete(user);
+  await rm(dir, { recursive: true, force: true });
+});
+
+afterAll(async () => {
+  await pool.end();
+  await database.drop();
+});
+
+async function uploadPhoto(name: string): Promise<string> {
+  const key = `${name}.webp`;
+  await storage.save(key, Buffer.from(name));
+  await db.insert(upload).values({ key, userId: ada });
+  return key;
+}
+
+const storedStories = async () => (await db.select().from(story)).map(({ image }) => image);
+const storedUploads = async () => (await db.select().from(upload)).map(({ key }) => key).sort();
+const files = async () => (await readdir(dir)).sort();
+
+describe('StoriesCleanup.deleteExpired', () => {
+  it('deletes expired stories, and only the files that nothing else uses', async () => {
+    const [own, shared, posted, picture] = [
+      await uploadPhoto('own'),
+      await uploadPhoto('shared'),
+      await uploadPhoto('posted'),
+      await uploadPhoto('picture'),
+    ];
+    for (const image of [own, shared, posted, picture]) await stories.create(ada, { image });
+    await db.insert(post).values({ userId: ada, image: posted, caption: 'Hi' });
+    await db.update(user).set({ image: picture }).where(eq(user.id, ada));
+    setClock(START + 12 * HOUR);
+    await stories.create(ada, { image: shared });
+
+    setClock(START + 24 * HOUR - 1);
+    await cleanup.deleteExpired();
+    expect(await storedStories()).toHaveLength(5);
+    expect(await files()).toHaveLength(4);
+
+    setClock(START + 24 * HOUR);
+    // Twice: the second run finds nothing to do.
+    for (let run = 0; run < 2; run += 1) {
+      await cleanup.deleteExpired();
+      expect(await storedStories()).toEqual([shared]);
+      expect(await files()).toEqual([picture, posted, shared]);
+      expect(await storedUploads()).toEqual([picture, posted, shared]);
+    }
+
+    setClock(START + 36 * HOUR);
+    await cleanup.deleteExpired();
+    expect(await storedStories()).toEqual([]);
+    expect(await files()).toEqual([picture, posted]);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new story with a photo that was cleaned up', async () => {
+    const image = await uploadPhoto('gone');
+    await stories.create(ada, { image });
+    setClock(START + 24 * HOUR);
+    await cleanup.deleteExpired();
+
+    await expect(stories.create(ada, { image })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('logs a file it cannot delete, goes on with the others and tries again next time', async () => {
+    const stuck = await uploadPhoto('a-stuck');
+    const next = await uploadPhoto('b-next');
+    for (const image of [stuck, next]) await stories.create(ada, { image });
+    setClock(START + 24 * HOUR);
+    const remove = storage.delete.bind(storage);
+    const failing = vi
+      .spyOn(storage, 'delete')
+      .mockImplementation((key) =>
+        key === stuck ? Promise.reject(new Error('EIO')) : remove(key),
+      );
+
+    await cleanup.deleteExpired();
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain(stuck);
+    expect(await storedStories()).toEqual([stuck]);
+    expect(await storedUploads()).toEqual([stuck]);
+    expect(await files()).toEqual([stuck]);
+
+    failing.mockRestore();
+    await cleanup.deleteExpired();
+    expect(await storedStories()).toEqual([]);
+    expect(await files()).toEqual([]);
+  });
+
+  it('makes a post with the same photo wait, then refuses it', async () => {
+    const image = await uploadPhoto('raced');
+    await stories.create(ada, { image });
+    setClock(START + 24 * HOUR);
+    const posts = new PostsService(db, storage);
+    const remove = storage.delete.bind(storage);
+    let answered = false;
+    let creating: Promise<unknown> | undefined;
+    // The post arrives while the cleanup holds the photo and is about to delete the file.
+    vi.spyOn(storage, 'delete').mockImplementation(async (key) => {
+      creating = posts
+        .create({ id: ada, name: 'Ada', image: null }, { image, caption: 'Hi' })
+        .catch((error: unknown) => error)
+        .finally(() => (answered = true));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(answered).toBe(false);
+      await remove(key);
+    });
+
+    await cleanup.deleteExpired();
+
+    expect(logged).not.toHaveBeenCalled();
+    await expect(creating).resolves.toBeInstanceOf(BadRequestException);
+    await expect(db.select().from(post)).resolves.toEqual([]);
+    expect(await files()).toEqual([]);
+  });
+
+  it('waits for a use of the photo that is being stored, then keeps the file', async () => {
+    const image = await uploadPhoto('kept');
+    await stories.create(ada, { image });
+    setClock(START + 24 * HOUR);
+
+    const other = await pool.connect();
+    try {
+      // What `posts.create` does, stopped before its commit.
+      await other.query('begin');
+      await other.query('select key from upload where key = $1 for key share', [image]);
+      await other.query(`insert into post (user_id, image, caption) values ($1, $2, 'Hi')`, [
+        ada,
+        image,
+      ]);
+      const running = cleanup.deleteExpired();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await storedStories()).toEqual([image]);
+      await other.query('commit');
+      await running;
+    } finally {
+      other.release();
+    }
+
+    expect(await storedStories()).toEqual([]);
+    expect(await files()).toEqual([image]);
+    expect(await storedUploads()).toEqual([image]);
+  });
+});
