@@ -94,6 +94,7 @@ Most of these are enforced by `.claude/settings.json` (deny rules) and `scripts/
 - Never read or write `.env` files (`.env.example` is fine): secrets are the human's job. The hook reads the command text, so a shell command that only mentions the name is blocked too; write such text with Edit or Write.
 - `e2e/acceptance/**` changes only on a `test/*` branch through `write-acceptance`, because the agent that builds an epic must not edit its own exam. Reading and running the scenarios is fine.
 - Never edit a migration that is on `main`: it may already have run somewhere. Generate a new one.
+- In shell commands that also name a protected path, write log paths in full (`> /tmp/x/test.log`), not through a variable: the hook cannot follow variables and blocks the command. If it still blocks a harmless command, split it.
 - Never push to `main`: it changes only through a PR with green `checks`, `guards` and `pr-title`.
 - Never discard uncommitted work (`git reset --hard`, `git restore`, `git checkout -- …`, `git clean`, `git stash drop`): the human codes in the same checkout, and it cannot be undone.
 - Never commit `minimumReleaseAgeExclude`: pin an older version or wait a day.
