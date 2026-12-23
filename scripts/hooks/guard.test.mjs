@@ -274,6 +274,7 @@ echo "acceptance diff: [$(git diff --name-only origin/main...HEAD -- e2e/accepta
       `S=/tmp/pad; cd $S/fresh/repo
 HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     ],
+    ['relative logs after a cd to a variable', 'S=/tmp/pad; cd $S; ls e2e/acceptance > list.txt'],
     ['a quoted value and braces', 'S="/tmp/pad"\nls e2e/acceptance > "${S}/list.txt"'],
   ])('allows %s', (_name, command) => {
     expect(bash(command)).toBeNull();
@@ -297,6 +298,29 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     'S=/tmp/pad ls e2e/acceptance > $S/list',
     'S="/tmp/pad e2e/acceptance"; rm -r $S',
     'S=/tmp/pad; rm $SX/a.md e2e/acceptance/a.md',
+    // A `cd` to a variable may fail, or run in a subshell or a pipe: the old folder counts too.
+    'S=/tmp/x; (cd $S; ls); rm -rf e2e/acceptance',
+    'S=/tmp/x; cd $S || true; rm -rf e2e/acceptance',
+    'S=/tmp/x; N=$(cd $S; ls); rm -rf e2e/acceptance',
+    'S=/tmp/x; N="$(cd $S; ls)"; rm -rf e2e/acceptance',
+    'S=/tmp/x; cd $S | cat; rm -rf e2e/acceptance',
+    'S=/tmp/x; pushd $S; ls; popd; rm -rf e2e/acceptance',
+    'S=/tmp/x; cd $S; rm -rf e2e',
+    'S=/tmp/x; cd $S; echo x > e2e/acceptance/a.md',
+    'S=/tmp/x; cd $S; git restore e2e/acceptance',
+    'S=/tmp/x; cd $S; ls e2e/acceptance | xargs rm',
+    'S=/tmp/x; T=/tmp/y; cd $S; cd $T; rm -rf e2e',
+    'S=/tmp/x; (cd $S); cd e2e; rm -rf acceptance',
+    'D=e2e; (cd $D; ls); ls e2e | xargs rm -rf',
+    // Even a literal `cd` may not have moved the shell.
+    'D=e2e; (cd apps; ls); rm -rf $D',
+    'D=e2e/acceptance; pushd ..; ls; popd; echo x > $D/a.md',
+    'D=e2e; cd apps | cat; cd $D; rm -rf acceptance',
+    'D=e2e; (cd apps; ls); git -C $D restore acceptance',
+    // The shell sets these names itself.
+    'REPLY=/tmp/x; ls e2e/acceptance/* | while read -r; do rm $REPLY; done',
+    'PWD=/tmp/x; cd e2e/acceptance; rm $PWD/a.md',
+    'OLDPWD=/tmp/x; ls e2e/acceptance; cd /; rm $OLDPWD/a.md',
     // The end of the path is unknown: only a redirect into a folder elsewhere is clear.
     'for f in "a e2e/acceptance/a.md"; do rm /tmp/$f; done',
     'for f in ../repo/e2e/acceptance/a.md; do echo x > /tmp/$f; done',

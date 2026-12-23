@@ -363,6 +363,21 @@ function analyze(words) {
 const ASSIGNMENT = /(?:^|[;\n])[ \t]*([A-Za-z_]\w*)=(["']?)([\w./@+-]+)\2(?=[ \t]*(?:[;\n]|$))/g;
 const COMPOUND = /\b(if|then|else|elif|for|while|until|do|case|select|function)\b/;
 
+// Names the shell itself changes, without an assignment in the text (`read` sets REPLY, `cd` sets PWD).
+const SHELL_NAMES = new Set(
+  (
+    '_ REPLY PWD OLDPWD OPTARG OPTIND OPTERR MAPFILE COPROC DIRSTACK PIPESTATUS FUNCNAME LINENO ' +
+    'RANDOM SRANDOM SECONDS EPOCHSECONDS EPOCHREALTIME HISTCMD GROUPS UID EUID PPID SHLVL ' +
+    'SHELLOPTS HOSTNAME HOSTTYPE MACHTYPE OSTYPE COLUMNS LINES IFS'
+  ).split(' '),
+);
+const isShellName = (name) => SHELL_NAMES.has(name) || /^(BASH|COMP_|READLINE_)/.test(name);
+
+// Put in front of every value that replaced a variable, so that `cd $S` can be told from `cd /tmp/x`.
+// A private-use character: it has no meaning in a shell and does not occur in commands.
+const FOLLOWED = '\uE000';
+const withoutMarks = (text) => text.replaceAll(FOLLOWED, '');
+
 /**
  * Replaces variables whose value is certain: `S=/tmp/x; ls > $S/log` → `S=/tmp/x; ls > /tmp/x/log`.
  *
@@ -370,8 +385,9 @@ const COMPOUND = /\b(if|then|else|elif|for|while|until|do|case|select|function)\
  * - only simple commands separated by `;` or newlines come before it (no `&&`, quotes, subshells or
  *   compound commands);
  * - the value is one plain word, so it cannot split or expand further;
+ * - the shell does not set the name by itself;
  * - the name appears nowhere else except as `$S` or `${S}` (no `read S`, `for S in`, `S+=`, `${S:=…}`).
- * Every other variable stays in the text and counts as unknown.
+ * Every other variable stays in the text and counts as unknown. Each value gets the `FOLLOWED` mark.
  * @param {string} text
  */
 function expandKnownVariables(text) {
@@ -380,12 +396,13 @@ function expandKnownVariables(text) {
     const [assignment, name, , value] = match;
     const before = text.slice(0, match.index);
     if (!/^[\w\s./;=@+:,$-]*$/.test(before) || COMPOUND.test(before)) continue;
+    if (isShellName(name)) continue;
     const uses = new RegExp(`\\$${name}(?!\\w)|\\$\\{${name}\\}`, 'g');
     const mentions = text.replace(uses, ' ').match(new RegExp(`\\b${name}\\b`, 'g'));
     if (mentions?.length !== 1) continue;
     // Earlier replacements may have moved the assignment, but there is only one with this name.
     const end = result.indexOf(assignment) + assignment.length;
-    result = result.slice(0, end) + result.slice(end).replace(uses, () => value);
+    result = result.slice(0, end) + result.slice(end).replace(uses, () => FOLLOWED + value);
   }
   return result;
 }
@@ -411,17 +428,32 @@ export function writeTargets(command, cwd) {
   const targets = [];
   const fallback = [];
   let opaque = false;
-  let base = cwd;
+  // The folders the shell may be in. A literal `cd` moves them. A `cd` to a followed variable only adds
+  // its folder: it may fail, or run in a subshell or a pipe, and then the shell stays where it was.
+  // The first one is where the shell is if no such `cd` counts.
+  let bases = [cwd];
+  // Every folder so far. A command with a followed variable is checked against all of them, because
+  // even a literal `cd` may not have moved the shell: `D=e2e; (cd apps; ls); rm -rf $D`.
+  const visited = new Set(bases);
   const text = expandKnownVariables(command);
   // With a `..` anywhere, a variable could lead out of the folder in front of it.
-  const canClimb = hasParentSegment(text);
+  const canClimb = hasParentSegment(withoutMarks(text));
 
-  for (const { words, redirects } of parseShell(text)) {
+  for (const parsed of parseShell(text)) {
+    const words = parsed.words.map(withoutMarks);
     const result = analyze(words);
-    const gitBase = result.gitDir ? resolveFrom(base, result.gitDir) : base;
-    const own = [...result.targets.map((path) => ({ path, from: gitBase }))];
-    own.push(...redirects.map((path) => ({ path, from: base, redirect: true })));
-    for (const { path, from, redirect } of own) {
+    const followed = [...parsed.words, ...parsed.redirects].some((word) => word.includes(FOLLOWED));
+    const from = followed ? [...visited] : bases;
+    const gitFrom = result.gitDir ? from.map((base) => resolveFrom(base, result.gitDir)) : from;
+    const own = [
+      ...result.targets.map((path) => ({ path, folders: gitFrom, redirect: false })),
+      ...parsed.redirects.map((path) => ({
+        path: withoutMarks(path),
+        folders: from,
+        redirect: true,
+      })),
+    ];
+    for (const { path, folders, redirect } of own) {
       // An empty word (`sed -i ''`) is not a path; it would resolve to the working folder.
       if (!path) continue;
       if (isDynamic(path)) {
@@ -432,9 +464,10 @@ export function writeTargets(command, cwd) {
         // does not contain the working folder. Any other variable could point anywhere.
         const known = redirect && isAbsolute(folder) && !isWithin(cwd, folder) && !canClimb;
         opaque ||= !known;
-        if (folder) targets.push(resolveFrom(from, folder));
+        if (folder) targets.push(...folders.map((base) => resolveFrom(base, folder)));
       } else {
-        targets.push(...expandBraces(path).map((each) => resolveFrom(from, each)));
+        const paths = expandBraces(path);
+        targets.push(...folders.flatMap((base) => paths.map((each) => resolveFrom(base, each))));
       }
     }
     opaque ||= result.opaque;
@@ -444,16 +477,17 @@ export function writeTargets(command, cwd) {
       // so it is skipped here; as an explicit operand (`rm -rf *`) it still counts.
       const pieces = words
         .flatMap((w) => w.split(/[\s;&|<>()'"`=,]+/))
-        .filter((w) => w && !w.startsWith('-') && !/^[^/]*[*?[]/.test(w));
-      fallback.push(
-        ...pieces.flatMap((piece) => expandBraces(piece)).map((each) => resolveFrom(base, each)),
-      );
+        .filter((w) => w && !w.startsWith('-') && !/^[^/]*[*?[]/.test(w))
+        .flatMap((piece) => expandBraces(piece));
+      fallback.push(...from.flatMap((base) => pieces.map((each) => resolveFrom(base, each))));
     } else if (result.cd && !isDynamic(result.cd) && !result.cd.startsWith('~')) {
-      base = resolveFrom(base, result.cd);
+      const moved = from.map((base) => resolveFrom(base, result.cd));
+      bases = [...new Set(followed ? [...bases, ...moved] : moved)];
+      for (const base of bases) visited.add(base);
     }
   }
   // The working folders themselves are never fallback targets: `cd <root> && … | xargs rm`.
   return opaque
-    ? [...targets, ...fallback.filter((path) => path !== cwd && path !== base)]
+    ? [...targets, ...fallback.filter((path) => path !== cwd && path !== bases[0])]
     : targets;
 }
