@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   CAPTION_MAX_LENGTH,
   captionSchema,
@@ -5,8 +7,7 @@ import {
   feedSchema,
   likePostInput,
   postSchema,
-} from '@repo/trpc/schemas/post';
-import { describe, expect, it } from 'vitest';
+} from './post.schema.js';
 
 const validPost = {
   id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
