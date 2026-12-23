@@ -285,6 +285,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 052 Comments Component, 053 Comments UI tRPC
 - **Reference**: `components/dashboard/comments.tsx`, `components/dashboard/post-comments.tsx`
 - **Build**: comment list and form under a post; counts update.
+- **Follow-up of T-9.1**: `captionSchema` lets through a NUL character and a caption of only U+0085, which PostgreSQL refuses, so `posts.create` answers 500 instead of 400. `commentTextSchema` has the fix; share it.
 
 **Epic 7–9 gate**: demo report.
 
@@ -367,6 +368,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 
 ### T-12.3 Feed pagination · beyond course
 - **Build**: cursor pagination (`createdAt`, `id`) in `findAll`; `useInfiniteQuery` with load-on-scroll.
+- **Follow-up of T-9.1**: `comments.findByPostId` returns every comment of a post; page it the same way.
 - **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
 
 **Epic 12 gate**: demo report with seeded data.
