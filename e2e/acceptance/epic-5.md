@@ -8,6 +8,8 @@ Wording: the user acts in a browser on the web app at `http://localhost:3000`, w
 
 Amendment (Epic 6 acceptance PR): A5.2, A5.10, A5.14 and A5.15 need posts in the feed. Once T-6.6 shows real posts, their tests create posts through the "Create new post" dialog when the feed has too few; while the feed is placeholder data nothing is created. See A5.10 and A5.11 for the two changed expectations.
 
+Amendment (Epic 10 acceptance PR): A5.8 and A5.9 need at least 6 entries in the stories row. Once T-10.2 shows real stories, their tests first let new users add stories when the row has too few; while the row is placeholder data nothing is created. What the two scenarios expect does not change; "Your story" counts as an entry.
+
 Test data: each scenario that signs in uses its own fresh account (name `Ada Lovelace`, a fresh email such as `ada+<random>@example.com`), created through sign-up.
 
 ---

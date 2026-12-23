@@ -5,6 +5,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 
 import { freshEmail, registerUser } from '../support/auth.ts';
 import { ensurePosts } from './helpers/posts.ts';
+import { ensureStories } from './helpers/stories.ts';
 
 // Acceptance scenarios of Epic 5, one test per scenario in epic-5.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.
@@ -245,6 +246,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.8 the stories row shows users stories @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensureStories(page, 6);
 
     const list = stories(page);
     await expect(list).toBeVisible();
@@ -267,6 +269,7 @@ test.describe('Epic 5 dashboard', () => {
     await page.setViewportSize(MOBILE);
     await signIn(page);
     await openDashboard(page);
+    await ensureStories(page, 6);
 
     const last = stories(page).getByRole('listitem').last();
     await expect(last).not.toBeInViewport();
