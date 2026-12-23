@@ -5,7 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, type ReactNode } from 'react';
 
 import { MyAvatar } from '@/components/avatar/my-avatar';
+import { useMe } from '@/components/avatar/use-me';
 import { AddStory } from '@/components/stories/add-story';
+import { StoryViewer } from '@/components/stories/story-viewer';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { isUnauthorized } from '@/lib/api-errors';
@@ -19,18 +21,20 @@ const PLACEHOLDERS = 4;
 
 /**
  * The row of stories above the feed: "Your story" with its add button, then every other user with
- * active stories, in the server's order. "Your story" does not wait for the list, so adding works
- * while it loads and after it failed.
+ * active stories, in the server's order. The picture of a user with stories opens them. "Your story"
+ * does not wait for the list, so adding works while it loads and after it failed.
  *
  * The row scrolls sideways when it does not fit; the list itself takes keyboard focus, so it can be
- * scrolled with the arrow keys too. Opening a story comes with the story viewer (T-10.3).
+ * scrolled with the arrow keys too.
  */
 export function StoriesBar({ user }: { user: Me }) {
+  const me = useMe(user);
   const trpc = useTRPC();
   const { data, error, refetch } = useQuery(trpc.stories.getStories.queryOptions());
   const row = useRef<HTMLUListElement>(null);
+  const ownPicture = <MyAvatar user={user} size={AVATAR_SIZE} className="border-2 border-card" />;
 
-  const hasOwnStories = data?.some(({ userId }) => userId === user.id) ?? false;
+  const ownGroup = data?.find(({ userId }) => userId === user.id);
   const others = data?.filter(({ userId }) => userId !== user.id) ?? [];
   // After a 401 the provider is already on its way to the sign-in page.
   const hasFailed = !data && error !== null && !isUnauthorized(error);
@@ -41,30 +45,45 @@ export function StoriesBar({ user }: { user: Me }) {
       <ul
         ref={row}
         aria-label="Stories"
-        // A scrollable region must be reachable by keyboard (WCAG 2.1.1), and the entries of other
-        // users have no controls of their own yet.
+        // A scrollable region must be reachable by keyboard (WCAG 2.1.1).
         tabIndex={0}
         className="flex gap-4 overflow-x-auto px-4 pt-4 pb-3 outline-none [scrollbar-width:thin] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         <Entry label="Your story">
           <div className="relative">
-            <Ring active={hasOwnStories}>
-              <MyAvatar user={user} size={AVATAR_SIZE} className="border-2 border-card" />
-            </Ring>
+            {ownGroup ? (
+              <StoryViewer
+                // Not the group's picture: the cached list may still have the one before a change.
+                author={me}
+                stories={ownGroup.stories}
+                title="Your story"
+                openLabel="View your story"
+              >
+                <Ring active>{ownPicture}</Ring>
+              </StoryViewer>
+            ) : (
+              <Ring active={false}>{ownPicture}</Ring>
+            )}
             <AddStory user={user} />
           </div>
         </Entry>
-        {others.map(({ userId, username, avatar }) => (
-          <Entry key={userId} label={username}>
-            <Ring active>
-              <UserAvatar
-                user={{ name: username, image: avatar }}
-                size={AVATAR_SIZE}
-                className="border-2 border-card"
-              />
-            </Ring>
-          </Entry>
-        ))}
+        {others.map(({ userId, username, avatar, stories }) => {
+          const author = { name: username, image: avatar };
+          return (
+            <Entry key={userId} label={username}>
+              <StoryViewer
+                author={author}
+                stories={stories}
+                title={`${username}'s story`}
+                openLabel={`View ${username}'s story`}
+              >
+                <Ring active>
+                  <UserAvatar user={author} size={AVATAR_SIZE} className="border-2 border-card" />
+                </Ring>
+              </StoryViewer>
+            </Entry>
+          );
+        })}
         {isLoading ? <Placeholders /> : null}
       </ul>
       {isLoading ? (
