@@ -6,11 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { CreatePostInput, LikePostOutput, Post } from '@repo/trpc/schemas';
-import { and, desc, DrizzleQueryError, eq, exists, sql } from 'drizzle-orm';
-import { DatabaseError } from 'pg';
+import { and, desc, eq, exists, sql } from 'drizzle-orm';
 
 import { user } from '../auth/auth.schema.js';
+import { comment } from '../comments/comments.schema.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
+import { violatesForeignKey } from '../database/foreign-key-violation.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
 import { isOwnUpload } from '../uploads/upload-ownership.js';
@@ -23,18 +24,6 @@ export const FEED_LIMIT = 50;
 export const UNKNOWN_IMAGE = 'Unknown image: upload it first';
 
 export const UNKNOWN_POST = 'This post no longer exists';
-
-const FOREIGN_KEY_VIOLATION = '23503';
-
-/** Did the insert of a like fail because its post does not exist? */
-function isUnknownPost(error: unknown): boolean {
-  const cause = error instanceof DrizzleQueryError ? error.cause : undefined;
-  return (
-    cause instanceof DatabaseError &&
-    cause.code === FOREIGN_KEY_VIOLATION &&
-    cause.constraint === 'like_post_id_post_id_fk'
-  );
-}
 
 @Injectable()
 export class PostsService {
@@ -63,12 +52,12 @@ export class PostsService {
 
     if (!row) throw new InternalServerErrorException('The post was not stored');
 
-    return toPost(row, author, { likes: 0, isLiked: false }, this.storage);
+    return toPost(row, author, { likes: 0, isLiked: false, comments: 0 }, this.storage);
   }
 
   /**
    * The feed as `readerId` sees it: the newest `FEED_LIMIT` posts, each with its author's public
-   * fields, its number of likes and whether the reader is one of them.
+   * fields, its number of comments and likes, and whether one of the likes is the reader's.
    */
   async findAll(readerId: string): Promise<Post[]> {
     const ownLike = this.db
@@ -83,14 +72,15 @@ export class PostsService {
         author: { id: user.id, name: user.name, image: user.image },
         likes: this.db.$count(like, eq(like.postId, post.id)),
         isLiked: sql<boolean>`${exists(ownLike)}`,
+        comments: this.db.$count(comment, eq(comment.postId, post.id)),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.userId))
       .orderBy(desc(post.createdAt), desc(post.id))
       .limit(FEED_LIMIT);
 
-    return rows.map(({ post: row, author, likes, isLiked }) =>
-      toPost(row, author, { likes, isLiked }, this.storage),
+    return rows.map(({ post: row, author, ...activity }) =>
+      toPost(row, author, activity, this.storage),
     );
   }
 
@@ -109,7 +99,9 @@ export class PostsService {
       .onConflictDoNothing({ target: [like.userId, like.postId] })
       .returning({ id: like.id })
       .catch((error: unknown) => {
-        throw isUnknownPost(error) ? new NotFoundException(UNKNOWN_POST) : error;
+        throw violatesForeignKey(error, 'like_post_id_post_id_fk')
+          ? new NotFoundException(UNKNOWN_POST)
+          : error;
       });
     if (added.length > 0) return { isLiked: true };
 

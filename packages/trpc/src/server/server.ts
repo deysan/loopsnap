@@ -13,9 +13,23 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createPostInput, postSchema, feedSchema, likePostInput, likePostOutput } from "@repo/trpc/schemas";
+import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, feedSchema, likePostInput, likePostOutput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
+  comments: t.router({
+    create: publicProcedure
+      .input(createCommentInput)
+      .output(commentSchema)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    findByPostId: publicProcedure
+      .input(findCommentsInput)
+      .output(commentListSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    delete: publicProcedure
+      .input(deleteCommentInput)
+      .output(deleteCommentOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+    }),
   health: t.router({
     ping: publicProcedure
       .output(z.object({ ok: z.literal(true) }))
