@@ -12,16 +12,21 @@ import { createdAt, updatedAt } from '../database/columns.js';
  * scripts get them too).
  */
 
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  // Better Auth lower-cases emails before it writes or looks them up.
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const user = pgTable(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    // Better Auth lower-cases emails before it writes or looks them up.
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // Is a stored file still somebody's picture? File cleanup asks before it deletes one.
+  (table) => [index('user_image_idx').on(table.image)],
+);
 
 /** One row per signed-in device. Deleting a row signs that device out. */
 export const session = pgTable(

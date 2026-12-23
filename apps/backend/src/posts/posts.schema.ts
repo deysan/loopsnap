@@ -22,7 +22,7 @@ export const post = pgTable(
     caption: text('caption').notNull(),
     createdAt: createdAt(),
   },
-  // Both indexes are ascending on purpose: PostgreSQL reads them backwards for
+  // The first two indexes are ascending on purpose: PostgreSQL reads them backwards for
   // `order by created_at desc, id desc`. Drizzle's `.desc()` would write `DESC NULLS LAST`, which
   // does not match a plain `desc` order (nulls first), so the planner could not use it to sort.
   (table) => [
@@ -31,6 +31,8 @@ export const post = pgTable(
     // A user's profile, newest first. Its leading column also serves the foreign key (lookups
     // and the cascade on user delete), so `user_id` needs no index of its own.
     index('post_user_id_created_at_idx').on(table.userId, table.createdAt),
+    // Is a stored file still used by a post? File cleanup asks before it deletes one.
+    index('post_image_idx').on(table.image),
     // The API validates captions too; this keeps blank ones out of every other writer. A
     // character class, not `btrim`, which strips only spaces and would let tabs and newlines in.
     check('post_caption_not_blank', sql`${table.caption} ~ '[^[:space:]]'`),
