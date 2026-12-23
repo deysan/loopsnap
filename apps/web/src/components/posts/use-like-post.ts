@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useTRPC } from '@/lib/trpc/client';
 
@@ -10,13 +10,32 @@ import { useTRPC } from '@/lib/trpc/client';
  */
 export function useLikePost(postId: string): { toggleLike: () => void } {
   const trpc = useTRPC();
-  // The request goes out already, but the feed on screen does not change yet.
+  const queryClient = useQueryClient();
+  const feed = trpc.posts.findAll.queryKey();
+  // Toggling twice gives the same post, so this both applies a click and undoes it.
+  const flipLike = () =>
+    queryClient.setQueryData(feed, (posts) =>
+      posts?.map((post) =>
+        post.id === postId
+          ? { ...post, isLiked: !post.isLiked, likes: post.likes + (post.isLiked ? -1 : 1) }
+          : post,
+      ),
+    );
   const { mutate } = useMutation(
     trpc.posts.likePost.mutationOptions({
-      // TODO(human) 1: `scope`, one per post, so quick clicks on a post are sent one after another.
-      // TODO(human) 2: `onMutate`: stop feed requests on their way, then flip this post in the cache.
-      // TODO(human) 3: `onError`: undo this click only (two quick clicks may both fail).
-      // TODO(human) 4: `onSettled`: read the feed again, but only after the last like in flight.
+      scope: { id: `like-post-${postId}` },
+      onMutate: async () => {
+        await queryClient.cancelQueries({ queryKey: feed });
+        flipLike();
+      },
+      onError: () => {
+        flipLike();
+      },
+      onSettled: () => {
+        if (queryClient.isMutating({ mutationKey: trpc.posts.likePost.mutationKey() }) === 1) {
+          void queryClient.invalidateQueries({ queryKey: feed });
+        }
+      },
     }),
   );
 
