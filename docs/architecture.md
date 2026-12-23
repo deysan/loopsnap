@@ -79,17 +79,24 @@ sequenceDiagram
 
 `posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
 
+In the browser `LikeButton` changes the cached feed before the server answers (`useLikePost`). Clicks on one post are sent one after another, a failed click is undone, and the feed is read again after the last like in flight.
+
 ```mermaid
 sequenceDiagram
   participant Browser
   participant API as NestJS
   participant DB as Postgres
+  Browser->>Browser: flip the like in the cached feed
   Browser->>API: POST /api/trpc/posts.likePost (postId)
   API->>DB: insert like, on conflict do nothing
   opt the like was already there
     API->>DB: delete like
   end
   API-->>Browser: isLiked (404 when the post does not exist)
+  opt the request failed
+    Browser->>Browser: undo the click
+  end
+  Browser->>API: GET /api/trpc/posts.findAll (after the last like in flight)
 ```
 
 ## CI (GitHub Actions)

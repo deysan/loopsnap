@@ -1,6 +1,7 @@
-import { HeartIcon, MessageCircleIcon } from 'lucide-react';
+import { MessageCircleIcon } from 'lucide-react';
 import Image from 'next/image';
 
+import { LikeButton } from '@/components/posts/like-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
@@ -17,8 +18,8 @@ type PostCardProps = {
 };
 
 /**
- * One post in the feed: author, photo, actions, likes, caption, comment count and age. Liking and
- * commenting get their behaviour in T-8.2 and T-9.3; the buttons are inert until then.
+ * One post in the feed: author, photo, actions, likes, caption, comment count and age. The
+ * comment button gets its behaviour in T-9.3 and is inert until then.
  */
 export function PostCard({ post, now, priority = false }: PostCardProps) {
   const createdAt = new Date(post.createdAt);
@@ -44,9 +45,7 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
 
         <div className="space-y-2 p-4">
           <div className="-ml-2 flex items-center gap-1">
-            <Button type="button" variant="ghost" size="icon" aria-label="Like">
-              <HeartIcon aria-hidden="true" className="size-6" />
-            </Button>
+            <LikeButton post={post} />
             <Button type="button" variant="ghost" size="icon" aria-label="Comment">
               <MessageCircleIcon aria-hidden="true" className="size-6" />
             </Button>
