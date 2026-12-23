@@ -30,7 +30,7 @@ Option A. It is the smallest change that makes the backend deployable, and every
 
 ## Consequences
 - `exports` point at `dist`: `types` for the compiler, `default` for the runtime. The root entry has `types` only, so importing the placeholder router as a value fails instead of running.
-- Turbo builds the package before `dev`, `build`, `lint`, `check-types` and `test` of the apps (`^build`). `pnpm test:e2e` builds it first.
+- Turbo builds the package before `dev`, `build`, `lint`, `check-types` and `test` of the apps (`^build`). Playwright builds it when it starts the backend itself, and leaves a running one alone, because a build restarts it.
 - A command that bypasses Turbo (`pnpm --filter backend test`) uses the last build. After changing a schema, run it through Turbo (`pnpm turbo run test --filter=backend`) or keep `pnpm dev` running.
 - `pnpm dev` runs `tsc --watch` for the package. Nest's watcher reacts only to changed types, so the backend process also watches the package's `dist` (`node --watch-path`).
 - `trpc:generate` reads source and needs no build, so CI can keep running it first.
