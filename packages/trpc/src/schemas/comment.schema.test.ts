@@ -26,8 +26,12 @@ describe('commentTextSchema', () => {
     expect(commentTextSchema.parse(' \n <b>One</b>\ntwo \t')).toBe('<b>One</b>\ntwo');
   });
 
-  it.each(['', '   ', '\t\n \u00a0'])('refuses the blank text %j', (text) => {
+  it.each(['', '   ', '\t\n \u00a0', '\u0085'])('refuses the blank text %j', (text) => {
     expect(messages(text)).toEqual(['Write a comment']);
+  });
+
+  it('refuses the NUL character, which PostgreSQL cannot store', () => {
+    expect(messages('a\0b')).toEqual(['Comment has a character that is not allowed']);
   });
 
   it(`accepts ${COMMENT_MAX_LENGTH} characters after trimming and refuses one more`, () => {

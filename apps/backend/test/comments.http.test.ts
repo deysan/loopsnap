@@ -123,6 +123,8 @@ describe('comments over HTTP', () => {
     ['empty', ''],
     ['blank', ' \n\t '],
     ['too long', 'a'.repeat(2201)],
+    ['only a next-line character', '\u0085'],
+    ['with a NUL character', 'a\0b'],
     ['null', null],
     ['missing', undefined],
   ])('answers 400 for a text that is %s and saves nothing', async (_name, text) => {
