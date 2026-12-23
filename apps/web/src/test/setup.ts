@@ -9,9 +9,6 @@ vi.mock('next/navigation', async (importOriginal) => ({
   useRouter: () => routerInstance,
 }));
 
-// jsdom has no layout, so it cannot scroll.
-Element.prototype.scrollIntoView = () => {};
-
 // Vitest does not expose globals, so Testing Library cannot register its own cleanup.
 afterEach(() => {
   cleanup();

@@ -32,6 +32,8 @@ let calls: { procedure: string; input: Record<string, string> }[];
 let before: (procedure: string) => Promise<number | void> | number | void;
 
 const fetchMock = vi.fn<typeof fetch>();
+/** jsdom has no layout, so it cannot scroll. */
+const scrollIntoView = vi.fn<Element['scrollIntoView']>();
 
 function answer(procedure: string, input: Record<string, string>): unknown {
   switch (procedure) {
@@ -67,6 +69,7 @@ beforeEach(() => {
   calls = [];
   before = () => {};
   vi.stubGlobal('fetch', fetchMock);
+  Element.prototype.scrollIntoView = scrollIntoView;
   // Calls of the same tick travel in one request, so this answers batches of any size.
   fetchMock.mockImplementation(async (address, init) => {
     const url = new URL(addressOf(address), 'http://localhost');
@@ -92,6 +95,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  scrollIntoView.mockReset();
 });
 
 const callsOf = (procedure: string) => calls.filter((call) => call.procedure === procedure);
@@ -251,6 +255,7 @@ describe('adding a comment', () => {
     await showsLater(post, ['First', 'Second']);
     await waitFor(() => expect(field(post)).toHaveValue(''));
     expect(field(post)).toHaveFocus();
+    expect(scrollIntoView.mock.contexts).toEqual([card(post).getAllByRole('listitem')[1]]);
     expect(card(post).getByText('View all 2 comments')).toBeInTheDocument();
     expect(screen.getAllByText(/^view/i)).toHaveLength(1);
     expect(callsOf('comments.create').map(({ input }) => input)).toEqual([
