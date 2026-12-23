@@ -111,6 +111,8 @@ In the browser `PostComments` loads the comments of a post when its section is o
 
 `StoriesCleanup` runs every hour inside the backend (`@nestjs/schedule`). It deletes expired stories, and the photo and its `upload` row when no other story, no post and no profile picture uses it. **Whatever starts to use uploaded photos in a new place must be added to `isUsed` in `stories/stories.cleanup.ts`, and must call `requireOwnUpload` in the transaction that stores the use.** Both sides lock the `upload` row, so a photo cannot be deleted while a post or a story with it is being stored. The profile picture is the exception: the auth library writes it itself, outside that lock.
 
+In the browser `StoriesBar` loads the groups. "Your story" comes from the signed-in user, not from the list, so it is there while the list loads and after it failed. `AddStory` uploads the photo and creates the story in one mutation, puts the returned story into the cached list and reads the list again. Its dialog and the one for the profile picture share their state (`components/photo/use-photo-dialog.ts`): one photo, empty at every opening, locked while sending.
+
 ```mermaid
 sequenceDiagram
   participant Job as StoriesCleanup (hourly)
