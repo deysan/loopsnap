@@ -28,12 +28,23 @@ describe('LocalStorageProvider', () => {
     expect(await readdir(dir)).toEqual(['a.webp']);
   });
 
+  it('deletes only the file under the key, and does not mind a missing one', async () => {
+    await storage.save('a.webp', Buffer.from('a'), 'image/webp');
+    await storage.save('b.webp', Buffer.from('b'), 'image/webp');
+
+    await storage.delete('a.webp');
+    await storage.delete('a.webp');
+
+    expect(await readdir(dir)).toEqual(['b.webp']);
+  });
+
   it.each(['', '../a.webp', 'sub/a.webp', '.hidden.webp', 'a\\b.webp'])(
     'refuses %j, which is not a bare file name',
     async (key) => {
       await expect(storage.save(key, Buffer.from('x'), 'image/webp')).rejects.toThrow(
         /Not a storage key/,
       );
+      await expect(storage.delete(key)).rejects.toThrow(/Not a storage key/);
     },
   );
 
