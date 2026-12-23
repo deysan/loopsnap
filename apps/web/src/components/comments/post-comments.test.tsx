@@ -81,8 +81,13 @@ beforeEach(() => {
       procedures.map(async (procedure, index) => {
         const input = inputs[index] ?? {};
         calls.push({ procedure, input });
+        // A read answers with what was stored when it arrived, however long the answer takes.
+        const isRead = init?.method !== 'POST';
+        const early = isRead ? answer(procedure, input) : undefined;
         const status = await before(procedure);
-        if (status === undefined) return { result: { data: answer(procedure, input) } };
+        if (status === undefined) {
+          return { result: { data: isRead ? early : answer(procedure, input) } };
+        }
         const data = { code: 'ERROR', httpStatus: status };
         return { error: { message: 'server text', code: -32000, data } };
       }),
@@ -233,6 +238,7 @@ describe('PostComments', () => {
 
     before = () => {};
     await user.click(card(post).getByRole('button', { name: 'Try again' }));
+    expect(card(post).getByRole('group')).toHaveFocus();
     await showsLater(post, ['Hello']);
   });
 });
@@ -329,6 +335,51 @@ describe('adding a comment', () => {
     finishFeed();
     await settle();
     expect(card(post).getByText('View 1 comment')).toBeInTheDocument();
+  });
+
+  it('is not overwritten by a list request that started before it was stored', async () => {
+    const { user, post } = await openComments('First');
+    // The list is read again after each comment. Those answers are held back.
+    const release = hold('comments.findByPostId');
+    await user.type(field(post), 'Second{Enter}');
+    await showsLater(post, ['First', 'Second']);
+    await waitFor(() => expect(callsOf('comments.findByPostId')).toHaveLength(2));
+
+    await user.type(field(post), 'Third{Enter}');
+    await showsLater(post, ['First', 'Second', 'Third']);
+    release();
+    await settle();
+    expect(shownTexts(post)).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('shows up after all when it was stored but the answer got lost', async () => {
+    const { user, post } = await openComments();
+    during('comments.create', () => {
+      comments.set(post.id, [makeComment('Lost')]);
+      return connectionLost();
+    });
+    await user.type(field(post), 'Lost{Enter}');
+
+    await showsLater(post, ['Lost']);
+    expect(card(post).getByRole('alert')).toHaveTextContent(OFFLINE_MESSAGE);
+    expect(await card(post).findByText('View 1 comment')).toBeInTheDocument();
+  });
+
+  it('leaves the feed alone while a like is on its way, so the heart does not flicker', async () => {
+    const { user, post } = await openComments();
+    const release = hold('posts.likePost');
+    const heart = card(post).getByRole('button', { name: 'Like' });
+    await user.click(heart);
+    await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'));
+
+    await user.type(field(post), 'Nice{Enter}');
+    await showsLater(post, ['Nice']);
+    await settle();
+    expect(callsOf('posts.findAll')).toHaveLength(1);
+    expect(heart).toHaveAttribute('aria-pressed', 'true');
+
+    release();
+    await waitFor(() => expect(callsOf('posts.findAll')).toHaveLength(2));
   });
 
   it('goes to the sign-in page when the session has ended', async () => {

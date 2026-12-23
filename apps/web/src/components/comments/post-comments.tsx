@@ -53,10 +53,18 @@ export function PostComments({ id, postId, viewerId }: PostCommentsProps) {
       ref={section}
       id={id}
       role="group"
-      aria-label="Comments"
-      className="space-y-4 border-t pt-4"
+      aria-label="Comments on this post"
+      // Takes the focus when "Try again" goes away with the error.
+      tabIndex={-1}
+      className="space-y-4 border-t pt-4 outline-none"
     >
-      <CommentList postId={postId} viewerId={viewerId} addedId={addedId} onDelete={askToDelete} />
+      <CommentList
+        postId={postId}
+        viewerId={viewerId}
+        addedId={addedId}
+        onDelete={askToDelete}
+        onRetry={() => section.current?.focus()}
+      />
       <CommentForm postId={postId} onAdded={(comment) => setAddedId(comment.id)} />
       <DeleteCommentDialog
         open={isAsking}
@@ -78,12 +86,14 @@ type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId'> & {
   /** The comment the user has just added. */
   addedId: string | undefined;
   onDelete: (commentId: string, button: HTMLElement) => void;
+  /** The user loads the comments again after an error. */
+  onRetry: () => void;
 };
 
 /** Loads the comments and shows them, oldest first, or why there are none to see. */
-function CommentList({ postId, viewerId, addedId, onDelete }: CommentListProps) {
+function CommentList({ postId, viewerId, addedId, onDelete, onRetry }: CommentListProps) {
   const trpc = useTRPC();
-  const { data, error, dataUpdatedAt, isFetching, refetch } = useQuery(
+  const { data, error, dataUpdatedAt, refetch } = useQuery(
     trpc.comments.findByPostId.queryOptions({ postId }),
   );
 
@@ -103,8 +113,10 @@ function CommentList({ postId, viewerId, addedId, onDelete }: CommentListProps) 
           type="button"
           variant="outline"
           size="sm"
-          disabled={isFetching}
-          onClick={() => void refetch()}
+          onClick={() => {
+            onRetry();
+            void refetch();
+          }}
         >
           Try again
         </Button>
@@ -123,7 +135,8 @@ function CommentList({ postId, viewerId, addedId, onDelete }: CommentListProps) 
       aria-label="Comments"
       // The list scrolls, so the keyboard has to reach it even without a button inside.
       tabIndex={0}
-      className="max-h-80 space-y-4 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      // The padding leaves room for the focus rings of the buttons, which the list would cut off.
+      className="-mx-1 max-h-80 space-y-4 p-1 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {data.map((comment) => (
         <CommentItem
