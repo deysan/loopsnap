@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   COMMENT_MAX_LENGTH,
   commentSchema,
@@ -5,8 +7,7 @@ import {
   createCommentInput,
   deleteCommentInput,
   findCommentsInput,
-} from '@repo/trpc/schemas/comment';
-import { describe, expect, it } from 'vitest';
+} from './comment.schema.js';
 
 const ID = '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f';
 

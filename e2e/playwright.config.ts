@@ -41,7 +41,11 @@ export default defineConfig({
   webServer: [
     {
       name: 'backend',
-      command: inCI ? 'pnpm --filter backend start' : 'pnpm --filter backend dev',
+      // Locally the shared package is built here, not before Playwright: a build restarts a backend
+      // that is already running, and Playwright could then take it for missing.
+      command: inCI
+        ? 'pnpm --filter backend start'
+        : 'pnpm -w exec turbo run build --filter=@repo/trpc && pnpm --filter backend dev',
       // 200 only when the database answers too.
       url: `${API_URL}/api/health`,
       reuseExistingServer: !inCI,

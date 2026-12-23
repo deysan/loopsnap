@@ -6,11 +6,24 @@
   "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type and the Zod schemas of every procedure",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./schemas": "./src/schemas/index.ts",
-    "./schemas/*": "./src/schemas/*.schema.ts"
+    ".": {
+      "types": "./dist/index.d.ts"
+    },
+    "./schemas": {
+      "types": "./dist/schemas/index.d.ts",
+      "default": "./dist/schemas/index.js"
+    },
+    "./schemas/*": {
+      "types": "./dist/schemas/*.schema.d.ts",
+      "default": "./dist/schemas/*.schema.js"
+    }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
     "test": "vitest run",

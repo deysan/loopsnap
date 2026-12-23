@@ -1,5 +1,6 @@
-import { imageKeySchema } from '@repo/trpc/schemas/media';
 import { z } from 'zod';
+
+import { imageKeySchema } from './media.schema.js';
 
 /** Longest caption, counted after trimming. */
 export const CAPTION_MAX_LENGTH = 2200;

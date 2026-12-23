@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch",
+    "dev": "nest start --watch --exec \"node --watch-path=../../packages/trpc/dist --watch-preserve-output\"",
     "build": "nest build",
     "start": "node dist/main.js",
     "lint": "eslint . --max-warnings 0",

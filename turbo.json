@@ -22,6 +22,7 @@
       "outputs": ["coverage/**"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["DATABASE_URL", "PORT", "API_URL", "UPLOAD_DIR"]

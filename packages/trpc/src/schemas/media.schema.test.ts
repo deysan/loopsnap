@@ -1,10 +1,11 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   IMAGE_UPLOAD_MAX_BYTES,
   IMAGE_UPLOAD_TYPES,
   imageKeySchema,
   uploadedImageSchema,
-} from '@repo/trpc/schemas/media';
-import { describe, expect, it } from 'vitest';
+} from './media.schema.js';
 
 describe('imageKeySchema', () => {
   it.each(['0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f.webp', 'a.png', 'photo-1.jpg', 'x.gif', 'y.avif'])(
