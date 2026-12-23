@@ -74,7 +74,9 @@ async function openGrace() {
   openButton("View Grace Hopper's story").focus();
   await user.keyboard('{Enter}');
   const viewer = await screen.findByRole('dialog', { name: "Grace Hopper's story" });
-  return { user, viewer };
+  // The dialog takes the focus a moment after it opens; keys pressed earlier do not reach it.
+  await vi.waitFor(() => expect(viewer).toContainElement(document.activeElement as HTMLElement));
+  return { user };
 }
 
 const expectStory = (position: number) =>
