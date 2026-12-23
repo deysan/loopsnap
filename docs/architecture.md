@@ -113,7 +113,7 @@ In the browser `PostComments` loads the comments of a post when its section is o
 
 In the browser `StoriesBar` loads the groups. "Your story" comes from the signed-in user, not from the list, so it is there while the list loads and after it failed. `AddStory` uploads the photo and creates the story in one mutation, puts the returned story into the cached list and reads the list again. Its dialog and the one for the profile picture share their state (`components/photo/use-photo-dialog.ts`): one photo, empty at every opening, locked while sending.
 
-Every entry of the row with stories has its own `StoryViewer`: a button and the dialog it opens. The dialog keeps the stories it was opened with, so a refetch does not move the user to another photo. `useSlideshow` holds the current story and its time in one reducer, and its interval exists only while nothing pauses it: a mouse or a finger on the photo, or a photo that has not loaded yet. The viewer of "Your story" takes the name and picture from the signed-in user, because a new profile picture does not reach the cached groups.
+Every entry of the row with stories has its own `StoryViewer`: a button and the dialog it opens. The dialog keeps the stories it was opened with, so a refetch does not move the user to another photo; only when the user has no active stories left does the entry go, and an open viewer with it. `useSlideshow` holds the current story and its time in one reducer, and its interval exists only while nothing pauses it: a mouse or a finger on the photo, or a photo that has not loaded yet. The viewer of "Your story" takes the name and picture from the signed-in user, because a new profile picture does not reach the cached groups.
 
 ```mermaid
 sequenceDiagram

@@ -361,6 +361,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Reference**: `src/posts/posts.service.ts` (`getFollowedUserIds`), `src/stories/stories.service.ts`, `src/auth/users/users.service.ts` (`getSuggestedUsers`)
 - **Build**: feed and stories only from followed users and yourself; suggested users exclude people you follow.
 - **Commercial bar**: deterministic seed script (fixed random seed) with demo users, follows, posts and stories; `pnpm db:seed`.
+- **Follow-up of T-10.3** (review finding 3): the story viewer pauses only under a mouse or a finger. Give keyboard and screen reader users a way to pause too (a pause button or the Space key, with a visible state; WCAG 2.2.2).
 
 ### T-12.2 Saved posts
 - **Lessons**: 082 Saved Posts Backend, 083 Saved Posts UI
@@ -564,6 +565,8 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
   - Follow-up of T-9.2: Turbo passes only four variables to `dev`, so without a root env file `pnpm dev` fails on a missing `BETTER_AUTH_SECRET` and `UI_URL`, although `CLAUDE.md` says to load the example values in the shell. Add every variable the backend reads to `passThroughEnv`.
   - Follow-up of T-9.2: tell agents in `CLAUDE.md → Commands` that `pnpm --filter <app> …` uses the last build of `@repo/trpc`; after a schema change, run the task through Turbo (`pnpm turbo run test --filter=<app>`).
   - Parallel worktrees: `docker-compose.yml` has a fixed project name, and local e2e runs reuse any server on ports 3000 and 4000, so two worktrees share data and servers without a warning.
+  - Follow-up of T-10.3: Playwright uses several workers locally and one in CI. With three, A7.10 failed once, because posts of other tests pushed its post down the feed and its lazy picture never loaded. Use one worker locally too, or make the scenario independent of the feed's order (through `write-acceptance`).
+  - Follow-up of T-10.3: servers started by an agent outlive its session and hold ports 3000 and 4000 (T-10.1, T-10.3). Make the skills that start servers stop them at the end.
   - The guard hook lets a command run when it cannot start (exit 127 if `node` is missing; only 2 blocks). Add `|| exit 2` to the hook command in `.claude/settings.json`, if the human agrees.
   - Not proven in T-F.2: `setup.sh` on a brand-new sandbox; the App opening a PR that changes `.github/workflows/` (the human pushes a throwaway branch), then remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook; the ruleset's bypass list is empty (only the human can see it).
 - **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, two worktrees can run the e2e tests at the same time, a hook that cannot start blocks the command, and each unproven point has a recorded result.
