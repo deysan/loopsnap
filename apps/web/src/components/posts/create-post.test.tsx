@@ -57,7 +57,7 @@ async function share({ feedLoaded = true } = {}) {
   const user = userEvent.setup();
   render(
     <TrpcProvider>
-      <PostFeed />
+      <PostFeed viewerId="u1" />
       <CreatePost />
     </TrpcProvider>,
   );

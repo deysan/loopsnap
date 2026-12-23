@@ -7,10 +7,12 @@ type FeedProps = {
   posts: readonly Post[];
   /** When the posts were loaded; every post's age is measured from it. */
   now: Date;
+  /** The signed-in user. */
+  viewerId: string;
 };
 
 /** The list of posts in the main column, newest first as given. */
-export function Feed({ posts, now }: FeedProps) {
+export function Feed({ posts, now, viewerId }: FeedProps) {
   if (posts.length === 0) {
     return (
       <Card>
@@ -24,7 +26,7 @@ export function Feed({ posts, now }: FeedProps) {
   return (
     <div className="space-y-6">
       {posts.map((post, index) => (
-        <PostCard key={post.id} post={post} now={now} priority={index === 0} />
+        <PostCard key={post.id} post={post} now={now} viewerId={viewerId} priority={index === 0} />
       ))}
     </div>
   );

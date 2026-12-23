@@ -31,7 +31,7 @@ export default async function HomePage() {
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
           <StoriesBar user={user} stories={mockStories} />
-          <PostFeed />
+          <PostFeed viewerId={user.id} />
         </main>
         <aside aria-label="Sidebar" className="min-w-0 lg:sticky lg:top-8 lg:h-fit">
           <Sidebar user={user} suggestions={mockSuggestions} />

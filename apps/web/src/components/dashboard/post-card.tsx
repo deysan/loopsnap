@@ -1,11 +1,16 @@
+'use client';
+
 import { MessageCircleIcon } from 'lucide-react';
 import Image from 'next/image';
+import { useId, useState } from 'react';
 
+import { PostComments } from '@/components/comments/post-comments';
 import { LikeButton } from '@/components/posts/like-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
 import { formatCount, formatNumber, formatRelativeTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 import { POST_AVATAR_SIZE, UserAvatar } from './user-avatar';
 
@@ -13,15 +18,19 @@ type PostCardProps = {
   post: Post;
   /** The moment the post's age is measured from (when the feed was loaded). */
   now: Date;
+  /** The signed-in user. */
+  viewerId: string;
   /** Load the pictures at once: true for the first post, which is on screen when the page opens. */
   priority?: boolean;
 };
 
 /**
  * One post in the feed: author, photo, actions, likes, caption, comment count and age. The
- * comment button gets its behaviour in T-9.3 and is inert until then.
+ * comment button opens and closes the comments below.
  */
-export function PostCard({ post, now, priority = false }: PostCardProps) {
+export function PostCard({ post, now, viewerId, priority = false }: PostCardProps) {
+  const [isCommentsOpen, setIsCommentsOpen] = useState(false);
+  const commentsId = useId();
   const createdAt = new Date(post.createdAt);
 
   return (
@@ -46,8 +55,19 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
         <div className="space-y-2 p-4">
           <div className="-ml-2 flex items-center gap-1">
             <LikeButton post={post} />
-            <Button type="button" variant="ghost" size="icon" aria-label="Comment">
-              <MessageCircleIcon aria-hidden="true" className="size-6" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Comment"
+              aria-expanded={isCommentsOpen}
+              aria-controls={isCommentsOpen ? commentsId : undefined}
+              onClick={() => setIsCommentsOpen((isOpen) => !isOpen)}
+            >
+              <MessageCircleIcon
+                aria-hidden="true"
+                className={cn('size-6', isCommentsOpen && 'fill-current')}
+              />
             </Button>
           </div>
 
@@ -68,6 +88,8 @@ export function PostCard({ post, now, priority = false }: PostCardProps) {
           <time dateTime={post.createdAt} className="block text-xs text-muted-foreground">
             {formatRelativeTime(createdAt, now)}
           </time>
+
+          {isCommentsOpen && <PostComments id={commentsId} postId={post.id} viewerId={viewerId} />}
         </div>
       </Card>
     </article>
