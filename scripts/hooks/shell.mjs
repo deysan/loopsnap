@@ -15,10 +15,15 @@
 // it, and `popd` is not followed; commands run from script files are not read, so a sourced file that
 // changes a followed variable goes unnoticed; without a variable or an unclear target, a program that
 // is not modelled (`bash -c "rm …"`, `prettier --write`, `patch`) counts as reading; symlinks are not
-// followed.
+// followed; words after an unquoted `$(…)` count as a command of their own, which can block a harmless
+// `git diff $(…) -- e2e/acceptance > $S/log`.
 import { isAbsolute, relative, resolve } from 'node:path';
 
-/** @typedef {{ words: string[], redirects: string[] }} SimpleCommand */
+/**
+ * `substituted` marks a command that lost arguments to an unquoted `$(…)` or backticks: they are not
+ * in `words`, because the substitution becomes a command of its own.
+ * @typedef {{ words: string[], redirects: string[], substituted?: 'word' | 'redirect' }} SimpleCommand
+ */
 
 /**
  * Index of the `)` that closes the `(` at `open`, or the end of the text. Parentheses inside
@@ -85,9 +90,14 @@ export function parseShell(text) {
     pending = false;
     word = null;
   };
-  const finishCommand = () => {
+  const finishCommand = (atSubstitution = false) => {
     finishWord();
-    if (words.length || redirects.length) commands.push({ words, redirects });
+    const intoFile = pending === 'file' || pending === 'dup';
+    if (words.length || redirects.length || (atSubstitution && intoFile)) {
+      const command = { words, redirects };
+      if (atSubstitution) command.substituted = intoFile ? 'redirect' : 'word';
+      commands.push(command);
+    }
     words = [];
     redirects = [];
     pending = false;
@@ -178,10 +188,10 @@ export function parseShell(text) {
         pending = 'input';
       }
     } else if (text.startsWith('$(', i)) {
-      finishCommand();
+      finishCommand(true);
       i += 2;
     } else if (';&|()`'.includes(c)) {
-      finishCommand();
+      finishCommand(c === '`');
       i += 1;
     } else if (c === ' ' || c === '\t') {
       finishWord();
@@ -339,10 +349,11 @@ function sedOnlyReads(args) {
 /**
  * What one simple command writes. `unread` marks a program whose writes this file cannot tell:
  * `'words'` when they can only be among its own words, `'any'` when they could be anything.
- * `inFolder` means that it writes the folder it runs in, and `loop` is the variable of a `for`.
+ * `reads` means that it writes nothing, whatever its arguments are; `inFolder` means that it writes
+ * the folder it runs in; `loop` is the variable of a `for`.
  * @param {string[]} words
- * @returns {{ targets: string[], opaque: boolean, unread?: 'words' | 'any', inFolder?: boolean, cd?: string, gitDir?: string,
- *   loop?: { name: string, values: string[] } }}
+ * @returns {{ targets: string[], opaque: boolean, unread?: 'words' | 'any', reads?: boolean,
+ *   inFolder?: boolean, cd?: string, gitDir?: string, loop?: { name: string, values: string[] } }}
  */
 function analyze(words) {
   let k = 0;
@@ -410,6 +421,7 @@ function analyze(words) {
         (GIT_READS.has(sub) && !rest.some((arg) => /^(--output|--open-files|-O)/.test(arg)))
           ? undefined
           : 'any',
+      reads: GIT_READS.has(sub),
       inFolder:
         sub === 'clean' &&
         !operands(rest).length &&
@@ -449,10 +461,15 @@ function analyze(words) {
     return { targets: operands(args), opaque: false };
   }
   if (name === 'for') {
-    return { targets: [], opaque: false, loop: { name: args[0] ?? '', values: args.slice(2) } };
+    return {
+      targets: [],
+      opaque: false,
+      reads: true,
+      loop: { name: args[0] ?? '', values: args.slice(2) },
+    };
   }
   if (name === '' || READERS.has(name) || (name === 'sed' && sedOnlyReads(args))) {
-    return { targets: [], opaque: false };
+    return { targets: [], opaque: false, reads: true };
   }
   return { targets: [], opaque: false, unread: RUNNERS.has(name) ? 'words' : 'any' };
 }
@@ -620,8 +637,11 @@ export function writeTargets(command, cwd) {
       }
     }
     opaque ||= result.opaque;
-    // At the root it cleans only untracked files, which is an ordinary command.
-    if (result.inFolder) targets.push(...gitFrom.filter((folder) => folder !== cwd));
+    // Cleaning the working folder or a parent, such as the root, is an ordinary command.
+    if (result.inFolder) targets.push(...gitFrom.filter((folder) => !isWithin(cwd, folder)));
+    // `rm $(ls …)`: the writer's targets come from the output of another command.
+    unreadOpaque ||=
+      parsed.substituted === 'redirect' || (parsed.substituted === 'word' && !result.reads);
     if (result.loop) {
       const { name, values } = result.loop;
       // A name that is also set elsewhere may have any value; an empty list means just that.

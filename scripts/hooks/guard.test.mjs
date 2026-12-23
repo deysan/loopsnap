@@ -353,6 +353,16 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     'S=/tmp/x; echo "rmSync(1, e2e/acceptance)" > $S/r.mjs; node $S/r.mjs',
     'S=/tmp/x; ls e2e/acceptance/*.md | xargs npx prettier --write test > $S/log',
     'S=/tmp/x; ls e2e/acceptance/*.md | xargs -n 1 npx rimraf file > $S/log',
+    // The targets are the output of an unquoted substitution.
+    'S=/tmp/x; pnpm exec prettier --write $(git ls-files e2e/acceptance) > $S/log 2>&1',
+    "S=/tmp/x; pnpm exec eslint --fix $(find e2e -name '*.ts') > $S/lint.log 2>&1",
+    'S=/tmp/x; pnpm exec prettier --write `git ls-files e2e/acceptance` > $S/log',
+    'for n in a; do pnpm exec prettier --write $(git ls-files e2e/acceptance) > /tmp/$n.log; done',
+    'S=/tmp/x; sed -i s/a/b/ $(git ls-files e2e/acceptance) > $S/log',
+    'S=/tmp/x; rm -f $(ls e2e/acceptance/*.md) 2> $S/err',
+    'S=/tmp/x; cp $S/a.md $(ls e2e/acceptance/a.md)',
+    'S=/tmp/x; git checkout main -- $(git ls-files e2e/acceptance) > $S/log',
+    'S=/tmp/x; echo x > $(ls e2e/acceptance/a.md) 2> $S/err',
     // Commands that usually read, with an option that writes.
     'S=/tmp/x; git diff HEAD~1 --output=e2e/acceptance/a.md > $S/log',
     'S=/tmp/x; git log --output e2e/acceptance/a.md; rm $S/a',
@@ -386,8 +396,15 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     'git clean -fdn; ls e2e/acceptance',
     "S=/tmp/x; sed -n '1,5p' e2e/acceptance/epic-1.md > $S/head.txt",
     'S=/tmp/x; ls e2e/acceptance | xargs -n 1 echo > $S/list.txt',
+    'S=/tmp/x; echo $(git ls-files e2e/acceptance) > $S/list.txt',
+    'S=/tmp/x; N=$(ls e2e/acceptance | wc -l); echo "$N" > $S/count.txt',
   ])('allows `%s`', (command) => {
     expect(bash(command)).toBeNull();
+  });
+
+  it('allows cleaning the root from a folder inside it', () => {
+    expect(bash(`cd ${ROOT} && git clean -fd`, 'feat/x', `${ROOT}/apps/web`)).toBeNull();
+    expect(bash(`cd ${ROOT}/ && git clean -fd`)).toBeNull();
   });
 
   it('blocks a command with too many possible folders, fast', () => {
@@ -403,6 +420,9 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
   });
 
   it('still protects merged migrations behind a known variable', () => {
+    expect(
+      bash('S=/tmp/x; pnpm exec prettier --write $(ls apps/backend/drizzle/*) > $S/log'),
+    ).toMatch(/already merged/);
     expect(bash('S=/tmp/x; find $S -name "*.sql" -exec cp {} apps/backend/drizzle/ \\;')).toMatch(
       /already merged/,
     );
