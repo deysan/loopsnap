@@ -2,7 +2,6 @@
 
 import type { Me } from '@repo/trpc/schemas';
 import { useQuery } from '@tanstack/react-query';
-import { cn } from 'cn';
 import { useRef, type ReactNode } from 'react';
 
 import { MyAvatar } from '@/components/avatar/my-avatar';
@@ -11,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { isUnauthorized } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 
 import { UserAvatar } from './user-avatar';
 

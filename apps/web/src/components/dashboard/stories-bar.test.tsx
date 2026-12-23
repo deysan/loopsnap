@@ -236,7 +236,7 @@ describe('Adding a story', () => {
     await pick(png());
     await user.dblClick(shareButton(dialog));
 
-    expect(shareButton(dialog)).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Sharing…' })).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     finishUpload();
@@ -305,6 +305,69 @@ describe('Adding a story', () => {
     expect(ownRing()).toBe(true);
   });
 
+  it('keeps the row as it is when only the refresh after sharing fails', async () => {
+    let calls = 0;
+    backend({
+      list: () => {
+        calls += 1;
+        return Promise.resolve(calls === 1 ? trpcData([maya, leo]) : trpcError(400, 'BAD_REQUEST'));
+      },
+    });
+    const { user, dialog, pick } = await openDialog();
+    await pick(png());
+    await user.click(shareButton(dialog));
+    await dialogClosed();
+    await waitFor(() => expect(calls).toBe(2));
+    // Lets the failed answer reach the row.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(names()).toEqual(['Your story', 'Maya Chen', 'Leo Novak']);
+    expect(ownRing()).toBe(true);
+  });
+
+  it('works after the list failed to load, and brings the list back', async () => {
+    let calls = 0;
+    backend({
+      list: () => {
+        calls += 1;
+        const own = makeStoryGroup(ada.name, { userId: ada.id, stories: [created] });
+        return Promise.resolve(calls === 1 ? trpcError(400, 'BAD_REQUEST') : trpcData([own, maya]));
+      },
+    });
+    const user = userEvent.setup();
+    renderBar();
+    await screen.findByText('Could not load the stories.');
+    await user.click(screen.getByRole('button', { name: 'Add to your story' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.upload(within(dialog).getByLabelText('Photo file'), png());
+    await user.click(shareButton(dialog));
+
+    await dialogClosed();
+    await screen.findByText('Maya Chen');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(ownRing()).toBe(true);
+  });
+
+  it('gives the focus back to the button after a failure', async () => {
+    let fail: () => void = () => {};
+    backend({
+      upload: () =>
+        new Promise((resolve) => {
+          fail = () => void refusal(500).then(resolve);
+        }),
+    });
+    const { user, dialog, pick } = await openDialog();
+    await pick(png());
+    await user.click(shareButton(dialog));
+    // A browser takes the focus from a button that becomes disabled; jsdom does not.
+    (document.activeElement as HTMLElement).blur();
+    fail();
+
+    await within(dialog).findByRole('alert');
+    await waitFor(() => expect(shareButton(dialog)).toHaveFocus());
+  });
+
   it.each<[string, Partial<Backend>, string]>([
     ['a refused file', { upload: () => refusal(400, 'Not a photo') }, 'Not a photo'],
     ['a connection lost during the upload', { upload: offline }, OFFLINE_MESSAGE],
@@ -323,7 +386,6 @@ describe('Adding a story', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
     expect(within(dialog).getByRole('button', { name: 'Remove photo' })).toBeVisible();
     expect(shareButton(dialog)).toBeEnabled();
-    expect(shareButton(dialog)).toHaveFocus();
     expect(ownRing()).toBe(false);
     // The story may have been stored although its answer was lost.
     await waitFor(() => expect(callsTo(fetchMock, 'stories.getStories')).toHaveLength(2));

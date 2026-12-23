@@ -66,7 +66,7 @@ export function AddStoryDialog({ onShare }: AddStoryDialogProps) {
               ) : null}
               <Button ref={submitButton} type="submit" disabled={!canSubmit}>
                 {isBusy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-                Share to story
+                {isBusy ? 'Sharing…' : 'Share to story'}
               </Button>
             </DialogFooter>
           </fieldset>

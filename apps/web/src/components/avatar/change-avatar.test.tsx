@@ -210,7 +210,6 @@ describe('ChangeAvatar', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
     expect(shownPicture()).toContain('default.svg');
     expect(updateButton(dialog)).toBeEnabled();
-    expect(updateButton(dialog)).toHaveFocus();
 
     backend();
     await user.click(updateButton(dialog));
