@@ -13,14 +13,21 @@ import {
 import { WEB_URL } from '../support/urls.ts';
 import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
 import {
+  askToDelete,
+  cancelButton,
   commentButton,
   commentField,
   comments,
   commentTexts,
   commentWith,
+  confirmButton,
+  confirmDelete,
   deleteButton,
+  deleteDialog,
   expectComments,
   expectCount,
+  hasFocusInEmptySection,
+  hasFocusInside,
   noComments,
   openComments,
   readComments,
@@ -122,6 +129,19 @@ function countNavigations(page: Page): () => number {
     if (frame === page.mainFrame()) navigations += 1;
   });
   return () => navigations;
+}
+
+/** Scans the page as it is now with axe, in both themes. */
+async function expectAccessible(page: Page): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // The theme follows the system until the user chooses one.
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const serious = violations
+      .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+      .map(({ id, help, nodes }) => `${id}: ${help} (${nodes.length})`);
+    expect(serious, colorScheme).toEqual([]);
+  }
 }
 
 test.describe('Epic 9 comments API', () => {
@@ -307,15 +327,36 @@ test.describe('Epic 9 comments in the feed', () => {
 
   test('A9.9 a user deletes their own comment @T-9.3', async ({ page }) => {
     const [first, second] = [newText(), newText()];
-    const { post } = await signedInWithComments(page, [first, second]);
+    const { id, post } = await signedInWithComments(page, [first, second]);
     await expectCount(post, 2);
     const navigations = countNavigations(page);
+    let changes = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/api/trpc/')) changes += 1;
+    });
 
-    await deleteButton(commentWith(post, first)).click();
+    for (const close of ['Cancel', 'Escape'] as const) {
+      const dialog = await askToDelete(page, commentWith(post, first));
+      await expect(confirmButton(dialog)).toBeVisible();
+      await expect(cancelButton(dialog)).toBeVisible();
+      expect(await commentTexts(page.request, id)).toEqual([first, second]);
+      if (close === 'Cancel') await cancelButton(dialog).click();
+      else await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      // A delete that was sent by mistake would have reached the server by then.
+      await page.waitForTimeout(500);
+      expect(changes, `requests sent before "${close}" was done`).toBe(0);
+      expect(await commentTexts(page.request, id)).toEqual([first, second]);
+      await expectComments(post, [first, second]);
+      await expectCount(post, 2);
+    }
+
+    await confirmDelete(page, commentWith(post, first));
+    await expect(deleteDialog(page)).toBeHidden();
     await expectComments(post, [second]);
     await expectCount(post, 1);
 
-    await deleteButton(commentWith(post, second)).click();
+    await confirmDelete(page, commentWith(post, second));
     await expectComments(post, []);
     await expectCount(post, 0);
     expect(navigations()).toBe(0);
@@ -393,13 +434,16 @@ test.describe('Epic 9 comments in the feed', () => {
         : route.fallback(),
     );
 
-    await deleteButton(commentWith(post, text)).click();
+    await confirmDelete(page, commentWith(post, text));
     await expect(errorMessage(page)).toBeVisible({ timeout: 15_000 });
+    // The dialog may close or stay open with the error in it.
+    if (await deleteDialog(page).isVisible()) await page.keyboard.press('Escape');
+    await expect(deleteDialog(page)).toBeHidden();
     await expectComments(post, [text]);
     await expectCount(post, 1);
     await page.unrouteAll({ behavior: 'wait' });
 
-    await deleteButton(commentWith(post, text)).click();
+    await confirmDelete(page, commentWith(post, text));
     await expectComments(post, []);
     await expectCount(post, 0);
     await reloadComments(page, post);
@@ -513,18 +557,35 @@ test.describe('Epic 9 comments in the feed', () => {
     await expect(commentField(post)).toHaveValue('');
     await expect(commentField(post)).toBeFocused();
 
-    for (const colorScheme of ['light', 'dark'] as const) {
-      // The theme follows the system until the user chooses one.
-      await page.emulateMedia({ colorScheme });
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      const serious = violations
-        .filter(({ impact }) => impact === 'serious' || impact === 'critical')
-        .map(({ id, help, nodes }) => `${id}: ${help} (${nodes.length})`);
-      expect(serious, colorScheme).toEqual([]);
-    }
+    await expectAccessible(page);
 
+    const dialog = deleteDialog(page);
     await deleteButton(commentWith(post, text)).focus();
     await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => hasFocusInside(dialog)).toBe(true);
+    await expectAccessible(page);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(deleteButton(commentWith(post, text))).toBeFocused();
+    await expectComments(post, [text]);
+
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => hasFocusInside(dialog)).toBe(true);
+    const isFocused = () =>
+      confirmButton(dialog).evaluate((button) => button === button.ownerDocument.activeElement);
+    for (let tabs = 0; tabs < 5 && !(await isFocused()); tabs += 1) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(confirmButton(dialog)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
     await expectComments(post, []);
+    await expect.poll(() => hasFocusInEmptySection(post)).toBe(true);
+    // And it stays there: a list that is read again must not take the focus away.
+    await page.waitForTimeout(500);
+    expect(await hasFocusInEmptySection(post)).toBe(true);
   });
 });

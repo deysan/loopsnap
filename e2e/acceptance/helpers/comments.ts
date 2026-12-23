@@ -1,7 +1,13 @@
 // Code inside evaluate() runs in the browser, so this file needs the DOM types.
 /// <reference lib="dom" />
 
-import { expect, type APIRequestContext, type APIResponse, type Locator } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type APIResponse,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 import { WEB_URL } from '../../support/urls.ts';
 
@@ -75,6 +81,54 @@ export const commentWith = (post: Locator, text: string): Locator =>
 
 export const deleteButton = (comment: Locator): Locator =>
   comment.getByRole('button', { name: /^delete\b/i });
+
+/** The question before a comment is deleted. Its name has to say what it is about. */
+export const deleteDialog = (page: Page): Locator =>
+  page
+    .getByRole('dialog', { name: /delete/i })
+    .or(page.getByRole('alertdialog', { name: /delete/i }));
+
+export const confirmButton = (dialog: Locator): Locator =>
+  dialog.getByRole('button', { name: /^delete$/i });
+
+export const cancelButton = (dialog: Locator): Locator =>
+  dialog.getByRole('button', { name: /^cancel$/i });
+
+/** Clicks "Delete" on a comment and waits for the question. */
+export async function askToDelete(page: Page, comment: Locator): Promise<Locator> {
+  await deleteButton(comment).click();
+  const dialog = deleteDialog(page);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Deletes a comment and confirms it, without waiting for the result. */
+export async function confirmDelete(page: Page, comment: Locator): Promise<void> {
+  await confirmButton(await askToDelete(page, comment)).click();
+}
+
+export const hasFocusInside = (element: Locator): Promise<boolean> =>
+  element.evaluate((node) => node.contains(document.activeElement));
+
+/**
+ * Whether the focus is in the comments section of a post without comments. The section has no role
+ * that a test could ask for, so it is the smallest part of the page that holds both the field and
+ * the "No comments yet" text, or a part around that which is still smaller than the post.
+ */
+export async function hasFocusInEmptySection(post: Locator): Promise<boolean> {
+  const field = await commentField(post).elementHandle();
+  const text = await noComments(post).elementHandle();
+  return post.evaluate(
+    (article, [field, text]) => {
+      const active = document.activeElement;
+      let section = field?.parentElement ?? null;
+      while (section && !section.contains(text)) section = section.parentElement;
+      if (!active || !section || active === article || !article.contains(active)) return false;
+      return section.contains(active) || active.contains(section);
+    },
+    [field, text] as const,
+  );
+}
 
 export async function openComments(post: Locator): Promise<void> {
   await commentButton(post).click();

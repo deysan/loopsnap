@@ -10,7 +10,7 @@ Wording: as in Epics 5–8, the user acts in a browser on the web app at `http:/
 - `GET /api/trpc/comments.findByPostId` with a `postId` lists the comments of a post, each with `id`, `text`, `user` (`id`, `username`, `avatar`) and `createdAt`;
 - `POST /api/trpc/comments.delete` with a JSON body of `commentId` deletes a comment.
 
-The comments section: the "Comment" button of a post opens and closes it, and assistive technology hears whether it is open (expanded). The section has a list named "Comments", a text field "Add a comment" and a "Post" button. A comment of the current user has a button whose name starts with "Delete" (for example "Delete comment").
+The comments section: the "Comment" button of a post opens and closes it, and assistive technology hears whether it is open (expanded). The section has a list named "Comments", a text field "Add a comment" and a "Post" button. A comment of the current user has a button whose name starts with "Delete" (for example "Delete comment"). It opens a dialog that asks whether to delete the comment and has the buttons "Delete" and "Cancel"; the name of the dialog says that it is about deleting.
 
 The comment count: the line from A5.11, "View all N comments". For one comment it may say "View 1 comment" or "View all 1 comments". A post without comments has no such line.
 
@@ -108,11 +108,17 @@ Tickets: T-9.3
 
 - Given a signed-in user whose post has two comments of theirs, with the comments open
 - When they click the "Delete" button of the first one
-- Then, without a page reload, only the second one is left, and the post shows that it has 1 comment
-- When they delete the second one
+- Then a dialog asks whether to delete the comment, with the buttons "Delete" and "Cancel", and nothing is deleted yet
+- When they click "Cancel"
+- Then the dialog closes, and both comments and "View all 2 comments" are still there
+- When they open the dialog again and press Escape
+- Then the dialog closes, and again nothing has changed
+- When they open the dialog again and click "Delete" in it
+- Then the dialog closes and, without a page reload, only the second one is left, and the post shows that it has 1 comment
+- When they delete the second one and confirm it
 - Then they see "No comments yet", and the post shows no comment count
 - And it is the same after a reload
-- (As in the course, a comment is deleted at once, without a question.)
+- (The question is beyond the course, decided by the human. The course deletes the comment at once.)
 
 ### A9.10 Users read each other's comments but delete only their own
 Tickets: T-9.3
@@ -142,9 +148,9 @@ Tickets: T-9.3
 Tickets: T-9.3
 
 - Given a signed-in user whose post has one comment of theirs, with the comments open
-- When they delete it and the server answers with an error
+- When they delete it and confirm it in the dialog, and the server answers with an error
 - Then an error message is announced (an alert), the comment is in the list, and the post shows that it has 1 comment
-- When the server works again and they delete it once more
+- When the server works again and they delete it and confirm it once more
 - Then it is gone, also after a reload
 
 ### A9.13 A double click never posts twice
@@ -191,4 +197,9 @@ Tickets: T-9.3
 - Then the comment is in the list, and the focus is still in the field
 - And an automated accessibility scan (axe) of the page with the comments open reports no violations of impact "serious" or "critical", in the light and in the dark theme
 - When they move the focus to the "Delete" button of the comment and press Enter
-- Then the comment is gone
+- Then the dialog opens, takes the focus and is announced with a name
+- And the same scan with the dialog open reports no such violations, in the light and in the dark theme
+- When they press Escape
+- Then the dialog closes, the comment is still there, and the focus is back on its "Delete" button
+- When they open the dialog again, move to its "Delete" button with Tab and press Enter
+- Then the comment is gone, and the focus is not lost: it stays inside the comments section of the post
