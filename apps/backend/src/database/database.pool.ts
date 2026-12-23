@@ -26,5 +26,10 @@ export function createPool(connectionString: string, logger: Pick<LoggerService,
     // never the connection string, which holds the password.
     logger.error(`Idle database connection failed: ${error.message}`);
   });
+  // The pool stops listening while a client is in use, and a transaction holds one between its
+  // queries. Nothing to log: the next query of the transaction fails, and its caller sees that.
+  pool.on('connect', (client) => {
+    client.on('error', () => undefined);
+  });
   return pool;
 }
