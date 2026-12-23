@@ -1,15 +1,16 @@
 import { z } from 'zod';
 
 import { imageKeySchema } from './media.schema.js';
+import { requiredText } from './text.js';
 
 /** Longest caption, counted after trimming. */
 export const CAPTION_MAX_LENGTH = 2200;
 
-export const captionSchema = z
-  .string()
-  .trim()
-  .min(1, 'Write a caption')
-  .max(CAPTION_MAX_LENGTH, 'Caption is too long');
+export const captionSchema = requiredText({
+  name: 'Caption',
+  blank: 'Write a caption',
+  maxLength: CAPTION_MAX_LENGTH,
+});
 
 export const createPostInput = z.object({
   image: imageKeySchema,

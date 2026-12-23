@@ -39,10 +39,17 @@ describe('captionSchema', () => {
     ['empty', ''],
     ['spaces only', '   '],
     ['whitespace only', '\t\n \u00a0'],
+    ['a next-line character only', '\u0085'],
   ])('refuses a caption that is %s', (_name, caption) => {
     const result = captionSchema.safeParse(caption);
     expect(result.success).toBe(false);
     expect(messages(result)).toEqual(['Write a caption']);
+  });
+
+  it('refuses the NUL character, which PostgreSQL cannot store', () => {
+    expect(messages(captionSchema.safeParse('a\0b'))).toEqual([
+      'Caption has a character that is not allowed',
+    ]);
   });
 
   it(`accepts ${CAPTION_MAX_LENGTH} characters and refuses one more`, () => {

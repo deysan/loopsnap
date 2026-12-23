@@ -42,13 +42,17 @@ export function ChangeAvatar({ user, size }: ChangeAvatarProps) {
     },
     onSuccess: async (image) => {
       const feed = trpc.posts.findAll.queryKey();
+      // Of every post.
+      const comments = trpc.comments.findByPostId.queryKey();
       // Requests already on their way may have read the old picture.
       await Promise.all([
         queryClient.cancelQueries({ queryKey: meQuery.queryKey }),
         queryClient.cancelQueries({ queryKey: feed }),
+        queryClient.cancelQueries({ queryKey: comments }),
       ]);
       queryClient.setQueryData(meQuery.queryKey, (current) => current && { ...current, image });
       void queryClient.invalidateQueries({ queryKey: feed });
+      void queryClient.invalidateQueries({ queryKey: comments });
     },
   });
 

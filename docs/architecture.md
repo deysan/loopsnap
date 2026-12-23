@@ -103,6 +103,8 @@ sequenceDiagram
 
 `comments.create`, `comments.findByPostId` (oldest first) and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
 
+In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count to the length of that list, and reads both again. While a like is in flight it leaves the feed to `useLikePost`. A new profile picture makes every cached comment list stale.
+
 ## CI (GitHub Actions)
 
 | Workflow / job | Runs on | What it does |

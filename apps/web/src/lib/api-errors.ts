@@ -17,6 +17,11 @@ export function isUnauthorized(error: unknown): boolean {
   return statusOf(error) === 401;
 }
 
+/** What the request was about does not exist (any more). */
+export function isNotFound(error: unknown): boolean {
+  return statusOf(error) === 404;
+}
+
 /** The backend refused the request itself (4xx), so sending it again gives the same answer. */
 export function isClientError(error: unknown): boolean {
   const status = statusOf(error);

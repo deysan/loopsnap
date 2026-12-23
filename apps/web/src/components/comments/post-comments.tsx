@@ -1,0 +1,154 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { isUnauthorized, requestErrorMessage } from '@/lib/api-errors';
+import { useTRPC } from '@/lib/trpc/client';
+
+import { CommentForm } from './comment-form';
+import { CommentItem } from './comment-item';
+import { DeleteCommentDialog } from './delete-comment-dialog';
+import { useDeleteComment } from './use-comments';
+
+export const DELETE_COMMENT_FAILED_MESSAGE = 'The comment could not be deleted. Please try again.';
+
+type PostCommentsProps = {
+  /** For the button that opens the section (`aria-controls`). */
+  id: string;
+  postId: string;
+  /** The signed-in user, who can delete their own comments. */
+  viewerId: string;
+};
+
+/** The open comments of one post: the list, the form and the question before a delete. */
+export function PostComments({ id, postId, viewerId }: PostCommentsProps) {
+  const [addedId, setAddedId] = useState<string>();
+  const [deletingId, setDeletingId] = useState<string>();
+  const [isAsking, setIsAsking] = useState(false);
+  const deleteComment = useDeleteComment(postId);
+  const section = useRef<HTMLDivElement>(null);
+  const usedButton = useRef<HTMLElement>(null);
+
+  const askToDelete = (commentId: string, button: HTMLElement) => {
+    usedButton.current = button;
+    deleteComment.reset();
+    setDeletingId(commentId);
+    setIsAsking(true);
+  };
+
+  const confirmDelete = () => {
+    if (deletingId === undefined) return;
+    deleteComment.mutate(deletingId, { onSuccess: () => setIsAsking(false) });
+  };
+
+  // The button is gone once its comment is deleted, here or in another tab. The dialog then moves
+  // the focus to the first thing in the section that takes it: the list, or the field without one.
+  const returnFocus = () =>
+    usedButton.current?.isConnected ? usedButton.current : section.current;
+
+  return (
+    <div
+      ref={section}
+      id={id}
+      role="group"
+      aria-label="Comments on this post"
+      // Takes the focus when "Try again" goes away with the error.
+      tabIndex={-1}
+      className="space-y-4 border-t pt-4 outline-none"
+    >
+      <CommentList
+        postId={postId}
+        viewerId={viewerId}
+        addedId={addedId}
+        onDelete={askToDelete}
+        onRetry={() => section.current?.focus()}
+      />
+      <CommentForm postId={postId} onAdded={(comment) => setAddedId(comment.id)} />
+      <DeleteCommentDialog
+        open={isAsking}
+        onClose={() => setIsAsking(false)}
+        onConfirm={confirmDelete}
+        isDeleting={deleteComment.isPending}
+        error={
+          deleteComment.error
+            ? requestErrorMessage(deleteComment.error, DELETE_COMMENT_FAILED_MESSAGE)
+            : undefined
+        }
+        returnFocus={returnFocus}
+      />
+    </div>
+  );
+}
+
+type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId'> & {
+  /** The comment the user has just added. */
+  addedId: string | undefined;
+  onDelete: (commentId: string, button: HTMLElement) => void;
+  /** The user loads the comments again after an error. */
+  onRetry: () => void;
+};
+
+/** Loads the comments and shows them, oldest first, or why there are none to see. */
+function CommentList({ postId, viewerId, addedId, onDelete, onRetry }: CommentListProps) {
+  const trpc = useTRPC();
+  const { data, error, dataUpdatedAt, refetch } = useQuery(
+    trpc.comments.findByPostId.queryOptions({ postId }),
+  );
+
+  if (!data) {
+    // After a 401 the provider is already on its way to the sign-in page.
+    if (!error || isUnauthorized(error)) {
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading comments…
+        </p>
+      );
+    }
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 text-sm">
+        <p>Could not load the comments.</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            onRetry();
+            void refetch();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (data.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">No comments yet. Be the first to comment.</p>
+    );
+  }
+
+  return (
+    <ul
+      aria-label="Comments"
+      // The list scrolls, so the keyboard has to reach it even without a button inside.
+      tabIndex={0}
+      // The padding leaves room for the focus rings of the buttons, which the list would cut off.
+      className="-mx-1 max-h-80 space-y-4 p-1 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {data.map((comment) => (
+        <CommentItem
+          key={comment.id}
+          comment={comment}
+          now={new Date(dataUpdatedAt)}
+          isNew={comment.id === addedId}
+          onDelete={
+            comment.user.id === viewerId ? (button) => onDelete(comment.id, button) : undefined
+          }
+        />
+      ))}
+    </ul>
+  );
+}

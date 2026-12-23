@@ -65,7 +65,7 @@ async function openFeed(...posts: Post[]) {
   serverHas(...posts);
   render(
     <TrpcProvider>
-      <PostFeed />
+      <PostFeed viewerId="u1" />
       <RefreshFeed />
     </TrpcProvider>,
   );

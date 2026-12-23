@@ -24,7 +24,7 @@ afterEach(() => {
 const renderFeed = () =>
   render(
     <TrpcProvider>
-      <PostFeed />
+      <PostFeed viewerId="u1" />
     </TrpcProvider>,
   );
 

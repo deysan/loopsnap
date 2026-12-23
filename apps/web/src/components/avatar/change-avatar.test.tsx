@@ -40,6 +40,7 @@ function backend({ upload = uploaded, updateStatus = 200 }: Partial<Backend> = {
     const url = addressOf(input);
     if (url.includes('/api/upload/image')) return upload();
     if (url.includes('posts.findAll')) return Promise.resolve(trpcData([makePost()]));
+    if (url.includes('comments.findByPostId')) return Promise.resolve(trpcData([]));
     throw new Error(`Unexpected request: ${url}`);
   });
   if (updateStatus === 'offline') {
@@ -73,7 +74,7 @@ async function openDialog(image: string | null = null) {
   const me = { id: 'u1', name: 'Ada Lovelace', email: 'ada@example.com', image };
   render(
     <TrpcProvider>
-      <PostFeed />
+      <PostFeed viewerId="u1" />
       <aside>
         <MyAvatar user={me} size={56} />
         <ChangeAvatar user={me} size={56} />
@@ -83,7 +84,8 @@ async function openDialog(image: string | null = null) {
   await screen.findByRole('article');
   await user.click(screen.getByRole('button', { name: 'Change avatar' }));
   const dialog = await screen.findByRole('dialog', { name: 'Update profile picture' });
-  const pick = (file: File) => user.upload(within(dialog).getByLabelText('Photo file'), file);
+  const pick = (file: File, into = dialog) =>
+    user.upload(within(into).getByLabelText('Photo file'), file);
   return { user, dialog, pick };
 }
 
@@ -171,6 +173,22 @@ describe('ChangeAvatar', () => {
     expect(updateUser).toHaveBeenCalledExactlyOnceWith({ image: KEY });
     expect(shownPicture()).toContain(KEY);
     await waitFor(() => expect(callsTo(fetchMock, 'posts.findAll')).toHaveLength(2));
+  });
+
+  it('loads open comments again, because they show the picture too', async () => {
+    backend();
+    const { user, pick } = await openDialog();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await screen.findByText(/no comments yet/i);
+
+    await user.click(screen.getByRole('button', { name: 'Change avatar' }));
+    const reopened = await screen.findByRole('dialog', { name: 'Update profile picture' });
+    await pick(png(), reopened);
+    await user.click(updateButton(reopened));
+
+    await waitFor(() => expect(callsTo(fetchMock, 'comments.findByPostId')).toHaveLength(2));
   });
 
   it.each<[string, Partial<Backend>, string]>([
