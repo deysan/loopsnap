@@ -74,13 +74,13 @@ Tickets: T-10.1
 ### A10.6 An expired story disappears, and its file is cleaned up
 Tickets: T-10.1
 
-- Given a developer with a local stack, and a user with two stories; the photo of a third story is also the photo of one of the user's posts
-- When the developer moves the expiry of the first and the third story into the past, directly in the database
+- Given a developer with a local stack, and a user with five stories; the first and the second have photos of their own, the photo of the third is also the photo of one of the user's posts, the photo of the fourth is also the user's profile picture, and the fifth has the same photo as the second
+- When the developer moves the expiry of every story except the second into the past, directly in the database
 - Then at once, before any cleanup has run, the list has only the second story
 - When the scheduled cleanup runs
-- Then the first and the third story are gone from the database, and the second is still there
+- Then the four expired stories are gone from the database, and the second is still there
 - And the file of the first story is gone from the uploads, and its address answers 404
-- And the file of the second story still loads, and so does the post's photo
+- And the post's photo and the profile picture still load, and so does the photo of the second story, which the expired fifth story shared
 - When the cleanup runs again
 - Then nothing changes and no error is logged
 - (The backend tests show the same with a fake clock, as the roadmap asks.)
