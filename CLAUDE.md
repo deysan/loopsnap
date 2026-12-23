@@ -82,6 +82,7 @@ Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the 
 - No `any` without a comment saying why. Zod at every boundary: tRPC input and output, env, forms, external API responses.
 - Client-facing errors use `TRPCError` or Nest `HttpException` with the right code; a bare `Error` reaches the client as a 500.
 - Index foreign keys. Use unique constraints for toggles (likes, saves, follows), so a double click cannot create two rows.
+- An action that permanently deletes something the user made asks for a confirmation in a dialog. An action the user can undo with one click (like, follow, save) does not.
 - Every behaviour change comes with tests: unit for services, integration for routers and the database, Playwright for user flows.
 - Pin exact versions. Where a current API differs from the course, follow the official docs and record it under "Course vs now" in the learning note.
 - `package.json` scripts use Node, not shell-only syntax, because the repo must also work on Windows and Linux CI.
