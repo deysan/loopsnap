@@ -56,7 +56,8 @@ describe('useRestoreFocusAfterSubmit', () => {
     act(() => request.reject(new Error('network')));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
-    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus();
+    // The hook gives the focus back in an effect, just after the render that shows the alert.
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus());
   });
 
   it('moves no focus after a successful submit: the form stays disabled while the page navigates', async () => {
