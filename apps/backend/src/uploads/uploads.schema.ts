@@ -5,8 +5,8 @@ import { user } from '../auth/auth.schema.js';
 import { createdAt } from '../database/columns.js';
 
 /**
- * Who uploaded each stored file. `posts.create` (and later avatars and stories) accepts only a
- * key its caller uploaded, so nobody can attach another user's file, or a made-up key, to a post.
+ * Who uploaded each stored file. Posts, stories and profile pictures accept only a
+ * key their user uploaded, so nobody can attach another user's file, or a made-up key.
  */
 export const upload = pgTable(
   'upload',
