@@ -33,7 +33,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 7 | T-7.2 | tRPC auth middleware | shipped | [#53](https://github.com/deysan/loopsnap/pull/53) |
 | Epic 6 | T-6.6 | tRPC client and create-post mutation | shipped | [#55](https://github.com/deysan/loopsnap/pull/55) |
 | Epic 7 | T-7.1 | Profile picture upload | shipped | [#57](https://github.com/deysan/loopsnap/pull/57) |
-| Epic 8 | T-8.1 | Likes schema and backend | todo | |
+| Epic 8 | T-8.1 | Likes schema and backend | in-progress | |
 | Epic 8 | T-8.2 | Likes UI and shared types | todo | |
 | Epic 9 | T-9.1 | Comments backend | todo | |
 | Epic 9 | T-9.2 | Compiled internal package and monorepo imports | todo | |
