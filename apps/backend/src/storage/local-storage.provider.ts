@@ -22,6 +22,10 @@ export class LocalStorageProvider implements StorageProvider {
     }
   }
 
+  async delete(key: string): Promise<void> {
+    await rm(this.pathOf(key), { force: true });
+  }
+
   publicUrl(key: string): string {
     return `${UPLOADS_ROUTE}/${encodeURIComponent(key)}`;
   }

@@ -17,3 +17,6 @@ export const DATABASE = Symbol('DATABASE');
 
 /** The Drizzle instance, typed with every table from `schema.ts`. */
 export type Database = NodePgDatabase<typeof schema>;
+
+/** The same, inside `db.transaction(…)`. */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];

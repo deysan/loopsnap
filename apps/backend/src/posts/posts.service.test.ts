@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Database } from '../database/database.tokens.js';
 import type { StorageProvider } from '../storage/storage.provider.js';
-import { PostsService, UNKNOWN_IMAGE } from './posts.service.js';
+import { UNKNOWN_IMAGE } from '../uploads/upload-ownership.js';
+import { PostsService } from './posts.service.js';
 
 const storage: StorageProvider = {
   save: () => Promise.resolve(),
+  delete: () => Promise.resolve(),
   publicUrl: (key) => `/files/${key}`,
 };
 
@@ -19,8 +21,10 @@ const author = { id: 'u1', name: 'Ada', image: null };
 function databaseReturning(rows: unknown[], owned = true) {
   const values = vi.fn(() => ({ returning: () => Promise.resolve(rows) }));
   const insert = vi.fn(() => ({ values }));
-  const findFirst = vi.fn(() => Promise.resolve(owned ? { key: 'a.webp' } : undefined));
-  const db = { insert, query: { upload: { findFirst } } } as unknown as Database;
+  const uploads = Promise.resolve(owned ? [{ key: 'a.webp' }] : []);
+  const select = () => ({ from: () => ({ where: () => ({ for: () => uploads }) }) });
+  const transaction = (run: (tx: unknown) => unknown) => run({ insert, select });
+  const db = { transaction } as unknown as Database;
   return { db, values, insert };
 }
 

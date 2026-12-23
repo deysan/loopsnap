@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -14,14 +13,12 @@ import { DATABASE, type Database } from '../database/database.tokens.js';
 import { violatesForeignKey } from '../database/foreign-key-violation.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
-import { isOwnUpload } from '../uploads/upload-ownership.js';
+import { requireOwnUpload } from '../uploads/upload-ownership.js';
 import { toPost } from './post.mapper.js';
 import { like, post } from './posts.schema.js';
 
 /** Most posts `findAll` returns, until the feed is paginated (T-12.3). */
 export const FEED_LIMIT = 50;
-
-export const UNKNOWN_IMAGE = 'Unknown image: upload it first';
 
 export const UNKNOWN_POST = 'This post no longer exists';
 
@@ -41,14 +38,13 @@ export class PostsService {
   async create(author: TrpcUser, input: CreatePostInput): Promise<Post> {
     // The uploader may use one key in several posts on purpose (T-6.4 review, finding 2): file
     // cleanup must count references.
-    if (!(await isOwnUpload(this.db, author.id, input.image))) {
-      throw new BadRequestException(UNKNOWN_IMAGE);
-    }
-
-    const [row] = await this.db
-      .insert(post)
-      .values({ userId: author.id, image: input.image, caption: input.caption })
-      .returning();
+    const [row] = await this.db.transaction(async (tx) => {
+      await requireOwnUpload(tx, author.id, input.image);
+      return tx
+        .insert(post)
+        .values({ userId: author.id, image: input.image, caption: input.caption })
+        .returning();
+    });
 
     if (!row) throw new InternalServerErrorException('The post was not stored');
 
