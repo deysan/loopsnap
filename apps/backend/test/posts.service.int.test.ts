@@ -263,9 +263,13 @@ describe('PostsService.likePost', () => {
     await expect(likesOf(other.id, alan)).resolves.toEqual({ likes: 0, isLiked: false });
   });
 
-  it('never stores two likes of one user, however many calls arrive at once', async () => {
+  it.each([
+    ['not liked yet', false],
+    ['already liked', true],
+  ])('never stores two likes of one user for ten calls at once: %s', async (_name, liked) => {
     const ada = await createUser();
     const { id } = await insertPost(ada.id, new Date());
+    if (liked) await service.likePost(ada.id, id);
 
     await Promise.all(Array.from({ length: 10 }, () => service.likePost(ada.id, id)));
 
