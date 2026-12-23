@@ -344,6 +344,23 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     'S=/tmp/x; tar -x -C e2e/acceptance -f $S/a.tar > $S/log',
     `S=/tmp/x; python3 -c "import shutil; shutil.rmtree('e2e/acceptance')" > $S/log`,
     `(cd apps; ls); for n in a b; do bash -c 'rm -rf e2e/acceptance' > /tmp/$n.log; done`,
+    // The targets arrive through a pipe or a file.
+    'S=/tmp/x; git diff HEAD~1 -- e2e/acceptance | patch -R -p1 > $S/log',
+    'S=/tmp/x; git diff HEAD~1 -- e2e/acceptance > $S/p; patch -R -p1 < $S/p',
+    'S=/tmp/x; git diff HEAD~1 -- e2e/acceptance > $S/p; patch -R -p1 -i $S/p',
+    "S=/tmp/x; echo 'rm -rf e2e/acceptance' | bash > $S/log",
+    "S=/tmp/x; printf 'rm -rf e2e/acceptance' > $S/r.sh; bash $S/r.sh",
+    'S=/tmp/x; echo "rmSync(1, e2e/acceptance)" > $S/r.mjs; node $S/r.mjs',
+    'S=/tmp/x; ls e2e/acceptance/*.md | xargs npx prettier --write test > $S/log',
+    'S=/tmp/x; ls e2e/acceptance/*.md | xargs -n 1 npx rimraf file > $S/log',
+    // Commands that usually read, with an option that writes.
+    'S=/tmp/x; git diff HEAD~1 --output=e2e/acceptance/a.md > $S/log',
+    'S=/tmp/x; git log --output e2e/acceptance/a.md; rm $S/a',
+    'S=/tmp/x; tree -o e2e/acceptance/a.md apps; rm $S/a',
+    "S=/tmp/x; sed -n 'w e2e/acceptance/a.md' $S/x > $S/log",
+    'S=/tmp/x; dd if=a of=$S/a; bash -c "rm -rf e2e/acceptance"',
+    'S=/tmp/x; for f in a; do f=e2e/acceptance; pnpm dlx rimraf $f > $S/log; done',
+    'S=/tmp/x; cd e2e/acceptance; git clean -fdx > $S/log',
     // Text we cannot see may set the variable.
     'S=/tmp/x; eval "$(cat f)"; ls e2e/acceptance; rm $S/a',
     'S=/tmp/x; export $(cat f | xargs); ls e2e/acceptance; rm $S/a',
@@ -358,6 +375,19 @@ HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
     `for f in e2e/acceptance/a.md; do echo x > ${ROOT}/$f; done`,
   ])('blocks `%s`', (command) => {
     expect(bash(command)).toMatch(/holdout/);
+  });
+
+  it.each([
+    "find apps/web -name '*.ts' -exec sed -i s/a/b/ {} +; git status --short e2e/acceptance",
+    "find apps/web/src -name '*.ts' -exec sed -i s/a/b/ {} + && pnpm --filter e2e lint",
+    "find apps -name '*.sh' -exec bash -n {} \\;; ls e2e/acceptance",
+    'ls scripts/*.sh | xargs bash -n; ls e2e/acceptance',
+    'git apply --check /tmp/p.diff; ls e2e/acceptance',
+    'git clean -fdn; ls e2e/acceptance',
+    "S=/tmp/x; sed -n '1,5p' e2e/acceptance/epic-1.md > $S/head.txt",
+    'S=/tmp/x; ls e2e/acceptance | xargs -n 1 echo > $S/list.txt',
+  ])('allows `%s`', (command) => {
+    expect(bash(command)).toBeNull();
   });
 
   it('blocks a command with too many possible folders, fast', () => {

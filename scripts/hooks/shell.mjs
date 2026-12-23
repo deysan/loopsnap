@@ -7,13 +7,15 @@
 // every word of the command as a possible target, erring towards "writes". Two kinds of variables are
 // clear enough to follow: one set once to a plain path at the start (`S=/tmp/x; … > $S/log`), and one
 // at the end of a redirect into a known folder outside the working one (`> /tmp/x/$name.log`).
-// A command line that relies on this trusts only the commands it can read (`READERS`, `GIT_READS` and
-// the writers in `analyze`): every word of any other program (`bash -c`, `prettier --write`) counts.
+// A command line that relies on this gets that trust only while every program in it is known: one that
+// only reads (`READERS`, `GIT_READS`), a writer from `analyze`, or a task runner (`RUNNERS`), whose own
+// words count. With any other program (`bash`, `patch`, `xargs rm`) every word counts, as before.
 //
 // Known gaps (CI still catches the result): a `cd` inside a subshell `( … )` stays in effect after
 // it, and `popd` is not followed; commands run from script files are not read, so a sourced file that
 // changes a followed variable goes unnoticed; without a variable or an unclear target, a program that
-// is not modelled (`bash -c "rm …"`, `prettier --write`, `patch`) counts as reading.
+// is not modelled (`bash -c "rm …"`, `prettier --write`, `patch`) counts as reading; symlinks are not
+// followed.
 import { isAbsolute, relative, resolve } from 'node:path';
 
 /** @typedef {{ words: string[], redirects: string[] }} SimpleCommand */
@@ -268,20 +270,27 @@ const PREFIXES = new Set([
 const WRITE_ALL = new Set(['rm', 'rmdir', 'unlink', 'shred', 'touch', 'truncate', 'tee', 'mv']);
 const WRITE_LAST = new Set(['cp', 'ln', 'install', 'rsync']);
 const GIT_WRITES = new Set(['checkout', 'restore', 'rm', 'mv', 'apply', 'reset', 'stash', 'clean']);
-// Commands that never write a path they name (redirects are read separately).
+// Commands that never write to a file they name (redirects are read separately). `mkdir` only makes
+// empty folders. Not here, because an option makes them write: tree, sort, uniq, awk, rg.
 const READERS = new Set(
   (
-    'cat ls grep egrep fgrep rg head tail wc diff cmp stat file tree echo printf test [ [[ ' +
-    'true false : wait sleep mkdir cd pushd popd pwd set case esac done fi in }'
+    'cat ls grep egrep fgrep head tail wc diff cmp cut tr jq date basename dirname du ps ss stat ' +
+    'file echo printf test [ [[ true false : wait sleep mkdir cd pushd popd pwd set case esac ' +
+    'done fi in }'
   ).split(' '),
 );
+// Programs that run a task named in their own words, so only those words can lead to a protected path.
+const RUNNERS = new Set(['pnpm', 'node', 'docker', 'curl', 'gh', 'trap', '.', 'source']);
 const GIT_READS = new Set(
   (
     'add blame branch cat-file commit diff fetch grep log ls-files ls-tree merge-base push ' +
     'rev-list rev-parse show status'
   ).split(' '),
 );
-const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'eval']);
+const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh']);
+// Commands that `find -exec` can point at a destination outside its roots.
+const COPIERS = new Set(['cp', 'mv', 'ln', 'install', 'rsync']);
+const XARGS_OPTIONS_WITH_VALUE = /^-[adEILnPs]$/;
 const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 // File writes in inline scripts (`node -e "…"`); grepping for these names is not a write.
 const INTERPRETERS = new Set(['node', 'tsx', 'bun', 'deno', 'python', 'python3', 'ruby']);
@@ -312,11 +321,27 @@ function targetDirectory(args) {
   return undefined;
 }
 
+/** The command that `xargs` runs, or undefined when it has none. */
+function xargsCommand(args) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith('-')) {
+    i += XARGS_OPTIONS_WITH_VALUE.test(args[i]) ? 2 : 1;
+  }
+  return args[i];
+}
+
+/** Whether a `sed` without `-i` surely writes nothing: one inline script without a `w` in it. */
+function sedOnlyReads(args) {
+  const options = args.filter((arg) => arg.startsWith('-'));
+  return options.every((arg) => /^-[nErsuz]+$/.test(arg)) && !/w/.test(operands(args)[0] ?? '');
+}
+
 /**
- * What one simple command writes. `unread` marks a program this file knows nothing about, and
- * `loop` the variable of a `for` with its values.
+ * What one simple command writes. `unread` marks a program whose writes this file cannot tell:
+ * `'words'` when they can only be among its own words, `'any'` when they could be anything.
+ * `inFolder` means that it writes the folder it runs in, and `loop` is the variable of a `for`.
  * @param {string[]} words
- * @returns {{ targets: string[], opaque: boolean, unread?: boolean, cd?: string, gitDir?: string,
+ * @returns {{ targets: string[], opaque: boolean, unread?: 'words' | 'any', inFolder?: boolean, cd?: string, gitDir?: string,
  *   loop?: { name: string, values: string[] } }}
  */
 function analyze(words) {
@@ -337,21 +362,25 @@ function analyze(words) {
   if (name === 'xargs') {
     return {
       targets: [],
-      opaque: args.some((arg) => isWriteCommand(arg) || arg === 'git' || SHELLS.has(arg)),
-      unread: !args.some((arg) => READERS.has(arg)),
+      opaque: args.some((arg) => isWriteCommand(arg) || arg === 'git'),
+      unread: READERS.has(xargsCommand(args) ?? 'echo') ? undefined : 'any',
     };
   }
   if (name === 'find') {
-    const execs = args.flatMap((arg, i) => (/^-(exec|execdir|ok)$/.test(arg) ? [args[i + 1]] : []));
-    // `-exec cp {} dir` writes elsewhere than under the roots, so its targets are not clear.
-    const opaque = execs.some((cmd = '') => isWriteCommand(cmd) || SHELLS.has(cmd));
-    const writes = args.includes('-delete') || opaque;
+    const execs = args.flatMap((arg, i) =>
+      /^-(exec|execdir|ok|okdir)$/.test(arg) ? [args[i + 1] ?? ''] : [],
+    );
+    const writes = args.includes('-delete') || execs.some(isWriteCommand);
     const firstExpression = args.findIndex((arg) => /^[-(!]/.test(arg));
     const roots = firstExpression === -1 ? args : args.slice(0, firstExpression);
+    const unknown =
+      execs.some((cmd) => !READERS.has(cmd) && !isWriteCommand(cmd)) ||
+      args.some((arg) => /^-(fprint|fls)/.test(arg));
     return {
       targets: writes ? (roots.length ? roots : ['.']) : [],
-      opaque,
-      unread: execs.some((cmd = '') => !READERS.has(cmd)) || args.some((arg) => /^-f/.test(arg)),
+      // `-exec cp {} dir` writes elsewhere than under the roots.
+      opaque: execs.some((cmd) => COPIERS.has(cmd) || (SHELLS.has(cmd) && args.includes('-c'))),
+      unread: unknown ? 'any' : undefined,
     };
   }
   if (name === 'git') {
@@ -371,13 +400,29 @@ function analyze(words) {
       (sub === 'reset' && !rest.some((arg) => /^--(hard|merge|keep)$/.test(arg)));
     return {
       targets: GIT_WRITES.has(sub) && !indexOnly ? operands(rest) : [],
-      opaque: sub === 'apply', // the paths are inside the patch
-      unread: !GIT_WRITES.has(sub) && !GIT_READS.has(sub),
+      // The paths are inside the patch, unless it is only checked or goes to the index.
+      opaque:
+        sub === 'apply' &&
+        (rest.includes('--apply') ||
+          !rest.some((arg) => /^--(check|stat|numstat|summary|cached)$/.test(arg))),
+      unread:
+        GIT_WRITES.has(sub) ||
+        (GIT_READS.has(sub) && !rest.some((arg) => /^(--output|--open-files|-O)/.test(arg)))
+          ? undefined
+          : 'any',
+      inFolder:
+        sub === 'clean' &&
+        !operands(rest).length &&
+        !rest.some((arg) => /^(--dry-run|-[a-zA-Z]*n[a-zA-Z]*)$/.test(arg)),
       gitDir,
     };
   }
   if (INTERPRETERS.has(name)) {
-    return { targets: [], opaque: args.some((arg) => INLINE_FS_WRITE.test(arg)), unread: true };
+    return {
+      targets: [],
+      opaque: args.some((arg) => INLINE_FS_WRITE.test(arg)),
+      unread: RUNNERS.has(name) ? 'words' : 'any',
+    };
   }
   if (name === 'rsync') {
     const all = args.includes('--remove-source-files');
@@ -406,11 +451,10 @@ function analyze(words) {
   if (name === 'for') {
     return { targets: [], opaque: false, loop: { name: args[0] ?? '', values: args.slice(2) } };
   }
-  return {
-    targets: [],
-    opaque: false,
-    unread: !(name === '' || name === 'sed' || READERS.has(name)),
-  };
+  if (name === '' || READERS.has(name) || (name === 'sed' && sedOnlyReads(args))) {
+    return { targets: [], opaque: false };
+  }
+  return { targets: [], opaque: false, unread: RUNNERS.has(name) ? 'words' : 'any' };
 }
 
 const ASSIGNMENT = /(?:^|[;\n])[ \t]*([A-Za-z_]\w*)=(["']?)([\w./@+-]+)\2(?=[ \t]*(?:[;\n]|$))/g;
@@ -473,7 +517,7 @@ function possiblePaths(words) {
 }
 
 /**
- * The words a program we cannot read may get, with the values of `for` variables put in, or null
+ * The words a task runner may get, with the values of `for` variables put in, or null
  * when they contain another variable.
  * @param {string[]} words
  * @param {Map<string, string[]>} loops
@@ -527,10 +571,11 @@ export function writeTargets(command, cwd) {
   const text = expandKnownVariables(command);
   // With a `..` anywhere, a variable could lead out of the folder in front of it.
   const canClimb = hasParentSegment(withoutMarks(text));
-  // Whether some target is clear only because a variable was followed. Then the words of programs
-  // we cannot read count too, as they do when the target is not clear.
+  // Whether some target is clear only because a variable was followed. Then the programs whose
+  // writes we cannot tell count too, as they do when the target is not clear.
   let relies = false;
   const unread = [];
+  const everyWord = [];
   let unreadOpaque = false;
   /** @type {Map<string, string[]>} */
   const loops = new Map();
@@ -543,7 +588,7 @@ export function writeTargets(command, cwd) {
     const followedPaths = new Set(
       [...parsed.words, ...parsed.redirects]
         .filter((word) => word.includes(FOLLOWED))
-        .flatMap((word) => [word, word.replace(/^-[^=]*=/, '')])
+        .flatMap((word) => [word, word.replace(/^(-[^=]*|of)=/, '')])
         .map(withoutMarks),
     );
     const gitFrom = result.gitDir ? from.map((base) => resolveFrom(base, result.gitDir)) : from;
@@ -575,19 +620,28 @@ export function writeTargets(command, cwd) {
       }
     }
     opaque ||= result.opaque;
+    // At the root it cleans only untracked files, which is an ordinary command.
+    if (result.inFolder) targets.push(...gitFrom.filter((folder) => folder !== cwd));
     if (result.loop) {
       const { name, values } = result.loop;
-      loops.set(name, [...(loops.get(name) ?? []), ...values]);
+      // A name that is also set elsewhere may have any value; an empty list means just that.
+      const reset = new RegExp(`\\b${name}\\+?=|\\bread\\b[^;\\n]*\\b${name}\\b`).test(text);
+      loops.set(name, reset ? [] : [...(loops.get(name) ?? []), ...values]);
     }
     if (result.unread) {
       const visible = visibleWords(words, loops);
-      unreadOpaque ||= visible === null || words.includes('xargs');
+      // A runner given a followed path may run a script from there: `node $S/x.mjs`.
+      const ownArgs = parsed.words.slice(parsed.words.findIndex((word) => !/^\w+=/.test(word)));
+      const runsFollowed =
+        !ownArgs.includes('trap') && ownArgs.some((word) => word.includes(FOLLOWED));
+      unreadOpaque ||= result.unread === 'any' || visible === null || runsFollowed;
       for (const base of visited) {
         unread.push(...possiblePaths(visible ?? []).map((each) => resolveFrom(base, each)));
       }
     }
     if (result.cd === undefined) {
       const pieces = possiblePaths(words);
+      for (const base of visited) everyWord.push(...pieces.map((each) => resolveFrom(base, each)));
       fallback.push(...from.flatMap((base) => pieces.map((each) => resolveFrom(base, each))));
     } else if (result.cd && !isDynamic(result.cd) && !result.cd.startsWith('~')) {
       const moved = from.map((base) => resolveFrom(base, result.cd));
@@ -598,6 +652,7 @@ export function writeTargets(command, cwd) {
   }
   // The working folders themselves are never fallback targets: `cd <root> && … | xargs rm`.
   const notFolders = (paths) => paths.filter((path) => path !== cwd && path !== bases[0]);
-  if (opaque || (relies && unreadOpaque)) return [...targets, ...notFolders(fallback)];
+  if (relies && unreadOpaque) return [...targets, ...notFolders(everyWord)];
+  if (opaque) return [...targets, ...notFolders(fallback)];
   return relies ? [...targets, ...notFolders(unread)] : targets;
 }
