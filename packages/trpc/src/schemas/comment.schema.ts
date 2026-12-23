@@ -1,16 +1,15 @@
 import { z } from 'zod';
 
+import { requiredText } from './text.js';
+
 /** Longest comment, counted after trimming. */
 export const COMMENT_MAX_LENGTH = 2200;
 
-export const commentTextSchema = z
-  .string()
-  .trim()
-  // Not `min(1)`: PostgreSQL also counts U+0085 as a space, `trim` does not.
-  .regex(/[^\s\u0085]/, 'Write a comment')
-  .max(COMMENT_MAX_LENGTH, 'Comment is too long')
-  // PostgreSQL cannot store this character in a text.
-  .refine((text) => !text.includes('\0'), 'Comment has a character that is not allowed');
+export const commentTextSchema = requiredText({
+  name: 'Comment',
+  blank: 'Write a comment',
+  maxLength: COMMENT_MAX_LENGTH,
+});
 
 export const createCommentInput = z.object({ postId: z.uuid(), text: commentTextSchema });
 

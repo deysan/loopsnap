@@ -122,6 +122,8 @@ describe('posts.create through a caller', () => {
 
   it.each([
     ['a blank caption', { image: 'a.webp', caption: '   ' }],
+    ['a caption with a NUL character', { image: 'a.webp', caption: 'a\0b' }],
+    ['a caption of one next-line character', { image: 'a.webp', caption: '\u0085' }],
     ['a caption over 2,200 characters', { image: 'a.webp', caption: 'a'.repeat(2201) }],
     ['no caption', { image: 'a.webp' }],
     ['an image key with a path', { image: '../secret.png', caption: 'Hi' }],
