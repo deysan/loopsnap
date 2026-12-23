@@ -4,11 +4,14 @@
 // pipes, newlines, subshells, `$(…)` (also inside double quotes), heredocs, redirects, `cd`, command
 // prefixes (`sudo`, `env`, `time`, `do`, `then`, …), `xargs`, `find -delete/-exec` and git options.
 // When it cannot tell the targets (a variable, `xargs`, `find -exec`, a Node `fs` write), it treats
-// every word of the command as a possible target, erring towards "writes".
+// every word of the command as a possible target, erring towards "writes". Two kinds of variables are
+// clear enough to follow: one set once to a plain path at the start (`S=/tmp/x; … > $S/log`), and one
+// at the end of a redirect into a known folder outside the working one (`> /tmp/x/$name.log`).
 //
 // Known gaps (CI still catches the result): a `cd` inside a subshell `( … )` stays in effect after
-// it, and `popd` is not followed; commands run from script files are not read.
-import { isAbsolute, resolve } from 'node:path';
+// it, and `popd` is not followed; commands run from script files are not read, so a sourced file that
+// changes a followed variable goes unnoticed.
+import { isAbsolute, relative, resolve } from 'node:path';
 
 /** @typedef {{ words: string[], redirects: string[] }} SimpleCommand */
 
@@ -357,8 +360,45 @@ function analyze(words) {
   return { targets: [], opaque: false };
 }
 
+const ASSIGNMENT = /(?:^|[;\n])[ \t]*([A-Za-z_]\w*)=(["']?)([\w./@+-]+)\2(?=[ \t]*(?:[;\n]|$))/g;
+const COMPOUND = /\b(if|then|else|elif|for|while|until|do|case|select|function)\b/;
+
+/**
+ * Replaces variables whose value is certain: `S=/tmp/x; ls > $S/log` → `S=/tmp/x; ls > /tmp/x/log`.
+ *
+ * Certain means that the assignment surely runs, in this shell, and nothing else sets the name:
+ * - only simple commands separated by `;` or newlines come before it (no `&&`, quotes, subshells or
+ *   compound commands);
+ * - the value is one plain word, so it cannot split or expand further;
+ * - the name appears nowhere else except as `$S` or `${S}` (no `read S`, `for S in`, `S+=`, `${S:=…}`).
+ * Every other variable stays in the text and counts as unknown.
+ * @param {string} text
+ */
+function expandKnownVariables(text) {
+  let result = text;
+  for (const match of text.matchAll(ASSIGNMENT)) {
+    const [assignment, name, , value] = match;
+    const before = text.slice(0, match.index);
+    if (!/^[\w\s./;=@+:,$-]*$/.test(before) || COMPOUND.test(before)) continue;
+    const uses = new RegExp(`\\$${name}(?!\\w)|\\$\\{${name}\\}`, 'g');
+    const mentions = text.replace(uses, ' ').match(new RegExp(`\\b${name}\\b`, 'g'));
+    if (mentions?.length !== 1) continue;
+    // Earlier replacements may have moved the assignment, but there is only one with this name.
+    const end = result.indexOf(assignment) + assignment.length;
+    result = result.slice(0, end) + result.slice(end).replace(uses, () => value);
+  }
+  return result;
+}
+
 const resolveFrom = (base, path) => (isAbsolute(path) ? path : resolve(base, path));
 const isDynamic = (word) => /[$`]/.test(word);
+const hasParentSegment = (word) => /(^|[^\w.])\.\.($|[^\w.])/.test(word);
+
+/** Whether `path` is the folder `dir` or inside it. */
+function isWithin(path, dir) {
+  const rest = relative(dir, path);
+  return rest !== '..' && !/^\.\.[\\/]/.test(rest) && !isAbsolute(rest);
+}
 
 /**
  * The absolute paths a shell command may write, resolved against the shell's working folder `cwd`
@@ -372,20 +412,26 @@ export function writeTargets(command, cwd) {
   const fallback = [];
   let opaque = false;
   let base = cwd;
+  const text = expandKnownVariables(command);
+  // With a `..` anywhere, a variable could lead out of the folder in front of it.
+  const canClimb = hasParentSegment(text);
 
-  for (const { words, redirects } of parseShell(command)) {
+  for (const { words, redirects } of parseShell(text)) {
     const result = analyze(words);
     const gitBase = result.gitDir ? resolveFrom(base, result.gitDir) : base;
     const own = [...result.targets.map((path) => ({ path, from: gitBase }))];
-    own.push(...redirects.map((path) => ({ path, from: base })));
-    for (const { path, from } of own) {
+    own.push(...redirects.map((path) => ({ path, from: base, redirect: true })));
+    for (const { path, from, redirect } of own) {
       // An empty word (`sed -i ''`) is not a path; it would resolve to the working folder.
       if (!path) continue;
       if (isDynamic(path)) {
-        opaque = true;
         // Its static start still names where it writes: `> e2e/acceptance/$n.md`.
         const prefix = path.slice(0, path.search(/[$`]/));
         const folder = prefix.slice(0, prefix.lastIndexOf('/') + 1);
+        // That is all we need for a redirect (one word, never split) into an absolute folder that
+        // does not contain the working folder. Any other variable could point anywhere.
+        const known = redirect && isAbsolute(folder) && !isWithin(cwd, folder) && !canClimb;
+        opaque ||= !known;
         if (folder) targets.push(resolveFrom(from, folder));
       } else {
         targets.push(...expandBraces(path).map((each) => resolveFrom(from, each)));

@@ -239,6 +239,78 @@ describe('acceptance scenarios', () => {
   });
 });
 
+// Commands the guard blocked by mistake in T-F.2, T-8.1 and T-8.2 (shortened): each one only reads or
+// runs the scenarios and writes its logs to a temporary folder named by a variable.
+describe('variables in shell commands', () => {
+  it.each([
+    [
+      'logs named by a loop variable, then a diff of the scenarios',
+      `cd ${ROOT}; set -a; . ./.env.example; set +a
+S=/tmp/pad
+for x in lint test; do pnpm $x > $S/$x.log 2>&1; echo "$x exit $?"; tail -8 $S/$x.log; done
+git diff origin/main...HEAD --stat -- e2e/acceptance`,
+    ],
+    [
+      'a source file replaced for one e2e run',
+      `cd ${ROOT}; S=/tmp/pad; mkdir -p $S; H=apps/web/src/use-like-post.ts; cp $H $S/stub.ts
+trap 'cp $S/stub.ts $H' EXIT
+cat > $H <<'E'
+const scope = { id: \`like:\${postId}\` };
+E
+(pnpm test:e2e --project acceptance > $S/e2e.log 2>&1; echo "e2e exit $?" >> $S/e2e.log) &
+wait
+for l in unit e2e; do echo "== $l"; tail -40 $S/$l.log; done`,
+    ],
+    [
+      'parallel checks, then a diff of the scenarios',
+      `cd ${ROOT}; S=/tmp/pad
+sed -i 's/^Status: .*/Status: verifying/' docs/tickets/T-8.2.md
+(pnpm format:check > $S/f 2>&1; echo "format exit $?" >> $S/f) &
+wait; tail -n 3 $S/f
+echo "acceptance diff: [$(git diff --name-only origin/main...HEAD -- e2e/acceptance)]"`,
+    ],
+    [
+      'an e2e run in a fresh clone',
+      `S=/tmp/pad; cd $S/fresh/repo
+HOME=$S/fresh/home pnpm test:e2e > $S/e2e.txt 2>&1; echo "e2e exit $?"`,
+    ],
+    ['a quoted value and braces', 'S="/tmp/pad"\nls e2e/acceptance > "${S}/list.txt"'],
+  ])('allows %s', (_name, command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it.each([
+    // The value is known and leads to the scenarios.
+    'D=e2e/acceptance; rm -rf $D',
+    'D=e2e; cd $D; rm -rf acceptance',
+    `R=${ROOT}; echo x > $R/e2e/acceptance/a.md`,
+    // The value is not certain, so every word counts.
+    'ls e2e/acceptance > $S/list.txt',
+    'S=/tmp/pad; S=e2e/acceptance; rm $S/a.md',
+    'S=/tmp/pad; for S in e2e/acceptance/*; do rm $S; done',
+    'S=/tmp/pad; ls e2e/acceptance | while read -r S; do rm $S; done',
+    'S=/tmp/pad; echo ${S:=x}; ls e2e/acceptance > $S/list',
+    'rm $S/a.md; S=/tmp/pad; ls e2e/acceptance',
+    'false && S=/tmp/pad; ls e2e/acceptance > $S/list',
+    '(S=/tmp/pad); ls e2e/acceptance > $S/list',
+    'if false\nthen\nS=/tmp/pad\nfi\nls e2e/acceptance > $S/list',
+    'S=/tmp/pad ls e2e/acceptance > $S/list',
+    'S="/tmp/pad e2e/acceptance"; rm -r $S',
+    'S=/tmp/pad; rm $SX/a.md e2e/acceptance/a.md',
+    // The end of the path is unknown: only a redirect into a folder elsewhere is clear.
+    'for f in "a e2e/acceptance/a.md"; do rm /tmp/$f; done',
+    'for f in ../repo/e2e/acceptance/a.md; do echo x > /tmp/$f; done',
+    'ls e2e/acceptance; for f in a b; do echo x > /$f; done',
+    `for f in e2e/acceptance/a.md; do echo x > ${ROOT}/$f; done`,
+  ])('blocks `%s`', (command) => {
+    expect(bash(command)).toMatch(/holdout/);
+  });
+
+  it('still protects merged migrations behind a known variable', () => {
+    expect(bash('M=apps/backend/drizzle; rm $M/0000_init.sql')).toMatch(/already merged/);
+  });
+});
+
 describe('merged migrations', () => {
   it('blocks edit tools on a merged migration and allows a new one', () => {
     expect(check('Edit', { file_path: 'apps/backend/drizzle/0000_init.sql' })).toMatch(
