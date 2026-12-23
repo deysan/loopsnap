@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { like, post, user } from '../src/database/schema.js';
+import { comment, like, post, user } from '../src/database/schema.js';
 
 // The post table as the committed migrations create it (the global setup applies them).
 
@@ -199,5 +199,66 @@ describe('like table', () => {
     const count = await plan(sql`select count(*) from "like" where post_id = ${randomUUID()}`);
 
     expect(count).toMatch(/using like_post_id_idx/);
+  });
+});
+
+describe('comment table', () => {
+  const commentsOf = (postId: string) =>
+    db.select().from(comment).where(eq(comment.postId, postId));
+
+  it('rejects a comment on a post, or by a user, that does not exist', async () => {
+    const userId = await createUser();
+    const { id: postId } = await createPost(userId);
+
+    const noPost = await databaseError(
+      db.insert(comment).values({ userId, postId: randomUUID(), text: 'Hi' }),
+    );
+    const noUser = await databaseError(
+      db.insert(comment).values({ userId: randomUUID(), postId, text: 'Hi' }),
+    );
+
+    // CommentsService.create recognises an unknown post by this name.
+    expect(noPost.constraint).toBe('comment_post_id_post_id_fk');
+    expect(noUser.constraint).toBe('comment_user_id_user_id_fk');
+  });
+
+  it.each(['', '   ', '\t \n'])('rejects the blank text %j', async (text) => {
+    const userId = await createUser();
+    const { id: postId } = await createPost(userId);
+
+    const error = await databaseError(db.insert(comment).values({ userId, postId, text }));
+
+    expect(error.constraint).toBe('comment_text_not_blank');
+  });
+
+  it('deletes comments with their user and with their post', async () => {
+    const author = await createUser();
+    const guest = await createUser();
+    const { id: postId } = await createPost(author);
+    await db.insert(comment).values([
+      { userId: author, postId, text: 'Mine' },
+      { userId: guest, postId, text: 'Theirs' },
+    ]);
+
+    await db.delete(user).where(eq(user.id, guest));
+    expect((await commentsOf(postId)).map((row) => row.text)).toEqual(['Mine']);
+
+    await db.delete(post).where(eq(post.id, postId));
+    expect(await commentsOf(postId)).toEqual([]);
+  });
+
+  it("lists a post's comments in order through an index, without sorting", async () => {
+    const list = await plan(
+      sql`select * from comment where post_id = ${randomUUID()} order by created_at, id`,
+    );
+
+    expect(list).toMatch(/using comment_post_id_created_at_id_idx/);
+    expect(list).not.toMatch(/\bSort\b/);
+  });
+
+  it("finds a user's comments through an index", async () => {
+    const byUser = await plan(sql`select id from comment where user_id = ${'someone'}`);
+
+    expect(byUser).toMatch(/using comment_user_id_idx/);
   });
 });

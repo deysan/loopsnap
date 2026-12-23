@@ -5,8 +5,8 @@ import { user } from '../auth/auth.schema.js';
 import { createdAt, primaryId } from '../database/columns.js';
 
 /**
- * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes have
- * their own table, as comments will (Epic 9); both are counted in SQL, never stored here.
+ * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes and
+ * comments have their own tables; both are counted in SQL, never stored here.
  */
 export const post = pgTable(
   'post',

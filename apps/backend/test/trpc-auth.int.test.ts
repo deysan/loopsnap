@@ -58,7 +58,14 @@ describe('tRPC authentication', () => {
     };
     const paths = Object.keys(procedures);
     expect(paths).toEqual(
-      expect.arrayContaining(['posts.create', 'posts.findAll', 'posts.likePost']),
+      expect.arrayContaining([
+        'comments.create',
+        'comments.delete',
+        'comments.findByPostId',
+        'posts.create',
+        'posts.findAll',
+        'posts.likePost',
+      ]),
     );
 
     const open: string[] = [];

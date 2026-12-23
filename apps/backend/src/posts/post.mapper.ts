@@ -5,8 +5,8 @@ import type { StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
 import type { Post as PostRow } from './posts.schema.js';
 
-/** A post's likes as one reader sees them. */
-export type PostLikes = Pick<Post, 'likes' | 'isLiked'>;
+/** What users did with a post, as one reader sees it. */
+export type PostActivity = Pick<Post, 'likes' | 'isLiked' | 'comments'>;
 
 /**
  * A stored post as the API returns it (`postSchema`). The only place that shapes a post, so the
@@ -16,7 +16,7 @@ export type PostLikes = Pick<Post, 'likes' | 'isLiked'>;
 export function toPost(
   row: PostRow,
   author: TrpcUser,
-  { likes, isLiked }: PostLikes,
+  { likes, isLiked, comments }: PostActivity,
   storage: Pick<StorageProvider, 'publicUrl'>,
 ): Post {
   return {
@@ -26,8 +26,7 @@ export function toPost(
     caption: row.caption,
     likes,
     isLiked,
-    // Comments get their own table in Epic 9, counted in SQL from then on.
-    comments: 0,
+    comments,
     createdAt: row.createdAt.toISOString(),
   };
 }

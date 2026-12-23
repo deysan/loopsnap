@@ -99,6 +99,10 @@ sequenceDiagram
   Browser->>API: GET /api/trpc/posts.findAll (after the last like in flight)
 ```
 
+### Comment on a post (Epic 9)
+
+`comments.create`, `comments.findByPostId` (oldest first) and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
+
 ## CI (GitHub Actions)
 
 | Workflow / job | Runs on | What it does |

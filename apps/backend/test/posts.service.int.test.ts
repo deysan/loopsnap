@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { like, post, upload, user } from '../src/database/schema.js';
+import { comment, like, post, upload, user } from '../src/database/schema.js';
 import { FEED_LIMIT, PostsService } from '../src/posts/posts.service.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import type { TrpcUser } from '../src/trpc/app-context.js';
@@ -209,7 +209,7 @@ describe('PostsService.findAll', () => {
     expect(JSON.stringify(feed)).not.toContain('@example.com');
   });
 
-  it('loads the authors and the likes in one query, not one per post', async () => {
+  it('loads the authors, the likes and the comment counts in one query, not one per post', async () => {
     const queries: string[] = [];
     const counting = drizzle(pool, {
       schema,
@@ -223,6 +223,31 @@ describe('PostsService.findAll', () => {
     await new PostsService(counting, storage).findAll(READER);
 
     expect(queries).toHaveLength(1);
+  });
+});
+
+describe('PostsService.findAll comment count', () => {
+  it('counts the comments of every user, for that post only, whatever its likes', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const at = Date.now();
+    const { id: postId } = await insertPost(grace.id, new Date(at + 1_000));
+    await insertPost(grace.id, new Date(at));
+    const counts = async () => (await service.findAll(READER)).map((item) => item.comments);
+    await expect(counts()).resolves.toEqual([0, 0]);
+
+    await db.insert(comment).values([
+      { userId: grace.id, postId, text: 'One' },
+      { userId: alan.id, postId, text: 'Two' },
+      { userId: alan.id, postId, text: 'Three' },
+    ]);
+    await service.likePost(grace.id, postId);
+    await service.likePost(alan.id, postId);
+    await expect(counts()).resolves.toEqual([3, 0]);
+    expect((await service.findAll(READER))[0]?.likes).toBe(2);
+
+    await db.delete(comment).where(eq(comment.text, 'Two'));
+    await expect(counts()).resolves.toEqual([2, 0]);
   });
 });
 
