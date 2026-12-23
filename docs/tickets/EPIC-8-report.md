@@ -42,7 +42,7 @@ $0. No cloud or AI calls; no new recurring cost.
 |---|---|---|---|
 | A8.8 failed in about half of the runs before the hand-over of T-8.2 | Chromium repainted the heart's edge pixels slightly differently, and the scenario compares screenshots byte by byte | Icon on its own layer. Found because the agent ran the scenarios with a throwaway solution before handing over; keep doing this for `· you build` tickets | [#69](https://github.com/deysan/loopsnap/pull/69) |
 | Undo of a failed like can act on newer data (T-8.2, review) | The undo flips the cached post and assumes nothing replaced it since the click | Roadmap change: T-11.5 computes the heart when rendering, with a test for this case | [#69](https://github.com/deysan/loopsnap/pull/69) |
-| Guard false positives, 3 times: commands that only read, ran or diffed the acceptance scenarios and wrote their output elsewhere (also seen in Epic 7) | The hook judges the command text and could not tell these from writes to the folder | Proposal: collect the three commands as test cases and make the hook allow them, as a `chore(factory)` PR (your merge) | — |
+| Guard false positives, 3 times: commands that only read, ran or diffed the acceptance scenarios and wrote their output elsewhere (also seen in Epic 7) | The logs went to a path in a variable (`> $S/test.log`). The hook cannot follow variables, so it counts every word of the command | Decided by the human on 2026-12-23: the hook stays as it is, and `CLAUDE.md → Guards` says to write log paths in full (see Decisions) | this PR; [#71](https://github.com/deysan/loopsnap/pull/71) closed |
 
 - Autonomy: keep HIGH. 0 rescue interventions, no blocker or major findings. T-8.1 was merged by the agent, T-8.2 by the human.
 
@@ -50,9 +50,11 @@ $0. No cloud or AI calls; no new recurring cost.
 - `docs/learning/T-8.1-likes-backend.md`
 - `docs/learning/T-8.2-likes-ui.md`
 
+## Decisions
+- **The guard hook does not follow shell variables** (human, 2026-12-23). [#71](https://github.com/deysan/loopsnap/pull/71) tried it and was closed without a merge: the false alarms cost little, and the parser grew too much for that. Do not propose it again. Write log paths in full, and split a harmless command that is still blocked.
+
 ## Decision needed
 Epic 9 (comments) cannot start before its acceptance scenarios are written and merged by you. They must be written in a separate session: run `write-acceptance` for Epic 9 there.
 
 Optional:
-- Whether to take the guard proposal above.
 - Still open from Epic 6: the `verify-change` proposal (a criterion with "any", "every" or "all" lists every path with evidence), also as a `chore(factory)` PR.
