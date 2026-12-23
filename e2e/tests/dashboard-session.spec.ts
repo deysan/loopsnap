@@ -30,7 +30,8 @@ test('the dashboard HTML already holds the signed-in user', async ({ page }) => 
   expect(html).toContain('Suggestions for you');
 });
 
-const FEED = '**/api/trpc/posts.findAll*';
+// Calls made together travel as one request, whose path lists them all.
+const FEED = /\/api\/trpc\/[^?]*\bposts\.findAll\b/;
 
 test('a session that ends while the page is open leads to the sign-in page', async ({ page }) => {
   await registerUser(page.request);
@@ -73,7 +74,7 @@ test('the next user of the tab does not see the feed the last user loaded', asyn
   const next = await registerUser(page.request);
   await registerUser(page.request);
   await page.goto('/');
-  const loading = page.getByRole('main').getByRole('status');
+  const loading = page.getByRole('main').getByRole('status').filter({ hasText: 'posts' });
   await expect(page.getByRole('main')).toBeVisible();
   await expect(loading).toHaveCount(0);
 

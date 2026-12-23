@@ -307,6 +307,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 058 Stories Viewer Modal, 059 Stories Slideshow
 - **Reference**: `components/dashboard/story-viewer.tsx`
 - **Build**: modal viewer with progress bars and auto-advance.
+- **Follow-up of T-10.2**: a new profile picture does not reach the user's own group in the cached stories; show it in the viewer too.
 - **Learn**: timers in effects and cleanup; keyboard navigation; pausing on hover or hold.
 
 ---
@@ -370,6 +371,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Build**: cursor pagination (`createdAt`, `id`) in `findAll`; `useInfiniteQuery` with load-on-scroll.
 - **Follow-up of T-9.1**: `comments.findByPostId` returns every comment of a post; page it the same way.
 - **Follow-up of T-10.1**: `stories.getStories` returns every active story; limit the number of groups, but always keep the reader's own.
+- **Follow-up of T-10.2**: the stories and the feed load in one batched request, so the feed waits for the slower of the two; check this when both load in parts.
 - **Follow-up of T-9.3**: `use-comments.ts` sets the comment count of a post to the length of its full list; with pages the count has to come from the server. "Try again" in `PostFeed` disappears with the error and drops the keyboard focus; keep it as `PostComments` does.
 - **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
 

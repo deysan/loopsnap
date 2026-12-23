@@ -7,7 +7,7 @@ import { CreatePost } from '@/components/posts/create-post';
 import { PostFeed } from '@/components/posts/post-feed';
 import { LOGIN_PATH } from '@/lib/auth/routes';
 import { getSessionUser } from '@/lib/auth/session';
-import { mockStories, mockSuggestions } from '@/lib/dashboard/mock-data';
+import { mockSuggestions } from '@/lib/dashboard/mock-data';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -15,9 +15,9 @@ export const metadata: Metadata = { title: 'Home' };
  * The dashboard: a centred frame with the main column (stories and feed) and, on large screens,
  * a sticky side column on the right. On small screens the side column follows the main one.
  *
- * The signed-in user comes from the backend's session check, the posts from the tRPC API in the
- * browser (`PostFeed`). Stories and suggestions are placeholders until their APIs exist (Epic 10
- * and 11).
+ * The signed-in user comes from the backend's session check, the stories and posts from the tRPC
+ * API in the browser (`StoriesBar`, `PostFeed`). Suggestions are placeholders until their API
+ * exists (Epic 11).
  */
 export default async function HomePage() {
   // The proxy only saw a cookie; here the backend validates it.
@@ -30,7 +30,7 @@ export default async function HomePage() {
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 pt-8 pb-24 lg:grid-cols-3">
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
-          <StoriesBar user={user} stories={mockStories} />
+          <StoriesBar user={user} />
           <PostFeed viewerId={user.id} />
         </main>
         <aside aria-label="Sidebar" className="min-w-0 lg:sticky lg:top-8 lg:h-fit">
