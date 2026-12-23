@@ -1,12 +1,12 @@
 import { relations, sql } from 'drizzle-orm';
-import { check, index, pgTable, text } from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 
 import { user } from '../auth/auth.schema.js';
 import { createdAt, primaryId } from '../database/columns.js';
 
 /**
- * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes and
- * comments get their own tables (Epics 8 and 9) and are counted in SQL, never stored here.
+ * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes have
+ * their own table, as comments will (Epic 9); both are counted in SQL, never stored here.
  */
 export const post = pgTable(
   'post',
@@ -37,6 +37,29 @@ export const post = pgTable(
   ],
 );
 
+/** One user's like of one post. Taking the like back deletes the row. */
+export const like = pgTable(
+  'like',
+  {
+    id: primaryId(),
+    // A like goes with its user and with its post.
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One like per user and post, however many requests arrive at once: `likePost` relies on it.
+    // Its leading column also serves the foreign key to `user`.
+    unique('like_user_id_post_id_unique').on(table.userId, table.postId),
+    // Counting a post's likes, and the cascade when a post is deleted.
+    index('like_post_id_idx').on(table.postId),
+  ],
+);
+
 export type Post = typeof post.$inferSelect;
 export type NewPost = typeof post.$inferInsert;
 
@@ -44,8 +67,14 @@ export type NewPost = typeof post.$inferInsert;
  * Relations only tell Drizzle's relational queries (`with`) how to join; the foreign key above is
  * what the database enforces.
  */
-export const postRelations = relations(post, ({ one }) => ({
+export const postRelations = relations(post, ({ one, many }) => ({
   user: one(user, { fields: [post.userId], references: [user.id] }),
+  likes: many(like),
+}));
+
+export const likeRelations = relations(like, ({ one }) => ({
+  user: one(user, { fields: [like.userId], references: [user.id] }),
+  post: one(post, { fields: [like.postId], references: [post.id] }),
 }));
 
 /**

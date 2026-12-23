@@ -75,6 +75,23 @@ sequenceDiagram
   Browser->>Web: GET /api/trpc/posts.findAll (background refetch)
 ```
 
+### Like a post (Epic 8)
+
+`posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant API as NestJS
+  participant DB as Postgres
+  Browser->>API: POST /api/trpc/posts.likePost (postId)
+  API->>DB: insert like, on conflict do nothing
+  opt the like was already there
+    API->>DB: delete like
+  end
+  API-->>Browser: isLiked (404 when the post does not exist)
+```
+
 ## CI (GitHub Actions)
 
 | Workflow / job | Runs on | What it does |

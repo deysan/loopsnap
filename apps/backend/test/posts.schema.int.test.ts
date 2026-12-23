@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, user } from '../src/database/schema.js';
+import { like, post, user } from '../src/database/schema.js';
 
 // The post table as the committed migrations create it (the global setup applies them).
 
@@ -150,5 +150,54 @@ describe('post indexes', () => {
 
     expect(profile).toMatch(/Index (Only )?Scan Backward using post_user_id_created_at_idx/);
     expect(profile).not.toMatch(/\bSort\b/);
+  });
+});
+
+describe('like table', () => {
+  const likesOf = (postId: string) => db.select().from(like).where(eq(like.postId, postId));
+
+  it('allows one like per user and post', async () => {
+    const userId = await createUser();
+    const { id: postId } = await createPost(userId);
+    await db.insert(like).values({ userId, postId });
+
+    const error = await databaseError(db.insert(like).values({ userId, postId }));
+
+    expect(error.code).toBe('23505'); // unique_violation
+    expect(error.constraint).toBe('like_user_id_post_id_unique');
+    await db.insert(like).values({ userId: await createUser(), postId });
+    expect(await likesOf(postId)).toHaveLength(2);
+  });
+
+  it('rejects a like of a post that does not exist', async () => {
+    const userId = await createUser();
+
+    const error = await databaseError(db.insert(like).values({ userId, postId: randomUUID() }));
+
+    expect(error.code).toBe('23503'); // foreign_key_violation
+    // PostsService.likePost recognises an unknown post by this name.
+    expect(error.constraint).toBe('like_post_id_post_id_fk');
+  });
+
+  it('deletes likes with their user and with their post', async () => {
+    const author = await createUser();
+    const fan = await createUser();
+    const { id: postId } = await createPost(author);
+    await db.insert(like).values([
+      { userId: author, postId },
+      { userId: fan, postId },
+    ]);
+
+    await db.delete(user).where(eq(user.id, fan));
+    expect((await likesOf(postId)).map((row) => row.userId)).toEqual([author]);
+
+    await db.delete(post).where(eq(post.id, postId));
+    expect(await likesOf(postId)).toEqual([]);
+  });
+
+  it("counts a post's likes through an index", async () => {
+    const count = await plan(sql`select count(*) from "like" where post_id = ${randomUUID()}`);
+
+    expect(count).toMatch(/using like_post_id_idx/);
   });
 });

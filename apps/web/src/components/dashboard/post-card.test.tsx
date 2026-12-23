@@ -14,6 +14,7 @@ function post(overrides: Partial<Post> = {}): Post {
     image: '/mock/photo.svg',
     caption: 'Last light over the ridge.',
     likes: 142,
+    isLiked: false,
     comments: 12,
     createdAt: '2026-12-20T10:00:00.000Z',
     ...overrides,

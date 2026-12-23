@@ -1,8 +1,12 @@
 import {
   createPostInput,
   feedSchema,
+  likePostInput,
+  likePostOutput,
   postSchema,
   type CreatePostInput,
+  type LikePostInput,
+  type LikePostOutput,
   type Post,
 } from '@repo/trpc/schemas';
 import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
@@ -23,7 +27,13 @@ export class PostsRouter {
   }
 
   @Query({ output: feedSchema })
-  findAll(): Promise<Post[]> {
-    return this.postsService.findAll();
+  findAll(@Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
+    return this.postsService.findAll(ctx.user.id);
+  }
+
+  /** A toggle: likes the post, or takes the like back. */
+  @Mutation({ input: likePostInput, output: likePostOutput })
+  likePost(@Input() input: LikePostInput, @Ctx() ctx: AuthedTrpcContext): Promise<LikePostOutput> {
+    return this.postsService.likePost(ctx.user.id, input.postId);
   }
 }

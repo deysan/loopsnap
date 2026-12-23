@@ -5,6 +5,9 @@ import type { StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
 import type { Post as PostRow } from './posts.schema.js';
 
+/** A post's likes as one reader sees them. */
+export type PostLikes = Pick<Post, 'likes' | 'isLiked'>;
+
 /**
  * A stored post as the API returns it (`postSchema`). The only place that shapes a post, so the
  * feed, a new post and later the profile grid cannot drift apart. The database keeps the storage
@@ -13,6 +16,7 @@ import type { Post as PostRow } from './posts.schema.js';
 export function toPost(
   row: PostRow,
   author: TrpcUser,
+  { likes, isLiked }: PostLikes,
   storage: Pick<StorageProvider, 'publicUrl'>,
 ): Post {
   return {
@@ -20,8 +24,9 @@ export function toPost(
     user: { id: author.id, name: author.name, image: avatarUrl(author.image, storage) },
     image: storage.publicUrl(row.image),
     caption: row.caption,
-    // Likes and comments get their own tables in Epics 8 and 9, counted in SQL from then on.
-    likes: 0,
+    likes,
+    isLiked,
+    // Comments get their own table in Epic 9, counted in SQL from then on.
     comments: 0,
     createdAt: row.createdAt.toISOString(),
   };
