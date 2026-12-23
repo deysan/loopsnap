@@ -37,7 +37,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 8 | T-8.2 | Likes UI and shared types | shipped | [#69](https://github.com/deysan/loopsnap/pull/69) |
 | Epic 9 | T-9.1 | Comments backend | shipped | [#75](https://github.com/deysan/loopsnap/pull/75) |
 | Epic 9 | T-9.2 | Compiled internal package and monorepo imports | shipped | [#76](https://github.com/deysan/loopsnap/pull/76) |
-| Epic 9 | T-9.3 | Comments UI | todo | |
+| Epic 9 | T-9.3 | Comments UI | shipped | [#77](https://github.com/deysan/loopsnap/pull/77) |
 | Epic 10 | T-10.1 | Stories backend | todo | |
 | Epic 10 | T-10.2 | Stories UI and upload | todo | |
 | Epic 10 | T-10.3 | Story viewer and slideshow | todo | |
