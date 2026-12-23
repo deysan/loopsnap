@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
+import { NotFoundException } from '@nestjs/common';
 import { postSchema } from '@repo/trpc/schemas';
-import { eq } from 'drizzle-orm';
+import { DrizzleQueryError, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, upload, user } from '../src/database/schema.js';
+import { like, post, upload, user } from '../src/database/schema.js';
 import { FEED_LIMIT, PostsService } from '../src/posts/posts.service.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import type { TrpcUser } from '../src/trpc/app-context.js';
@@ -17,6 +18,9 @@ import { createFreshDatabase, type FreshDatabase } from './support/fresh-databas
 // PostsService against PostgreSQL, in a database of its own: the feed tests check what the
 // whole table returns (order, limit), so no other test file may add posts to it. Tests in this
 // file run one after another and each builds on a clean table.
+
+/** Someone who likes nothing, for the tests that are not about likes. */
+const READER = 'reader';
 
 let database: FreshDatabase;
 let pool: Pool;
@@ -80,6 +84,7 @@ describe('PostsService.create', () => {
       image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
+      isLiked: false,
       comments: 0,
     });
     expect(Date.parse(created.createdAt)).toBeGreaterThanOrEqual(before - 1_000);
@@ -133,7 +138,7 @@ describe('PostsService.create', () => {
 
 describe('PostsService.findAll', () => {
   it('returns an empty feed when there are no posts', async () => {
-    await expect(service.findAll()).resolves.toEqual([]);
+    await expect(service.findAll(READER)).resolves.toEqual([]);
   });
 
   it('returns posts newest first, each with its author', async () => {
@@ -143,7 +148,7 @@ describe('PostsService.findAll', () => {
     const older = await insertPost(ada.id, new Date(base), 'Older');
     const newer = await insertPost(grace.id, new Date(base + 1_000), 'Newer');
 
-    const feed = await service.findAll();
+    const feed = await service.findAll(READER);
 
     expect(feed.map((item) => item.id)).toEqual([newer.id, older.id]);
     expect(feed[0]).toMatchObject({ caption: 'Newer', user: { id: grace.id, name: 'Grace' } });
@@ -163,7 +168,7 @@ describe('PostsService.findAll', () => {
       .sort()
       .reverse();
 
-    const feed = await service.findAll();
+    const feed = await service.findAll(READER);
 
     expect(feed.map((item) => item.id)).toEqual(expected);
   });
@@ -180,7 +185,7 @@ describe('PostsService.findAll', () => {
       })),
     );
 
-    const feed = await service.findAll();
+    const feed = await service.findAll(READER);
 
     expect(feed).toHaveLength(FEED_LIMIT);
     // The newest ones: the oldest of the batch is the one left out.
@@ -192,7 +197,7 @@ describe('PostsService.findAll', () => {
     const author = await createUser('Ada', 'ada.webp');
     await insertPost(author.id, new Date());
 
-    const feed = await service.findAll();
+    const feed = await service.findAll(READER);
 
     expect(feed).toHaveLength(1);
     expect(postSchema.array().parse(feed)).toEqual(feed);
@@ -204,7 +209,7 @@ describe('PostsService.findAll', () => {
     expect(JSON.stringify(feed)).not.toContain('@example.com');
   });
 
-  it('loads the authors in one query, not one per post', async () => {
+  it('loads the authors and the likes in one query, not one per post', async () => {
     const queries: string[] = [];
     const counting = drizzle(pool, {
       schema,
@@ -215,8 +220,73 @@ describe('PostsService.findAll', () => {
     await Promise.all(authors.map((author, index) => insertPost(author.id, new Date(at + index))));
     queries.length = 0;
 
-    await new PostsService(counting, storage).findAll();
+    await new PostsService(counting, storage).findAll(READER);
 
     expect(queries).toHaveLength(1);
+  });
+});
+
+describe('PostsService.likePost', () => {
+  /** The likes of a post as `reader` finds them in the feed. */
+  async function likesOf(postId: string, reader: TrpcUser) {
+    const found = (await service.findAll(reader.id)).find((item) => item.id === postId);
+    if (!found) throw new Error('the post is not in the feed');
+    return { likes: found.likes, isLiked: found.isLiked };
+  }
+
+  it('likes a post, takes the like back, and likes it again', async () => {
+    const ada = await createUser();
+    const { id } = await insertPost(ada.id, new Date());
+
+    for (const isLiked of [true, false, true]) {
+      await expect(service.likePost(ada.id, id)).resolves.toEqual({ isLiked });
+      await expect(likesOf(id, ada)).resolves.toEqual({ likes: isLiked ? 1 : 0, isLiked });
+    }
+  });
+
+  it('counts every user, tells each reader about their own like, and leaves other posts', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const { id } = await insertPost(grace.id, new Date());
+    const other = await insertPost(grace.id, new Date());
+
+    await service.likePost(grace.id, id);
+    await expect(likesOf(id, grace)).resolves.toEqual({ likes: 1, isLiked: true });
+    await expect(likesOf(id, alan)).resolves.toEqual({ likes: 1, isLiked: false });
+
+    await service.likePost(alan.id, id);
+    await expect(likesOf(id, grace)).resolves.toEqual({ likes: 2, isLiked: true });
+
+    await service.likePost(grace.id, id);
+    await expect(likesOf(id, grace)).resolves.toEqual({ likes: 1, isLiked: false });
+    await expect(likesOf(id, alan)).resolves.toEqual({ likes: 1, isLiked: true });
+    await expect(likesOf(other.id, alan)).resolves.toEqual({ likes: 0, isLiked: false });
+  });
+
+  it('never stores two likes of one user, however many calls arrive at once', async () => {
+    const ada = await createUser();
+    const { id } = await insertPost(ada.id, new Date());
+
+    await Promise.all(Array.from({ length: 10 }, () => service.likePost(ada.id, id)));
+
+    const { likes, isLiked } = await likesOf(id, ada);
+    expect([0, 1]).toContain(likes);
+    expect(isLiked).toBe(likes === 1);
+    await expect(service.likePost(ada.id, id)).resolves.toEqual({ isLiked: !isLiked });
+  });
+
+  it('refuses a post that does not exist with a 404', async () => {
+    const ada = await createUser();
+
+    await expect(service.likePost(ada.id, randomUUID())).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('does not blame the post when the user is the one missing', async () => {
+    const { id } = await insertPost((await createUser()).id, new Date());
+
+    const error: unknown = await service.likePost(randomUUID(), id).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(DrizzleQueryError);
+    await expect(db.select().from(like).where(eq(like.postId, id))).resolves.toEqual([]);
   });
 });

@@ -13,7 +13,7 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createPostInput, postSchema, feedSchema } from "@repo/trpc/schemas";
+import { createPostInput, postSchema, feedSchema, likePostInput, likePostOutput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
   health: t.router({
@@ -28,7 +28,11 @@ const appRouter = t.router({
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     findAll: publicProcedure
       .output(feedSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    likePost: publicProcedure
+      .input(likePostInput)
+      .output(likePostOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
     })
 });
 

@@ -27,12 +27,21 @@ export const postSchema = z.object({
   image: z.string().min(1),
   caption: z.string(),
   likes: z.int().nonnegative(),
+  /** Whether the user who asks likes the post. */
+  isLiked: z.boolean(),
   comments: z.int().nonnegative(),
   createdAt: z.iso.datetime(),
 });
 
 export const feedSchema = z.array(postSchema);
 
+export const likePostInput = z.object({ postId: z.uuid() });
+
+/** What `posts.likePost` left behind: true after a like, false after taking it back. */
+export const likePostOutput = z.object({ isLiked: z.boolean() });
+
 export type CreatePostInput = z.infer<typeof createPostInput>;
 export type PostAuthor = z.infer<typeof postAuthorSchema>;
+export type LikePostInput = z.infer<typeof likePostInput>;
+export type LikePostOutput = z.infer<typeof likePostOutput>;
 export type Post = z.infer<typeof postSchema>;

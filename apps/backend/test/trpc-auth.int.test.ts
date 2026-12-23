@@ -57,7 +57,9 @@ describe('tRPC authentication', () => {
       procedures: Record<string, { _def: { type: string } }>;
     };
     const paths = Object.keys(procedures);
-    expect(paths).toEqual(expect.arrayContaining(['posts.create', 'posts.findAll']));
+    expect(paths).toEqual(
+      expect.arrayContaining(['posts.create', 'posts.findAll', 'posts.likePost']),
+    );
 
     const open: string[] = [];
     for (const path of paths) {

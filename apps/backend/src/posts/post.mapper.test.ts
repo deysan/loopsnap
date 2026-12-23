@@ -11,18 +11,21 @@ const row: PostRow = {
   createdAt: new Date('2026-12-21T10:00:00.000Z'),
 };
 
+const likes = { likes: 3, isLiked: true };
+
 const storage = { publicUrl: (key: string) => `/api/uploads/${key}` };
 
 describe('toPost', () => {
   it('shapes a stored post for the API', () => {
     const author = { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: 'ada.webp' };
 
-    expect(toPost(row, author, storage)).toEqual({
+    expect(toPost(row, author, likes, storage)).toEqual({
       id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
       user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: '/api/uploads/ada.webp' },
       image: '/api/uploads/a1b2.webp',
       caption: 'Sunset',
-      likes: 0,
+      likes: 3,
+      isLiked: true,
       comments: 0,
       createdAt: '2026-12-21T10:00:00.000Z',
     });
@@ -31,7 +34,7 @@ describe('toPost', () => {
   it("leaves out an author's picture that is not a stored file", () => {
     const author = { id: 'u1', name: 'Eve', image: 'https://evil.example/track.png' };
 
-    expect(toPost(row, author, storage).user.image).toBeNull();
+    expect(toPost(row, author, likes, storage).user.image).toBeNull();
   });
 
   it('copies only the public author fields, even when given a whole user row', () => {
@@ -43,7 +46,7 @@ describe('toPost', () => {
       emailVerified: false,
     };
 
-    expect(toPost(row, userRow, storage).user).toStrictEqual({
+    expect(toPost(row, userRow, likes, storage).user).toStrictEqual({
       id: 'u1',
       name: 'Ada',
       image: null,

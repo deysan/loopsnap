@@ -3,6 +3,7 @@ import {
   captionSchema,
   createPostInput,
   feedSchema,
+  likePostInput,
   postSchema,
 } from '@repo/trpc/schemas/post';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ const validPost = {
   image: '/uploads/0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f.webp',
   caption: 'Sunset',
   likes: 0,
+  isLiked: false,
   comments: 0,
   createdAt: '2026-12-21T10:00:00.000Z',
 };
@@ -92,6 +94,7 @@ describe('postSchema', () => {
     ['an id that is not a UUID', { id: 'post-4' }],
     ['a date that is not ISO 8601', { createdAt: 'Mon Dec 21 2026' }],
     ['negative likes', { likes: -1 }],
+    ['a missing isLiked', { isLiked: undefined }],
     ['fractional comments', { comments: 1.5 }],
     ['an empty image', { image: '' }],
     ['a missing author', { user: undefined }],
@@ -99,6 +102,18 @@ describe('postSchema', () => {
     ['an author picture that is undefined instead of null', { user: { id: 'u1', name: 'A' } }],
   ])('refuses %s', (_name, change) => {
     expect(postSchema.safeParse({ ...validPost, ...change }).success).toBe(false);
+  });
+});
+
+describe('likePostInput', () => {
+  it('takes a post id and drops anything else, such as a user id', () => {
+    expect(likePostInput.parse({ postId: validPost.id, userId: 'u2' })).toEqual({
+      postId: validPost.id,
+    });
+  });
+
+  it.each([{}, { postId: null }, { postId: 1 }, { postId: 'not-an-id' }])('refuses %j', (input) => {
+    expect(likePostInput.safeParse(input).success).toBe(false);
   });
 });
 

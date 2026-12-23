@@ -14,6 +14,7 @@ export function makePost({
     image: `/api/uploads/${crypto.randomUUID()}.webp`,
     caption,
     likes: 0,
+    isLiked: false,
     comments: 0,
     createdAt,
   };

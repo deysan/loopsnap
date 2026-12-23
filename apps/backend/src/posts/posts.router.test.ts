@@ -20,3 +20,18 @@ describe('PostsRouter.create (unit)', () => {
     expect(create).toHaveBeenCalledWith(user, input);
   });
 });
+
+describe('PostsRouter likes (unit)', () => {
+  it('reads the feed and likes a post as the signed-in user', async () => {
+    const findAll = vi.fn(() => Promise.resolve([]));
+    const likePost = vi.fn(() => Promise.resolve({ isLiked: true }));
+    const router = new PostsRouter({ findAll, likePost } as unknown as PostsService);
+    const ctx = { user: { id: 'u1', name: 'Ada', image: null } } as AuthedTrpcContext;
+
+    await router.findAll(ctx);
+    await expect(router.likePost({ postId: 'p1' }, ctx)).resolves.toEqual({ isLiked: true });
+
+    expect(findAll).toHaveBeenCalledWith('u1');
+    expect(likePost).toHaveBeenCalledWith('u1', 'p1');
+  });
+});

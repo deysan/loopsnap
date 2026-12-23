@@ -10,7 +10,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, upload } from '../src/database/schema.js';
+import { like, post, upload } from '../src/database/schema.js';
+import { UNKNOWN_POST } from '../src/posts/posts.service.js';
 import type { TrpcContext } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
 import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
@@ -24,6 +25,7 @@ interface PostsCaller {
   posts: {
     create: (input: unknown) => Promise<unknown>;
     findAll: () => Promise<unknown>;
+    likePost: (input: unknown) => Promise<unknown>;
   };
 }
 
@@ -104,6 +106,7 @@ describe('posts.create through a caller', () => {
       image: `/api/uploads/${image}`,
       caption: 'Sunset',
       likes: 0,
+      isLiked: false,
       comments: 0,
     });
     const feed = feedSchema.parse(await callerFor(author).posts.findAll());
@@ -242,4 +245,70 @@ describe('posts over HTTP', () => {
     expect(response.body).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
     expect(response.text).not.toMatch(/node_modules|\/src\/|\.ts\b|at \w+ \(/);
   });
+});
+
+describe('posts.likePost over HTTP', () => {
+  const send = (body: object, cookie?: string) => {
+    const call = request(app.getHttpServer())
+      .post('/api/trpc/posts.likePost')
+      .set('Origin', TRUSTED_ORIGIN);
+    return (cookie === undefined ? call : call.set('Cookie', cookie)).send(body);
+  };
+
+  async function postBy(author: SignedInUser): Promise<string> {
+    const image = await uploadedBy(author.id);
+    return postSchema.parse(await callerFor(author).posts.create({ image, caption: 'Hi' })).id;
+  }
+
+  it('likes for the user of the session cookie, whatever user id is sent', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const postId = await postBy(grace);
+
+    const response = await send({ postId, userId: alan.id }, grace.cookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ result: { data: { isLiked: true } } });
+    await expect(db.select({ userId: like.userId }).from(like)).resolves.toEqual([
+      { userId: grace.id },
+    ]);
+    const read = async (user: SignedInUser) =>
+      feedSchema.parse(await callerFor(user).posts.findAll());
+    await expect(read(grace)).resolves.toMatchObject([{ likes: 1, isLiked: true }]);
+    await expect(read(alan)).resolves.toMatchObject([{ likes: 1, isLiked: false }]);
+  });
+
+  it('answers 401 without a session and stores nothing', async () => {
+    const postId = await postBy(await createUser());
+
+    const response = await send({ postId });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
+    await expect(db.select().from(like)).resolves.toEqual([]);
+  });
+
+  it('answers 404 for a post that does not exist, without internals', async () => {
+    const { cookie } = await createUser();
+
+    const response = await send({ postId: crypto.randomUUID() }, cookie);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      error: { message: UNKNOWN_POST, data: { code: 'NOT_FOUND' } },
+    });
+    expect(response.text).not.toMatch(/like_post_id|insert into|node_modules/);
+  });
+
+  it.each([{}, { postId: null }, { postId: 1 }, { postId: 'not-an-id' }])(
+    'answers 400 for %j',
+    async (body) => {
+      const { cookie } = await createUser();
+
+      const response = await send(body, cookie);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
+    },
+  );
 });
