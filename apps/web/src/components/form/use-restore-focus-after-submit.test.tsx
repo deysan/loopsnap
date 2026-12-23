@@ -47,6 +47,9 @@ function setup() {
   return { request, user, email, submitValid, loseFocus };
 }
 
+/** Lets the hook's effect run, which comes after the render, to prove that it moves no focus. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
 describe('useRestoreFocusAfterSubmit', () => {
   it('focuses the submit button after a failed submit dropped focus to the page', async () => {
     const { request, submitValid, loseFocus } = setup();
@@ -68,6 +71,7 @@ describe('useRestoreFocusAfterSubmit', () => {
     act(() => request.resolve());
 
     await vi.waitFor(() => expect(router.replace).toHaveBeenCalledOnce());
+    await settle();
     expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
     expect(document.body).toHaveFocus();
   });
@@ -81,6 +85,7 @@ describe('useRestoreFocusAfterSubmit', () => {
     act(() => request.reject(new Error('network')));
 
     await screen.findByRole('alert');
+    await settle();
     expect(elsewhere).toHaveFocus();
   });
 

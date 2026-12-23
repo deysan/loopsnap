@@ -46,7 +46,7 @@ $0. No cloud or AI calls; no new recurring cost.
 | JavaScript and PostgreSQL disagree on what a blank text is (T-9.1, review) | Each side has its own rule | One shared `requiredText` for captions and comments, with tests | [#77](https://github.com/deysan/loopsnap/pull/77) |
 | A9.17 failed on the contrast of the red button (T-9.3) | The UI kit's `destructive` variant puts red text on pale red | The dialog has a solid button. If a second delete button appears, change the variant itself | [#77](https://github.com/deysan/loopsnap/pull/77) |
 | Five web tests timed out once (T-9.3) | The agent ran two dev servers next to the full test suite | None needed: stop the servers before the full run | — |
-| CI failed on `main` after the merge of T-9.3, green on its PR: a focus test of T-4.3 looked before the focus was back | The test waited only for the alert, and the focus comes back in an effect just after that render | The test waits for the focus. The app was right | this PR |
+| CI failed on `main` after the merge of T-9.3, green on its PR: a focus test of T-4.3 looked before the focus was back | The test waited only for the alert, and the focus comes back in an effect just after that render | The test waits for the focus. The app was right | [#79](https://github.com/deysan/loopsnap/pull/79) |
 | Guard false positives, 4 times | Commands that read or ran something protected and wrote other files in the same line | None: known and accepted (Epic 8 decision); the commands were split | — |
 
 - Autonomy: keep HIGH. 0 rescue interventions, no blocker or major findings; the agent merged all three tickets.
