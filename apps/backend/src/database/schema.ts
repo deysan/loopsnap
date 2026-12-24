@@ -8,3 +8,4 @@ export * from '../comments/comments.schema.js';
 export * from '../posts/posts.schema.js';
 export * from '../stories/stories.schema.js';
 export * from '../uploads/uploads.schema.js';
+export * from '../users/users.schema.js';

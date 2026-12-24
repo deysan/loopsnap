@@ -1,0 +1,41 @@
+import {
+  followOutput,
+  userIdInput,
+  userListSchema,
+  type FollowOutput,
+  type PublicUser,
+  type UserIdInput,
+} from '@repo/trpc/schemas';
+import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
+
+import { TrpcAuthMiddleware } from '../auth/trpc-auth.middleware.js';
+import type { AuthedTrpcContext } from '../trpc/app-context.js';
+import { UsersService } from './users.service.js';
+
+/** `users.*`, for signed-in users only: a thin layer that hands the call to `UsersService`. */
+@Router({ alias: 'users' })
+@UseMiddlewares(TrpcAuthMiddleware)
+export class UsersRouter {
+  constructor(private readonly usersService: UsersService) {}
+
+  /** The follower is always the user who asks. */
+  @Mutation({ input: userIdInput, output: followOutput })
+  follow(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<FollowOutput> {
+    return this.usersService.follow(ctx.user.id, input.userId);
+  }
+
+  @Mutation({ input: userIdInput, output: followOutput })
+  unfollow(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<FollowOutput> {
+    return this.usersService.unfollow(ctx.user.id, input.userId);
+  }
+
+  @Query({ input: userIdInput, output: userListSchema })
+  getFollowers(@Input() input: UserIdInput): Promise<PublicUser[]> {
+    return this.usersService.getFollowers(input.userId);
+  }
+
+  @Query({ input: userIdInput, output: userListSchema })
+  getFollowing(@Input() input: UserIdInput): Promise<PublicUser[]> {
+    return this.usersService.getFollowing(input.userId);
+  }
+}

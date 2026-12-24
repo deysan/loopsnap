@@ -65,6 +65,10 @@ describe('tRPC authentication', () => {
         'posts.create',
         'posts.findAll',
         'posts.likePost',
+        'users.follow',
+        'users.getFollowers',
+        'users.getFollowing',
+        'users.unfollow',
       ]),
     );
 

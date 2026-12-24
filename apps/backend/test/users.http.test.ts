@@ -1,0 +1,143 @@
+import type { INestApplication } from '@nestjs/common';
+import { userListSchema } from '@repo/trpc/schemas';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  ALREADY_FOLLOWING,
+  NOT_FOLLOWING,
+  SELF_FOLLOW,
+  UNKNOWN_USER,
+} from '../src/users/users.service.js';
+import { createApp } from './support/app.js';
+import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
+
+// `users.*` through the whole app: session, validation, service, database, error format.
+
+interface SignedInUser {
+  id: string;
+  cookie: string;
+}
+
+let app: INestApplication<App>;
+// New users for each test.
+let grace: SignedInUser;
+let alan: SignedInUser;
+
+async function createUser(name: string): Promise<SignedInUser> {
+  const { response, cookie } = await signUp(app, { name });
+  expect(cookie).not.toBe('');
+  return { id: (response.body as { user: { id: string } }).user.id, cookie };
+}
+
+beforeAll(async () => {
+  app = await createApp();
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  grace = await createUser('Grace');
+  alan = await createUser('Alan');
+});
+
+function change(procedure: 'follow' | 'unfollow', body: object, as?: SignedInUser) {
+  const call = request(app.getHttpServer())
+    .post(`/api/trpc/users.${procedure}`)
+    .set('Origin', TRUSTED_ORIGIN);
+  return (as ? call.set('Cookie', as.cookie) : call).send(body);
+}
+
+function list(procedure: 'getFollowers' | 'getFollowing', input: object, as?: SignedInUser) {
+  const call = request(app.getHttpServer())
+    .get(`/api/trpc/users.${procedure}`)
+    .query({ input: JSON.stringify(input) });
+  return as ? call.set('Cookie', as.cookie) : call;
+}
+
+const dataOf = (response: request.Response) =>
+  (response.body as { result: { data: unknown } }).result.data;
+
+async function names(procedure: 'getFollowers' | 'getFollowing', of: SignedInUser) {
+  const response = await list(procedure, { userId: of.id }, grace);
+  expect(response.status).toBe(200);
+  expect(response.text).not.toContain('@example.com');
+  return userListSchema.parse(dataOf(response)).map(({ name }) => name);
+}
+
+function expectError(response: request.Response, status: number, code: string, message?: string) {
+  expect(response.status).toBe(status);
+  expect(response.type).toBe('application/json');
+  expect(response.body).toMatchObject({
+    error: { data: { code }, ...(message === undefined ? {} : { message }) },
+  });
+  expect(response.text).not.toMatch(/user_id_fk|insert into|node_modules|\/src\/|stack/);
+}
+
+describe('follows over HTTP', () => {
+  it('follows, lists and unfollows', async () => {
+    const followed = await change('follow', { userId: grace.id }, alan);
+
+    expect(followed.status).toBe(200);
+    expect(dataOf(followed)).toEqual({ isFollowing: true });
+    expect(await names('getFollowers', grace)).toEqual(['Alan']);
+    expect(await names('getFollowing', alan)).toEqual(['Grace']);
+    expect(await names('getFollowing', grace)).toEqual([]);
+
+    const unfollowed = await change('unfollow', { userId: grace.id }, alan);
+
+    expect(unfollowed.status).toBe(200);
+    expect(dataOf(unfollowed)).toEqual({ isFollowing: false });
+    expect(await names('getFollowers', grace)).toEqual([]);
+  });
+
+  it('answers 401 without a session and changes nothing', async () => {
+    await change('follow', { userId: grace.id }, alan);
+
+    expectError(await change('follow', { userId: alan.id }), 401, 'UNAUTHORIZED');
+    expectError(await change('unfollow', { userId: grace.id }), 401, 'UNAUTHORIZED');
+    expectError(await list('getFollowers', { userId: grace.id }), 401, 'UNAUTHORIZED');
+    expectError(await list('getFollowing', { userId: grace.id }), 401, 'UNAUTHORIZED');
+
+    expect(await names('getFollowers', grace)).toEqual(['Alan']);
+    expect(await names('getFollowers', alan)).toEqual([]);
+  });
+
+  it('refuses follows that make no sense, each with its own code', async () => {
+    const nobody = { userId: 'nobody' };
+    expectError(await change('follow', { userId: alan.id }, alan), 400, 'BAD_REQUEST', SELF_FOLLOW);
+    expectError(await change('follow', nobody, alan), 404, 'NOT_FOUND', UNKNOWN_USER);
+    expectError(await change('unfollow', nobody, alan), 404, 'NOT_FOUND', NOT_FOLLOWING);
+
+    await change('follow', { userId: grace.id }, alan);
+    const again = await change('follow', { userId: grace.id }, alan);
+
+    expectError(again, 409, 'CONFLICT', ALREADY_FOLLOWING);
+    expect(await names('getFollowing', alan)).toEqual(['Grace']);
+  });
+
+  it('follows and unfollows for the user of the session cookie, whatever else is sent', async () => {
+    await change('follow', { userId: alan.id }, grace);
+    const foreign = { followerId: grace.id, followingId: grace.id, currentUserId: grace.id };
+    const bob = await createUser('Bob');
+
+    expect((await change('follow', { userId: bob.id, ...foreign }, alan)).status).toBe(200);
+    expectError(await change('unfollow', { userId: alan.id, ...foreign }, bob), 404, 'NOT_FOUND');
+
+    expect(await names('getFollowers', bob)).toEqual(['Alan']);
+    expect(await names('getFollowing', grace)).toEqual(['Alan']);
+  });
+
+  it.each([{}, { userId: null }, { userId: 1 }, { userId: '' }, { userId: 'a\0b' }])(
+    'answers 400 for the malformed input %j',
+    async (input) => {
+      expectError(await change('follow', input, alan), 400, 'BAD_REQUEST');
+      expectError(await change('unfollow', input, alan), 400, 'BAD_REQUEST');
+      expectError(await list('getFollowers', input, alan), 400, 'BAD_REQUEST');
+      expectError(await list('getFollowing', input, alan), 400, 'BAD_REQUEST');
+    },
+  );
+});

@@ -43,6 +43,13 @@
       "when": 1798050732008,
       "tag": "0005_stories",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798118687876,
+      "tag": "0006_follows",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import { PostsModule } from './posts/posts.module.js';
 import { StoriesModule } from './stories/stories.module.js';
 import { TrpcModule } from './trpc/trpc.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     StoriesModule,
     TrpcModule,
     UploadsModule,
+    UsersModule,
   ],
 })
 export class AppModule {}
