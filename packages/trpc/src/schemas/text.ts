@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** PostgreSQL cannot store the NUL character in a text; unchecked, it ends as a server error. */
+export const isStorable = (text: string) => !text.includes('\0');
+
 type RequiredTextOptions = {
   /** What the text is, at the start of a message: "Caption". */
   name: string;
@@ -17,5 +20,4 @@ export const requiredText = ({ name, blank, maxLength }: RequiredTextOptions) =>
     // Not `min(1)`: PostgreSQL also counts U+0085 as a space, `trim` does not.
     .regex(/[^\s\u0085]/, blank)
     .max(maxLength, `${name} is too long`)
-    // PostgreSQL cannot store this character in a text.
-    .refine((text) => !text.includes('\0'), `${name} has a character that is not allowed`);
+    .refine(isStorable, `${name} has a character that is not allowed`);

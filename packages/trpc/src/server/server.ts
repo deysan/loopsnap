@@ -13,7 +13,7 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, feedSchema, likePostInput, likePostOutput, createStoryInput, storySchema, storyGroupListSchema } from "@repo/trpc/schemas";
+import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, feedSchema, likePostInput, likePostOutput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, userListSchema } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
   comments: t.router({
@@ -55,6 +55,24 @@ const appRouter = t.router({
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getStories: publicProcedure
       .output(storyGroupListSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+    }),
+  users: t.router({
+    follow: publicProcedure
+      .input(userIdInput)
+      .output(followOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    unfollow: publicProcedure
+      .input(userIdInput)
+      .output(followOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    getFollowers: publicProcedure
+      .input(userIdInput)
+      .output(userListSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    getFollowing: publicProcedure
+      .input(userIdInput)
+      .output(userListSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
     })
 });
