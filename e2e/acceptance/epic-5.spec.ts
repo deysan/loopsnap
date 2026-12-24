@@ -300,7 +300,7 @@ test.describe('Epic 5 dashboard', () => {
       expect(avatar.y + avatar.height).toBeLessThanOrEqual(photo.y + 1);
 
       const like = await box(article.getByRole('button', { name: 'Like' }));
-      const comment = await box(article.getByRole('button', { name: 'Comment' }));
+      const comment = await box(article.getByRole('button', { name: 'Comment', exact: true }));
       expect(like.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
       expect(comment.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
 
@@ -417,7 +417,11 @@ test.describe('Epic 5 dashboard', () => {
     await ensurePosts(page, 1);
 
     for (const name of ['Like', 'Comment']) {
-      await expect(posts(page).first().getByRole('button', { name })).toBeVisible();
+      await expect(
+        posts(page)
+          .first()
+          .getByRole('button', { name, exact: name === 'Comment' }),
+      ).toBeVisible();
     }
     await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeVisible();
     await expect(sideColumn(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
