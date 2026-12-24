@@ -4,25 +4,25 @@ import type { UserProfile } from '@repo/trpc/schemas';
 import { GlobeIcon } from 'lucide-react';
 
 import { UserAvatar } from '@/components/dashboard/user-avatar';
-import { requestErrorMessage } from '@/lib/api-errors';
 import { formatCount } from '@/lib/format';
 
 import { EditProfile } from './edit-profile';
-import { FollowButton } from './follow-button';
+import { FollowButton, FollowError } from './follow-button';
+import { FollowListDialog } from './follow-list-dialog';
 import { useFollow } from './use-follow';
 
 const AVATAR_SIZE = 112;
 
-export const FOLLOW_FAILED_MESSAGE = 'Could not change whom you follow. Please try again.';
-
 type ProfileHeaderProps = {
   profile: UserProfile;
-  /** Whether the profile is the signed-in user's own. Nobody can follow themselves. */
-  isOwn: boolean;
+  /** The signed-in user. */
+  viewerId: string;
 };
 
 /** The top of a profile: picture, name, "Follow" or "Edit profile", the numbers, bio and website. */
-export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
+export function ProfileHeader({ profile, viewerId }: ProfileHeaderProps) {
+  // Nobody can follow themselves.
+  const isOwn = profile.id === viewerId;
   const { setFollowing, isPending, error } = useFollow(profile.id);
 
   return (
@@ -43,16 +43,26 @@ export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
           )}
         </div>
 
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {requestErrorMessage(error, FOLLOW_FAILED_MESSAGE)}
-          </p>
-        )}
+        <FollowError error={error} />
 
         <ul className="flex flex-wrap gap-x-8 gap-y-1 text-sm font-semibold">
           <li>{formatCount(profile.postCount, 'post', 'posts')}</li>
-          <li>{formatCount(profile.followerCount, 'follower', 'followers')}</li>
-          <li>{formatCount(profile.followingCount, 'following', 'following')}</li>
+          <li>
+            <FollowListDialog
+              kind="followers"
+              count={profile.followerCount}
+              userId={profile.id}
+              viewerId={viewerId}
+            />
+          </li>
+          <li>
+            <FollowListDialog
+              kind="following"
+              count={profile.followingCount}
+              userId={profile.id}
+              viewerId={viewerId}
+            />
+          </li>
         </ul>
 
         {profile.bio && <p className="text-sm wrap-anywhere whitespace-pre-wrap">{profile.bio}</p>}
