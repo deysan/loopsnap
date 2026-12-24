@@ -300,7 +300,7 @@ test.describe('Epic 5 dashboard', () => {
       expect(avatar.y + avatar.height).toBeLessThanOrEqual(photo.y + 1);
 
       const like = await box(article.getByRole('button', { name: 'Like' }));
-      const comment = await box(article.getByRole('button', { name: 'Comment' }));
+      const comment = await box(article.getByRole('button', { name: 'Comment', exact: true }));
       expect(like.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
       expect(comment.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
 
