@@ -310,6 +310,12 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Follow-up of T-10.2**: a new profile picture does not reach the user's own group in the cached stories; show it in the viewer too.
 - **Learn**: timers in effects and cleanup; keyboard navigation; pausing on hover or hold.
 
+### T-10.4 Story viewer: pause on press, close at the end · light · follow-up of T-10.3 · beyond course
+- **Why**: product decision of the human after Epic 10 shipped. The amended scenarios A10.16–A10.20 define the behaviour.
+- **Build**: the slideshow waits only while the primary mouse button or a finger is held on the photo, also when it is released somewhere else; a mouse that only rests there changes nothing. After the last story the viewer closes, by itself or through "Next" and the right arrow key, and the focus goes back to the entry.
+- **Commercial bar**: a component test that the other mouse buttons do not pause.
+- **Learn**: a press that ends outside its element; hover vs hold; closing a dialog from inside.
+
 ---
 
 ## Epic 11 — Followers and profiles
@@ -361,7 +367,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Reference**: `src/posts/posts.service.ts` (`getFollowedUserIds`), `src/stories/stories.service.ts`, `src/auth/users/users.service.ts` (`getSuggestedUsers`)
 - **Build**: feed and stories only from followed users and yourself; suggested users exclude people you follow.
 - **Commercial bar**: deterministic seed script (fixed random seed) with demo users, follows, posts and stories; `pnpm db:seed`.
-- **Follow-up of T-10.3** (review finding 3): the story viewer pauses only under a mouse or a finger. Give keyboard and screen reader users a way to pause too (a pause button or the Space key, with a visible state; WCAG 2.2.2).
+- **Follow-up of T-10.3** (review finding 3): the story viewer pauses only while a mouse button or a finger is held on the photo, and since T-10.4 it closes by itself after the last story. Give keyboard and screen reader users a way to pause too (a pause button or the Space key, with a visible state; WCAG 2.2.2).
 
 ### T-12.2 Saved posts
 - **Lessons**: 082 Saved Posts Backend, 083 Saved Posts UI
