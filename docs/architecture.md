@@ -105,6 +105,10 @@ sequenceDiagram
 
 In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count to the length of that list, and reads both again. While a like is in flight it leaves the feed to `useLikePost`. A new profile picture makes every cached comment list stale.
 
+### Follows (Epic 11)
+
+`users.follow`, `users.unfollow`, `users.getFollowers` and `users.getFollowing` live in `users/`. A row of `follow` means that `follower_id` follows `following_id`; the pair is the primary key, and a check refuses a follow of oneself. As with likes, the insert comes first and the key decides: a second follow answers 409, an unknown user 404. The lists hold public fields only, newest follow first.
+
 ### Stories (Epic 10)
 
 `stories.create` adds a photo for exactly 24 hours, by the app's clock. `stories.getStories` returns the stories that have not expired, one group per user: the user with the newest story first, the oldest story first inside a group.

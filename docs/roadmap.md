@@ -350,6 +350,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Lessons**: 075 Profile Routing, 076 Edit Profile
 - **Reference**: `components/users/profile-navigation.tsx`, `components/dashboard/edit-profile-modal.tsx`
 - **Commercial bar**: validate `website` as a URL and limit `bio` length in the shared schema.
+- **Asked by the human** (2026-12-24): limit the user's name to 100 characters on the server, at sign-up and in `updateProfile`, with tests; both forms show the limit as a field error.
 
 ### T-11.7 Followers and following modal
 - **Lessons**: 077–079 Followers Modal - Parts 1–3
@@ -377,6 +378,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 ### T-12.3 Feed pagination · beyond course
 - **Build**: cursor pagination (`createdAt`, `id`) in `findAll`; `useInfiniteQuery` with load-on-scroll.
 - **Follow-up of T-9.1**: `comments.findByPostId` returns every comment of a post; page it the same way.
+- **Follow-up of T-11.1**: `users.getFollowers` and `users.getFollowing` return every follow; page them the same way.
 - **Follow-up of T-10.1**: `stories.getStories` returns every active story; limit the number of groups, but always keep the reader's own.
 - **Follow-up of T-10.2**: the stories and the feed load in one batched request, so the feed waits for the slower of the two; check this when both load in parts.
 - **Follow-up of T-9.3**: `use-comments.ts` sets the comment count of a post to the length of its full list; with pages the count has to come from the server. "Try again" in `PostFeed` disappears with the error and drops the keyboard focus; keep it as `PostComments` does.
