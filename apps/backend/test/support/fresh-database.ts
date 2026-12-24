@@ -45,7 +45,9 @@ export async function createFreshDatabase(): Promise<FreshDatabase> {
     drop: async () => {
       const dropper = new Pool({ connectionString: adminUrl });
       try {
-        await dropper.query(`drop database if exists ${name} with (force)`);
+        // Not `with (force)`: a pool reports its end before its connections are closed, and killing
+        // one of them then is an error nobody handles. PostgreSQL waits up to 5 s for them.
+        await dropper.query(`drop database if exists ${name}`);
       } finally {
         await dropper.end();
       }
