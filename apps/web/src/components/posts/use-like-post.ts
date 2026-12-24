@@ -52,7 +52,12 @@ export function useLikePost(post: Pick<Post, 'id' | 'isLiked'>): {
     mutationKey,
     // The clicks on one post are sent one after another.
     scope: { id: `like-post-${post.id}` },
-    mutationFn: ({ postId }: Like) => client.posts.likePost.mutate({ postId }),
+    mutationFn: async ({ postId, isLiked }: Like) => {
+      const answer = await client.posts.likePost.mutate({ postId });
+      // The toggle went the wrong way: the server did not have what this page showed. An earlier
+      // click may have failed, or the post was liked in another tab. Once more makes it right.
+      return answer.isLiked === isLiked ? answer : client.posts.likePost.mutate({ postId });
+    },
     onSuccess: async ({ isLiked }, { postId }) => {
       // A request already on its way may have read the posts before the like.
       await queryClient.cancelQueries(lists);

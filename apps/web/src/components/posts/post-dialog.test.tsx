@@ -16,6 +16,8 @@ let posts: Post[];
 let comments: Comment[];
 /** The server answers changes with an error. */
 let isBroken: boolean;
+/** Reading the posts fails from now on. */
+let isFeedLost: boolean;
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -52,6 +54,7 @@ function answer(procedure: string, input: Record<string, string>): unknown {
 beforeEach(() => {
   comments = [];
   isBroken = false;
+  isFeedLost = false;
   // jsdom has no layout, so it cannot scroll.
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -61,12 +64,11 @@ beforeEach(() => {
     const inputs = JSON.parse(
       (init?.body as string | undefined) ?? url.searchParams.get('input') ?? '{}',
     ) as Record<string, Record<string, string>>;
-    const isRefused = isBroken && init?.method === 'POST';
     const results = url.pathname
       .replace('/api/trpc/', '')
       .split(',')
       .map((procedure, index) =>
-        isRefused
+        (isBroken && init?.method === 'POST') || (isFeedLost && procedure === 'posts.findAll')
           ? { error: { message: 'secret', code: -32000, data: { code: 'X', httpStatus: 500 } } }
           : { result: { data: answer(procedure, inputs[index] ?? {}) } },
       );
@@ -122,8 +124,10 @@ describe('PostDialog', () => {
     expect(await within(await screen.findByRole('dialog')).findByText('Harbour')).toBeVisible();
   });
 
+  // Without another read, so the change itself has to reach both lists.
   it('shows a like in the dialog, in the grid and in the feed', async () => {
     const { user, inDialog } = await openPost(<PostFeed viewerId="alan" />);
+    isFeedLost = true;
     await user.click(inDialog.getByRole('button', { name: 'Like' }));
 
     expect(await inDialog.findByText('1 like')).toBeInTheDocument();
@@ -150,6 +154,7 @@ describe('PostDialog', () => {
 
   it('shows a new comment in the dialog, and its number in the grid and in the feed', async () => {
     const { user, inDialog } = await openPost(<PostFeed viewerId="alan" />);
+    isFeedLost = true;
     await user.type(await inDialog.findByRole('textbox', { name: 'Add a comment' }), 'Hi{Enter}');
 
     expect(await inDialog.findByText('Hi')).toBeInTheDocument();

@@ -41,7 +41,8 @@ export function PostDialog({ open, onClose, returnFocus, ...details }: PostDialo
         finalFocus={returnFocus}
         className="h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_35dvh_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-5xl md:h-[min(90dvh,48rem)] md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:grid-rows-[auto_minmax(0,1fr)]"
       >
-        <PostDetails {...details} />
+        {/* A key, because the popup is still there while it fades out and another post is opened. */}
+        <PostDetails key={details.post.id} {...details} />
       </DialogContent>
     </Dialog>
   );

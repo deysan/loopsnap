@@ -283,6 +283,42 @@ describe('LikeButton', () => {
     });
   });
 
+  it.each([
+    ['fails', () => trpcError(500, 'INTERNAL_SERVER_ERROR'), [true, false]],
+    ['works', () => trpcData({ isLiked: true }), [false]],
+  ])(
+    'leaves the post as the last click wants it when the first one %s',
+    async (_name, first, rest) => {
+      const user = await openFeed(post);
+      await user.click(heart(post));
+      await showsLater(post, '1 like', true);
+      await user.click(heart(post));
+      await showsLater(post, '0 likes', false);
+
+      await answerLike(first());
+      // The toggle likes a post that nobody likes, so the second click may need two requests.
+      for (const isLiked of rest) await answerLike(trpcData({ isLiked }));
+      await waitFor(() => expect(callsTo(fetchMock, FEED)).toHaveLength(2));
+      await settle();
+
+      expectShown(post, '0 likes', false);
+      expect(callsTo(fetchMock, LIKE)).toHaveLength(1 + rest.length);
+    },
+  );
+
+  it('likes a post that was liked in another tab already, instead of taking that like back', async () => {
+    const user = await openFeed(post);
+    await user.click(heart(post));
+
+    serverHas(liked(post));
+    await answerLike(trpcData({ isLiked: false }));
+    await answerLike(trpcData({ isLiked: true }));
+
+    await waitFor(() => expect(callsTo(fetchMock, FEED)).toHaveLength(2));
+    await showsLater(post, '1 like', true);
+    expect(callsTo(fetchMock, LIKE)).toHaveLength(2);
+  });
+
   it('does not make one post wait for another, and a failure undoes only its own post', async () => {
     const user = await openFeed(post, other);
     await user.click(heart(post));

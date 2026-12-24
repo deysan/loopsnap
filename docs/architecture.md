@@ -79,7 +79,7 @@ sequenceDiagram
 
 `posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
 
-In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingLikes`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one post are sent one after another. A success is written into every cached list of posts (the feed and each profile), a failure only shows a message, and the lists are read again after the last like in flight.
+In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingLikes`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one post are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (the feed and each profile), a failure only shows a message, and the lists are read again after the last like in flight.
 
 ```mermaid
 sequenceDiagram
