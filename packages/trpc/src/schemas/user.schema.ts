@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isStorable } from './text.js';
+
 /** The signed-in user, as `GET /api/me` answers. */
 export const meSchema = z.object({
   id: z.string().min(1),
@@ -11,14 +13,14 @@ export const meSchema = z.object({
 
 /**
  * Whom a `users.*` procedure is about. Better Auth makes these ids, so their format is not ours to
- * check; only what no id can be is refused (PostgreSQL cannot store a NUL character in a text).
+ * check; only what no id can be is refused.
  */
 export const userIdInput = z.object({
   userId: z
     .string()
     .min(1)
     .max(255)
-    .refine((id) => !id.includes('\0'), 'Invalid user id'),
+    .refine(isStorable, 'Invalid user id'),
 });
 
 /** What `users.follow` and `users.unfollow` left behind. */
