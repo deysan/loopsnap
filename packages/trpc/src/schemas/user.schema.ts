@@ -2,6 +2,43 @@ import { z } from 'zod';
 
 import { isStorable } from './text.js';
 
+export const USER_NAME_MIN_LENGTH = 2;
+export const USER_NAME_MAX_LENGTH = 100;
+export const BIO_MAX_LENGTH = 150;
+export const WEBSITE_MAX_LENGTH = 200;
+
+/** The name of a user, wherever it is written: at sign-up and when the profile is edited. */
+export const userNameSchema = z
+  .string()
+  .trim()
+  .min(USER_NAME_MIN_LENGTH, `Name must be at least ${USER_NAME_MIN_LENGTH} characters`)
+  .max(USER_NAME_MAX_LENGTH, `Name must be at most ${USER_NAME_MAX_LENGTH} characters`)
+  .refine(isStorable, 'Name has a character that is not allowed');
+
+// The website becomes a link on a page that others open, so `javascript:` must never pass.
+const webAddress = z.url({ protocol: /^https?$/ });
+
+/** What users write about themselves. An empty bio or website means that there is none. */
+export const editableProfileSchema = z.object({
+  name: userNameSchema,
+  bio: z
+    .string()
+    .trim()
+    .max(BIO_MAX_LENGTH, `Bio must be at most ${BIO_MAX_LENGTH} characters`)
+    .refine(isStorable, 'Bio has a character that is not allowed'),
+  website: z
+    .string()
+    .trim()
+    .max(WEBSITE_MAX_LENGTH, `Website must be at most ${WEBSITE_MAX_LENGTH} characters`)
+    .refine(
+      (text) => text === '' || (isStorable(text) && webAddress.safeParse(text).success),
+      'Enter a full address, such as https://example.com',
+    ),
+});
+
+/** A change of one's own profile: what is left out stays as it is. */
+export const updateProfileInput = editableProfileSchema.partial();
+
 /** The signed-in user, as `GET /api/me` answers. */
 export const meSchema = z.object({
   id: z.string().min(1),
@@ -43,6 +80,8 @@ export const userProfileSchema = listedUserSchema.extend({
   followingCount: z.int().nonnegative(),
 });
 
+export type EditableProfile = z.infer<typeof editableProfileSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileInput>;
 export type Me = z.infer<typeof meSchema>;
 export type UserIdInput = z.infer<typeof userIdInput>;
 export type FollowOutput = z.infer<typeof followOutput>;

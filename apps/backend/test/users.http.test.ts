@@ -44,7 +44,11 @@ beforeEach(async () => {
   alan = await createUser('Alan');
 });
 
-function change(procedure: 'follow' | 'unfollow', body: object, as?: SignedInUser) {
+function change(
+  procedure: 'follow' | 'unfollow' | 'updateProfile',
+  body: object,
+  as?: SignedInUser,
+) {
   const call = request(app.getHttpServer())
     .post(`/api/trpc/users.${procedure}`)
     .set('Origin', TRUSTED_ORIGIN);
@@ -194,5 +198,69 @@ describe('users.getUserProfile over HTTP', () => {
     const response = await read('getUserProfile', { userId: 'nobody' }, alan);
 
     expectError(response, 404, 'NOT_FOUND', UNKNOWN_USER);
+  });
+});
+
+describe('users.updateProfile over HTTP', () => {
+  const profileOf = async (user: SignedInUser) =>
+    userProfileSchema.parse(dataOf(await read('getUserProfile', { userId: user.id }, alan)));
+  const full = { name: 'Grace Hopper', bio: 'Compilers', website: 'https://grace.example' };
+
+  it('changes what is sent, keeps the rest, and answers the profile', async () => {
+    const response = await change('updateProfile', full, grace);
+    expect(response.status).toBe(200);
+    expect(userProfileSchema.parse(dataOf(response))).toMatchObject({ id: grace.id, ...full });
+
+    await change('updateProfile', { bio: 'b'.repeat(150) }, grace);
+    expect(await profileOf(grace)).toMatchObject({ ...full, bio: 'b'.repeat(150) });
+
+    expect((await change('updateProfile', {}, grace)).status).toBe(200);
+    await change('updateProfile', { bio: '', website: '  ' }, grace);
+    expect(await profileOf(grace)).toMatchObject({ name: full.name, bio: null, website: null });
+  });
+
+  it('shows the new name wherever the user is asked for', async () => {
+    await change('updateProfile', { name: ` ${'n'.repeat(100)} ` }, grace);
+
+    const me = await request(app.getHttpServer()).get('/api/me').set('Cookie', grace.cookie);
+    expect((me.body as { name: string }).name).toBe('n'.repeat(100));
+  });
+
+  it.each([
+    ['a name of 101 characters', { name: 'n'.repeat(101) }],
+    ['a blank name', { name: '   ' }],
+    ['a bio of 151 characters', { bio: 'b'.repeat(151) }],
+    ['a website that is code', { website: 'javascript:alert(1)' }],
+    ['a website that is no address', { website: 'not a website' }],
+  ])('refuses %s and changes nothing, not even the valid part', async (_name, wrong) => {
+    await change('updateProfile', full, grace);
+
+    const response = await change('updateProfile', { bio: 'New', name: 'New', ...wrong }, grace);
+
+    expectError(response, 400, 'BAD_REQUEST');
+    expect(await profileOf(grace)).toMatchObject(full);
+  });
+
+  it('never changes another user, nor fields that are not part of the profile', async () => {
+    const before = await profileOf(alan);
+    const mine = {
+      bio: 'Mine',
+      userId: alan.id,
+      id: alan.id,
+      email: 'evil@example.com',
+      image: 'x',
+    };
+
+    const response = await change('updateProfile', mine, grace);
+
+    expect(userProfileSchema.parse(dataOf(response))).toMatchObject({ id: grace.id, bio: 'Mine' });
+    expect(await profileOf(alan)).toEqual(before);
+    const me = await request(app.getHttpServer()).get('/api/me').set('Cookie', grace.cookie);
+    expect(me.body).toMatchObject({ id: grace.id, image: null });
+    expect(me.text).not.toContain('evil@example.com');
+  });
+
+  it('answers 401 without a session', async () => {
+    expectError(await change('updateProfile', { bio: 'Hi' }), 401, 'UNAUTHORIZED');
   });
 });
