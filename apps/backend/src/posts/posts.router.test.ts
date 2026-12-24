@@ -28,10 +28,12 @@ describe('PostsRouter likes (unit)', () => {
     const router = new PostsRouter({ findAll, likePost } as unknown as PostsService);
     const ctx = { user: { id: 'u1', name: 'Ada', image: null } } as AuthedTrpcContext;
 
-    await router.findAll(ctx);
+    await router.findAll(undefined, ctx);
+    await router.findAll({ userId: 'u2' }, ctx);
     await expect(router.likePost({ postId: 'p1' }, ctx)).resolves.toEqual({ isLiked: true });
 
-    expect(findAll).toHaveBeenCalledWith('u1');
+    expect(findAll).toHaveBeenNthCalledWith(1, 'u1', undefined);
+    expect(findAll).toHaveBeenNthCalledWith(2, 'u1', 'u2');
     expect(likePost).toHaveBeenCalledWith('u1', 'p1');
   });
 });

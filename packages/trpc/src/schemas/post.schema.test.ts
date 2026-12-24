@@ -5,6 +5,7 @@ import {
   captionSchema,
   createPostInput,
   feedSchema,
+  findPostsInput,
   likePostInput,
   postSchema,
 } from './post.schema.js';
@@ -122,6 +123,17 @@ describe('likePostInput', () => {
 
   it.each([{}, { postId: null }, { postId: 1 }, { postId: 'not-an-id' }])('refuses %j', (input) => {
     expect(likePostInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('findPostsInput', () => {
+  it.each([undefined, {}, { userId: 'u1JqZ8tY' }])('accepts %j', (input) => {
+    expect(findPostsInput.parse(input)).toEqual(input);
+  });
+
+  // An empty id must not fall back to the posts of everybody.
+  it.each([{ userId: '' }, { userId: null }, { userId: 1 }])('refuses %j', (input) => {
+    expect(findPostsInput.safeParse(input).success).toBe(false);
   });
 });
 

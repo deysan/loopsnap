@@ -54,8 +54,10 @@ export class PostsService {
   /**
    * The feed as `readerId` sees it: the newest `FEED_LIMIT` posts, each with its author's public
    * fields, its number of comments and likes, and whether one of the likes is the reader's.
+   *
+   * @param authorId only the posts of this user; none when there is no such user.
    */
-  async findAll(readerId: string): Promise<Post[]> {
+  async findAll(readerId: string, authorId?: string): Promise<Post[]> {
     const ownLike = this.db
       .select({ id: like.id })
       .from(like)
@@ -72,6 +74,7 @@ export class PostsService {
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.userId))
+      .where(authorId === undefined ? undefined : eq(post.userId, authorId))
       .orderBy(desc(post.createdAt), desc(post.id))
       .limit(FEED_LIMIT);
 

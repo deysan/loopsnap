@@ -155,6 +155,24 @@ describe('PostsService.findAll', () => {
     expect(feed[1]).toMatchObject({ caption: 'Older', user: { id: ada.id, name: 'Ada' } });
   });
 
+  it('returns only the posts of a given user, newest first, with the likes of the reader', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    const base = Date.now();
+    const older = await insertPost(ada.id, new Date(base), 'Older');
+    await insertPost(grace.id, new Date(base + 1_000), 'Not hers');
+    const newer = await insertPost(ada.id, new Date(base + 2_000), 'Newer');
+    await service.likePost(grace.id, older.id);
+
+    const posts = await service.findAll(grace.id, ada.id);
+
+    expect(posts).toMatchObject([
+      { id: newer.id, likes: 0, isLiked: false },
+      { id: older.id, likes: 1, isLiked: true },
+    ]);
+    await expect(service.findAll(grace.id, randomUUID())).resolves.toEqual([]);
+  });
+
   it('orders posts with the same creation time by id, highest first', async () => {
     const author = await createUser();
     const at = new Date();
@@ -191,6 +209,23 @@ describe('PostsService.findAll', () => {
     // The newest ones: the oldest of the batch is the one left out.
     expect(feed.map((item) => item.caption)).not.toContain('Post 0');
     expect(feed[0]?.caption).toBe(`Post ${FEED_LIMIT}`);
+  });
+
+  it('finds the posts of a user behind a full feed of newer ones', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    const at = Date.now();
+    const old = await insertPost(ada.id, new Date(at), 'Old');
+    await db.insert(post).values(
+      Array.from({ length: FEED_LIMIT }, (_, index) => ({
+        userId: grace.id,
+        image: 'many.webp',
+        caption: `Post ${index}`,
+        createdAt: new Date(at + 1 + index),
+      })),
+    );
+
+    await expect(service.findAll(READER, ada.id)).resolves.toMatchObject([{ id: old.id }]);
   });
 
   it('returns only public author fields and valid posts', async () => {
