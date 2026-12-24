@@ -59,6 +59,12 @@ describe('SignupForm', () => {
 
   it.each([
     ['a one-letter name', { name: 'A' }, 'name', errors.name],
+    [
+      'a name of 101 characters',
+      { name: 'n'.repeat(101) },
+      'name',
+      'Name must be at most 100 characters',
+    ],
     ['an invalid email', { email: 'not-an-email' }, 'email', errors.email],
     [
       'a 7-character password',

@@ -7,13 +7,14 @@ import { useMe } from '@/components/avatar/use-me';
 import { SignOutButton } from '@/components/auth/sign-out-button';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Card, CardContent } from '@/components/ui/card';
+import { UserLink } from '@/components/users/user-link';
 
 import { UserAvatar } from './user-avatar';
 
 const AVATAR_SIZE = 56;
 
 /**
- * The signed-in user's card: picture (with a button to change it), name and email, the theme
+ * The signed-in user's card: picture (with a button to change it), name (a link to the profile) and email, the theme
  * switcher and sign-out.
  * Long names and emails are cut off with an ellipsis (the full text stays in `title`), so the card
  * never grows wider than the side column.
@@ -30,9 +31,7 @@ export function ProfileCard({ user }: { user: Me }) {
           <ChangeAvatar user={user} size={AVATAR_SIZE} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold" title={me.name}>
-            {me.name}
-          </p>
+          <UserLink user={me} title={me.name} className="block truncate font-semibold" />
           <p className="truncate text-sm text-muted-foreground" title={me.email}>
             {me.email}
           </p>

@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { Button } from '@/components/ui/button';
+import { UserLink } from '@/components/users/user-link';
 import { formatRelativeTime } from '@/lib/format';
 
 const COMMENT_AVATAR_SIZE = 32;
@@ -18,12 +19,14 @@ type CommentItemProps = {
   isNew: boolean;
   /** Asks to delete the comment; left out when the reader may not. Gets the button that was used. */
   onDelete?: (button: HTMLElement) => void;
+  /** The reader goes to the author's profile. */
+  onNavigate?: () => void;
 };
 
 /** One comment: author, text, age and, for its author, the delete button. */
-export function CommentItem({ comment, now, isNew, onDelete }: CommentItemProps) {
+export function CommentItem({ comment, now, isNew, onDelete, onNavigate }: CommentItemProps) {
   const item = useRef<HTMLLIElement>(null);
-  const author = { name: comment.user.username, image: comment.user.avatar };
+  const author = { id: comment.user.id, name: comment.user.username, image: comment.user.avatar };
 
   useEffect(() => {
     if (isNew) item.current?.scrollIntoView({ block: 'nearest' });
@@ -31,9 +34,14 @@ export function CommentItem({ comment, now, isNew, onDelete }: CommentItemProps)
 
   return (
     <li ref={item} className="flex items-start gap-3">
-      <UserAvatar user={author} size={COMMENT_AVATAR_SIZE} />
+      {/* For the mouse only: the name beside it is the same link. */}
+      <UserLink user={author} tabIndex={-1} onNavigate={onNavigate} className="rounded-full">
+        <UserAvatar user={author} size={COMMENT_AVATAR_SIZE} />
+      </UserLink>
       <div className="min-w-0 flex-1 text-sm">
-        <p className="font-semibold break-words">{author.name}</p>
+        <p className="font-semibold break-words">
+          <UserLink user={author} onNavigate={onNavigate} />
+        </p>
         <p className="break-words whitespace-pre-line">{comment.text}</p>
         <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">
           {formatRelativeTime(new Date(comment.createdAt), now)}

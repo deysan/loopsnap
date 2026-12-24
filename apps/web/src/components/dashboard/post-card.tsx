@@ -8,6 +8,7 @@ import { PostComments } from '@/components/comments/post-comments';
 import { LikeButton } from '@/components/posts/like-button';
 import { LikeError } from '@/components/posts/like-error';
 import { useLikePost } from '@/components/posts/use-like-post';
+import { UserLink } from '@/components/users/user-link';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
@@ -28,20 +29,30 @@ type PostCardProps = {
 
 /**
  * One post in the feed: author, photo, actions, likes, caption, comment count and age. The
- * comment button opens and closes the comments below.
+ * comment button and the comment count open and close the comments below.
  */
 export function PostCard({ post, now, viewerId, priority = false }: PostCardProps) {
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
   const commentsId = useId();
   const { toggleLike, error: likeError } = useLikePost(post);
   const createdAt = new Date(post.createdAt);
+  const comments = {
+    'aria-expanded': isCommentsOpen,
+    'aria-controls': isCommentsOpen ? commentsId : undefined,
+    onClick: () => setIsCommentsOpen((isOpen) => !isOpen),
+  };
 
   return (
     <article aria-label={`Post by ${post.user.name}`}>
       <Card className="gap-0 py-0">
         <header className="flex items-center gap-3 p-4">
-          <UserAvatar user={post.user} size={POST_AVATAR_SIZE} eager={priority} />
-          <span className="text-sm font-semibold">{post.user.name}</span>
+          <UserLink
+            user={post.user}
+            className="flex min-w-0 items-center gap-3 text-sm font-semibold"
+          >
+            <UserAvatar user={post.user} size={POST_AVATAR_SIZE} eager={priority} />
+            <span className="min-w-0 wrap-anywhere">{post.user.name}</span>
+          </UserLink>
         </header>
 
         <div className="relative aspect-square bg-muted">
@@ -58,15 +69,7 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
         <div className="space-y-2 p-4">
           <div className="-ml-2 flex items-center gap-1">
             <LikeButton isLiked={post.isLiked} onToggle={toggleLike} />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Comment"
-              aria-expanded={isCommentsOpen}
-              aria-controls={isCommentsOpen ? commentsId : undefined}
-              onClick={() => setIsCommentsOpen((isOpen) => !isOpen)}
-            >
+            <Button type="button" variant="ghost" size="icon" aria-label="Comment" {...comments}>
               <MessageCircleIcon
                 aria-hidden="true"
                 className={cn('size-6', isCommentsOpen && 'fill-current')}
@@ -79,15 +82,19 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
           <p className="text-sm font-semibold">{formatCount(post.likes, 'like', 'likes')}</p>
 
           <p className="text-sm break-words">
-            <span className="font-semibold">{post.user.name}</span> {post.caption}
+            <UserLink user={post.user} className="font-semibold" /> {post.caption}
           </p>
 
           {post.comments > 0 && (
-            <p className="text-sm text-muted-foreground">
+            <button
+              type="button"
+              {...comments}
+              className="block cursor-pointer rounded-sm text-sm text-muted-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
               {post.comments === 1
                 ? 'View 1 comment'
                 : `View all ${formatNumber(post.comments)} comments`}
-            </p>
+            </button>
           )}
 
           <time dateTime={post.createdAt} className="block text-xs text-muted-foreground">

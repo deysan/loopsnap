@@ -43,6 +43,14 @@ describe('signupSchema', () => {
     });
   });
 
+  it('allows a name of 100 characters, not one more', () => {
+    const named = (length: number) =>
+      fieldErrors(signupSchema, { ...validSignup, name: 'n'.repeat(length) });
+
+    expect(named(100)).toEqual({});
+    expect(named(101)).toEqual({ name: ['Name must be at most 100 characters'] });
+  });
+
   it.each(['not-an-email', 'ada@', '@example.com', 'ada example@example.com'])(
     'rejects the email %j',
     (value) => {

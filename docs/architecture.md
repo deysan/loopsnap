@@ -113,6 +113,10 @@ In the browser `PostComments` loads the comments of a post when its section is o
 
 In the browser `/users/<id>` is `UserProfile` (loads the profile; "not found" and a failed load are different states) with `ProfileHeader`. `useFollow` shows a follow after the server's answer and then reads everything of `users.*` again, because a follow changes the numbers of two users. Clicks while a change is on its way are ignored; the button is never disabled, so it keeps the focus. A 409, or a 404 on unfollow, means that another tab was faster and is not an error.
 
+Users edit their own profile with `users.updateProfile`, which always changes the user of the session. The website must be an `http` or `https` address, because it becomes a link on a page that others open. The rule for a name (`userNameSchema`, 2–100 characters) is shared: Better Auth's `databaseHooks` apply it too, so sign-up and `update-user` are no way around it. The answer goes into the cached profile and `me`, and everything that shows names is read again.
+
+Names and pictures lead to profiles through `UserLink`. In a dialog the link also closes it, because the profile may be the page behind it.
+
 The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
 
 ### Stories (Epic 10)

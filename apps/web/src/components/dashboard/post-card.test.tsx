@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
@@ -72,6 +73,33 @@ describe('PostCard', () => {
     });
 
     expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('opens and closes the comments with the comment count', async () => {
+    const user = userEvent.setup();
+    render(<PostCard post={post()} now={now} viewerId="u1" />, { wrapper: TrpcProvider });
+    const count = screen.getByRole('button', { name: 'View all 12 comments' });
+
+    await user.click(count);
+    expect(screen.getByRole('group', { name: 'Comments on this post' })).toBeInTheDocument();
+    expect(count).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Comment', expanded: true })).toBeInTheDocument();
+
+    await user.click(count);
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+  });
+
+  it("leads to the author's profile from the header and the caption", () => {
+    const author = { id: 'a/b', name: 'Maya Chen', image: null };
+    render(<PostCard post={post({ user: author })} now={now} viewerId="u1" />, {
+      wrapper: TrpcProvider,
+    });
+
+    const links = screen.getAllByRole('link', { name: 'Maya Chen' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/users/a%2Fb',
+      '/users/a%2Fb',
+    ]);
   });
 
   it('shows no comment line without comments', () => {

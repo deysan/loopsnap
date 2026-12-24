@@ -96,6 +96,10 @@ describe('StoryViewer', () => {
 
     const viewer = await screen.findByRole('dialog', { name: "Grace Hopper's story" });
     expect(within(viewer).getByText('Grace Hopper')).toBeVisible();
+    expect(within(viewer).getByRole('link', { name: 'Grace Hopper' })).toHaveAttribute(
+      'href',
+      `/users/${encodeURIComponent(grace.userId)}`,
+    );
     const picture = within(viewer).getByRole('img', { name: "Grace Hopper's profile picture" });
     expect(addressOfImage(picture)).toContain('grace.webp');
     expectStory(0);
@@ -254,7 +258,7 @@ describe('StoryViewer', () => {
   it('keeps the stories it was opened with when the list changes', async () => {
     const viewer = (stories: StoryGroup['stories']) => (
       <StoryViewer
-        author={{ name: grace.username, image: null }}
+        author={{ id: grace.userId, name: grace.username, image: null }}
         stories={stories}
         title="Grace's story"
         openLabel="Open"
