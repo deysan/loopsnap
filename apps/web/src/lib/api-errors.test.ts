@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 
-import { isClientError, isNotFound, isUnauthorized, requestErrorMessage } from './api-errors';
+import {
+  isClientError,
+  isConflict,
+  isNotFound,
+  isUnauthorized,
+  requestErrorMessage,
+} from './api-errors';
 import { AuthRequestError } from './auth/submit';
 import { UploadImageError } from './photo/upload-image';
 
@@ -34,6 +40,11 @@ describe('API errors', () => {
     expect(isNotFound(answered(404, 'NOT_FOUND'))).toBe(true);
     expect(isNotFound(answered(400, 'BAD_REQUEST'))).toBe(false);
     expect(isNotFound(noAnswer)).toBe(false);
+  });
+
+  it('knows an answer about a change that was made already', () => {
+    expect(isConflict(answered(409, 'CONFLICT'))).toBe(true);
+    expect(isConflict(answered(404, 'NOT_FOUND'))).toBe(false);
   });
 
   it.each([

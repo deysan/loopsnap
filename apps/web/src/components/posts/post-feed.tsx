@@ -3,8 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { Feed } from '@/components/dashboard/feed';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { LoadError } from '@/components/load-error';
 import { isUnauthorized } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
 
@@ -27,18 +26,10 @@ export function PostFeed({ viewerId }: { viewerId: string }) {
   if (!error || isUnauthorized(error)) return <FeedSkeleton />;
 
   return (
-    <Card>
-      <CardContent role="alert" className="space-y-3">
-        <p>Could not load the posts.</p>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          Try again
-        </Button>
-      </CardContent>
-    </Card>
+    <LoadError
+      message="Could not load the posts."
+      isRetrying={isFetching}
+      onRetry={() => void refetch()}
+    />
   );
 }

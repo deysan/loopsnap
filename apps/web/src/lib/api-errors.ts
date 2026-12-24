@@ -22,6 +22,11 @@ export function isNotFound(error: unknown): boolean {
   return statusOf(error) === 404;
 }
 
+/** The change does not fit what is stored: it has been made already, for example in another tab. */
+export function isConflict(error: unknown): boolean {
+  return statusOf(error) === 409;
+}
+
 /** The backend refused the request itself (4xx), so sending it again gives the same answer. */
 export function isClientError(error: unknown): boolean {
   const status = statusOf(error);
