@@ -76,9 +76,7 @@ export function PostComments({ id, postId, viewerId, layout = 'card' }: PostComm
         onDelete={askToDelete}
         onRetry={() => section.current?.focus()}
       />
-      <div
-        className={cn(isInDialog && 'sticky bottom-0 -mx-4 mt-auto -mb-4 border-t bg-popover p-4')}
-      >
+      <div className={cn(isInDialog && 'sticky bottom-0 -mx-4 mt-auto border-t bg-popover p-4')}>
         <CommentForm postId={postId} onAdded={(comment) => setAddedId(comment.id)} />
       </div>
       <DeleteCommentDialog

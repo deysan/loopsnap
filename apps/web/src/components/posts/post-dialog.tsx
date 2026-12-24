@@ -73,7 +73,7 @@ function PostDetails({ post, now, viewerId }: PostDetailsProps) {
       </div>
 
       {/* The bottom padding for scrolling keeps comments out from under the field. */}
-      <div className="flex scroll-pb-20 flex-col gap-3 overflow-y-auto p-4 md:col-start-2">
+      <div className="flex scroll-pb-24 flex-col gap-3 overflow-y-auto px-4 pt-4 md:col-start-2">
         <p className="wrap-anywhere whitespace-pre-line">{post.caption}</p>
         <time dateTime={post.createdAt} className="text-xs text-muted-foreground">
           {formatRelativeTime(new Date(post.createdAt), now)}
