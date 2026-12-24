@@ -72,6 +72,14 @@ describe('name of a user', () => {
     expect(await storedName(email)).toBe('Ada King');
   });
 
+  it.each([null, 1, 'a\0b'])('is refused by update-user when it is %j', async (name) => {
+    const email = freshEmail();
+    const { cookie } = await signUp(app, { email, name: 'Ada Lovelace' });
+
+    expect((await rename(cookie, name)).status).toBe(400);
+    expect(await storedName(email)).toBe('Ada Lovelace');
+  });
+
   it('does not stop a user with an older, longer name from changing something else', async () => {
     const email = freshEmail();
     const { cookie } = await signUp(app, { email });

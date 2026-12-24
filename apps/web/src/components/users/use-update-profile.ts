@@ -2,6 +2,7 @@
 
 import type { UserProfile } from '@repo/trpc/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 
 import { meQuery } from '@/components/avatar/use-me';
 import { useTRPC } from '@/lib/trpc/client';
@@ -10,6 +11,7 @@ import { useTRPC } from '@/lib/trpc/client';
 export function useUpdateProfile() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   return useMutation(
     trpc.users.updateProfile.mutationOptions({
@@ -22,6 +24,8 @@ export function useUpdateProfile() {
         ]);
         queryClient.setQueryData(profile, saved);
         queryClient.setQueryData(meQuery.queryKey, (me) => me && { ...me, name: saved.name });
+        // Pages kept for "Back" were rendered with the old name.
+        router.refresh();
         // Everything that shows the name of a user.
         for (const queryKey of [
           trpc.users.pathKey(),

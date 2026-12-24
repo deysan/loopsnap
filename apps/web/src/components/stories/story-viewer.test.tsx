@@ -255,6 +255,13 @@ describe('StoryViewer', () => {
     expectStory(1);
   });
 
+  it("closes when the user goes to the author's profile", async () => {
+    const { user } = await openGrace();
+    await user.click(screen.getByRole('link', { name: 'Grace Hopper' }));
+
+    await expectClosed();
+  });
+
   it('keeps the stories it was opened with when the list changes', async () => {
     const viewer = (stories: StoryGroup['stories']) => (
       <StoryViewer

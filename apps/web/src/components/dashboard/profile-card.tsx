@@ -14,8 +14,8 @@ import { UserAvatar } from './user-avatar';
 const AVATAR_SIZE = 56;
 
 /**
- * The signed-in user's card: picture (with a button to change it), name (a link to the profile) and email, the theme
- * switcher and sign-out.
+ * The signed-in user's card: picture (with a button to change it), name (a link to the profile) and
+ * email, the theme switcher and sign-out.
  * Long names and emails are cut off with an ellipsis (the full text stays in `title`), so the card
  * never grows wider than the side column.
  */

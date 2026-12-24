@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
+import { router } from '@/test/router';
 import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
 
 import { UPDATE_PROFILE_FAILED_MESSAGE } from './edit-profile';
@@ -107,6 +108,8 @@ describe('EditProfile', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Admiral Hopper');
     expect(screen.getByText('Hello')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'https://grace.example' })).toBeInTheDocument();
+    // For the pages that "Back" may bring up.
+    expect(router.refresh).toHaveBeenCalledOnce();
   });
 
   it.each([

@@ -4,7 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.tokens.js';
 import { assertOwnAvatar } from './avatar.js';
-import { withValidName } from './user-name.js';
+import { checkName } from './user-name.js';
 
 /** Where the auth library serves its endpoints. Kept in step with the global `/api` prefix. */
 export const AUTH_BASE_PATH = '/api/auth';
@@ -47,13 +47,13 @@ export function createAuth(db: Database, env: AuthEnv) {
         create: {
           before: async (user) => {
             await assertOwnAvatar(db, undefined, user.image);
-            return { data: withValidName(user) };
+            return checkName(user);
           },
         },
         update: {
           before: async (user, ctx) => {
             await assertOwnAvatar(db, ctx?.context.session?.user.id, user.image);
-            return { data: withValidName(user) };
+            return checkName(user);
           },
         },
       },

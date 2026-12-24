@@ -103,6 +103,16 @@ async function close(user: ReturnType<typeof userEvent.setup>): Promise<void> {
 }
 
 describe('PostDialog', () => {
+  // The profile may be the page behind the dialog, so the page may stay as it is.
+  it.each(['Ada Lovelace', 'Alan Turing'])('closes when the reader goes to %s', async (name) => {
+    comments = [makeComment('Lovely')];
+    const { user, inDialog } = await openPost();
+    const links = await inDialog.findAllByRole('link', { name });
+    await user.click(links.at(-1) as HTMLElement);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   beforeEach(() => {
     posts = [makePost({ caption: 'Sunset' }), makePost({ caption: 'Harbour' })];
   });

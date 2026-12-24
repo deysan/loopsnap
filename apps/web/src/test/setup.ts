@@ -9,6 +9,8 @@ vi.mock('next/navigation', async (importOriginal) => ({
   useRouter: () => routerInstance,
 }));
 
+vi.mock('next/link', () => import('./link'));
+
 // Vitest does not expose globals, so Testing Library cannot register its own cleanup.
 afterEach(() => {
   cleanup();

@@ -24,6 +24,15 @@ describe('userNameSchema', () => {
   it.each([undefined, null, 1, '', '   ', 'A', 'a\0b'])('refuses the name %j', (name) => {
     expect(userNameSchema.safeParse(name).success).toBe(false);
   });
+
+  it.each(['\u0085\u0085', '\u200b\u200b', '\u2800\u2800', '\u3164\u3164'])(
+    'refuses a name that nobody can see (%j)',
+    (name) => expect(userNameSchema.safeParse(name).success).toBe(false),
+  );
+
+  it.each(['Лі', '李小', 'O’Neil', '🦊🦊', 'محمد'])('accepts the name %s', (name) => {
+    expect(userNameSchema.parse(name)).toBe(name);
+  });
 });
 
 describe('editableProfileSchema', () => {

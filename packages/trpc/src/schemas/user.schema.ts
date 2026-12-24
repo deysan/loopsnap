@@ -7,12 +7,20 @@ export const USER_NAME_MAX_LENGTH = 100;
 export const BIO_MAX_LENGTH = 150;
 export const WEBSITE_MAX_LENGTH = 200;
 
+/** Something to see: spaces, invisible characters and the letters that are drawn as nothing are not. */
+const VISIBLE = /(?![\u115f\u1160\u2800\u3164\uffa0])[\p{L}\p{N}\p{P}\p{S}]/u;
+
 /** The name of a user, wherever it is written: at sign-up and when the profile is edited. */
 export const userNameSchema = z
   .string()
   .trim()
   .min(USER_NAME_MIN_LENGTH, `Name must be at least ${USER_NAME_MIN_LENGTH} characters`)
   .max(USER_NAME_MAX_LENGTH, `Name must be at most ${USER_NAME_MAX_LENGTH} characters`)
+  .refine(
+    // One message is enough for an empty field.
+    (name) => name.length < USER_NAME_MIN_LENGTH || VISIBLE.test(name),
+    'Name must have a character that can be seen',
+  )
   .refine(isStorable, 'Name has a character that is not allowed');
 
 // The website becomes a link on a page that others open, so `javascript:` must never pass.

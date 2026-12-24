@@ -34,7 +34,7 @@ export function CommentItem({ comment, now, isNew, onDelete, onNavigate }: Comme
 
   return (
     <li ref={item} className="flex items-start gap-3">
-      {/* For the mouse only: the name beside it is the same link. */}
+      {/* Not a tab stop of its own: the name beside it is the same link. */}
       <UserLink user={author} tabIndex={-1} onNavigate={onNavigate} className="rounded-full">
         <UserAvatar user={author} size={COMMENT_AVATAR_SIZE} />
       </UserLink>
