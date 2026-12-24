@@ -36,6 +36,7 @@ describe('Sidebar', () => {
     const name = screen.getByText('Ada Lovelace');
     const email = screen.getByText(user.email);
     expect(name).toHaveClass('truncate');
+    expect(name).toHaveAttribute('href', `/users/${user.id}`);
     expect(email).toHaveClass('truncate');
     expect(email).toHaveAttribute('title', user.email);
     // The name is the main line, the email comes after it.

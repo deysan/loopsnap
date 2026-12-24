@@ -1,10 +1,12 @@
 import {
   followOutput,
+  updateProfileInput,
   userIdInput,
   userListSchema,
   userProfileSchema,
   type FollowOutput,
   type ListedUser,
+  type UpdateProfileInput,
   type UserIdInput,
   type UserProfile,
 } from '@repo/trpc/schemas';
@@ -44,5 +46,14 @@ export class UsersRouter {
   @Query({ input: userIdInput, output: userProfileSchema })
   getUserProfile(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<UserProfile> {
     return this.usersService.getUserProfile(input.userId, ctx.user.id);
+  }
+
+  /** Always the profile of the user who asks. */
+  @Mutation({ input: updateProfileInput, output: userProfileSchema })
+  updateProfile(
+    @Input() input: UpdateProfileInput,
+    @Ctx() ctx: AuthedTrpcContext,
+  ): Promise<UserProfile> {
+    return this.usersService.updateProfile(ctx.user.id, input);
   }
 }

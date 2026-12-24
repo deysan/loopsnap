@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { FollowOutput, ListedUser, UserProfile } from '@repo/trpc/schemas';
+import type { FollowOutput, ListedUser, UpdateProfileInput, UserProfile } from '@repo/trpc/schemas';
 import { and, desc, eq, exists, sql } from 'drizzle-orm';
 
 import { user } from '../auth/auth.schema.js';
@@ -115,6 +115,27 @@ export class UsersService {
     if (!row) throw new NotFoundException(UNKNOWN_USER);
 
     return this.withPicture(row);
+  }
+
+  /**
+   * Changes what the user wrote about themselves; what is left out stays as it is.
+   *
+   * @throws NotFoundException (404) when there is no such user.
+   */
+  async updateProfile(userId: string, change: UpdateProfileInput): Promise<UserProfile> {
+    const { name, bio, website } = change;
+    await this.db
+      .update(user)
+      .set({
+        // Drizzle skips what is undefined. An empty text means none.
+        name,
+        bio: bio === '' ? null : bio,
+        website: website === '' ? null : website,
+        // Written out, because an update without any value is an error.
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, userId));
+    return this.getUserProfile(userId, userId);
   }
 
   /** What a query about `user` selects for a list. Field by field: the row also holds the email. */

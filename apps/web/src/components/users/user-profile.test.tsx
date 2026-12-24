@@ -89,15 +89,18 @@ describe('UserProfile', () => {
     renderProfile();
 
     expect(await screen.findByText('1 post')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit profile' })).not.toBeInTheDocument();
     expect(screen.getByText('1 follower')).toBeInTheDocument();
     expect(screen.getByText('1 following')).toBeInTheDocument();
   });
 
-  it('offers no "Follow" on the own profile', async () => {
+  it('offers "Edit profile" instead of "Follow" on the own profile only', async () => {
     renderProfile('grace');
 
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([
+      'Edit profile',
+    ]);
   });
 
   it.each([

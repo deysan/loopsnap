@@ -53,6 +53,7 @@ export function ChangeAvatar({ user, size }: ChangeAvatarProps) {
       queryClient.setQueryData(meQuery.queryKey, (current) => current && { ...current, image });
       void queryClient.invalidateQueries({ queryKey: feed });
       void queryClient.invalidateQueries({ queryKey: comments });
+      void queryClient.invalidateQueries({ queryKey: trpc.users.pathKey() });
     },
   });
 

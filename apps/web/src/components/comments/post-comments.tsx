@@ -26,10 +26,18 @@ type PostCommentsProps = {
    * form stays at its bottom.
    */
   layout?: 'card' | 'dialog';
+  /** The reader goes to the profile of someone who commented. */
+  onNavigate?: () => void;
 };
 
 /** The open comments of one post: the list, the form and the question before a delete. */
-export function PostComments({ id, postId, viewerId, layout = 'card' }: PostCommentsProps) {
+export function PostComments({
+  id,
+  postId,
+  viewerId,
+  layout = 'card',
+  onNavigate,
+}: PostCommentsProps) {
   const isInDialog = layout === 'dialog';
   const [addedId, setAddedId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
@@ -74,6 +82,7 @@ export function PostComments({ id, postId, viewerId, layout = 'card' }: PostComm
         addedId={addedId}
         scrolls={!isInDialog}
         onDelete={askToDelete}
+        onNavigate={onNavigate}
         onRetry={() => section.current?.focus()}
       />
       <div className={cn(isInDialog && 'sticky bottom-0 -mx-4 mt-auto border-t bg-popover p-4')}>
@@ -95,7 +104,7 @@ export function PostComments({ id, postId, viewerId, layout = 'card' }: PostComm
   );
 }
 
-type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId'> & {
+type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId' | 'onNavigate'> & {
   /** The comment the user has just added. */
   addedId: string | undefined;
   /** The list has a height limit and scrolls by itself. */
@@ -106,7 +115,15 @@ type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId'> & {
 };
 
 /** Loads the comments and shows them, oldest first, or why there are none to see. */
-function CommentList({ postId, viewerId, addedId, scrolls, onDelete, onRetry }: CommentListProps) {
+function CommentList({
+  postId,
+  viewerId,
+  addedId,
+  scrolls,
+  onDelete,
+  onRetry,
+  onNavigate,
+}: CommentListProps) {
   const trpc = useTRPC();
   const { data, error, dataUpdatedAt, refetch } = useQuery(
     trpc.comments.findByPostId.queryOptions({ postId }),
@@ -162,6 +179,7 @@ function CommentList({ postId, viewerId, addedId, scrolls, onDelete, onRetry }: 
           comment={comment}
           now={new Date(dataUpdatedAt)}
           isNew={comment.id === addedId}
+          onNavigate={onNavigate}
           onDelete={
             comment.user.id === viewerId ? (button) => onDelete(comment.id, button) : undefined
           }

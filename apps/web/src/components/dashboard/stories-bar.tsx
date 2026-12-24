@@ -68,7 +68,7 @@ export function StoriesBar({ user }: { user: Me }) {
           </div>
         </Entry>
         {others.map(({ userId, username, avatar, stories }) => {
-          const author = { name: username, image: avatar };
+          const author = { id: userId, name: username, image: avatar };
           return (
             <Entry key={userId} label={username}>
               <StoryViewer

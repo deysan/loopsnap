@@ -1,6 +1,94 @@
 import { describe, expect, it } from 'vitest';
 
-import { listedUserSchema, userIdInput, userProfileSchema } from './user.schema.js';
+import {
+  BIO_MAX_LENGTH,
+  editableProfileSchema,
+  listedUserSchema,
+  updateProfileInput,
+  USER_NAME_MAX_LENGTH,
+  userIdInput,
+  userNameSchema,
+  userProfileSchema,
+  WEBSITE_MAX_LENGTH,
+} from './user.schema.js';
+
+describe('userNameSchema', () => {
+  it('allows 100 characters, not counting the spaces around them', () => {
+    expect(USER_NAME_MAX_LENGTH).toBe(100);
+    expect(userNameSchema.parse(` ${'n'.repeat(100)} `)).toBe('n'.repeat(100));
+    expect(userNameSchema.safeParse('n'.repeat(101)).error?.issues[0]?.message).toBe(
+      'Name must be at most 100 characters',
+    );
+  });
+
+  it.each([undefined, null, 1, '', '   ', 'A', 'a\0b'])('refuses the name %j', (name) => {
+    expect(userNameSchema.safeParse(name).success).toBe(false);
+  });
+
+  it.each(['\u0085\u0085', '\u200b\u200b', '\u2800\u2800', '\u3164\u3164'])(
+    'refuses a name that nobody can see (%j)',
+    (name) => expect(userNameSchema.safeParse(name).success).toBe(false),
+  );
+
+  it.each(['Лі', '李小', 'O’Neil', '🦊🦊', 'محمد'])('accepts the name %s', (name) => {
+    expect(userNameSchema.parse(name)).toBe(name);
+  });
+});
+
+describe('editableProfileSchema', () => {
+  const profile = { name: 'Ada Lovelace', bio: '', website: '' };
+  const accepts = (change: object) =>
+    editableProfileSchema.safeParse({ ...profile, ...change }).success;
+
+  it('allows an empty bio and website, and trims', () => {
+    expect(
+      editableProfileSchema.parse({
+        name: ' Ada ',
+        bio: ' Hi\nthere ',
+        website: ' https://a.example ',
+      }),
+    ).toEqual({ name: 'Ada', bio: 'Hi\nthere', website: 'https://a.example' });
+    expect(editableProfileSchema.parse(profile)).toEqual(profile);
+  });
+
+  it('limits the bio and the website', () => {
+    expect(BIO_MAX_LENGTH).toBe(150);
+    expect(accepts({ bio: 'b'.repeat(150) })).toBe(true);
+    expect(accepts({ bio: 'b'.repeat(151) })).toBe(false);
+    const website = 'https://a.example/'.padEnd(WEBSITE_MAX_LENGTH, 'w');
+    expect(accepts({ website })).toBe(true);
+    expect(accepts({ website: `${website}w` })).toBe(false);
+  });
+
+  it.each(['http://ada.example', 'https://ada.example/me?a=1#top', 'HTTPS://ADA.EXAMPLE'])(
+    'accepts the website %s',
+    (website) => expect(accepts({ website })).toBe(true),
+  );
+
+  it.each([
+    'not a website',
+    'ada.example',
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'java\nscript:alert(1)',
+    'javascript://ada.example/%0aalert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'ftp://ada.example',
+    'https://',
+    'https://ada.example/\0',
+  ])('refuses the website %j', (website) => {
+    expect(accepts({ website })).toBe(false);
+  });
+});
+
+describe('updateProfileInput', () => {
+  it('takes a part of the profile, and drops anything else, such as a user id', () => {
+    expect(updateProfileInput.parse({ bio: 'Hi', userId: 'u2', email: 'a@b.example' })).toEqual({
+      bio: 'Hi',
+    });
+    expect(updateProfileInput.parse({})).toEqual({});
+  });
+});
 
 describe('userIdInput', () => {
   it('keeps the user id and drops anything else, such as a follower', () => {

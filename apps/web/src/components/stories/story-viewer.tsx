@@ -16,6 +16,7 @@ import {
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { UserLink } from '@/components/users/user-link';
 import type { UserSummary } from '@/lib/dashboard/types';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,7 @@ const CONTROL = 'bg-black/50 text-white hover:bg-black/70 hover:text-white dark:
 
 type StoryViewerProps = {
   /** Whose stories they are. */
-  author: Pick<UserSummary, 'name' | 'image'>;
+  author: UserSummary;
   /** Oldest first, at least one. */
   stories: Story[];
   /** Name of the viewer, for example "Grace's story". */
@@ -81,7 +82,7 @@ export function StoryViewer({ author, stories, title, openLabel, children }: Sto
 
 type SlideshowProps = Pick<StoryViewerProps, 'author' | 'stories'> & {
   ref: Ref<HTMLDivElement>;
-  /** Called when there is nothing left to show. */
+  /** Called when there is nothing left to show, or the user goes to the author's profile. */
   onEnd: () => void;
 };
 
@@ -127,13 +128,21 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
       </div>
 
       <header className="flex items-center gap-3">
-        <UserAvatar
-          user={author}
-          size={AVATAR_SIZE}
-          eager
-          className="border-2 border-white bg-white"
-        />
-        <span className="min-w-0 flex-1 truncate font-semibold">{author.name}</span>
+        <div className="min-w-0 flex-1">
+          <UserLink
+            user={author}
+            onNavigate={onEnd}
+            className="flex w-fit max-w-full items-center gap-3 font-semibold"
+          >
+            <UserAvatar
+              user={author}
+              size={AVATAR_SIZE}
+              eager
+              className="border-2 border-white bg-white"
+            />
+            <span className="min-w-0 truncate">{author.name}</span>
+          </UserLink>
+        </div>
         <DialogClose
           render={<Button variant="ghost" size="icon" aria-label="Close" className={CONTROL} />}
         >

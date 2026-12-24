@@ -13,7 +13,7 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, feedSchema, likePostInput, likePostOutput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, userListSchema, userProfileSchema } from "@repo/trpc/schemas";
+import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, feedSchema, likePostInput, likePostOutput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
   comments: t.router({
@@ -78,7 +78,11 @@ const appRouter = t.router({
     getUserProfile: publicProcedure
       .input(userIdInput)
       .output(userProfileSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    updateProfile: publicProcedure
+      .input(updateProfileInput)
+      .output(userProfileSchema)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
     })
 });
 

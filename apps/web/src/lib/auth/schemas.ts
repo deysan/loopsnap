@@ -1,3 +1,4 @@
+import { userNameSchema } from '@repo/trpc/schemas';
 import { z } from 'zod';
 
 // Matches Better Auth's default `maxPasswordLength`, so the limit shows up as a field error, not a server error.
@@ -11,7 +12,7 @@ const passwordMinMessage = `Password must be at least ${PASSWORD_MIN_LENGTH} cha
 
 export const signupSchema = z
   .object({
-    name: z.string().trim().min(2, 'Name must be at least 2 characters'),
+    name: userNameSchema,
     email,
     password: z
       .string()

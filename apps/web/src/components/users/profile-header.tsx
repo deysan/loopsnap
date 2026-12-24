@@ -7,6 +7,7 @@ import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { requestErrorMessage } from '@/lib/api-errors';
 import { formatCount } from '@/lib/format';
 
+import { EditProfile } from './edit-profile';
 import { FollowButton } from './follow-button';
 import { useFollow } from './use-follow';
 
@@ -20,7 +21,7 @@ type ProfileHeaderProps = {
   isOwn: boolean;
 };
 
-/** The top of a profile: picture, name, "Follow", the numbers, bio and website. */
+/** The top of a profile: picture, name, "Follow" or "Edit profile", the numbers, bio and website. */
 export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
   const { setFollowing, isPending, error } = useFollow(profile.id);
 
@@ -31,7 +32,9 @@ export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* A name can be one long word. */}
           <h1 className="min-w-0 text-2xl wrap-anywhere">{profile.name}</h1>
-          {!isOwn && (
+          {isOwn ? (
+            <EditProfile profile={profile} />
+          ) : (
             <FollowButton
               isFollowing={profile.isFollowing}
               isPending={isPending}

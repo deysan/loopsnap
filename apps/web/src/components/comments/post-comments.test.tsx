@@ -214,7 +214,7 @@ describe('PostComments', () => {
 
     expect(shownTexts(post)).toEqual(['First', 'Second']);
     const first = item(post, 'First');
-    expect(first.getByText('Alan Turing')).toBeInTheDocument();
+    expect(first.getByText('Alan Turing')).toHaveAttribute('href', '/users/alan');
     expect(first.getByRole('img', { name: "Alan Turing's profile picture" })).toBeInTheDocument();
     expect(first.getByText('just now')).toBeInTheDocument();
     expect(first.queryByRole('button')).not.toBeInTheDocument();
