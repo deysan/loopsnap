@@ -8,6 +8,7 @@ import { isUnauthorized } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
 
 import { FeedSkeleton } from './feed-skeleton';
+import { useWithPendingLikes } from './use-like-post';
 
 /** The feed with real posts: loads `posts.findAll` and shows its loading and error states. */
 export function PostFeed({ viewerId }: { viewerId: string }) {
@@ -15,11 +16,12 @@ export function PostFeed({ viewerId }: { viewerId: string }) {
   const { data, error, dataUpdatedAt, isFetching, refetch } = useQuery(
     trpc.posts.findAll.queryOptions(),
   );
+  const posts = useWithPendingLikes(data);
 
   // Checked first: when only a later refresh fails, the posts already loaded stay on screen.
   // Ages are measured from the moment the posts were loaded.
-  if (data) {
-    return <Feed posts={data} now={new Date(dataUpdatedAt)} viewerId={viewerId} />;
+  if (posts) {
+    return <Feed posts={posts} now={new Date(dataUpdatedAt)} viewerId={viewerId} />;
   }
 
   // After a 401 the provider is already on its way to the sign-in page.

@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { isUnauthorized, requestErrorMessage } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 
 import { CommentForm } from './comment-form';
 import { CommentItem } from './comment-item';
@@ -20,10 +21,16 @@ type PostCommentsProps = {
   postId: string;
   /** The signed-in user, who can delete their own comments. */
   viewerId: string;
+  /**
+   * `card`: the list scrolls by itself. `dialog`: the parent, a column, scrolls as a whole, and the
+   * form stays at its bottom.
+   */
+  layout?: 'card' | 'dialog';
 };
 
 /** The open comments of one post: the list, the form and the question before a delete. */
-export function PostComments({ id, postId, viewerId }: PostCommentsProps) {
+export function PostComments({ id, postId, viewerId, layout = 'card' }: PostCommentsProps) {
+  const isInDialog = layout === 'dialog';
   const [addedId, setAddedId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
   const [isAsking, setIsAsking] = useState(false);
@@ -56,16 +63,24 @@ export function PostComments({ id, postId, viewerId }: PostCommentsProps) {
       aria-label="Comments on this post"
       // Takes the focus when "Try again" goes away with the error.
       tabIndex={-1}
-      className="space-y-4 border-t pt-4 outline-none"
+      className={cn(
+        'border-t pt-4 outline-none',
+        isInDialog ? 'flex grow flex-col gap-4' : 'space-y-4',
+      )}
     >
       <CommentList
         postId={postId}
         viewerId={viewerId}
         addedId={addedId}
+        scrolls={!isInDialog}
         onDelete={askToDelete}
         onRetry={() => section.current?.focus()}
       />
-      <CommentForm postId={postId} onAdded={(comment) => setAddedId(comment.id)} />
+      <div
+        className={cn(isInDialog && 'sticky bottom-0 -mx-4 mt-auto -mb-4 border-t bg-popover p-4')}
+      >
+        <CommentForm postId={postId} onAdded={(comment) => setAddedId(comment.id)} />
+      </div>
       <DeleteCommentDialog
         open={isAsking}
         onClose={() => setIsAsking(false)}
@@ -85,13 +100,15 @@ export function PostComments({ id, postId, viewerId }: PostCommentsProps) {
 type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId'> & {
   /** The comment the user has just added. */
   addedId: string | undefined;
+  /** The list has a height limit and scrolls by itself. */
+  scrolls: boolean;
   onDelete: (commentId: string, button: HTMLElement) => void;
   /** The user loads the comments again after an error. */
   onRetry: () => void;
 };
 
 /** Loads the comments and shows them, oldest first, or why there are none to see. */
-function CommentList({ postId, viewerId, addedId, onDelete, onRetry }: CommentListProps) {
+function CommentList({ postId, viewerId, addedId, scrolls, onDelete, onRetry }: CommentListProps) {
   const trpc = useTRPC();
   const { data, error, dataUpdatedAt, refetch } = useQuery(
     trpc.comments.findByPostId.queryOptions({ postId }),
@@ -133,10 +150,13 @@ function CommentList({ postId, viewerId, addedId, onDelete, onRetry }: CommentLi
   return (
     <ul
       aria-label="Comments"
-      // The list scrolls, so the keyboard has to reach it even without a button inside.
+      // The keyboard has to reach a list that scrolls, even without a button inside.
       tabIndex={0}
       // The padding leaves room for the focus rings of the buttons, which the list would cut off.
-      className="-mx-1 max-h-80 space-y-4 p-1 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className={cn(
+        '-mx-1 space-y-4 rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        scrolls && 'max-h-80 overflow-y-auto',
+      )}
     >
       {data.map((comment) => (
         <CommentItem

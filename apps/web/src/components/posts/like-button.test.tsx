@@ -9,6 +9,7 @@ import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
 import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
 
+import { LIKE_FAILED_MESSAGE } from './like-error';
 import { PostFeed } from './post-feed';
 
 const LIKE = 'posts.likePost';
@@ -197,6 +198,40 @@ describe('LikeButton', () => {
     await settle();
 
     expectShown(post, '1 like', true);
+  });
+
+  it.each([
+    ['without the like', (post: Post) => post],
+    ['with the like', (post: Post) => liked(post)],
+  ])('keeps a pending like when the feed is read again %s', async (_name, onServer) => {
+    const user = await openFeed(post);
+    await user.click(heart(post));
+    await showsLater(post, '1 like', true);
+
+    serverHas({ ...onServer(post), comments: 7 });
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await card(post).findByText('View all 7 comments')).toBeInTheDocument();
+    expectShown(post, '1 like', true);
+
+    // The failed click leaves what the server said, not the opposite of it.
+    answerFeed = () => Promise.reject(connectionLost());
+    await answerLike(trpcError(500, 'INTERNAL_SERVER_ERROR'));
+    const { likes, isLiked } = onServer(post);
+    await waitFor(() => expect(card(post).getByRole('alert')).toBeInTheDocument());
+    expectShown(post, likes === 1 ? '1 like' : '0 likes', isLiked);
+  });
+
+  it('says that a like failed, on this post only, until the next click', async () => {
+    const user = await openFeed(post, other);
+    await user.click(heart(post));
+    await answerLike(trpcError(500, 'INTERNAL_SERVER_ERROR', 'secret detail'));
+
+    expect(await card(post).findByRole('alert')).toHaveTextContent(LIKE_FAILED_MESSAGE);
+    expect(card(other).queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(heart(post));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    await showsLater(post, '1 like', true);
   });
 
   describe('with quick clicks on one post', () => {

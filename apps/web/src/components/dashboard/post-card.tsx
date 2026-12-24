@@ -6,6 +6,8 @@ import { useId, useState } from 'react';
 
 import { PostComments } from '@/components/comments/post-comments';
 import { LikeButton } from '@/components/posts/like-button';
+import { LikeError } from '@/components/posts/like-error';
+import { useLikePost } from '@/components/posts/use-like-post';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { Post } from '@/lib/dashboard/types';
@@ -31,6 +33,7 @@ type PostCardProps = {
 export function PostCard({ post, now, viewerId, priority = false }: PostCardProps) {
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
   const commentsId = useId();
+  const { toggleLike, error: likeError } = useLikePost(post);
   const createdAt = new Date(post.createdAt);
 
   return (
@@ -54,7 +57,7 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
 
         <div className="space-y-2 p-4">
           <div className="-ml-2 flex items-center gap-1">
-            <LikeButton post={post} />
+            <LikeButton isLiked={post.isLiked} onToggle={toggleLike} />
             <Button
               type="button"
               variant="ghost"
@@ -70,6 +73,8 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
               />
             </Button>
           </div>
+
+          <LikeError error={likeError} />
 
           <p className="text-sm font-semibold">{formatCount(post.likes, 'like', 'likes')}</p>
 

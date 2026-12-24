@@ -23,7 +23,7 @@ afterEach(() => {
 const renderTabs = () =>
   render(
     <TrpcProvider>
-      <ProfileTabs user={{ id: 'grace', name: 'Grace' }} />
+      <ProfileTabs user={{ id: 'grace', name: 'Grace' }} viewerId="alan" />
     </TrpcProvider>,
   );
 

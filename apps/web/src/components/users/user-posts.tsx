@@ -1,33 +1,70 @@
 'use client';
 
-import type { UserProfile } from '@repo/trpc/schemas';
+import type { Post, UserProfile } from '@repo/trpc/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { ImagesIcon } from 'lucide-react';
+import { useState } from 'react';
 
 import { LoadError } from '@/components/load-error';
+import { PostDialog } from '@/components/posts/post-dialog';
+import { useWithPendingLikes } from '@/components/posts/use-like-post';
 import { isUnauthorized } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
 
 import { EmptyState } from './empty-state';
 import { PostsGrid } from './posts-grid';
 
-/** The posts of one user: loads them and shows the loading, empty and error states. */
-export function UserPosts({ user }: { user: Pick<UserProfile, 'id' | 'name'> }) {
+type UserPostsProps = {
+  user: Pick<UserProfile, 'id' | 'name'>;
+  /** The signed-in user. */
+  viewerId: string;
+};
+
+/**
+ * The posts of one user: loads them, shows the loading, empty and error states, and opens a post in
+ * a dialog.
+ */
+export function UserPosts({ user, viewerId }: UserPostsProps) {
   const trpc = useTRPC();
-  const { data, error, isFetching, refetch } = useQuery(
+  const { data, error, dataUpdatedAt, isFetching, refetch } = useQuery(
     trpc.posts.findAll.queryOptions({ userId: user.id }),
   );
+  const posts = useWithPendingLikes(data);
+  // Kept after closing, so the dialog does not go empty while it fades out.
+  const [opened, setOpened] = useState<{ post: Post; tile: HTMLElement }>();
+  const [isOpen, setIsOpen] = useState(false);
 
   // When only a later refresh fails, the posts already loaded stay on screen.
-  if (data) {
-    return data.length > 0 ? (
-      <PostsGrid posts={data} />
-    ) : (
-      <EmptyState
-        icon={ImagesIcon}
-        title="No posts yet"
-        description={`Photos shared by ${user.name} will appear here.`}
-      />
+  if (posts) {
+    return (
+      <>
+        {posts.length > 0 ? (
+          <PostsGrid
+            posts={posts}
+            onOpen={(post, tile) => {
+              setOpened({ post, tile });
+              setIsOpen(true);
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={ImagesIcon}
+            title="No posts yet"
+            description={`Photos shared by ${user.name} will appear here.`}
+          />
+        )}
+        {opened ? (
+          <PostDialog
+            // From the list, which has the likes and comments made since it was opened.
+            post={posts.find(({ id }) => id === opened.post.id) ?? opened.post}
+            now={new Date(dataUpdatedAt)}
+            viewerId={viewerId}
+            open={isOpen}
+            onClose={() => setIsOpen(false)}
+            returnFocus={() => opened.tile}
+          />
+        ) : null}
+      </>
     );
   }
   // After a 401 the provider is already on its way to the sign-in page.

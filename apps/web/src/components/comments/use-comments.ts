@@ -1,17 +1,18 @@
 'use client';
 
-import type { Comment } from '@repo/trpc/schemas';
+import type { Comment, Post } from '@repo/trpc/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { isNotFound } from '@/lib/api-errors';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
 
-/** Keeps a post's comments and its comment count in the feed in step after a change. */
+/** Keeps a post's comments and its comment count, wherever it is listed, in step after a change. */
 function useCommentCache(postId: string) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const list = trpc.comments.findByPostId.queryKey({ postId });
-  const feed = trpc.posts.findAll.queryKey();
+  // The feed, and the posts of every user.
+  const lists = { queryKey: trpc.posts.findAll.queryKey() };
 
   return {
     /** Shows a change the server has made, even when nothing can be read again afterwards. */
@@ -19,22 +20,21 @@ function useCommentCache(postId: string) {
       // Requests already on their way may have read the data before the change.
       await Promise.all([
         queryClient.cancelQueries({ queryKey: list }),
-        queryClient.cancelQueries({ queryKey: feed }),
+        queryClient.cancelQueries(lists),
       ]);
       const comments = queryClient.setQueryData(list, (current) => current && change(current));
       if (!comments) return;
-      // The length, not one more or less: a feed read meanwhile may count the change already.
-      queryClient.setQueryData(feed, (posts) =>
+      // The length, not one more or less: posts read meanwhile may count the change already.
+      queryClient.setQueriesData<Post[]>(lists, (posts) =>
         posts?.map((post) => (post.id === postId ? { ...post, comments: comments.length } : post)),
       );
     },
     /** Reads both again. After a failure too: the change may have been made and its answer lost. */
     refresh: (): void => {
       void queryClient.invalidateQueries({ queryKey: list });
-      // The answer would not have a like that is still on its way, and `useLikePost` reads the
-      // feed after the last one anyway.
+      // `useLikePost` reads the posts after the last like on its way anyway.
       if (queryClient.isMutating({ mutationKey: trpc.posts.likePost.mutationKey() }) === 0) {
-        void queryClient.invalidateQueries({ queryKey: feed });
+        void queryClient.invalidateQueries(lists);
       }
     },
   };
