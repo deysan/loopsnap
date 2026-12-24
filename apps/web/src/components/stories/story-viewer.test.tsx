@@ -152,6 +152,31 @@ describe('StoryViewer', () => {
     expectStory(1);
   });
 
+  it('starts again when it is opened while it still fades out', async () => {
+    const { user } = await openGrace();
+    // jsdom has no animations. With one that never finishes, the closing dialog stays mounted.
+    const fade = { finished: new Promise(() => {}), pending: false, playState: 'running' };
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [fade],
+    });
+    try {
+      await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+      const entry = screen.getByLabelText("View Grace Hopper's story");
+      await vi.waitFor(() => expect(entry).toHaveAttribute('aria-expanded', 'false'));
+      expectStory(2);
+
+      fireEvent.click(entry);
+      await vi.waitFor(() => expect(entry).toHaveAttribute('aria-expanded', 'true'));
+      expectStory(0);
+      await loadPhoto();
+      pass(SLIDE_MS);
+      expectStory(1);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'getAnimations');
+    }
+  });
+
   it('moves with the buttons, and keeps the focus when "Previous" ends', async () => {
     const { user } = await openGrace();
     const previous = openButton('Previous story');
