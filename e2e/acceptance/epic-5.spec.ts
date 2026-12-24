@@ -417,7 +417,11 @@ test.describe('Epic 5 dashboard', () => {
     await ensurePosts(page, 1);
 
     for (const name of ['Like', 'Comment']) {
-      await expect(posts(page).first().getByRole('button', { name })).toBeVisible();
+      await expect(
+        posts(page)
+          .first()
+          .getByRole('button', { name, exact: name === 'Comment' }),
+      ).toBeVisible();
     }
     await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeVisible();
     await expect(sideColumn(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
