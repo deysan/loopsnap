@@ -70,7 +70,12 @@ type FollowListContentProps = FollowListProps & {
 function FollowList({ userId, kind, viewerId, onNavigate }: FollowListContentProps) {
   const trpc = useTRPC();
   const procedure = kind === 'followers' ? trpc.users.getFollowers : trpc.users.getFollowing;
-  const { data, error, isFetching, refetch } = useQuery(procedure.queryOptions({ userId }));
+  const { data, error, isFetching, refetch } = useQuery({
+    ...procedure.queryOptions({ userId }),
+    // Read when it opens, not while it is open: a user who was just unfollowed would vanish.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   const content = useRef<HTMLDivElement>(null);
 
   return (

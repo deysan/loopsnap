@@ -32,7 +32,14 @@ export function useFollow(userId: string) {
     },
     onSuccess: async (result, follow) => {
       if (result === 'gone') return;
-      // Requests already on their way may have read the user before the change.
+      // Requests already on their way may have read the user before the change. An open list among
+      // them has to ask again, or it would wait for an answer that never comes.
+      const interrupted = lists.flatMap((queryKey) =>
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey, type: 'active', fetchStatus: 'fetching' })
+          .map((query) => query.queryKey),
+      );
       await Promise.all(
         [profile, ...lists].map((queryKey) => queryClient.cancelQueries({ queryKey })),
       );
@@ -54,6 +61,9 @@ export function useFollow(userId: string) {
             }
           : current,
       );
+      for (const queryKey of interrupted) {
+        void queryClient.refetchQueries({ queryKey, exact: true });
+      }
     },
     // After a failure too, as the change may have been made and its answer lost.
     onSettled: (result) => {

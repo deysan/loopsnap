@@ -1,5 +1,6 @@
 import type { ListedUser, UserProfile as Profile } from '@repo/trpc/schemas';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +18,10 @@ let broken: string[];
 /** The users whom the reader follows, on the server. */
 let followed: string[];
 let calls: string[];
+/** Procedures whose change is made, but whose answer is lost. */
+let lost: string[];
+/** What the answer of a procedure waits for. */
+let held: Record<string, Promise<void>>;
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -32,11 +37,16 @@ const profile = (id: string): Profile => ({
   ...listed(id),
   website: null,
   postCount: 0,
-  followerCount: id === 'grace' ? 2 : 0,
+  followerCount: id === 'grace' ? followersOfGrace().length : 0,
   followingCount: id === VIEWER ? followed.length : 0,
 });
 
-/** Alan and the reader follow Grace. */
+/** Alan, and the reader if they do. */
+const followersOfGrace = () => [
+  listed('alan', 'Machines'),
+  ...(followed.includes('grace') ? [listed(VIEWER)] : []),
+];
+
 function answer(procedure: string, userId: string): unknown {
   switch (procedure) {
     case 'posts.findAll':
@@ -44,7 +54,7 @@ function answer(procedure: string, userId: string): unknown {
     case 'users.getUserProfile':
       return profile(userId);
     case 'users.getFollowers':
-      return userId === 'grace' ? [listed('alan', 'Machines'), listed(VIEWER)] : [];
+      return userId === 'grace' ? followersOfGrace() : [];
     case 'users.getFollowing':
       return userId === VIEWER ? followed.map((id) => listed(id)) : [];
     case 'users.follow':
@@ -62,40 +72,48 @@ beforeEach(() => {
   broken = [];
   followed = ['grace'];
   calls = [];
+  lost = [];
+  held = {};
   vi.stubGlobal('fetch', fetchMock);
   // Calls of the same tick travel in one request.
-  fetchMock.mockImplementation((address, init) => {
+  fetchMock.mockImplementation(async (address, init) => {
     const url = new URL(addressOf(address), 'http://localhost');
     const inputs = JSON.parse(
       (init?.body as string | undefined) ?? url.searchParams.get('input') ?? '{}',
     ) as Record<string, { userId: string }>;
-    const results = url.pathname
-      .replace('/api/trpc/', '')
-      .split(',')
-      .map((procedure, index) => {
-        calls.push(procedure);
-        // A client error, so that nothing is asked twice.
-        const data = { code: 'ERROR', httpStatus: 418 };
-        return broken.includes(procedure)
-          ? { error: { message: 'secret detail', code: -32000, data } }
-          : { result: { data: answer(procedure, inputs[index]?.userId ?? '') } };
-      });
-    return Promise.resolve(Response.json(results));
+    const procedures = url.pathname.replace('/api/trpc/', '').split(',');
+    const results = procedures.map((procedure, index) => {
+      calls.push(procedure);
+      // A client error, so that nothing is asked twice.
+      const data = { code: 'ERROR', httpStatus: 418 };
+      const isLost = lost.includes(procedure);
+      if (isLost) answer(procedure, inputs[index]?.userId ?? '');
+      return isLost || broken.includes(procedure)
+        ? { error: { message: 'secret detail', code: -32000, data } }
+        : { result: { data: answer(procedure, inputs[index]?.userId ?? '') } };
+    });
+    await Promise.all(procedures.map((procedure) => held[procedure] ?? Promise.resolve()));
+    return Response.json(results);
   });
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
 
-async function openList(userId: string, number: string) {
-  const user = userEvent.setup();
+function showProfile(userId: string) {
   render(
     <TrpcProvider>
       <UserProfile userId={userId} viewerId={VIEWER} />
     </TrpcProvider>,
   );
+}
+
+async function openList(userId: string, number: string) {
+  const user = userEvent.setup();
+  showProfile(userId);
   const button = await screen.findByRole('button', { name: number });
   await user.click(button);
   const dialog = within(await screen.findByRole('dialog'));
@@ -186,9 +204,58 @@ describe('FollowListDialog', () => {
     const number = await screen.findByRole('button', { name: '1 following', hidden: true });
     expect(dialog.getAllByRole('listitem')).toHaveLength(2);
 
+    // Coming back from another browser tab does not take the entry away either.
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.filter((call) => call === 'users.getFollowing')).toHaveLength(1);
+
     await close(user);
     await user.click(number);
     await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Grace'));
     await waitFor(() => expect(screen.getByRole('dialog')).not.toHaveTextContent('Alan'));
+  });
+
+  it('loads a list that was opened while a follow was on its way', async () => {
+    followed = [];
+    const user = userEvent.setup();
+    let release = () => {};
+    held = {
+      'users.follow': new Promise((resolve) => (release = resolve)),
+      // The first reading never ends; the follow gives it up.
+      'users.getFollowers': new Promise(() => {}),
+    };
+    showProfile('grace');
+    await user.click(await screen.findByRole('button', { name: 'Follow' }));
+    await user.click(screen.getByRole('button', { name: '1 follower' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(calls).toContain('users.getFollowers'));
+
+    delete held['users.getFollowers'];
+    release();
+    await waitFor(() => expect(dialog.getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('shows a follow whose answer was lost', async () => {
+    lost = ['users.follow'];
+    const { user, entry } = await openList('grace', '2 followers');
+    const alan = await entry('Alan');
+    await user.click(alan.getByRole('button', { name: 'Follow' }));
+
+    expect(await alan.findByRole('button', { name: 'Following' })).toBeInTheDocument();
+  });
+
+  it('reads the list again after a change made on the profile', async () => {
+    const { user, entry } = await openList('grace', '2 followers');
+    expect(await entry('Bob')).toBeDefined();
+    await close(user);
+    await user.click(screen.getByRole('button', { name: 'Following' }));
+
+    await user.click(await screen.findByRole('button', { name: '1 follower' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog).not.toHaveTextContent('Bob'));
+    expect(dialog).toHaveTextContent('Alan');
   });
 });
