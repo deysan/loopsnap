@@ -1,11 +1,12 @@
 import type { Post } from '@repo/trpc/schemas';
+import { useQuery } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
-import { UserProfile } from '@/components/users/user-profile';
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
+import { useTRPC } from '@/lib/trpc/client';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
 import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
@@ -54,6 +55,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
+
+/** Reads the profile alone: the small backend answers one call per request. */
+function PostCount() {
+  const { data } = useQuery(useTRPC().users.getUserProfile.queryOptions({ userId: 'u1' }));
+  return <p>{data ? `${data.postCount} posts` : null}</p>;
+}
 
 /** Opens the dashboard's feed and dialog, fills the dialog in and presses "Share". */
 async function share({ feedLoaded = true, beside = <PostFeed viewerId="u1" /> } = {}) {
@@ -151,7 +158,7 @@ describe('CreatePost', () => {
         return Promise.resolve(trpcData(created));
       },
     });
-    await share({ feedLoaded: false, beside: <UserProfile userId="u1" viewerId="u1" /> });
+    await share({ feedLoaded: false, beside: <PostCount /> });
 
     expect(await screen.findByText('2 posts')).toBeInTheDocument();
   });
