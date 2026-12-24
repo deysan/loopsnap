@@ -45,7 +45,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 11 | T-11.1 | Follow model and users router | shipped | [#89](https://github.com/deysan/loopsnap/pull/89) |
 | Epic 11 | T-11.2 | Profile backend | shipped | [#90](https://github.com/deysan/loopsnap/pull/90) |
 | Epic 11 | T-11.3 | User page and profile header | shipped | [#91](https://github.com/deysan/loopsnap/pull/91) |
-| Epic 11 | T-11.4 | Posts grid and tabs | todo | |
+| Epic 11 | T-11.4 | Posts grid and tabs | shipped | [#92](https://github.com/deysan/loopsnap/pull/92) |
 | Epic 11 | T-11.5 | Post modal | todo | |
 | Epic 11 | T-11.6 | Profile routing and edit profile | todo | |
 | Epic 11 | T-11.7 | Followers and following modal | todo | |
