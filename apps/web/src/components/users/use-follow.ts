@@ -1,5 +1,6 @@
 'use client';
 
+import type { ListedUser } from '@repo/trpc/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { isConflict, isNotFound } from '@/lib/api-errors';
@@ -11,6 +12,8 @@ export function useFollow(userId: string) {
   const client = useTRPCClient();
   const queryClient = useQueryClient();
   const profile = trpc.users.getUserProfile.queryKey({ userId });
+  // Of every user whose lists were opened.
+  const lists = [trpc.users.getFollowers.queryKey(), trpc.users.getFollowing.queryKey()];
   const mutationKey = ['follow', userId];
 
   const { mutate, error, isPending } = useMutation({
@@ -29,8 +32,15 @@ export function useFollow(userId: string) {
     },
     onSuccess: async (result, follow) => {
       if (result === 'gone') return;
-      // A request already on its way may have read the profile before the change.
-      await queryClient.cancelQueries({ queryKey: profile });
+      // Requests already on their way may have read the user before the change.
+      await Promise.all(
+        [profile, ...lists].map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      );
+      for (const queryKey of lists) {
+        queryClient.setQueriesData<ListedUser[]>({ queryKey }, (users) =>
+          users?.map((user) => (user.id === userId ? { ...user, isFollowing: follow } : user)),
+        );
+      }
       queryClient.setQueryData(profile, (current) =>
         current && current.isFollowing !== follow
           ? {
@@ -45,9 +55,15 @@ export function useFollow(userId: string) {
           : current,
       );
     },
-    // Everything about users: a follow changes the numbers of two of them. After a failure too, as
-    // the change may have been made and its answer lost.
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: trpc.users.pathKey() }),
+    // After a failure too, as the change may have been made and its answer lost.
+    onSettled: (result) => {
+      // Of every user: a follow changes the numbers of two of them.
+      void queryClient.invalidateQueries({ queryKey: trpc.users.getUserProfile.queryKey() });
+      // An open list is up to date after a success. Reading it again would take a user who was just
+      // unfollowed away, with the focus and the way back; the next opening does it.
+      const refetchType = result === 'changed' || result === 'was-so' ? 'none' : 'active';
+      for (const queryKey of lists) void queryClient.invalidateQueries({ queryKey, refetchType });
+    },
   });
 
   return {

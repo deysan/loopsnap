@@ -33,7 +33,7 @@ export function UserProfile({ userId, viewerId }: UserProfileProps) {
     // A new user in the address starts with fresh tabs and without the last error.
     return (
       <div key={data.id} className="space-y-8">
-        <ProfileHeader profile={data} isOwn={data.id === viewerId} />
+        <ProfileHeader profile={data} viewerId={viewerId} />
         <ProfileTabs user={data} viewerId={viewerId} />
       </div>
     );

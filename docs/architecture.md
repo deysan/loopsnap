@@ -117,6 +117,8 @@ Users edit their own profile with `users.updateProfile`, which always changes th
 
 Names and pictures lead to profiles through `UserLink`. In a dialog the link also closes it, because the profile may be the page behind it.
 
+The numbers of followers and followed users open `FollowListDialog`, which loads its list when it opens. A follow from any place is written into every cached profile and list. After a success the lists are only marked stale and are read again at the next opening, so an entry does not vanish under the user's hands.
+
 The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
 
 ### Stories (Epic 10)

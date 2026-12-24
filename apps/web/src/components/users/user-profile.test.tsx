@@ -7,7 +7,7 @@ import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { router } from '@/test/router';
 import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
 
-import { FOLLOW_FAILED_MESSAGE } from './profile-header';
+import { FOLLOW_FAILED_MESSAGE } from './follow-button';
 import { UserProfile } from './user-profile';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -100,6 +100,8 @@ describe('UserProfile', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([
       'Edit profile',
+      '0 followers',
+      '0 following',
     ]);
   });
 
@@ -151,7 +153,12 @@ describe('following from the profile', () => {
     answer();
 
     expect(await button('Following')).toHaveFocus();
-    await waitFor(() => expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'false'));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Following' })).toHaveAttribute(
+        'aria-busy',
+        'false',
+      ),
+    );
     expect(screen.getByText('1 follower')).toBeInTheDocument();
     // Read again as well, so the page ends with what the server has.
     await waitFor(() => expect(callsTo(fetchMock, 'getUserProfile')).toHaveLength(2));
