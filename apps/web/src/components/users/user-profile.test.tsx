@@ -97,8 +97,11 @@ describe('UserProfile', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('says that the user was not found, without asking again', async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(trpcError(404, 'NOT_FOUND')));
+  it.each([
+    ['nobody has the id', trpcError(404, 'NOT_FOUND')],
+    ['the address holds something that cannot be an id', trpcError(400, 'BAD_REQUEST')],
+  ])('says that the user was not found when %s, without asking again', async (_name, answer) => {
+    fetchMock.mockResolvedValue(answer);
     renderProfile();
 
     expect(await screen.findByRole('heading', { name: 'User not found' })).toBeInTheDocument();
@@ -138,9 +141,11 @@ describe('following from the profile', () => {
 
     await user.click(await button('Follow'));
     expect(screen.getByText('0 followers')).toBeInTheDocument();
+    expect(await button('Follow')).toHaveAttribute('aria-busy', 'true');
     answer();
 
     expect(await button('Following')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'false'));
     expect(screen.getByText('1 follower')).toBeInTheDocument();
     // Read again as well, so the page ends with what the server has.
     await waitFor(() => expect(callsTo(fetchMock, 'getUserProfile')).toHaveLength(2));
@@ -219,6 +224,37 @@ describe('following from the profile', () => {
 
     expect(await button(isFollowing ? 'Follow' : 'Following')).toBeInTheDocument();
     expect(screen.getByText(isFollowing ? '0 followers' : '1 follower')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows that they follow already even when the profile cannot be read again', async () => {
+    const user = userEvent.setup();
+    renderProfile();
+    const follow = await button('Follow');
+    fetchMock.mockImplementation((input) =>
+      Promise.resolve(
+        addressOf(input).includes('users.follow')
+          ? trpcError(409, 'CONFLICT')
+          : trpcError(500, 'INTERNAL_SERVER_ERROR'),
+      ),
+    );
+
+    await user.click(follow);
+
+    expect(await button('Following')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says that the user was not found when they are gone by the time of the click', async () => {
+    const user = userEvent.setup();
+    renderProfile();
+    const follow = await button('Follow');
+    fetchMock.mockImplementation(() => Promise.resolve(trpcError(404, 'NOT_FOUND')));
+
+    await user.click(follow);
+
+    expect(await screen.findByRole('heading', { name: 'User not found' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

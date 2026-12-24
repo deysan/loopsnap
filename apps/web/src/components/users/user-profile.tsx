@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
 import { LoadError } from '@/components/load-error';
-import { isNotFound, isUnauthorized } from '@/lib/api-errors';
+import { isBadRequest, isNotFound, isUnauthorized } from '@/lib/api-errors';
 import { HOME_PATH } from '@/lib/auth/routes';
 import { useTRPC } from '@/lib/trpc/client';
 
@@ -25,7 +25,8 @@ export function UserProfile({ userId, viewerId }: UserProfileProps) {
   );
 
   // Before the data: a user can disappear while their profile is open.
-  if (isNotFound(error)) return <UserNotFound />;
+  // The id is all that is sent, so a refused request means that it cannot be anybody's.
+  if (isNotFound(error) || isBadRequest(error)) return <UserNotFound />;
   // When only a later refresh fails, the profile already loaded stays on screen.
   if (data) return <ProfileHeader key={data.id} profile={data} isOwn={data.id === viewerId} />;
   // After a 401 the provider is already on its way to the sign-in page.

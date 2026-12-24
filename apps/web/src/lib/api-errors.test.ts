@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 
 import {
+  isBadRequest,
   isClientError,
   isConflict,
   isNotFound,
@@ -40,6 +41,11 @@ describe('API errors', () => {
     expect(isNotFound(answered(404, 'NOT_FOUND'))).toBe(true);
     expect(isNotFound(answered(400, 'BAD_REQUEST'))).toBe(false);
     expect(isNotFound(noAnswer)).toBe(false);
+  });
+
+  it('knows an answer about a request that makes no sense', () => {
+    expect(isBadRequest(answered(400, 'BAD_REQUEST'))).toBe(true);
+    expect(isBadRequest(answered(404, 'NOT_FOUND'))).toBe(false);
   });
 
   it('knows an answer about a change that was made already', () => {

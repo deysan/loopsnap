@@ -17,6 +17,11 @@ export function isUnauthorized(error: unknown): boolean {
   return statusOf(error) === 401;
 }
 
+/** The backend could not make sense of what was sent. */
+export function isBadRequest(error: unknown): boolean {
+  return statusOf(error) === 400;
+}
+
 /** What the request was about does not exist (any more). */
 export function isNotFound(error: unknown): boolean {
   return statusOf(error) === 404;

@@ -12,7 +12,7 @@ import { useFollow } from './use-follow';
 
 const AVATAR_SIZE = 112;
 
-export const FOLLOW_FAILED_MESSAGE = 'That did not work. Please try again.';
+export const FOLLOW_FAILED_MESSAGE = 'Could not change whom you follow. Please try again.';
 
 type ProfileHeaderProps = {
   profile: UserProfile;
@@ -22,7 +22,7 @@ type ProfileHeaderProps = {
 
 /** The top of a profile: picture, name, "Follow", the numbers, bio and website. */
 export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
-  const { setFollowing, error } = useFollow(profile.id);
+  const { setFollowing, isPending, error } = useFollow(profile.id);
 
   return (
     <header className="flex flex-col gap-6 sm:flex-row sm:items-center">
@@ -34,6 +34,7 @@ export function ProfileHeader({ profile, isOwn }: ProfileHeaderProps) {
           {!isOwn && (
             <FollowButton
               isFollowing={profile.isFollowing}
+              isPending={isPending}
               onToggle={() => setFollowing(!profile.isFollowing)}
             />
           )}
