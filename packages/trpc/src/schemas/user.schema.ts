@@ -12,12 +12,13 @@ export const meSchema = z.object({
 });
 
 /**
- * Whom a `users.*` procedure is about. Better Auth makes these ids, so their format is not ours to
- * check; only what no id can be is refused.
+ * Better Auth makes these ids, so their format is not ours to check; only what no id can be is
+ * refused.
  */
-export const userIdInput = z.object({
-  userId: z.string().min(1).max(255).refine(isStorable, 'Invalid user id'),
-});
+export const userIdSchema = z.string().min(1).max(255).refine(isStorable, 'Invalid user id');
+
+/** Whom a `users.*` procedure is about. */
+export const userIdInput = z.object({ userId: userIdSchema });
 
 /** What `users.follow` and `users.unfollow` left behind. */
 export const followOutput = z.object({ isFollowing: z.boolean() });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { imageKeySchema } from './media.schema.js';
 import { requiredText } from './text.js';
+import { userIdSchema } from './user.schema.js';
 
 /** Longest caption, counted after trimming. */
 export const CAPTION_MAX_LENGTH = 2200;
@@ -16,6 +17,9 @@ export const createPostInput = z.object({
   image: imageKeySchema,
   caption: captionSchema,
 });
+
+/** Whose posts to list; everybody's without a user. */
+export const findPostsInput = z.object({ userId: userIdSchema.optional() }).optional();
 
 export const postAuthorSchema = z.object({
   id: z.string().min(1),
@@ -43,6 +47,7 @@ export const likePostInput = z.object({ postId: z.uuid() });
 export const likePostOutput = z.object({ isLiked: z.boolean() });
 
 export type CreatePostInput = z.infer<typeof createPostInput>;
+export type FindPostsInput = z.infer<typeof findPostsInput>;
 export type PostAuthor = z.infer<typeof postAuthorSchema>;
 export type LikePostInput = z.infer<typeof likePostInput>;
 export type LikePostOutput = z.infer<typeof likePostOutput>;

@@ -1,10 +1,12 @@
 import {
   createPostInput,
   feedSchema,
+  findPostsInput,
   likePostInput,
   likePostOutput,
   postSchema,
   type CreatePostInput,
+  type FindPostsInput,
   type LikePostInput,
   type LikePostOutput,
   type Post,
@@ -26,9 +28,10 @@ export class PostsRouter {
     return this.postsService.create(ctx.user, input);
   }
 
-  @Query({ output: feedSchema })
-  findAll(@Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
-    return this.postsService.findAll(ctx.user.id);
+  /** The feed, or the posts of one user. */
+  @Query({ input: findPostsInput, output: feedSchema })
+  findAll(@Input() input: FindPostsInput, @Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
+    return this.postsService.findAll(ctx.user.id, input?.userId);
   }
 
   /** A toggle: likes the post, or takes the like back. */

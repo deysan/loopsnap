@@ -9,6 +9,7 @@ import { HOME_PATH } from '@/lib/auth/routes';
 import { useTRPC } from '@/lib/trpc/client';
 
 import { ProfileHeader } from './profile-header';
+import { ProfileTabs } from './profile-tabs';
 
 type UserProfileProps = {
   /** Whose profile it is: the id from the address, so there may be no such user. */
@@ -28,7 +29,15 @@ export function UserProfile({ userId, viewerId }: UserProfileProps) {
   // The id is all that is sent, so a refused request means that it cannot be anybody's.
   if (isNotFound(error) || isBadRequest(error)) return <UserNotFound />;
   // When only a later refresh fails, the profile already loaded stays on screen.
-  if (data) return <ProfileHeader key={data.id} profile={data} isOwn={data.id === viewerId} />;
+  if (data) {
+    // A new user in the address starts with fresh tabs and without the last error.
+    return (
+      <div key={data.id} className="space-y-8">
+        <ProfileHeader profile={data} isOwn={data.id === viewerId} />
+        <ProfileTabs user={data} />
+      </div>
+    );
+  }
   // After a 401 the provider is already on its way to the sign-in page.
   if (!error || isUnauthorized(error)) return <ProfileSkeleton />;
 

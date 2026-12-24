@@ -155,6 +155,24 @@ describe('PostsService.findAll', () => {
     expect(feed[1]).toMatchObject({ caption: 'Older', user: { id: ada.id, name: 'Ada' } });
   });
 
+  it('returns only the posts of a given user, newest first, with the likes of the reader', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    const base = Date.now();
+    const older = await insertPost(ada.id, new Date(base), 'Older');
+    await insertPost(grace.id, new Date(base + 1_000), 'Not hers');
+    const newer = await insertPost(ada.id, new Date(base + 2_000), 'Newer');
+    await service.likePost(grace.id, older.id);
+
+    const posts = await service.findAll(grace.id, ada.id);
+
+    expect(posts).toMatchObject([
+      { id: newer.id, likes: 0, isLiked: false },
+      { id: older.id, likes: 1, isLiked: true },
+    ]);
+    await expect(service.findAll(grace.id, randomUUID())).resolves.toEqual([]);
+  });
+
   it('orders posts with the same creation time by id, highest first', async () => {
     const author = await createUser();
     const at = new Date();

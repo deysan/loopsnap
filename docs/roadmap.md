@@ -378,6 +378,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 ### T-12.3 Feed pagination · beyond course
 - **Build**: cursor pagination (`createdAt`, `id`) in `findAll`; `useInfiniteQuery` with load-on-scroll.
 - **Follow-up of T-9.1**: `comments.findByPostId` returns every comment of a post; page it the same way.
+- **Follow-up of T-11.4**: a profile shows the newest 50 posts of its user; page them the same way.
 - **Follow-up of T-11.1**: `users.getFollowers` and `users.getFollowing` return every follow; page them the same way.
 - **Follow-up of T-10.1**: `stories.getStories` returns every active story; limit the number of groups, but always keep the reader's own.
 - **Follow-up of T-10.2**: the stories and the feed load in one batched request, so the feed waits for the slower of the two; check this when both load in parts.

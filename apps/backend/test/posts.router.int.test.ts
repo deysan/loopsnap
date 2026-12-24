@@ -197,6 +197,27 @@ describe('posts over HTTP', () => {
     ]);
   });
 
+  it('lists the posts of one user, and refuses an id that cannot be one', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    for (const user of [ada, grace]) {
+      const image = await uploadedBy(user.id);
+      await callerFor(user).posts.create({ image, caption: 'Hello' });
+    }
+    const read = (input: object) =>
+      server()
+        .get('/api/trpc/posts.findAll')
+        .query({ input: JSON.stringify(input) })
+        .set('Cookie', ada.cookie);
+
+    const response = await read({ userId: grace.id });
+
+    expect(response.status).toBe(200);
+    const body = response.body as { result: { data: unknown } };
+    expect(feedSchema.parse(body.result.data).map(({ user }) => user.name)).toEqual(['Grace']);
+    for (const userId of ['', null, 'a\0b']) expect((await read({ userId })).status).toBe(400);
+  });
+
   it('answers posts.create without a session with 401 UNAUTHORIZED', async () => {
     const response = await server()
       .post('/api/trpc/posts.create')
