@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
+import { router } from '@/test/router';
 import { addressOf } from '@/test/trpc';
 
 import { FOLLOW_FAILED_MESSAGE } from './follow-button';
@@ -124,6 +125,15 @@ describe('FollowListDialog', () => {
 
     await close(user);
     await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  // The profile may be the page behind the dialog, so the page may stay as it is.
+  it('closes when the reader goes to a profile', async () => {
+    const { user, entry } = await openList('grace', '2 followers');
+    await user.click((await entry('Alan')).getAllByRole('link').at(-1) as HTMLElement);
+
+    expect(router.push).toHaveBeenCalledWith('/users/alan');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('asks for a list only when it is opened, and says when nobody is in it', async () => {
