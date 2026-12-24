@@ -16,11 +16,7 @@ export const meSchema = z.object({
  * check; only what no id can be is refused.
  */
 export const userIdInput = z.object({
-  userId: z
-    .string()
-    .min(1)
-    .max(255)
-    .refine(isStorable, 'Invalid user id'),
+  userId: z.string().min(1).max(255).refine(isStorable, 'Invalid user id'),
 });
 
 /** What `users.follow` and `users.unfollow` left behind. */
