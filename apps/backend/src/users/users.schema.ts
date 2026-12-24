@@ -1,4 +1,4 @@
-import { relations, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { check, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
 import { user } from '../auth/auth.schema.js';
@@ -26,17 +26,3 @@ export const follow = pgTable(
     check('follow_not_self', sql`${table.followerId} <> ${table.followingId}`),
   ],
 );
-
-// Two foreign keys point to `user`; the names keep them apart if `user` gets its own side.
-export const followRelations = relations(follow, ({ one }) => ({
-  follower: one(user, {
-    fields: [follow.followerId],
-    references: [user.id],
-    relationName: 'follow_follower',
-  }),
-  following: one(user, {
-    fields: [follow.followingId],
-    references: [user.id],
-    relationName: 'follow_following',
-  }),
-}));

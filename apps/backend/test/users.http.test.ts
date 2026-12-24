@@ -148,6 +148,27 @@ describe('follows over HTTP', () => {
   );
 });
 
+describe('follower lists over HTTP', () => {
+  it('tell the user of the session cookie whom they follow, not the user the list is about', async () => {
+    const bob = await createUser('Bob');
+    // Grace follows Alan and Bob, and both follow her. Bob, who reads, follows Alan too.
+    await change('follow', { userId: alan.id }, grace);
+    await change('follow', { userId: bob.id }, grace);
+    await change('follow', { userId: grace.id }, alan);
+    await change('follow', { userId: grace.id }, bob);
+    await change('follow', { userId: alan.id }, bob);
+
+    for (const procedure of ['getFollowers', 'getFollowing'] as const) {
+      const response = await read(procedure, { userId: grace.id }, bob);
+      const users = userListSchema.parse(dataOf(response));
+      expect(Object.fromEntries(users.map((user) => [user.name, user.isFollowing]))).toEqual({
+        Alan: true,
+        Bob: false,
+      });
+    }
+  });
+});
+
 describe('users.getUserProfile over HTTP', () => {
   it('shows the profile to the user of the session cookie, without the email', async () => {
     await change('follow', { userId: grace.id }, alan);
