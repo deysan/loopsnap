@@ -41,6 +41,7 @@ beforeEach(() => {
     const address = addressOf(input);
     if (address.includes('users.follow')) return answerChange(true);
     if (address.includes('users.unfollow')) return answerChange(false);
+    if (address.includes('posts.findAll')) return Promise.resolve(trpcData([]));
     return Promise.resolve(trpcData(stored));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -69,6 +70,8 @@ describe('UserProfile', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading profile');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Grace Hopper');
     expect(screen.getByRole('img', { name: "Grace Hopper's profile picture" })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Posts' })).toBeInTheDocument();
+    expect(await screen.findByText('No posts yet')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '2 posts',
       '0 followers',

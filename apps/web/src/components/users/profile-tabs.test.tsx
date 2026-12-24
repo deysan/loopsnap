@@ -42,7 +42,7 @@ describe('ProfileTabs', () => {
     expect(await screen.findByRole('button', { name: /Newest/ })).toBeInTheDocument();
     expect(
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Newest, 1 like, 2 comments', 'Older, 0 likes, 0 comments']);
+    ).toEqual(['1 like, 2 comments: Newest', '0 likes, 0 comments: Older']);
     const [address] = callsTo(fetchMock, 'posts.findAll');
     expect(decodeURIComponent(address ?? '')).toContain('{"userId":"grace"}');
   });

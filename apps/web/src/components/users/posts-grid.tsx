@@ -19,7 +19,8 @@ export function PostsGrid({ posts }: { posts: readonly Post[] }) {
 
 /**
  * One post of the grid. The likes and comments are drawn only on hover and on keyboard focus, so
- * they are also part of the name, for touch screens with a screen reader.
+ * they are also part of the name, for touch screens with a screen reader. They come first there,
+ * because a caption can be long.
  */
 function PostTile({ post }: { post: Post }) {
   const likes = formatCount(post.likes, 'like', 'likes');
@@ -28,7 +29,7 @@ function PostTile({ post }: { post: Post }) {
   return (
     <button
       type="button"
-      aria-label={`${post.caption}, ${likes}, ${comments}`}
+      aria-label={`${likes}, ${comments}: ${post.caption}`}
       className="group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-sm bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <Image

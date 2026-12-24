@@ -211,6 +211,23 @@ describe('PostsService.findAll', () => {
     expect(feed[0]?.caption).toBe(`Post ${FEED_LIMIT}`);
   });
 
+  it('finds the posts of a user behind a full feed of newer ones', async () => {
+    const ada = await createUser('Ada');
+    const grace = await createUser('Grace');
+    const at = Date.now();
+    const old = await insertPost(ada.id, new Date(at), 'Old');
+    await db.insert(post).values(
+      Array.from({ length: FEED_LIMIT }, (_, index) => ({
+        userId: grace.id,
+        image: 'many.webp',
+        caption: `Post ${index}`,
+        createdAt: new Date(at + 1 + index),
+      })),
+    );
+
+    await expect(service.findAll(READER, ada.id)).resolves.toMatchObject([{ id: old.id }]);
+  });
+
   it('returns only public author fields and valid posts', async () => {
     const author = await createUser('Ada', 'ada.webp');
     await insertPost(author.id, new Date());

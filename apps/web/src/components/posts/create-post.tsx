@@ -37,6 +37,8 @@ export function CreatePost() {
       );
       // Not awaited: the refetch only brings in what other users posted meanwhile.
       void queryClient.invalidateQueries({ queryKey: feed });
+      // The author's profile counts one post more.
+      void queryClient.invalidateQueries({ queryKey: trpc.users.getUserProfile.queryKey() });
     },
   });
 

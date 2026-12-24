@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
+import { UserProfile } from '@/components/users/user-profile';
 import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
@@ -19,11 +20,12 @@ const created = makePost({ caption: 'Fresh post' });
 const fetchMock = vi.fn<typeof fetch>();
 
 /** A small backend: the feed, the upload and `posts.create`, each replaceable per test. */
-type Backend = Record<'feed' | 'upload' | 'create', () => Promise<Response>>;
+type Backend = Record<'feed' | 'profile' | 'upload' | 'create', () => Promise<Response>>;
 
 function backend(overrides: Partial<Backend> = {}): void {
   const answers: Backend = {
     feed: () => Promise.resolve(trpcData([older])),
+    profile: () => Promise.resolve(trpcError(404, 'NOT_FOUND')),
     upload: () =>
       Promise.resolve(Response.json({ key: KEY, url: `/api/uploads/${KEY}` }, { status: 201 })),
     create: () => Promise.resolve(trpcData(created)),
@@ -33,6 +35,7 @@ function backend(overrides: Partial<Backend> = {}): void {
     const url = addressOf(input);
     if (url.includes('/api/upload/image')) return answers.upload();
     if (url.includes('posts.create')) return answers.create();
+    if (url.includes('users.getUserProfile')) return answers.profile();
     if (url.includes('posts.findAll')) return answers.feed();
     throw new Error(`Unexpected request: ${url}`);
   });
@@ -53,11 +56,11 @@ afterEach(() => {
 });
 
 /** Opens the dashboard's feed and dialog, fills the dialog in and presses "Share". */
-async function share({ feedLoaded = true } = {}) {
+async function share({ feedLoaded = true, beside = <PostFeed viewerId="u1" /> } = {}) {
   const user = userEvent.setup();
   render(
     <TrpcProvider>
-      <PostFeed viewerId="u1" />
+      {beside}
       <CreatePost />
     </TrpcProvider>,
   );
@@ -135,6 +138,22 @@ describe('CreatePost', () => {
     // Sent once: a repeated create could store the post twice.
     expect(callsTo(fetchMock, 'posts.create')).toHaveLength(1);
     expect(screen.getAllByRole('article', { hidden: true })).toHaveLength(1);
+  });
+
+  it('counts the new post on the profile of its author', async () => {
+    let postCount = 1;
+    const numbers = { postCount, followerCount: 0, followingCount: 0, isFollowing: false };
+    const ada = { id: 'u1', name: 'Ada', image: null, bio: null, website: null, ...numbers };
+    backend({
+      profile: () => Promise.resolve(trpcData({ ...ada, postCount })),
+      create: () => {
+        postCount = 2;
+        return Promise.resolve(trpcData(created));
+      },
+    });
+    await share({ feedLoaded: false, beside: <UserProfile userId="u1" viewerId="u1" /> });
+
+    expect(await screen.findByText('2 posts')).toBeInTheDocument();
   });
 
   it('does not create a post when the upload fails', async () => {
