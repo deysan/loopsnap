@@ -50,6 +50,13 @@
       "when": 1798118687876,
       "tag": "0006_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798119212760,
+      "tag": "0007_profile_fields",
+      "breakpoints": true
     }
   ]
 }

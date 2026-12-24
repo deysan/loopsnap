@@ -21,6 +21,9 @@ export const user = pgTable(
     email: text('email').notNull().unique(),
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
+    // Ours, not Better Auth's: the profile. Sign-up leaves them empty, and only `users/` reads them.
+    bio: text('bio'),
+    website: text('website'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

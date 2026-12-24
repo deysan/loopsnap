@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { userListSchema } from '@repo/trpc/schemas';
+import { userListSchema, userProfileSchema } from '@repo/trpc/schemas';
 import { DrizzleQueryError, eq, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { DatabaseError, Pool } from 'pg';
@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { follow, user } from '../src/database/schema.js';
+import { follow, post, user } from '../src/database/schema.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import { UsersService } from '../src/users/users.service.js';
 
@@ -171,10 +171,10 @@ describe('UsersService lists', () => {
       { followerId: alan, followingId: grace, createdAt: new Date(at + 2_000) },
     ]);
 
-    expect(idsOf(await service.getFollowers(ada))).toEqual([alan, grace]);
-    expect(idsOf(await service.getFollowing(alan))).toEqual([grace, ada]);
-    await expect(service.getFollowing(ada)).resolves.toEqual([]);
-    await expect(service.getFollowers(alan)).resolves.toEqual([]);
+    expect(idsOf(await service.getFollowers(ada, ada))).toEqual([alan, grace]);
+    expect(idsOf(await service.getFollowing(alan, ada))).toEqual([grace, ada]);
+    await expect(service.getFollowing(ada, ada)).resolves.toEqual([]);
+    await expect(service.getFollowers(alan, ada)).resolves.toEqual([]);
   });
 
   it('order follows of the same moment by user id', async () => {
@@ -189,13 +189,14 @@ describe('UsersService lists', () => {
     );
     const expected = [...others].sort().reverse();
 
-    expect(idsOf(await service.getFollowers(ada))).toEqual(expected);
-    expect(idsOf(await service.getFollowing(ada))).toEqual(expected);
+    expect(idsOf(await service.getFollowers(ada, ada))).toEqual(expected);
+    expect(idsOf(await service.getFollowing(ada, ada))).toEqual(expected);
   });
 
   it('are empty for a user who does not exist', async () => {
-    await expect(service.getFollowers(randomUUID())).resolves.toEqual([]);
-    await expect(service.getFollowing(randomUUID())).resolves.toEqual([]);
+    const ada = await createUser();
+    await expect(service.getFollowers(randomUUID(), ada)).resolves.toEqual([]);
+    await expect(service.getFollowing(randomUUID(), ada)).resolves.toEqual([]);
   });
 
   it('load the public fields only, each list in one query', async () => {
@@ -209,13 +210,126 @@ describe('UsersService lists', () => {
     await service.follow(ada, alan);
     await service.follow(alan, ada);
 
-    const followers = await logged.getFollowers(ada);
-    const following = await logged.getFollowing(alan);
+    const followers = await logged.getFollowers(ada, ada);
+    const following = await logged.getFollowing(alan, ada);
 
     expect(queries).toHaveLength(2);
     for (const query of queries) expect(query).not.toMatch(/email/);
     expect(userListSchema.parse(followers)).toStrictEqual(followers);
-    expect(followers).toStrictEqual([{ id: alan, name: 'Alan', image: '/api/uploads/alan.webp' }]);
-    expect(following).toStrictEqual([{ id: ada, name: 'Ada', image: null }]);
+    expect(followers).toStrictEqual([
+      { id: alan, name: 'Alan', image: '/api/uploads/alan.webp', bio: null, isFollowing: true },
+    ]);
+    expect(following).toStrictEqual([
+      { id: ada, name: 'Ada', image: null, bio: null, isFollowing: false },
+    ]);
+  });
+});
+
+describe('UsersService lists for a reader', () => {
+  it('tell the reader whom they follow, whoever the list is about', async () => {
+    const [ada, alan, grace, reader] = [
+      await createUser('Ada'),
+      await createUser('Alan'),
+      await createUser('Grace'),
+      await createUser('Reader'),
+    ];
+    await db.update(user).set({ bio: 'Computers' }).where(eq(user.id, alan));
+    await service.follow(alan, ada);
+    await service.follow(grace, ada);
+    await service.follow(reader, alan);
+
+    const followers = await service.getFollowers(ada, reader);
+
+    expect(followers).toMatchObject([
+      { id: grace, bio: null, isFollowing: false },
+      { id: alan, bio: 'Computers', isFollowing: true },
+    ]);
+    // Alan follows Ada, not the other way round.
+    expect(await service.getFollowing(reader, ada)).toMatchObject([
+      { id: alan, isFollowing: false },
+    ]);
+  });
+});
+
+describe('UsersService.getUserProfile', () => {
+  it('counts posts, followers and followed users apart', async () => {
+    const [ada, alan, grace, bob] = [
+      await createUser('Ada', 'ada.webp'),
+      await createUser(),
+      await createUser(),
+      await createUser(),
+    ];
+    // Different numbers everywhere: a join would multiply them, a wrong column would swap them.
+    await db.insert(post).values([
+      { userId: ada, image: 'one.webp', caption: 'One' },
+      { userId: ada, image: 'two.webp', caption: 'Two' },
+      { userId: alan, image: 'three.webp', caption: 'Not hers' },
+    ]);
+    for (const follower of [alan, grace, bob]) await service.follow(follower, ada);
+    await service.follow(ada, alan);
+    await db
+      .update(user)
+      .set({ bio: 'Notes on the engine', website: 'https://ada.example' })
+      .where(eq(user.id, ada));
+
+    const profile = await service.getUserProfile(ada, alan);
+
+    expect(userProfileSchema.parse(profile)).toStrictEqual(profile);
+    expect(profile).toStrictEqual({
+      id: ada,
+      name: 'Ada',
+      image: '/api/uploads/ada.webp',
+      bio: 'Notes on the engine',
+      website: 'https://ada.example',
+      postCount: 2,
+      followerCount: 3,
+      followingCount: 1,
+      isFollowing: true,
+    });
+  });
+
+  it('is about the reader only where it says so', async () => {
+    const [ada, alan, bob] = [await createUser(), await createUser(), await createUser()];
+    await service.follow(alan, ada);
+
+    const forAlan = await service.getUserProfile(ada, alan);
+
+    expect(forAlan.isFollowing).toBe(true);
+    for (const reader of [bob, ada]) {
+      await expect(service.getUserProfile(ada, reader)).resolves.toEqual({
+        ...forAlan,
+        isFollowing: false,
+      });
+    }
+  });
+
+  it('is empty for a new user, and a 404 for nobody', async () => {
+    const ada = await createUser();
+
+    await expect(service.getUserProfile(ada, ada)).resolves.toMatchObject({
+      image: null,
+      bio: null,
+      website: null,
+      postCount: 0,
+      followerCount: 0,
+      followingCount: 0,
+    });
+    await expect(service.getUserProfile(randomUUID(), ada)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('is one query, which never reads the email', async () => {
+    const queries: string[] = [];
+    const logged = new UsersService(
+      drizzle(pool, { schema, logger: { logQuery: (query) => queries.push(query) } }),
+      storage,
+    );
+    const ada = await createUser();
+
+    await logged.getUserProfile(ada, ada);
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toMatch(/email/);
   });
 });

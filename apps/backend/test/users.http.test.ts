@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { userListSchema } from '@repo/trpc/schemas';
+import { userListSchema, userProfileSchema } from '@repo/trpc/schemas';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -51,7 +51,11 @@ function change(procedure: 'follow' | 'unfollow', body: object, as?: SignedInUse
   return (as ? call.set('Cookie', as.cookie) : call).send(body);
 }
 
-function list(procedure: 'getFollowers' | 'getFollowing', input: object, as?: SignedInUser) {
+function read(
+  procedure: 'getFollowers' | 'getFollowing' | 'getUserProfile',
+  input: object,
+  as?: SignedInUser,
+) {
   const call = request(app.getHttpServer())
     .get(`/api/trpc/users.${procedure}`)
     .query({ input: JSON.stringify(input) });
@@ -62,7 +66,7 @@ const dataOf = (response: request.Response) =>
   (response.body as { result: { data: unknown } }).result.data;
 
 async function names(procedure: 'getFollowers' | 'getFollowing', of: SignedInUser) {
-  const response = await list(procedure, { userId: of.id }, grace);
+  const response = await read(procedure, { userId: of.id }, grace);
   expect(response.status).toBe(200);
   expect(response.text).not.toContain('@example.com');
   return userListSchema.parse(dataOf(response)).map(({ name }) => name);
@@ -99,8 +103,9 @@ describe('follows over HTTP', () => {
 
     expectError(await change('follow', { userId: alan.id }), 401, 'UNAUTHORIZED');
     expectError(await change('unfollow', { userId: grace.id }), 401, 'UNAUTHORIZED');
-    expectError(await list('getFollowers', { userId: grace.id }), 401, 'UNAUTHORIZED');
-    expectError(await list('getFollowing', { userId: grace.id }), 401, 'UNAUTHORIZED');
+    expectError(await read('getFollowers', { userId: grace.id }), 401, 'UNAUTHORIZED');
+    expectError(await read('getFollowing', { userId: grace.id }), 401, 'UNAUTHORIZED');
+    expectError(await read('getUserProfile', { userId: grace.id }), 401, 'UNAUTHORIZED');
 
     expect(await names('getFollowers', grace)).toEqual(['Alan']);
     expect(await names('getFollowers', alan)).toEqual([]);
@@ -136,8 +141,37 @@ describe('follows over HTTP', () => {
     async (input) => {
       expectError(await change('follow', input, alan), 400, 'BAD_REQUEST');
       expectError(await change('unfollow', input, alan), 400, 'BAD_REQUEST');
-      expectError(await list('getFollowers', input, alan), 400, 'BAD_REQUEST');
-      expectError(await list('getFollowing', input, alan), 400, 'BAD_REQUEST');
+      expectError(await read('getFollowers', input, alan), 400, 'BAD_REQUEST');
+      expectError(await read('getFollowing', input, alan), 400, 'BAD_REQUEST');
+      expectError(await read('getUserProfile', input, alan), 400, 'BAD_REQUEST');
     },
   );
+});
+
+describe('users.getUserProfile over HTTP', () => {
+  it('shows the profile to the user of the session cookie, without the email', async () => {
+    await change('follow', { userId: grace.id }, alan);
+
+    const response = await read('getUserProfile', { userId: grace.id }, alan);
+
+    expect(response.status).toBe(200);
+    expect(response.text).not.toContain('@example.com');
+    expect(userProfileSchema.parse(dataOf(response))).toEqual({
+      id: grace.id,
+      name: 'Grace',
+      image: null,
+      bio: null,
+      website: null,
+      postCount: 0,
+      followerCount: 1,
+      followingCount: 0,
+      isFollowing: true,
+    });
+  });
+
+  it('answers 404 for a user who does not exist', async () => {
+    const response = await read('getUserProfile', { userId: 'nobody' }, alan);
+
+    expectError(response, 404, 'NOT_FOUND', UNKNOWN_USER);
+  });
 });
