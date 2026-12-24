@@ -5,23 +5,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { FollowOutput, PublicUser } from '@repo/trpc/schemas';
-import { and, desc, eq } from 'drizzle-orm';
+import type { FollowOutput, ListedUser, UserProfile } from '@repo/trpc/schemas';
+import { and, desc, eq, exists, sql } from 'drizzle-orm';
 
+import { user } from '../auth/auth.schema.js';
 import { avatarUrl } from '../auth/avatar.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import { violatesForeignKey } from '../database/foreign-key-violation.js';
+import { post } from '../posts/posts.schema.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
-import type { TrpcUser } from '../trpc/app-context.js';
 import { follow } from './users.schema.js';
 
 export const UNKNOWN_USER = 'This user does not exist';
 export const SELF_FOLLOW = 'You cannot follow yourself';
 export const ALREADY_FOLLOWING = 'You already follow this user';
 export const NOT_FOLLOWING = 'You do not follow this user';
-
-/** The columns of a user that a list may load. */
-const PUBLIC_COLUMNS = { id: true, name: true, image: true } as const;
 
 @Injectable()
 export class UsersService {
@@ -74,28 +72,69 @@ export class UsersService {
   }
 
   /** The users who follow the user, the newest follow first; none when there is no such user. */
-  async getFollowers(userId: string): Promise<PublicUser[]> {
-    const rows = await this.db.query.follow.findMany({
-      columns: {},
-      where: eq(follow.followingId, userId),
-      orderBy: [desc(follow.createdAt), desc(follow.followerId)],
-      with: { follower: { columns: PUBLIC_COLUMNS } },
-    });
-    return rows.map((row) => this.toPublicUser(row.follower));
+  async getFollowers(userId: string, readerId: string): Promise<ListedUser[]> {
+    const rows = await this.db
+      .select(this.listedUser(readerId))
+      .from(follow)
+      .innerJoin(user, eq(user.id, follow.followerId))
+      .where(eq(follow.followingId, userId))
+      .orderBy(desc(follow.createdAt), desc(follow.followerId));
+    return rows.map((row) => this.withPicture(row));
   }
 
   /** The users whom the user follows, the newest follow first; none when there is no such user. */
-  async getFollowing(userId: string): Promise<PublicUser[]> {
-    const rows = await this.db.query.follow.findMany({
-      columns: {},
-      where: eq(follow.followerId, userId),
-      orderBy: [desc(follow.createdAt), desc(follow.followingId)],
-      with: { following: { columns: PUBLIC_COLUMNS } },
-    });
-    return rows.map((row) => this.toPublicUser(row.following));
+  async getFollowing(userId: string, readerId: string): Promise<ListedUser[]> {
+    const rows = await this.db
+      .select(this.listedUser(readerId))
+      .from(follow)
+      .innerJoin(user, eq(user.id, follow.followingId))
+      .where(eq(follow.followerId, userId))
+      .orderBy(desc(follow.createdAt), desc(follow.followingId));
+    return rows.map((row) => this.withPicture(row));
   }
 
-  private toPublicUser({ id, name, image }: TrpcUser): PublicUser {
-    return { id, name, image: avatarUrl(image, this.storage) };
+  /**
+   * The user's profile as `readerId` sees it.
+   *
+   * Each number has a subquery of its own. Joining posts and follows instead would multiply their
+   * rows: 2 posts and 3 followers would count as 6 of each.
+   *
+   * @throws NotFoundException (404) when there is no such user.
+   */
+  async getUserProfile(userId: string, readerId: string): Promise<UserProfile> {
+    const [row] = await this.db
+      .select({
+        ...this.listedUser(readerId),
+        website: user.website,
+        postCount: this.db.$count(post, eq(post.userId, user.id)),
+        followerCount: this.db.$count(follow, eq(follow.followingId, user.id)),
+        followingCount: this.db.$count(follow, eq(follow.followerId, user.id)),
+      })
+      .from(user)
+      .where(eq(user.id, userId));
+    if (!row) throw new NotFoundException(UNKNOWN_USER);
+
+    return this.withPicture(row);
+  }
+
+  /** What a query about `user` selects for a list. Field by field: the row also holds the email. */
+  private listedUser(readerId: string) {
+    const ownFollow = this.db
+      .select({ followingId: follow.followingId })
+      .from(follow)
+      .where(and(eq(follow.followerId, readerId), eq(follow.followingId, user.id)));
+
+    return {
+      id: user.id,
+      name: user.name,
+      image: user.image,
+      bio: user.bio,
+      isFollowing: sql<boolean>`${exists(ownFollow)}`,
+    };
+  }
+
+  /** The database keeps the storage key of the picture, the API answers with its address. */
+  private withPicture<Row extends { image: string | null }>(row: Row): Row {
+    return { ...row, image: avatarUrl(row.image, this.storage) };
   }
 }

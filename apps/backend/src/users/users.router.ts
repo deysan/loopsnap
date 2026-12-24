@@ -2,9 +2,11 @@ import {
   followOutput,
   userIdInput,
   userListSchema,
+  userProfileSchema,
   type FollowOutput,
-  type PublicUser,
+  type ListedUser,
   type UserIdInput,
+  type UserProfile,
 } from '@repo/trpc/schemas';
 import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
 
@@ -30,12 +32,17 @@ export class UsersRouter {
   }
 
   @Query({ input: userIdInput, output: userListSchema })
-  getFollowers(@Input() input: UserIdInput): Promise<PublicUser[]> {
-    return this.usersService.getFollowers(input.userId);
+  getFollowers(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<ListedUser[]> {
+    return this.usersService.getFollowers(input.userId, ctx.user.id);
   }
 
   @Query({ input: userIdInput, output: userListSchema })
-  getFollowing(@Input() input: UserIdInput): Promise<PublicUser[]> {
-    return this.usersService.getFollowing(input.userId);
+  getFollowing(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<ListedUser[]> {
+    return this.usersService.getFollowing(input.userId, ctx.user.id);
+  }
+
+  @Query({ input: userIdInput, output: userProfileSchema })
+  getUserProfile(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<UserProfile> {
+    return this.usersService.getUserProfile(input.userId, ctx.user.id);
   }
 }

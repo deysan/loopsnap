@@ -43,7 +43,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 10 | T-10.3 | Story viewer and slideshow | shipped | [#83](https://github.com/deysan/loopsnap/pull/83) |
 | Epic 10 | T-10.4 | Story viewer: pause on press, close at the end | shipped | [#87](https://github.com/deysan/loopsnap/pull/87) |
 | Epic 11 | T-11.1 | Follow model and users router | shipped | [#89](https://github.com/deysan/loopsnap/pull/89) |
-| Epic 11 | T-11.2 | Profile backend | todo | |
+| Epic 11 | T-11.2 | Profile backend | shipped | [#90](https://github.com/deysan/loopsnap/pull/90) |
 | Epic 11 | T-11.3 | User page and profile header | todo | |
 | Epic 11 | T-11.4 | Posts grid and tabs | todo | |
 | Epic 11 | T-11.5 | Post modal | todo | |
