@@ -34,7 +34,7 @@ export function UserProfile({ userId, viewerId }: UserProfileProps) {
     return (
       <div key={data.id} className="space-y-8">
         <ProfileHeader profile={data} isOwn={data.id === viewerId} />
-        <ProfileTabs user={data} />
+        <ProfileTabs user={data} viewerId={viewerId} />
       </div>
     );
   }

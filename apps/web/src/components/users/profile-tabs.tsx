@@ -6,8 +6,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState } from './empty-state';
 import { UserPosts } from './user-posts';
 
+type ProfileTabsProps = {
+  user: Pick<UserProfile, 'id' | 'name'>;
+  /** The signed-in user. */
+  viewerId: string;
+};
+
 /** Below the header of a profile: the user's posts, and the place for saved ones (T-12.2). */
-export function ProfileTabs({ user }: { user: Pick<UserProfile, 'id' | 'name'> }) {
+export function ProfileTabs({ user, viewerId }: ProfileTabsProps) {
   return (
     <Tabs defaultValue="posts">
       <TabsList aria-label="Posts on this profile">
@@ -21,7 +27,7 @@ export function ProfileTabs({ user }: { user: Pick<UserProfile, 'id' | 'name'> }
         </TabsTrigger>
       </TabsList>
       <TabsContent value="posts">
-        <UserPosts user={user} />
+        <UserPosts user={user} viewerId={viewerId} />
       </TabsContent>
       <TabsContent value="saved">
         <EmptyState

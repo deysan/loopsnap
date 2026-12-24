@@ -4,13 +4,21 @@ import Image from 'next/image';
 
 import { formatCount, formatNumber } from '@/lib/format';
 
+type OpenPost = (post: Post, tile: HTMLElement) => void;
+
+type PostsGridProps = {
+  posts: readonly Post[];
+  /** The user wants to see a post. Gets the button that was used. */
+  onOpen: OpenPost;
+};
+
 /** Three square photos in a row, in the order given. */
-export function PostsGrid({ posts }: { posts: readonly Post[] }) {
+export function PostsGrid({ posts, onOpen }: PostsGridProps) {
   return (
     <ul className="grid grid-cols-3 gap-1 sm:gap-4">
       {posts.map((post) => (
         <li key={post.id}>
-          <PostTile post={post} />
+          <PostTile post={post} onOpen={onOpen} />
         </li>
       ))}
     </ul>
@@ -22,13 +30,15 @@ export function PostsGrid({ posts }: { posts: readonly Post[] }) {
  * they are also part of the name, for touch screens with a screen reader. They come first there,
  * because a caption can be long.
  */
-function PostTile({ post }: { post: Post }) {
+function PostTile({ post, onOpen }: { post: Post; onOpen: OpenPost }) {
   const likes = formatCount(post.likes, 'like', 'likes');
   const comments = formatCount(post.comments, 'comment', 'comments');
 
   return (
     <button
       type="button"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(post, event.currentTarget)}
       aria-label={`${likes}, ${comments}: ${post.caption}`}
       className="group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-sm bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >

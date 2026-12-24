@@ -79,14 +79,14 @@ sequenceDiagram
 
 `posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
 
-In the browser `LikeButton` changes the cached feed before the server answers (`useLikePost`). Clicks on one post are sent one after another, a failed click is undone, and the feed is read again after the last like in flight.
+In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingLikes`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one post are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (the feed and each profile), a failure only shows a message, and the lists are read again after the last like in flight.
 
 ```mermaid
 sequenceDiagram
   participant Browser
   participant API as NestJS
   participant DB as Postgres
-  Browser->>Browser: flip the like in the cached feed
+  Browser->>Browser: show the posts plus the pending like
   Browser->>API: POST /api/trpc/posts.likePost (postId)
   API->>DB: insert like, on conflict do nothing
   opt the like was already there
@@ -103,7 +103,7 @@ sequenceDiagram
 
 `comments.create`, `comments.findByPostId` (oldest first) and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
 
-In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count to the length of that list, and reads both again. While a like is in flight it leaves the feed to `useLikePost`. A new profile picture makes every cached comment list stale.
+In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count in every cached list of posts to the length of that list, and reads them again. While a like is in flight it leaves the feed to `useLikePost`. A new profile picture makes every cached comment list stale.
 
 ### Follows and profiles (Epic 11)
 
@@ -113,7 +113,7 @@ In the browser `PostComments` loads the comments of a post when its section is o
 
 In the browser `/users/<id>` is `UserProfile` (loads the profile; "not found" and a failed load are different states) with `ProfileHeader`. `useFollow` shows a follow after the server's answer and then reads everything of `users.*` again, because a follow changes the numbers of two users. Clicks while a change is on its way are ignored; the button is never disabled, so it keeps the focus. A 409, or a 404 on unfollow, means that another tab was faster and is not an error.
 
-The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's.
+The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
 
 ### Stories (Epic 10)
 
