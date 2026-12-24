@@ -33,11 +33,16 @@ export function useFollow(userId: string) {
     onSuccess: async (result, follow) => {
       if (result === 'gone') return;
       // Requests already on their way may have read the user before the change. An open list among
-      // them has to ask again, or it would wait for an answer that never comes.
+      // them has to ask again, or it would wait for an answer that never comes. Not one that shows
+      // the user already: it gets the change below, and a new answer could take the entry away.
       const interrupted = lists.flatMap((queryKey) =>
         queryClient
           .getQueryCache()
           .findAll({ queryKey, type: 'active', fetchStatus: 'fetching' })
+          .filter(
+            ({ state }) =>
+              !(state.data as ListedUser[] | undefined)?.some((user) => user.id === userId),
+          )
           .map((query) => query.queryKey),
       );
       await Promise.all(

@@ -238,6 +238,31 @@ describe('FollowListDialog', () => {
     await waitFor(() => expect(dialog.getAllByRole('listitem')).toHaveLength(2));
   });
 
+  it('keeps an unfollowed user while the list is being read again', async () => {
+    followed = ['grace', 'alan'];
+    const { user, entry } = await openList('bob', '2 following');
+    // Two changes, so that the list is stale but the same.
+    await user.click((await entry('Alan')).getByRole('button', { name: 'Following' }));
+    await user.click(await (await entry('Alan')).findByRole('button', { name: 'Follow' }));
+    await (await entry('Alan')).findByRole('button', { name: 'Following' });
+    await close(user);
+
+    held = { 'users.getFollowing': new Promise(() => {}) };
+    await user.click(await screen.findByRole('button', { name: '2 following' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() =>
+      expect(calls.filter((call) => call === 'users.getFollowing')).toHaveLength(2),
+    );
+    held = {};
+    const row = (await dialog.findAllByRole('link', { name: 'Alan' }))[0]?.closest('li');
+    const alan = within(row as HTMLElement);
+    await user.click(alan.getByRole('button', { name: 'Following' }));
+
+    expect(await alan.findByRole('button', { name: 'Follow' })).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('shows a follow whose answer was lost', async () => {
     lost = ['users.follow'];
     const { user, entry } = await openList('grace', '2 followers');
