@@ -35,9 +35,11 @@ import {
   closeButton,
   drawnBar,
   entryOf,
+  expectClosedAtOnce,
   expectProgress,
   expectStory,
   expectUnavailable,
+  holdPhoto,
   leaveViewer,
   newStory,
   nextButton,
@@ -48,6 +50,7 @@ import {
   previousButton,
   progressBars,
   readStoryGroups,
+  releaseMouse,
   requestStories,
   restOnPhoto,
   sendStory,
@@ -57,6 +60,7 @@ import {
   storyEntries,
   storyImages,
   storyViewer,
+  touchPhoto,
   uploadFile,
   waitForStories,
 } from './helpers/stories.ts';
@@ -493,6 +497,26 @@ test.describe('Epic 10 stories row and upload', () => {
   });
 });
 
+/** The slideshow stands still for longer than a story lasts: same photo, and its bar is not moving. */
+async function expectPaused(
+  page: Page,
+  viewer: Locator,
+  { image, current }: { image: string; current: number },
+): Promise<void> {
+  // The bar may finish a short transition.
+  await page.waitForTimeout(500);
+  const bar = progressBars(viewer).nth(current);
+  const paused = await drawnBar(page, bar);
+  await page.waitForTimeout(8000);
+  expect(await shownStory(viewer)).toBe(image);
+  expect(await drawnBar(page, bar)).toBe(paused);
+}
+
+/** Waits for a photo that the slideshow reaches by itself. */
+async function expectNextByItself(viewer: Locator, image: string): Promise<void> {
+  await expect.poll(() => shownStory(viewer), { timeout: 12_000, intervals: [100] }).toBe(image);
+}
+
 test.describe('Epic 10 story viewer', () => {
   test('A10.14 a user watches the story they have just shared @T-10.3', async ({ page }) => {
     const { name } = await signUpAs(page);
@@ -503,6 +527,8 @@ test.describe('Epic 10 story viewer', () => {
     const navigations = countNavigations(page);
     await shareStory(page);
     const viewer = await openViewer(page, openOwnButton(page));
+    // The photo is held during the checks, so that the slideshow cannot end before they are done.
+    await holdPhoto(page, viewer);
     expect(navigations()).toBe(0);
     const [image] = await ownStories(page);
     expect(image).toBeTruthy();
@@ -511,6 +537,7 @@ test.describe('Epic 10 story viewer', () => {
     await expect(viewer.getByText(name).first()).toBeVisible();
     await expect(progressBars(viewer)).toHaveCount(1);
 
+    await releaseMouse(page);
     await closeButton(viewer).click();
     await expect(viewer).toBeHidden();
     await openViewer(page, openOwnButton(page));
@@ -518,7 +545,10 @@ test.describe('Epic 10 story viewer', () => {
     await expect(viewer).toBeHidden();
 
     await page.setViewportSize(MOBILE);
-    await expectFitsMobile(page, await openViewer(page, openOwnButton(page)));
+    await openViewer(page, openOwnButton(page));
+    await holdPhoto(page, viewer);
+    await expectFitsMobile(page, viewer);
+    await releaseMouse(page);
   });
 
   test('A10.15 every entry opens the stories of its own user @T-10.3', async ({
@@ -538,39 +568,47 @@ test.describe('Epic 10 story viewer', () => {
     const byBob = await newStory(bob.page);
 
     await openDashboard(page);
+    // Each photo is held during the checks, so that the slideshow cannot end before they are done.
     const viewer = await openViewer(page, openEntryButton(page, grace.name));
+    await holdPhoto(page, viewer);
     await expectStory(viewer, byGrace);
     await expect(viewer.getByText(grace.name).first()).toBeVisible();
     await expectPicture(authorPicture(viewer), picture);
+    await releaseMouse(page);
     await closeButton(viewer).click();
     await expect(viewer).toBeHidden();
 
     await openViewer(page, openEntryButton(page, bob.name));
+    await holdPhoto(page, viewer);
     await expectStory(viewer, byBob);
     await expect(viewer.getByText(bob.name).first()).toBeVisible();
+    await releaseMouse(page);
     await closeButton(viewer).click();
     await expect(viewer).toBeHidden();
 
     await openViewer(page, openOwnButton(page));
+    await holdPhoto(page, viewer);
     await expectStory(viewer, byAlan);
     await expect(viewer.getByText(alan.name).first()).toBeVisible();
+    await releaseMouse(page);
     await grace.context.close();
     await bob.context.close();
   });
 
-  test('A10.16 the user moves through the stories by hand @T-10.3', async ({ page, browser }) => {
+  test('A10.16 the user moves through the stories by hand @T-10.4', async ({ page, browser }) => {
     const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 3);
     const [first, second, third] = images as [string, string, string];
     const viewer = await openViewer(page, open);
-    // Every step ends with the mouse on the photo, so that the slideshow does not go on.
+    // The photo is held during the checks, so that the slideshow does not go on meanwhile.
     const expectAt = async (image: string, current: number) => {
       await expectStory(viewer, image);
-      await restOnPhoto(page, viewer);
+      await holdPhoto(page, viewer);
       await expectProgress(viewer, { current, count: 3 });
+      if (current === 0) await expectUnavailable(previousButton(viewer));
+      await releaseMouse(page);
     };
 
     await expectAt(first, 0);
-    await expectUnavailable(previousButton(viewer));
     await nextButton(viewer).click();
     await expectAt(second, 1);
     await previousButton(viewer).click();
@@ -581,8 +619,11 @@ test.describe('Epic 10 story viewer', () => {
     await nextButton(viewer).click();
     await expectAt(third, 2);
     await nextButton(viewer).click();
-    await expectAt(first, 0);
+    await expectClosedAtOnce(viewer);
+    await expect(open).toBeFocused();
 
+    await openViewer(page, open);
+    await expectAt(first, 0);
     await nextButton(viewer).click();
     await expectAt(second, 1);
     await closeButton(viewer).click();
@@ -591,7 +632,10 @@ test.describe('Epic 10 story viewer', () => {
     await expectAt(first, 0);
   });
 
-  test('A10.17 the stories play by themselves @T-10.3', async ({ page, browser }) => {
+  test('A10.17 the stories play by themselves, then the viewer closes @T-10.4', async ({
+    page,
+    browser,
+  }) => {
     test.slow();
     const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 2);
     const [first, second] = images as [string, string];
@@ -603,58 +647,73 @@ test.describe('Epic 10 story viewer', () => {
     await expect.poll(() => drawnBar(page, progressBars(viewer).first())).not.toBe(start);
 
     // About 5 seconds each; a photo that loads slowly may take longer.
-    for (const [image, current] of [
-      [second, 1],
-      [first, 0],
-    ] as const) {
-      await expect
-        .poll(() => shownStory(viewer), { timeout: 12_000, intervals: [100] })
-        .toBe(image);
-      expect(Date.now() - since).toBeGreaterThan(3500);
-      since = Date.now();
-      await expectProgress(viewer, { current, count: 2 });
-    }
+    await expectNextByItself(viewer, second);
+    expect(Date.now() - since).toBeGreaterThan(3500);
+    since = Date.now();
+    await expectProgress(viewer, { current: 1, count: 2 });
+
+    await expect(viewer).toBeHidden({ timeout: 12_000 });
+    expect(Date.now() - since).toBeGreaterThan(3500);
+    await expect(open).toBeFocused();
   });
 
-  test('A10.18 the slideshow waits while the mouse rests on the photo @T-10.3', async ({
+  test('A10.18 the slideshow waits only while the photo is held @T-10.4', async ({
     page,
     browser,
   }) => {
     test.slow();
-    const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 2);
-    const [first, second] = images as [string, string];
+    const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 3);
+    const [first, second, third] = images as [string, string, string];
     const viewer = await openViewer(page, open);
     await expectStory(viewer, first);
     await restOnPhoto(page, viewer);
-    // The bar may finish a short transition.
-    await page.waitForTimeout(500);
-    const paused = await drawnBar(page, progressBars(viewer).first());
-    await page.waitForTimeout(8000);
-    expect(await shownStory(viewer)).toBe(first);
-    expect(await drawnBar(page, progressBars(viewer).first())).toBe(paused);
+    await expectNextByItself(viewer, second);
 
+    // Released outside the photo.
+    await holdPhoto(page, viewer);
     await leaveViewer(page);
-    await expect.poll(() => shownStory(viewer), { timeout: 12_000 }).toBe(second);
+    await expectPaused(page, viewer, { image: second, current: 1 });
+    await releaseMouse(page);
+    await expectNextByItself(viewer, third);
+
+    // Released on the photo.
+    await holdPhoto(page, viewer);
+    await expectPaused(page, viewer, { image: third, current: 2 });
+    await releaseMouse(page);
+    await expect(viewer).toBeHidden({ timeout: 12_000 });
+
+    await openViewer(page, open);
+    await expectStory(viewer, first);
+    const liftFinger = await touchPhoto(page, viewer);
+    await expectPaused(page, viewer, { image: first, current: 0 });
+    await liftFinger();
+    await expectNextByItself(viewer, second);
   });
 
-  test('A10.19 a single story starts again @T-10.3', async ({ page, browser }) => {
+  test('A10.19 the viewer closes after a single story @T-10.4', async ({ page, browser }) => {
     test.slow();
     const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 1);
+    const since = Date.now();
     const viewer = await openViewer(page, open);
     await leaveViewer(page);
     await expectStory(viewer, images[0] as string);
-    await page.waitForTimeout(8000);
-    await expect(viewer).toBeVisible();
-    expect(await shownStory(viewer)).toBe(images[0]);
     await expect(progressBars(viewer)).toHaveCount(1);
+
+    await expect(viewer).toBeHidden({ timeout: 12_000 });
+    expect(Date.now() - since).toBeGreaterThan(3500);
+    await expect(open).toBeFocused();
+
+    await openViewer(page, open);
+    await expectStory(viewer, images[0] as string);
     const now = await drawnBar(page, progressBars(viewer).first());
     await expect.poll(() => drawnBar(page, progressBars(viewer).first())).not.toBe(now);
   });
 
-  test('A10.20 the viewer works with the keyboard and a screen reader @T-10.3', async ({
+  test('A10.20 the viewer works with the keyboard and a screen reader @T-10.4', async ({
     page,
     browser,
   }) => {
+    test.slow();
     const { images, open } = await dashboardWithStoriesOfGrace(page, browser, 2);
     const [first, second] = images as [string, string];
     await open.focus();
@@ -663,14 +722,25 @@ test.describe('Epic 10 story viewer', () => {
     await expect(viewer).toBeVisible();
     await expect.poll(() => hasFocusInside(viewer)).toBe(true);
     await expectStory(viewer, first);
-    // The mouse on the photo stops the slideshow, so only the keys change the photo.
-    await restOnPhoto(page, viewer);
 
     await page.keyboard.press('ArrowRight');
     await expectStory(viewer, second);
     await page.keyboard.press('ArrowLeft');
     await expectStory(viewer, first);
+    await page.keyboard.press('ArrowRight');
+    await expectStory(viewer, second);
+    await page.keyboard.press('ArrowRight');
+    await expectClosedAtOnce(viewer);
+    await expect(open).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(viewer).toBeVisible();
+    await expectStory(viewer, first);
+    // The scans take longer than a story, so the photo is held meanwhile.
+    await holdPhoto(page, viewer);
     await expectAccessible(page);
+    expect(await shownStory(viewer), 'the viewer was open during the scans').toBe(first);
+    await releaseMouse(page);
 
     await page.keyboard.press('Escape');
     await expect(viewer).toBeHidden();

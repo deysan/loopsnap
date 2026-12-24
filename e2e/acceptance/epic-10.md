@@ -1,6 +1,8 @@
 # Epic 10 — Stories: acceptance scenarios
 
-Holdout set for Epic 10 (T-10.1, T-10.2, T-10.3). Written from the course (lessons 054–059) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 10 must not change this file or `epic-10.spec.ts`; changes go through a `test/*` branch and the human's merge.
+Holdout set for Epic 10 (T-10.1, T-10.2, T-10.3, T-10.4). Written from the course (lessons 054–059) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 10 must not change this file or `epic-10.spec.ts`; changes go through a `test/*` branch and the human's merge.
+
+Amendment (after Epic 10 shipped, product decision of the human): the slideshow pauses only while the photo is held, no longer while the mouse rests on it, and the viewer closes after the last story instead of starting again. A10.16–A10.20 change and belong to T-10.4. A10.14 and A10.15 expect the same as before; their tests now hold the photo during the checks, so that the viewer cannot close too early.
 
 Scope: a signed-in user adds photos to their story, and everybody can watch them for 24 hours. First (T-10.1) the stories API, then (T-10.2) the stories row with real data and the upload dialog, then (T-10.3) the viewer that plays the stories of one user as a slideshow. Deleting a story, marking stories as seen, going on to the next user's stories, text or video in stories, and links from a story to a profile (Epic 11) are out of scope. The row shows the stories of all users; only followed users come in Epic 12.
 
@@ -198,7 +200,7 @@ Tickets: T-10.3
 - (In the course, "Your story" opens whichever group the server sent first.)
 
 ### A10.16 The user moves through the stories by hand
-Tickets: T-10.3
+Tickets: T-10.4
 
 - Given Grace has three stories, and Alan opens them
 - Then he sees the first photo and three progress bars, and there is no "Previous" button (or it is disabled)
@@ -206,39 +208,55 @@ Tickets: T-10.3
 - Then he sees the second photo; the first bar is full and the third is empty
 - When he clicks "Previous"
 - Then he sees the first photo again, and the second and the third bar are empty
-- When he clicks "Next" three times
-- Then he has seen the second and the third photo and is back at the first
+- When he clicks "Next" twice
+- Then he has seen the second photo and is at the third
+- When he clicks "Next" on this last story
+- Then the viewer closes at once, and the focus is back on Grace's entry
+- When he opens the viewer again
+- Then it starts with the first photo
 - When he goes to the second photo, closes the viewer and opens it again
 - Then it starts with the first photo
 
-### A10.17 The stories play by themselves
-Tickets: T-10.3
+### A10.17 The stories play by themselves, then the viewer closes
+Tickets: T-10.4
 
 - Given Grace has two stories, and Alan opens them and leaves the mouse outside the viewer
 - Then the first progress bar visibly fills
 - And after about 5 seconds, without a click, the second photo is there and the first bar is full
-- And after about 5 more seconds the first photo is back, and the second bar is empty
+- And after about 5 more seconds the viewer closes by itself, and the focus is back on Grace's entry
 - (The course starts again from the first story after the last one.)
 
-### A10.18 The slideshow waits while the mouse rests on the photo
-Tickets: T-10.3
+### A10.18 The slideshow waits only while the photo is held
+Tickets: T-10.4
 
-- Given Grace has two stories, and Alan opens them
-- When he rests the mouse on the photo for longer than a story lasts
-- Then the first photo is still there, and its progress bar does not move
-- When he moves the mouse out of the viewer
+- Given Grace has three stories, and Alan opens them
+- When he rests the mouse on the photo without pressing a button
 - Then the slideshow goes on, and the second photo comes
-- (Beyond the course; the roadmap asks for pausing on hover or hold. Holding a finger on the photo is not checked.)
+- When he presses the primary mouse button on the photo, moves the mouse out of the viewer and keeps the button down for longer than a story lasts
+- Then the second photo is still there, and its progress bar does not move
+- When he releases the button there, outside the photo
+- Then the slideshow goes on, and the third photo comes
+- When he holds the button down on the photo for longer than a story lasts
+- Then the third photo is still there, and its progress bar does not move
+- When he releases the button on the photo
+- Then the slideshow goes on, and the viewer closes after this last story
+- When he opens the stories again and holds a finger on the photo for longer than a story lasts
+- Then the first photo is still there, and its progress bar does not move
+- When he lifts the finger
+- Then the slideshow goes on, and the second photo comes
+- (Beyond the course; the roadmap asks for pausing on hover or hold, and the human chose hold only.)
 
-### A10.19 A single story starts again
-Tickets: T-10.3
+### A10.19 The viewer closes after a single story
+Tickets: T-10.4
 
 - Given Grace has one story, and Alan opens it and leaves the mouse outside the viewer
-- When more than the time of one story has passed
-- Then the viewer is still open with the same photo, and its progress bar is moving
+- Then he sees the photo and one progress bar
+- And after about 5 seconds the viewer closes by itself, and the focus is back on Grace's entry
+- When he opens it again
+- Then he sees the photo again, and its progress bar is moving
 
 ### A10.20 The viewer works with the keyboard and a screen reader
-Tickets: T-10.3
+Tickets: T-10.4
 
 - Given Grace has two stories, and Alan is on `/`
 - When he moves the focus to her entry and presses Enter
@@ -247,6 +265,10 @@ Tickets: T-10.3
 - Then he sees the second photo
 - When he presses the left arrow key
 - Then he sees the first photo again
+- When he goes to the second photo, the last one, and presses the right arrow key once more
+- Then the viewer closes at once, and the focus is back on Grace's entry
+- When he presses Enter again
+- Then the viewer opens with the first photo
 - And an automated accessibility scan (axe) of the page with the viewer open reports no violations of impact "serious" or "critical", in the light and in the dark theme
 - When he presses Escape
 - Then the viewer closes, and the focus is back on Grace's entry

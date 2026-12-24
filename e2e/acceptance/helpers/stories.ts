@@ -220,11 +220,43 @@ export async function expectProgress(
   await expect.poll(read, AT_ONCE).toEqual(expected);
 }
 
-/** Rests the mouse on the middle of the photo, which pauses the slideshow. */
-export async function restOnPhoto(page: Page, viewer: Locator): Promise<void> {
+/** Waits until the viewer has closed at once, not when the slideshow ends by itself. */
+export async function expectClosedAtOnce(viewer: Locator): Promise<void> {
+  await expect(viewer).toBeHidden(AT_ONCE);
+}
+
+async function middleOfPhoto(viewer: Locator): Promise<{ x: number; y: number }> {
   const box = await (await postPhoto(viewer)).boundingBox();
   expect(box, 'the photo is on the page').not.toBeNull();
-  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+  const { x, y, width, height } = box ?? { x: 0, y: 0, width: 0, height: 0 };
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Rests the mouse on the middle of the photo, with no button held down. */
+export async function restOnPhoto(page: Page, viewer: Locator): Promise<void> {
+  const { x, y } = await middleOfPhoto(viewer);
+  await page.mouse.move(x, y, { steps: 5 });
+}
+
+/** Holds the primary mouse button down on the photo: the slideshow waits until `releaseMouse`. */
+export async function holdPhoto(page: Page, viewer: Locator): Promise<void> {
+  await restOnPhoto(page, viewer);
+  await page.mouse.down();
+}
+
+/** Releases the mouse button where the mouse is now. */
+export const releaseMouse = (page: Page): Promise<void> => page.mouse.up();
+
+/** Holds a finger on the photo. The answer lifts it again. Chromium only: Playwright has no hold. */
+export async function touchPhoto(page: Page, viewer: Locator): Promise<() => Promise<void>> {
+  const point = await middleOfPhoto(viewer);
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await devtools.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  return async () => {
+    await devtools.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await devtools.detach();
+  };
 }
 
 /** Moves the mouse to a corner of the window, outside the viewer. */
