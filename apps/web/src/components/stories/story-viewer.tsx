@@ -3,7 +3,15 @@
 import type { Story } from '@repo/trpc/schemas';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import Image from 'next/image';
-import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { Button } from '@/components/ui/button';
@@ -32,9 +40,16 @@ type StoryViewerProps = {
 /** A button that opens one user's stories, and the dialog that plays them as a slideshow. */
 export function StoryViewer({ author, stories, title, openLabel, children }: StoryViewerProps) {
   const slideshow = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [openings, setOpenings] = useState(0);
+
+  function onOpenChange(open: boolean) {
+    setIsOpen(open);
+    if (open) setOpenings((count) => count + 1);
+  }
 
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogTrigger
         aria-label={openLabel}
         className="block cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -48,26 +63,39 @@ export function StoryViewer({ author, stories, title, openLabel, children }: Sto
         initialFocus={slideshow}
         className="h-[90dvh] grid-rows-1 bg-black p-0 text-white sm:max-w-md"
       >
-        {/* Mounted at every opening, so it always starts with the first story. */}
-        <Slideshow ref={slideshow} author={author} stories={stories} />
+        {/*
+          New at every opening, so it always starts with the first story. The key is for an opening
+          while the dialog still fades out: its content is mounted then, and its show may be over.
+        */}
+        <Slideshow
+          key={openings}
+          ref={slideshow}
+          author={author}
+          stories={stories}
+          onEnd={() => setIsOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-type SlideshowProps = Pick<StoryViewerProps, 'author' | 'stories'> & { ref: Ref<HTMLDivElement> };
+type SlideshowProps = Pick<StoryViewerProps, 'author' | 'stories'> & {
+  ref: Ref<HTMLDivElement>;
+  /** Called when there is nothing left to show. */
+  onEnd: () => void;
+};
 
-function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
+function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
   // A refetch while the viewer is open must not move the user to another photo.
   const [stories] = useState(latest);
-  // The mouse or the fingers on the photo; lifting one of two fingers does not end the pause.
-  const [pointers, setPointers] = useState<number[]>([]);
+  const { isHeld, onPointerDown } = useHold();
   // The last photo that has loaded or failed.
   const [settled, setSettled] = useState<{ id: string; hasFailed: boolean }>();
   const { index, progress, next, previous } = useSlideshow({
     count: stories.length,
     // The time of a story starts when its photo is there.
-    isPaused: (current) => pointers.length > 0 || settled?.id !== stories[current]?.id,
+    isPaused: (current) => isHeld || settled?.id !== stories[current]?.id,
+    onEnd,
   });
   const story = stories[index];
   if (!story) return null;
@@ -115,17 +143,12 @@ function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
 
       <div className="relative min-h-0 flex-1">
         {/*
-          The story waits while a pointer is on the photo. For a finger the browser sends
-          `pointerenter` when it touches and `pointerleave` when it is lifted, so the same two
-          events mean "hover" for a mouse and "hold" for a finger. Panning, selecting text and the
-          long-press menu of an image would take the touch away while the finger is still down.
+          The story waits while the photo is held. Panning, selecting text and the long-press menu
+          of an image would take the touch away while the finger is still down.
         */}
         <div
           data-testid="story-photo"
-          onPointerEnter={({ pointerId }) => setPointers((ids) => [...ids, pointerId])}
-          onPointerLeave={({ pointerId }) =>
-            setPointers((ids) => ids.filter((id) => id !== pointerId))
-          }
+          onPointerDown={onPointerDown}
           className="absolute inset-0 touch-none select-none"
         >
           {settled?.id === story.id && settled.hasFailed ? (
@@ -177,6 +200,35 @@ function Slideshow({ ref, author, stories: latest }: SlideshowProps) {
       </div>
     </div>
   );
+}
+
+/** Whether an element is held with the primary mouse button, a pen or at least one finger. */
+function useHold() {
+  // Lifting one of two fingers does not end the hold.
+  const [pointers, setPointers] = useState<number[]>([]);
+  const isHeld = pointers.length > 0;
+
+  // On the window, because the pointer may be anywhere when it is released.
+  useEffect(() => {
+    if (!isHeld) return;
+    const release = ({ pointerId }: globalThis.PointerEvent) =>
+      setPointers((ids) => ids.filter((id) => id !== pointerId));
+    // Capturing, so that nothing on the page can stop the event before it gets here.
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, [isHeld]);
+
+  function onPointerDown({ pointerId, button, ctrlKey }: PointerEvent) {
+    // Other buttons, and Ctrl with a click on a Mac, open menus, which can swallow the release.
+    if (button !== 0 || ctrlKey) return;
+    setPointers((ids) => [...ids.filter((id) => id !== pointerId), pointerId]);
+  }
+
+  return { isHeld, onPointerDown };
 }
 
 type ProgressBarProps = { label: string; isCurrent: boolean; value: number };

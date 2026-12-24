@@ -49,7 +49,7 @@ async function renderRow(groups: StoryGroup[]) {
 
 const openButton = (name: string) => screen.getByRole('button', { name });
 const photo = () => screen.getByRole('img', { name: /^Story \d of \d by / });
-/** The part of the viewer that a mouse or a finger rests on. */
+/** The part of the viewer that pauses the slideshow while it is held. */
 const photoArea = () => screen.getByTestId('story-photo');
 const addressOfImage = (image: HTMLElement) => decodeURIComponent(image.getAttribute('src') ?? '');
 /** jsdom loads no pictures, so the tests say when one is there. */
@@ -78,6 +78,12 @@ async function openGrace() {
   // The dialog takes the focus a moment after it opens; keys pressed earlier do not reach it.
   await vi.waitFor(() => expect(viewer).toContainElement(document.activeElement as HTMLElement));
   return { user };
+}
+
+/** The viewer is gone, and the focus is back on the entry that opened it. */
+async function expectClosed() {
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await vi.waitFor(() => expect(openButton("View Grace Hopper's story")).toHaveFocus());
 }
 
 const expectStory = (position: number) =>
@@ -113,7 +119,7 @@ describe('StoryViewer', () => {
     expect(openButton('Add to your story')).toBeEnabled();
   });
 
-  it('plays the stories one after another', async () => {
+  it('plays the stories one after another, then closes', async () => {
     await openGrace();
     await loadPhoto();
     pass(SLIDE_MS / 2);
@@ -123,9 +129,52 @@ describe('StoryViewer', () => {
     expect(bars()).toEqual([100, 0, 0]);
     await loadPhoto();
     pass(SLIDE_MS);
+    expectStory(2);
     await loadPhoto();
     pass(SLIDE_MS);
+    await expectClosed();
+  });
+
+  it('closes with "Next" on the last story, and starts with the first one again', async () => {
+    const { user } = await openGrace();
+    const next = openButton('Next story');
+    await user.click(next);
+    await user.click(next);
+    expectStory(2);
+    await user.click(next);
+    await expectClosed();
+
+    await user.keyboard('{Enter}');
+    await screen.findByRole('dialog');
     expectStory(0);
+    await loadPhoto();
+    pass(SLIDE_MS);
+    expectStory(1);
+  });
+
+  it('starts again when it is opened while it still fades out', async () => {
+    const { user } = await openGrace();
+    // jsdom has no animations. With one that never finishes, the closing dialog stays mounted.
+    const fade = { finished: new Promise(() => {}), pending: false, playState: 'running' };
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [fade],
+    });
+    try {
+      await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+      const entry = screen.getByLabelText("View Grace Hopper's story");
+      await vi.waitFor(() => expect(entry).toHaveAttribute('aria-expanded', 'false'));
+      expectStory(2);
+
+      fireEvent.click(entry);
+      await vi.waitFor(() => expect(entry).toHaveAttribute('aria-expanded', 'true'));
+      expectStory(0);
+      await loadPhoto();
+      pass(SLIDE_MS);
+      expectStory(1);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'getAnimations');
+    }
   });
 
   it('moves with the buttons, and keeps the focus when "Previous" ends', async () => {
@@ -146,14 +195,14 @@ describe('StoryViewer', () => {
 
   it('moves with the arrow keys, but leaves the shortcuts of the browser alone', async () => {
     const { user } = await openGrace();
-    await user.keyboard('{ArrowRight}{ArrowRight}');
-    expectStory(2);
-    await user.keyboard('{ArrowRight}');
-    expectStory(0);
     await user.keyboard('{ArrowRight}{ArrowLeft}');
     expectStory(0);
     await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
     expectStory(0);
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expectStory(2);
+    await user.keyboard('{ArrowRight}');
+    await expectClosed();
   });
 
   it('starts with the first story at every opening, and gives the focus back', async () => {
@@ -189,16 +238,15 @@ describe('StoryViewer', () => {
   });
 
   it('waits until the last of two fingers is lifted', async () => {
-    const { user } = await openGrace();
+    await openGrace();
     await loadPhoto();
-    await user.pointer([
-      { keys: '[TouchA>]', target: photoArea() },
-      { keys: '[TouchB>]', target: photoArea() },
-      { keys: '[/TouchA]', target: photoArea() },
-    ]);
+    // Not with `user.pointer`: it sends no `pointerup` for the first finger, but browsers do.
+    fireEvent.pointerDown(photoArea(), { pointerId: 2, button: 0 });
+    fireEvent.pointerDown(photoArea(), { pointerId: 3, button: 0 });
+    fireEvent.pointerUp(photoArea(), { pointerId: 2, button: 0 });
     pass(SLIDE_MS * 2);
     expect(bars()).toEqual([0, 0, 0]);
-    await user.pointer({ keys: '[/TouchB]', target: photoArea() });
+    fireEvent.pointerUp(photoArea(), { pointerId: 3, button: 0 });
     pass(SLIDE_MS);
     expectStory(1);
   });
@@ -224,13 +272,50 @@ describe('StoryViewer', () => {
     expect(bars()).toHaveLength(3);
   });
 
-  it('waits while the mouse is on the photo, and goes on when it leaves', async () => {
+  it('goes on while the mouse only rests on the photo', async () => {
     const { user } = await openGrace();
     await loadPhoto();
     await user.hover(photoArea());
+    pass(SLIDE_MS);
+    expectStory(1);
+  });
+
+  it('waits while the primary button is held, wherever it is released', async () => {
+    const { user } = await openGrace();
+    await loadPhoto();
+    pass(2_000);
+    await user.pointer([{ keys: '[MouseLeft>]', target: photoArea() }, { target: document.body }]);
     pass(SLIDE_MS * 2);
-    expectStory(0);
-    await user.unhover(photoArea());
+    expect(bars()).toEqual([40, 0, 0]);
+
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    pass(3_000);
+    expectStory(1);
+  });
+
+  it.each(['MouseRight', 'MouseMiddle'])('does not wait for the button %s', async (button) => {
+    const { user } = await openGrace();
+    await loadPhoto();
+    await user.pointer({ keys: `[${button}>]`, target: photoArea() });
+    pass(SLIDE_MS);
+    expectStory(1);
+  });
+
+  it('does not wait for Ctrl with a click, which opens a menu on a Mac', async () => {
+    await openGrace();
+    await loadPhoto();
+    fireEvent.pointerDown(photoArea(), { pointerId: 1, button: 0, ctrlKey: true });
+    pass(SLIDE_MS);
+    expectStory(1);
+  });
+
+  it('goes on when the browser takes the touch away', async () => {
+    await openGrace();
+    await loadPhoto();
+    fireEvent.pointerDown(photoArea(), { pointerId: 7, button: 0 });
+    pass(SLIDE_MS);
+    expect(bars()).toEqual([0, 0, 0]);
+    fireEvent.pointerCancel(photoArea(), { pointerId: 7 });
     pass(SLIDE_MS);
     expectStory(1);
   });
