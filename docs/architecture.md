@@ -111,6 +111,8 @@ In the browser `PostComments` loads the comments of a post when its section is o
 
 `users.getUserProfile` adds the numbers of posts, followers and followed users. They are counted in SQL, one subquery each, never stored and never joined together (joins would multiply the rows). `isFollowing`, there and in the lists, is about the user who asks. `bio` and `website` are columns of `user` that Better Auth does not know.
 
+In the browser `/users/<id>` is `UserProfile` (loads the profile; "not found" and a failed load are different states) with `ProfileHeader`. `useFollow` shows a follow after the server's answer and then reads everything of `users.*` again, because a follow changes the numbers of two users. Clicks while a change is on its way are ignored; the button is never disabled, so it keeps the focus. A 409, or a 404 on unfollow, means that another tab was faster and is not an error.
+
 ### Stories (Epic 10)
 
 `stories.create` adds a photo for exactly 24 hours, by the app's clock. `stories.getStories` returns the stories that have not expired, one group per user: the user with the newest story first, the oldest story first inside a group.

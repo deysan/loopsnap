@@ -17,9 +17,19 @@ export function isUnauthorized(error: unknown): boolean {
   return statusOf(error) === 401;
 }
 
+/** The backend could not make sense of what was sent. */
+export function isBadRequest(error: unknown): boolean {
+  return statusOf(error) === 400;
+}
+
 /** What the request was about does not exist (any more). */
 export function isNotFound(error: unknown): boolean {
   return statusOf(error) === 404;
+}
+
+/** The change does not fit what is stored: it has been made already, for example in another tab. */
+export function isConflict(error: unknown): boolean {
+  return statusOf(error) === 409;
 }
 
 /** The backend refused the request itself (4xx), so sending it again gives the same answer. */
