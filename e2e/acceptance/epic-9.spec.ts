@@ -11,6 +11,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../support/urls.ts';
+import { expectAnimationsOver } from './helpers/animations.ts';
 import { follow } from './helpers/api.ts';
 import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
 import {
@@ -132,11 +133,12 @@ function countNavigations(page: Page): () => number {
   return () => navigations;
 }
 
-/** Scans the page as it is now with axe, in both themes. */
+/** Scans the page with axe in both themes, each time when nothing fades or moves any more. */
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['light', 'dark'] as const) {
     // The theme follows the system until the user chooses one.
     await page.emulateMedia({ colorScheme });
+    await expectAnimationsOver(page);
     const { violations } = await new AxeBuilder({ page }).analyze();
     const serious = violations
       .filter(({ impact }) => impact === 'serious' || impact === 'critical')

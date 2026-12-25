@@ -13,6 +13,7 @@ import {
 
 import { PASSWORD, SESSION_COOKIE, freshEmail } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
+import { expectAnimationsOver } from './helpers/animations.ts';
 import { follow, userId } from './helpers/api.ts';
 import {
   authorPicture,
@@ -471,6 +472,7 @@ test.describe('Epic 7 profile picture', () => {
       .poll(() => dialog.evaluate((element) => element.contains(document.activeElement)))
       .toBe(true);
 
+    await expectAnimationsOver(page);
     const { violations } = await new AxeBuilder({ page }).analyze();
     const serious = violations
       .filter(({ impact }) => impact === 'serious' || impact === 'critical')
