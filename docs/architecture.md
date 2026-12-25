@@ -121,15 +121,27 @@ The numbers of followers and followed users open `FollowListDialog`, which loads
 
 The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
 
+### The home page (Epic 12)
+
+`posts.findAll` without a `userId`, and `stories.getStories`, show the users whom the reader follows and the reader. Both filter with one subquery, `followedAndSelf` (`users/followed-users.ts`). It is a `union all`, not an `or`, so that PostgreSQL can start from the authors instead of walking through everybody's rows. This is what the reader is shown, not what they may see: profiles, with their posts, stay open to every signed-in user.
+
+`users.getSuggestedUsers` returns at most five users the reader does not follow, those with the most followers first. `SuggestionsCard` loads them in the side column; its entries use `useFollow`, as the profile and the lists do. After a follow or unfollow `useFollow` reads the feed, the stories and the suggestions again when the home page is open. Otherwise it drops them from the cache, so that the home page never opens with the old feed.
+
+### Demo data (T-12.1)
+
+`pnpm db:seed` runs `apps/backend/src/seed/main.ts`: a Nest application context with the app's own config, database and storage. `demo-data.ts` makes the same users, follows, posts and stories at every run (a random generator with a fixed seed, fixed ids), `pictures.ts` draws their photos, and `seed.ts` inserts what is missing. It is compiled into `apps/backend/build`, not `dist`, which a running `pnpm dev` uses.
+
+The passwords of the demo users are public, so `production-guard.ts` lets only a local database through: not with `NODE_ENV=production`, not with a host other than this machine (as the `pg` client resolves it), and not when the server has the roles of a managed database, which would mean a tunnel. **When production moves to another provider, add its role to `MANAGED_ROLES`.**
+
 ### Stories (Epic 10)
 
-`stories.create` adds a photo for exactly 24 hours, by the app's clock. `stories.getStories` returns the stories that have not expired, one group per user: the user with the newest story first, the oldest story first inside a group.
+`stories.create` adds a photo for exactly 24 hours, by the app's clock. `stories.getStories` returns the stories of followed users that have not expired, one group per user: the user with the newest story first, the oldest story first inside a group.
 
 `StoriesCleanup` runs every hour inside the backend (`@nestjs/schedule`). It deletes expired stories, and the photo and its `upload` row when no other story, no post and no profile picture uses it. **Whatever starts to use uploaded photos in a new place must be added to `isUsed` in `stories/stories.cleanup.ts`, and must call `requireOwnUpload` in the transaction that stores the use.** Both sides lock the `upload` row, so a photo cannot be deleted while a post or a story with it is being stored. The profile picture is the exception: the auth library writes it itself, outside that lock.
 
 In the browser `StoriesBar` loads the groups. "Your story" comes from the signed-in user, not from the list, so it is there while the list loads and after it failed. `AddStory` uploads the photo and creates the story in one mutation, puts the returned story into the cached list and reads the list again. Its dialog and the one for the profile picture share their state (`components/photo/use-photo-dialog.ts`): one photo, empty at every opening, locked while sending.
 
-Every entry of the row with stories has its own `StoryViewer`: a button and the dialog it opens. The dialog keeps the stories it was opened with, so a refetch does not move the user to another photo; only when the user has no active stories left does the entry go, and an open viewer with it. `useSlideshow` holds the current story and its time in one reducer, and its interval exists only while nothing pauses it: the primary mouse button or a finger held on the photo, or a photo that has not loaded yet. The hold starts on the photo and ends wherever the pointer is released, so the release is heard on the window. After the last story the hook reports the end once and the viewer closes; the dialog then gives the focus back to the entry. The viewer of "Your story" takes the name and picture from the signed-in user, because a new profile picture does not reach the cached groups.
+Every entry of the row with stories has its own `StoryViewer`: a button and the dialog it opens. The dialog keeps the stories it was opened with, so a refetch does not move the user to another photo; only when the user has no active stories left does the entry go, and an open viewer with it. `useSlideshow` holds the current story and its time in one reducer, and its interval exists only while nothing pauses it: the "Pause" button (for everybody who cannot hold the photo, until "Play"), the primary mouse button or a finger held on the photo, or a photo that has not loaded yet. The hold starts on the photo and ends wherever the pointer is released, so the release is heard on the window. After the last story the hook reports the end once and the viewer closes; the dialog then gives the focus back to the entry. The viewer of "Your story" takes the name and picture from the signed-in user, because a new profile picture does not reach the cached groups.
 
 ```mermaid
 sequenceDiagram

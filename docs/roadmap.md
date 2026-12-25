@@ -432,6 +432,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Reference**: `src/upload/storage/s3-storage.provider.ts`, `src/upload/storage/storage.module.ts`, `apps/web/next.config.js` (images)
 - **Build**: `S3StorageProvider` selected by `STORAGE_TYPE`.
 - **Commercial bar**: the backend uses the Beanstalk instance role, not access keys in env; record the public-bucket choice as tech debt to fix in T-16.4.
+- **Follow-up of T-12.1**: `pnpm db:seed` stores its pictures through the `StorageProvider` and refuses only a database that is not local. It must also refuse to write demo pictures into a production bucket.
 
 ### T-14.2 Custom domain and HTTPS
 - **Lessons**: 093 Custom Domain & SSL - Backend, 094 Custom Domain - UI
@@ -458,6 +459,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Follow-up of T-7.1**: replacing a profile picture leaves the old file and its `upload` row behind; the same job must treat `user.image` as a reference and remove what nothing names any more.
 - **Follow-up of T-6.6**: with `deferSessionRefresh`, Better Auth no longer deletes an expired `session` row when it reads one. Delete expired rows in the same cleanup job. The feed loads in the browser after the page; measure whether prefetching it on the server is worth it.
 - **Follow-up of T-7.2**: `TrpcAuthMiddleware` looks the session up once per procedure, so a batch of N calls makes N queries. Measure it on the real pages and share the lookup per request if it matters.
+- **Follow-up of T-12.1**: `users.getSuggestedUsers` counts the followers of every user the reader does not follow. Measure it with many users, and keep the counts or the order somewhere if it matters.
 
 ### T-15.4 Observability
 - Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.

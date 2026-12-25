@@ -18,6 +18,17 @@ pnpm dev                       # web on http://localhost:3000, API on http://loc
 pnpm build && pnpm lint && pnpm check-types
 ```
 
+### Demo data
+
+```sh
+pnpm --filter backend db:migrate   # once, and after every new migration
+pnpm db:seed                       # ten users with follows, posts, likes, comments and stories
+```
+
+Then sign in as `maya@demo.example.com` with the password `loopsnap-demo`; the command prints the other users. The data is the same in every database, and your own users stay as they are. Running it again adds only what is missing, such as the stories, which expire after a day. The passwords are public, so the command refuses to run in production and against any database that is not on this machine.
+
+### Good to know
+
 `curl http://localhost:4000/api/health` answers `{"status":"ok"}`. The backend checks its settings at startup and refuses to start, naming the variable, if `DATABASE_URL` is missing or invalid.
 
 `docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
