@@ -31,13 +31,17 @@ export function SavedPosts({ viewerId }: { viewerId: string }) {
   });
   const { data, error, dataUpdatedAt, isFetching, hasNextPage, refetch } = query;
   const posts = useWithPendingToggles(data && itemsOf(data));
-  const lastSave = useMutationState({
+  const saves = useMutationState({
     filters: { mutationKey: SAVES_KEY },
-    select: ({ state }) => state,
-  }).at(-1);
-  // The dialog says itself that a save has failed, unless it was closed before the answer.
-  const [isAnswerLate, setIsAnswerLate] = useState(false);
-  const lateError = isAnswerLate ? lastSave?.error : null;
+    select: ({ mutationId, state }) => ({
+      id: mutationId,
+      status: state.status,
+      error: state.error,
+    }),
+  });
+  // Saves whose dialog was closed before the answer. An open dialog says itself that one failed.
+  const [lateIds, setLateIds] = useState<number[]>([]);
+  const lateError = saves.find(({ id, error }) => error && lateIds.includes(id))?.error;
 
   // When only a later refresh fails, the posts already loaded stay on screen.
   if (posts) {
@@ -53,7 +57,13 @@ export function SavedPosts({ viewerId }: { viewerId: string }) {
           viewerId={viewerId}
           onOpenChange={(isOpen) => {
             setIsDialogOpen(isOpen);
-            setIsAnswerLate(!isOpen && lastSave?.status === 'pending');
+            const last = saves.at(-1);
+            if (!isOpen && last?.status === 'pending') setLateIds([...lateIds, last.id]);
+            // The reader has seen the message of those that have failed.
+            if (isOpen) {
+              const pending = saves.filter(({ status }) => status === 'pending');
+              setLateIds(lateIds.filter((id) => pending.some((save) => save.id === id)));
+            }
             // Also not an answer that is already on its way.
             if (isOpen) void queryClient.cancelQueries({ queryKey: list.queryKey });
           }}

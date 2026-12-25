@@ -7,9 +7,14 @@ import type { InfiniteData } from '@tanstack/react-query';
  */
 export type Pages<Item, Param = unknown> = InfiniteData<Page<Item>, Param>;
 
-/** For `infiniteQueryOptions` of a list. Null ends it. */
+/** For `infiniteQueryOptions` of a list. A null cursor ends it. */
 export const byCursor = {
   getNextPageParam: (last: Page<unknown>): string | null => last.nextCursor,
+  // By default a request made offline waits for the network without a word, and the list seems to
+  // end. Failing lets `LoadMore` say so.
+  networkMode: 'always' as const,
+  // That mode would switch this off.
+  refetchOnReconnect: true,
 };
 
 /** Every entry loaded so far, in the order of the API. */

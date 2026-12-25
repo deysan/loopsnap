@@ -326,4 +326,23 @@ describe('FollowListDialog', () => {
     await user.click(grace.getByRole('button', { name: 'Follow' }));
     expect(await grace.findByRole('button', { name: 'Following' })).toBeInTheDocument();
   });
+
+  it('does not list an unfollowed user at the next opening, though a page was loaded since', async () => {
+    pageSize = 1;
+    followed = ['alan', 'grace'];
+    const { user, entry } = await openList(VIEWER, '2 following');
+    await user.click((await entry('Alan')).getByRole('button', { name: 'Following' }));
+    const number = await screen.findByRole('button', { name: '1 following', hidden: true });
+    // The server's list is shorter now, so the page after Alan's is asked for by an old cursor.
+    followed = ['grace', 'maya'];
+    await waitFor(() => expect(scrollToEnd()).toBe(true));
+    await entry('Maya');
+
+    await close(user);
+    followed = ['grace'];
+    await user.click(number);
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Grace'));
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Alan');
+  });
 });

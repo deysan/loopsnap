@@ -549,9 +549,27 @@ describe('comments of several pages', () => {
 
     release();
     await settle();
-    expect(shownTexts(post)).toContain('6th');
-    await user.click(await card(post).findByRole('button', { name: 'View earlier comments' }));
-    await waitFor(() => expect(shownTexts(post)).toContain('3rd'));
-    expect(new Set(shownTexts(post)).size).toBe(shownTexts(post).length);
+    // The new comment stopped that request; the click still counts.
+    await showsLater(post, ['3rd', '4th', '5th', '6th']);
+  });
+
+  it('show a comment whose answer got lost, though earlier ones are asked for meanwhile', async () => {
+    const { user, post } = await openComments(...FIVE);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    before = (procedure) => {
+      if (procedure === 'comments.findByPostId') return released;
+      if (procedure !== 'comments.create') return;
+      comments.set(post.id, [...(comments.get(post.id) ?? []), makeComment('6th')]);
+      return connectionLost();
+    };
+    await user.type(field(post), '6th{Enter}');
+    // The list is being read again.
+    await waitFor(() => expect(callsOf('comments.findByPostId')).toHaveLength(2));
+    await user.click(earlier(post) as HTMLElement);
+    expect(card(post).getByRole('button', { name: /Loading earlier/ })).toBeInTheDocument();
+    release();
+
+    await showsLater(post, ['3rd', '4th', '5th', '6th']);
   });
 });

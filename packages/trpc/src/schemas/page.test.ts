@@ -22,6 +22,7 @@ describe('cursorSchema', () => {
     ['an id of another kind', `${TIME}_12`],
     ['only milliseconds', `2026-12-21T10:00:00.123Z_${ID}`],
     ['a day that does not exist', `2026-02-30T10:00:00.123456Z_${ID}`],
+    ['a year that PostgreSQL does not have', `0000-01-01T00:00:00.000000Z_${ID}`],
     ['an endless text', `${TIME}_${ID}${'a'.repeat(300)}`],
   ])('refuses %s', (_name, value) => {
     expect(cursor.safeParse(value).success).toBe(false);

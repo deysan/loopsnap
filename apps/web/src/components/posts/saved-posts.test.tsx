@@ -472,4 +472,23 @@ describe('SavedPosts', () => {
     await waitFor(() => expect(saved).toEqual([sunset.id]));
     expect(await findTile('Sunset')).toBeInTheDocument();
   });
+
+  it('says it also when another post was opened before the answer', async () => {
+    onSave = 'fail';
+    holdSaves();
+    const user = open('saved');
+    await user.click(await findTile('Sunset'));
+    await user.click((await inDialog()).getByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(await findTile('Harbour'));
+    await inDialog();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent(SAVE_FAILED_MESSAGE);
+    expect(tile('Sunset')).toBeInTheDocument();
+  });
 });

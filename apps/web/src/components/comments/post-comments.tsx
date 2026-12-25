@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { isUnauthorized, requestErrorMessage } from '@/lib/api-errors';
@@ -115,6 +115,46 @@ type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId' | 'onNavig
   onRetry: () => void;
 };
 
+type CommentsQuery = {
+  data?: { pages: unknown[] };
+  isFetching: boolean;
+  fetchNextPage: () => Promise<{
+    data?: { pages: unknown[] };
+    hasNextPage: boolean;
+    isError: boolean;
+  }>;
+};
+
+/**
+ * Loads the page before the first comment on a click. Waits for a list that is being read again,
+ * because the next page would cancel that, and asks once more when a change to the comments has
+ * cancelled the page.
+ */
+function useEarlierComments(query: CommentsQuery, list: RefObject<HTMLElement | null>) {
+  const { isFetching, fetchNextPage } = query;
+  const pageCount = query.data?.pages.length ?? 0;
+  const [isLoading, setIsLoading] = useState(false);
+  const usedButton = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!isLoading || isFetching) return;
+    void fetchNextPage().then(({ data, hasNextPage, isError }) => {
+      const hasLoaded = (data?.pages.length ?? 0) > pageCount;
+      if (hasLoaded || isError || !hasNextPage) setIsLoading(false);
+      // The button goes away with the last page; its focus moves on to the list.
+      const active = document.activeElement;
+      const hasFocus = active === usedButton.current || active === document.body;
+      if (!hasNextPage && !isError && hasFocus) list.current?.focus();
+    });
+  }, [isLoading, isFetching, fetchNextPage, pageCount, list]);
+
+  const load = (button: HTMLElement) => {
+    usedButton.current = button;
+    setIsLoading(true);
+  };
+  return { isLoading, load };
+}
+
 /**
  * Loads the newest comments and shows them, oldest first, or why there are none to see. A button
  * above them loads the ones before.
@@ -134,6 +174,7 @@ function CommentList({
   );
   const { data, error, dataUpdatedAt, refetch } = query;
   const list = useRef<HTMLUListElement>(null);
+  const earlier = useEarlierComments(query, list);
 
   if (!data) {
     // After a 401 the provider is already on its way to the sign-in page.
@@ -185,18 +226,9 @@ function CommentList({
             size="sm"
             className="px-0"
             // Not disabled while it loads, because that would drop the focus.
-            onClick={({ currentTarget: button }) => {
-              if (query.isFetchingNextPage) return;
-              void query.fetchNextPage().then(({ hasNextPage, isError }) => {
-                // The button goes away with the last page; its focus moves on to the list.
-                const hasFocus = [button, document.body].includes(
-                  document.activeElement as HTMLElement,
-                );
-                if (!hasNextPage && !isError && hasFocus) list.current?.focus();
-              });
-            }}
+            onClick={({ currentTarget }) => earlier.load(currentTarget)}
           >
-            {query.isFetchingNextPage ? 'Loading earlier comments…' : 'View earlier comments'}
+            {earlier.isLoading ? 'Loading earlier comments…' : 'View earlier comments'}
           </Button>
         </div>
       ) : null}

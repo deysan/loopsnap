@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** With microseconds, as PostgreSQL keeps them. */
-const TIME = z.iso.datetime({ precision: 6 });
+/** With microseconds, as PostgreSQL keeps them. It has no year 0. */
+const TIME = z.iso.datetime({ precision: 6 }).regex(/^(?!0000)/);
 const SEPARATOR = '_';
 const MAX_LENGTH = 300;
 

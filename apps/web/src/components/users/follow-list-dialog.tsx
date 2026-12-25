@@ -75,6 +75,8 @@ function FollowList({ userId, kind, viewerId, onNavigate }: FollowListContentPro
   const query = useInfiniteQuery({
     ...procedure.infiniteQueryOptions({ userId }, byCursor),
     // Read when it opens, not while it is open: a user who was just unfollowed would vanish.
+    // Always then: loading a further page makes a list that was marked stale count as fresh.
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });

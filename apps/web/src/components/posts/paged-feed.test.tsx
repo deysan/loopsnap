@@ -1,5 +1,6 @@
 import type { Post } from '@repo/trpc/schemas';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +52,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
@@ -137,6 +139,23 @@ describe('PostFeed with several pages', () => {
     expect(document.body).not.toHaveFocus();
     await loadNext();
     await shows('First', 'Second', 'Third', 'Fourth', 'Fifth');
+  });
+
+  it('says so when the browser is offline, instead of just ending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await openFeed();
+    beforePage = connectionLost;
+    act(() => onlineManager.setOnline(false));
+    await loadNext();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load more posts.');
+
+    beforePage = () => {};
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    await loadNext();
+    await shows('First', 'Second', 'Third', 'Fourth');
   });
 
   it('goes to the sign-in page when the session ends between two pages', async () => {

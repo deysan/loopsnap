@@ -8,93 +8,119 @@
  * Learn more: https://nestjs-trpc.io
  */
 
-import { initTRPC } from "@trpc/server";
-import { z } from "zod";
+import { initTRPC } from '@trpc/server';
+import { z } from 'zod';
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
+import {
+  createCommentInput,
+  createCommentOutput,
+  findCommentsInput,
+  commentPageSchema,
+  deleteCommentInput,
+  deleteCommentOutput,
+  createPostInput,
+  postSchema,
+  findPostsInput,
+  postPageSchema,
+  likePostInput,
+  likePostOutput,
+  savePostInput,
+  savePostOutput,
+  savedPostsInput,
+  createStoryInput,
+  storySchema,
+  storyGroupListSchema,
+  userIdInput,
+  followOutput,
+  followListInput,
+  userPageSchema,
+  userListSchema,
+  userProfileSchema,
+  updateProfileInput,
+} from '@repo/trpc/schemas';
 
 const appRouter = t.router({
   comments: t.router({
     create: publicProcedure
       .input(createCommentInput)
       .output(createCommentOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     findByPostId: publicProcedure
       .input(findCommentsInput)
       .output(commentPageSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     delete: publicProcedure
       .input(deleteCommentInput)
       .output(deleteCommentOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
-    }),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
+  }),
   health: t.router({
     ping: publicProcedure
       .output(z.object({ ok: z.literal(true) }))
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
-    }),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
+  }),
   posts: t.router({
     create: publicProcedure
       .input(createPostInput)
       .output(postSchema)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     findAll: publicProcedure
       .input(findPostsInput)
       .output(postPageSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     likePost: publicProcedure
       .input(likePostInput)
       .output(likePostOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     savePost: publicProcedure
       .input(savePostInput)
       .output(savePostOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getSavedPosts: publicProcedure
       .input(savedPostsInput)
       .output(postPageSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
-    }),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
+  }),
   stories: t.router({
     create: publicProcedure
       .input(createStoryInput)
       .output(storySchema)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getStories: publicProcedure
       .output(storyGroupListSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
-    }),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
+  }),
   users: t.router({
     follow: publicProcedure
       .input(userIdInput)
       .output(followOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     unfollow: publicProcedure
       .input(userIdInput)
       .output(followOutput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getFollowers: publicProcedure
       .input(followListInput)
       .output(userPageSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getFollowing: publicProcedure
       .input(followListInput)
       .output(userPageSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getSuggestedUsers: publicProcedure
       .output(userListSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     getUserProfile: publicProcedure
       .input(userIdInput)
       .output(userProfileSchema)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+      .query(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
     updateProfile: publicProcedure
       .input(updateProfileInput)
       .output(userProfileSchema)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
-    })
+      .mutation(async () => 'PLACEHOLDER_DO_NOT_REMOVE' as any),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
