@@ -383,6 +383,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Follow-up of T-10.1**: `stories.getStories` returns every active story; limit the number of groups, but always keep the reader's own.
 - **Follow-up of T-10.2**: the stories and the feed load in one batched request, so the feed waits for the slower of the two; check this when both load in parts.
 - **Follow-up of T-9.3**: `use-comments.ts` sets the comment count of a post to the length of its full list; with pages the count has to come from the server. "Try again" in `PostFeed` disappears with the error and drops the keyboard focus; keep it as `PostComments` does.
+- **Follow-up of T-12.2**: `posts.getSavedPosts` returns the 50 posts saved last; page it the same way, by the time of the save.
 - **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
 
 **Epic 12 gate**: demo report with seeded data.
