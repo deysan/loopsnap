@@ -202,9 +202,13 @@ describe('the app with demo data', () => {
     await database.drop();
   });
 
-  it('lets every demo user sign in, to a full home page and somebody to follow', async () => {
-    const data = createDemoData();
-    for (const { id, email } of data.users) {
+  const data = createDemoData();
+
+  // A test for each user: checking a password is slow on purpose, and in CI all ten together took
+  // almost the 5 seconds that one test has.
+  it.each(data.users)(
+    'lets $name sign in, to a full home page and somebody to follow',
+    async ({ id, email }) => {
       const signedIn = await request(app.getHttpServer())
         .post('/api/auth/sign-in/email')
         .set('Origin', TRUSTED_ORIGIN)
@@ -224,8 +228,8 @@ describe('the app with demo data', () => {
       const groups = storyGroupListSchema.parse(await read('stories.getStories'));
       expect(new Set(groups.map(({ userId }) => userId))).toEqual(expected);
       expect(userListSchema.parse(await read('users.getSuggestedUsers')).length).toBeGreaterThan(0);
-    }
-  });
+    },
+  );
 
   it('suggests demo users to somebody who has just signed up', async () => {
     const { cookie } = await signUp(app);
