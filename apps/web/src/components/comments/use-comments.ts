@@ -29,7 +29,7 @@ function useCommentCache(postId: string) {
     refresh: (): void => {
       void queryClient.invalidateQueries({ queryKey: list });
       // `usePostToggle` reads the posts after the last like or save on its way anyway.
-      if (queryClient.isMutating({ mutationKey: TOGGLES_KEY }) === 0) lists.refresh(postId);
+      if (queryClient.isMutating({ mutationKey: TOGGLES_KEY }) === 0) lists.refresh();
     },
   };
 }

@@ -79,7 +79,7 @@ sequenceDiagram
 
 `posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
 
-In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingToggles`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one post are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (`usePostLists`: the feed, each profile and the saved posts), a failure only shows a message, and the lists are read again after the last like in flight.
+In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingToggles`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one button are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (`usePostLists`: the feed, each profile and the saved posts), a failure only shows a message, and the lists are read again after the last like or save in flight.
 
 ```mermaid
 sequenceDiagram
@@ -96,7 +96,7 @@ sequenceDiagram
   opt the request failed
     Browser->>Browser: undo the click
   end
-  Browser->>API: GET /api/trpc/posts.findAll (after the last like in flight)
+  Browser->>API: GET /api/trpc/posts.findAll (after the last like or save in flight)
 ```
 
 ### Comment on a post (Epic 9)
@@ -131,7 +131,7 @@ The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `us
 
 `posts.savePost` is a toggle on `saved_post`, built like `likePost`: insert first, and let the unique `(user_id, post_id)` decide. `posts.getSavedPosts` takes no user id, because saved posts are private: it answers for the user of the session. Every post says `isSaved` for its reader, by `exists`, so no list loads the saved posts to find out. The feed and the saved list select posts with the same query (`selectPosts`).
 
-In the browser a save works as a like does (`usePostToggle`). The "Saved" tab is only on one's own profile. `SavedPosts` shows the posts of its cached list that have `isSaved`, so a post taken out in the open dialog loses its tile but stays in the dialog, and can be put back. The list is read again when the dialog closes.
+In the browser a save works as a like does (`usePostToggle`). The "Saved" tab is only on one's own profile. `SavedPosts` shows the posts of its cached list that have `isSaved`, so a post taken out in the open dialog loses its tile but stays in the dialog, and can be put back. The query is paused while the dialog is open, and reads the list again when it closes.
 
 ### Demo data (T-12.1)
 

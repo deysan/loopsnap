@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -16,13 +16,15 @@ import { PostsGallery } from './posts-gallery';
 /** The posts that the signed-in user has saved. Only they can see them. */
 export function SavedPosts({ viewerId }: { viewerId: string }) {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const list = trpc.posts.getSavedPosts.queryOptions();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const { data, error, dataUpdatedAt, isFetching, isStale, refetch } = useQuery({
-    ...trpc.posts.getSavedPosts.queryOptions(),
+  const { data, error, dataUpdatedAt, isFetching, refetch } = useQuery({
+    ...list,
     // A post taken out in the dialog stays in the list until it closes, so that it can be put
-    // back. A new answer in between would take it away from the dialog.
-    refetchOnWindowFocus: !isDialogOpen,
-    refetchOnReconnect: !isDialogOpen,
+    // back. A new answer in between would take it away from the dialog. Once enabled again, the
+    // list is read if anything has changed.
+    enabled: !isDialogOpen,
   });
   const posts = useWithPendingToggles(data);
 
@@ -36,7 +38,8 @@ export function SavedPosts({ viewerId }: { viewerId: string }) {
         viewerId={viewerId}
         onOpenChange={(isOpen) => {
           setIsDialogOpen(isOpen);
-          if (!isOpen && isStale) void refetch();
+          // Also not an answer that is already on its way.
+          if (isOpen) void queryClient.cancelQueries({ queryKey: list.queryKey });
         }}
         empty={
           <EmptyState

@@ -27,17 +27,14 @@ export function usePostLists() {
       }
     },
     /** Reads the lists again after a change to a post. */
-    refresh: (postId: string): void => {
-      void queryClient.invalidateQueries({ queryKey: trpc.posts.findAll.queryKey() });
+    refresh: (): void => {
       // Gone, not only stale, when it is not on screen: it would first show without a new post.
-      queryClient.removeQueries({ queryKey: saved, type: 'inactive' });
-      // A list that has the post is up to date already, and its dialog may be open: a new answer
-      // could take the post away from it. `SavedPosts` reads the list again when it closes.
-      const isListed = queryClient.getQueryData(saved)?.some(({ id }) => id === postId);
-      void queryClient.invalidateQueries({
+      // Asks for observers, not for `inactive`: under an open dialog the list is only paused.
+      queryClient.removeQueries({
         queryKey: saved,
-        refetchType: isListed ? 'none' : 'active',
+        predicate: (query) => query.getObserversCount() === 0,
       });
+      for (const queryKey of lists) void queryClient.invalidateQueries({ queryKey });
     },
   };
 }

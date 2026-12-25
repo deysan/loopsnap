@@ -83,10 +83,10 @@ export function usePostToggle(
       lists.update(postId, (item) => withToggle(item, { kind, postId, isOn }));
     },
     // After a failure too: the change may have arrived and its answer got lost.
-    onSettled: (_result, _error, { postId }) => {
+    onSettled: () => {
       // The settling one still counts itself, so 1 means that no other is in flight. The last one
       // reads the posts for all of them.
-      if (queryClient.isMutating({ mutationKey: TOGGLES_KEY }) === 1) lists.refresh(postId);
+      if (queryClient.isMutating({ mutationKey: TOGGLES_KEY }) === 1) lists.refresh();
     },
   });
 

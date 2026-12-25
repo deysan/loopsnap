@@ -28,6 +28,8 @@ let isListLost: boolean;
 /** Set to hold the answers to saves back until `release` is called. */
 let gate: Promise<void> | undefined;
 let release: () => void;
+/** The same for likes. */
+let likeGate: Promise<void> | undefined;
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -46,6 +48,7 @@ async function answer(url: string, init?: RequestInit): Promise<Response> {
     JSON.parse(init?.body as string) as Record<string, { postId: string }>
   )[0] as { postId: string };
   if (url.includes('posts.likePost')) {
+    await likeGate;
     posts = posts.map((post) =>
       post.id === postId ? { ...post, likes: post.likes + 1, isLiked: true } : post,
     );
@@ -65,6 +68,7 @@ beforeEach(() => {
   onSave = 'answer';
   isListLost = false;
   gate = undefined;
+  likeGate = undefined;
   // jsdom has no layout, so it cannot scroll.
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -233,6 +237,79 @@ describe('saving a post in the feed', () => {
     answerList(trpcData([]));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(tile('Sunset')).toBeInTheDocument();
+  });
+});
+
+describe('with several changes on their way', () => {
+  const sunset = makePost({ caption: 'Sunset' });
+  const harbour = makePost({ caption: 'Harbour' });
+
+  beforeEach(() => {
+    posts = [sunset, harbour];
+    saved = [harbour.id];
+  });
+
+  it('brings a new post into the open list when a like of a listed one settles last', async () => {
+    let releaseLike: () => void = () => {};
+    likeGate = new Promise((resolve) => {
+      releaseLike = resolve;
+    });
+    holdSaves();
+    const user = open('feed');
+    await user.click((await card('Harbour')).getByRole('button', { name: 'Like' }));
+    await user.click(await bookmark('Sunset'));
+    await goToOtherPage(user);
+    await findTile('Harbour');
+
+    release();
+    await waitFor(() => expect(saved).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    releaseLike();
+
+    expect(await findTile('Sunset')).toBeInTheDocument();
+  });
+
+  it('does not take a post away from its open dialog when another save settles', async () => {
+    holdSaves();
+    const user = open('feed');
+    await user.click(await bookmark('Sunset'));
+    await goToOtherPage(user);
+    await user.click(await findTile('Harbour'));
+    const dialog = within(await screen.findByRole('dialog'));
+    const button = dialog.getByRole('button', { name: 'Save' });
+    await user.click(button);
+    await expectPressed(button, false);
+
+    release();
+    await waitFor(() => expect(saved).toEqual([sunset.id]));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expectPressed(button, false);
+
+    await user.click(button);
+    await expectPressed(button, true);
+    await waitFor(() => expect(saved).toEqual([harbour.id, sunset.id]));
+    await user.keyboard('{Escape}');
+    expect(await findTile('Sunset')).toBeInTheDocument();
+    expect(await findTile('Harbour')).toBeInTheDocument();
+  });
+
+  it('reads the list again when the answer gets lost after the dialog has closed', async () => {
+    onSave = 'lose the answer';
+    holdSaves();
+    const user = open('saved');
+    await user.click(await findTile('Harbour'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }),
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    release();
+
+    await waitFor(() => expect(saved).toEqual([]));
+    await waitFor(() => expect(callsTo(fetchMock, SAVED)).toHaveLength(2));
+    expect(await screen.findByText('No saved posts')).toBeInTheDocument();
+    await waitFor(() => expect(tile('Harbour')).not.toBeInTheDocument());
   });
 });
 

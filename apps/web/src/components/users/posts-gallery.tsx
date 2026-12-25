@@ -34,6 +34,8 @@ export function PostsGallery({
   const [opened, setOpened] = useState<{ post: Post; tile: HTMLElement }>();
   const [isOpen, setIsOpen] = useState(false);
   const shown = posts.filter(isShown);
+  // From the list, which has the likes and comments made since it was opened.
+  const post = posts.find(({ id }) => id === opened?.post.id) ?? opened?.post;
 
   const changeOpen = (next: boolean) => {
     setIsOpen(next);
@@ -45,22 +47,25 @@ export function PostsGallery({
       {shown.length > 0 ? (
         <PostsGrid
           posts={shown}
-          onOpen={(post, tile) => {
-            setOpened({ post, tile });
+          onOpen={(next, tile) => {
+            setOpened({ post: next, tile });
             changeOpen(true);
           }}
         />
       ) : (
         empty
       )}
-      {opened ? (
+      {opened && post ? (
         <PostDialog
-          // From the list, which has the likes and comments made since it was opened.
-          post={posts.find(({ id }) => id === opened.post.id) ?? opened.post}
+          post={post}
           now={now}
           viewerId={viewerId}
           open={isOpen}
-          onClose={() => changeOpen(false)}
+          onClose={() => {
+            // The list may lose the post now, while the dialog fades out.
+            setOpened({ ...opened, post });
+            changeOpen(false);
+          }}
           // The tile is gone when its post was taken out of the list in the dialog.
           returnFocus={() => (opened.tile.isConnected ? opened.tile : container.current)}
         />
