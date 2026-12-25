@@ -139,7 +139,7 @@ The feed, a profile's posts, saved posts, comments, followers and followed users
 
 In the browser the lists are infinite queries. `LoadMore` stands below a list and asks for the next page 600 px before its end comes into view. After a failure it waits for "Try again" and keeps the focus. Code that writes to a cached list goes through `lib/trpc/pages.ts`.
 
-A change cancels a page that is on its way, because React Query would add that page to the list as it was before the change. `LoadMore` then asks for it again by itself; for comments the button is back.
+A change cancels a page that is on its way, because React Query would add that page to the list as it was before the change. `LoadMore` and the button of the comments then ask for it again by themselves.
 
 ### Demo data (T-12.1)
 
