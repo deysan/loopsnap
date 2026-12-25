@@ -11,8 +11,6 @@ type State = {
 };
 type Action = { type: 'tick' | 'next' | 'previous'; count: number };
 
-const START: State = { index: 0, elapsed: 0 };
-
 function reducer(state: State, { type, count }: Action): State {
   const next =
     state.index + 1 < count
@@ -32,6 +30,8 @@ function reducer(state: State, { type, count }: Action): State {
 
 type SlideshowOptions = {
   count: number;
+  /** The slide to begin with; later changes do nothing. */
+  start?: number;
   /** Whether the time stands still on this slide, for example because it has not loaded yet. */
   isPaused: (index: number) => boolean;
   /** Called once, when the last slide has had its time or the user goes on from it. */
@@ -42,8 +42,8 @@ type SlideshowOptions = {
  * Goes through `count` slides by itself and ends after the last one. A pause keeps the time the
  * current slide has already had; moving by hand gives the new slide its full time.
  */
-export function useSlideshow({ count, isPaused, onEnd }: SlideshowOptions) {
-  const [{ index, elapsed }, dispatch] = useReducer(reducer, START);
+export function useSlideshow({ count, start = 0, isPaused, onEnd }: SlideshowOptions) {
+  const [{ index, elapsed }, dispatch] = useReducer(reducer, { index: start, elapsed: 0 });
   const isOver = elapsed >= SLIDE_MS;
   const isStopped = isOver || isPaused(index);
   const end = useEffectEvent(onEnd);

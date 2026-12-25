@@ -9,13 +9,12 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
 
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { UserLink } from '@/components/users/user-link';
 import type { UserSummary } from '@/lib/dashboard/types';
 import { cn } from '@/lib/utils';
@@ -25,83 +24,89 @@ import { useSlideshow } from './use-slideshow';
 const AVATAR_SIZE = 32;
 const CONTROL = 'bg-black/50 text-white hover:bg-black/70 hover:text-white dark:hover:bg-black/70';
 
-type StoryViewerProps = {
-  /** Whose stories they are. */
+/** A user with stories, as the viewer shows them. */
+export type Storyteller = {
   author: UserSummary;
+  /** Name of the viewer while it shows this user, for example "Grace's story". */
+  title: string;
   /** Oldest first, at least one. */
   stories: Story[];
-  /** Name of the viewer, for example "Grace's story". */
-  title: string;
-  /** Name of the button that opens it. */
-  openLabel: string;
-  /** What the button shows. */
-  children: ReactNode;
 };
 
-/** A button that opens one user's stories, and the dialog that plays them as a slideshow. */
-export function StoryViewer({ author, stories, title, openLabel, children }: StoryViewerProps) {
-  const slideshow = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const [openings, setOpenings] = useState(0);
+/** What the viewer plays. Fixed when it opens, so that a refetch does not move the reader. */
+export type Show = {
+  /** New at every opening. */
+  id: number;
+  /** In the order of the row. */
+  storytellers: Storyteller[];
+  /** The user whose stories come first; those before are reached with "Previous". */
+  startUserId: string;
+};
 
-  function onOpenChange(open: boolean) {
-    setIsOpen(open);
-    if (open) setOpenings((count) => count + 1);
-  }
+type StoryViewerProps = {
+  /** Stays while the dialog fades out; undefined before the first opening. */
+  show: Show | undefined;
+  isOpen: boolean;
+  onClose: () => void;
+  /** What gets the focus when the viewer has closed. */
+  finalFocus: () => HTMLElement | null;
+};
+
+/** The dialog that plays the stories of one user after another as a slideshow. */
+export function StoryViewer({ show, isOpen, onClose, finalFocus }: StoryViewerProps) {
+  const slideshow = useRef<HTMLDivElement>(null);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogTrigger
-        aria-label={openLabel}
-        className="block cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {children}
-      </DialogTrigger>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent
-        aria-label={title}
         showCloseButton={false}
         // Not the first button: Enter would close the viewer that Enter has just opened.
         initialFocus={slideshow}
+        finalFocus={finalFocus}
         className="h-[90dvh] grid-rows-1 bg-black p-0 text-white sm:max-w-md"
       >
         {/*
-          New at every opening, so it always starts with the first story. The key is for an opening
-          while the dialog still fades out: its content is mounted then, and its show may be over.
+          The key is for an opening while the dialog still fades out: its content is mounted then,
+          and its show may be over.
         */}
-        <Slideshow
-          key={openings}
-          ref={slideshow}
-          author={author}
-          stories={stories}
-          onEnd={() => setIsOpen(false)}
-        />
+        {show ? <Slideshow key={show.id} ref={slideshow} show={show} onEnd={onClose} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-type SlideshowProps = Pick<StoryViewerProps, 'author' | 'stories'> & {
+type SlideshowProps = {
   ref: Ref<HTMLDivElement>;
+  show: Show;
   /** Called when there is nothing left to show, or the user goes to the author's profile. */
   onEnd: () => void;
 };
 
-function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
-  // A refetch while the viewer is open must not move the user to another photo.
-  const [stories] = useState(latest);
+function Slideshow({ ref, show: { storytellers, startUserId }, onEnd }: SlideshowProps) {
+  // The stories of all users in one list, so that going on to the next user is just the next slide.
+  const slides = storytellers.flatMap((storyteller) =>
+    storyteller.stories.map((story, position) => ({ ...storyteller, story, position })),
+  );
   const { isHeld, onPointerDown } = useHold();
   // By the button, for those who cannot hold the photo (WCAG 2.2.2). Lasts until "Play".
   const [isPaused, setIsPaused] = useState(false);
   // The last photo that has loaded or failed.
   const [settled, setSettled] = useState<{ id: string; hasFailed: boolean }>();
   const { index, progress, next, previous } = useSlideshow({
-    count: stories.length,
+    count: slides.length,
+    start: slides.findIndex(({ author }) => author.id === startUserId),
     // The time of a story starts when its photo is there.
-    isPaused: (current) => isPaused || isHeld || settled?.id !== stories[current]?.id,
+    isPaused: (current) => isPaused || isHeld || settled?.id !== slides[current]?.story.id,
     onEnd,
   });
-  const story = stories[index];
-  if (!story) return null;
+  const slide = slides[index];
+  if (!slide) return null;
+  const { author, title, stories, story, position } = slide;
 
   function onKeyDown({ key, altKey, ctrlKey, metaKey, shiftKey }: KeyboardEvent) {
     // With a modifier the arrows belong to the browser, for example to go back a page.
@@ -118,13 +123,14 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
       // The padding is here, not on the dialog, so that a click on the edge keeps the focus inside.
       className="flex min-h-0 min-w-0 flex-col gap-3 p-3 outline-none"
     >
+      <DialogTitle className="sr-only">{title}</DialogTitle>
       <div className="flex gap-1">
-        {stories.map(({ id }, position) => (
+        {stories.map(({ id }, bar) => (
           <ProgressBar
             key={id}
-            label={`Story ${position + 1} of ${stories.length}`}
-            isCurrent={position === index}
-            value={position === index ? progress : position < index ? 100 : 0}
+            label={`Story ${bar + 1} of ${stories.length}`}
+            isCurrent={bar === position}
+            value={bar === position ? progress : bar < position ? 100 : 0}
           />
         ))}
       </div>
@@ -137,6 +143,8 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
             className="flex w-fit max-w-full items-center gap-3 font-semibold"
           >
             <UserAvatar
+              // Otherwise the last user's picture stays next to the new name until the new one loads.
+              key={author.id}
               user={author}
               size={AVATAR_SIZE}
               eager
@@ -148,12 +156,13 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
         <Button
           variant="ghost"
           size="icon"
-          // The name is the state, so there is no `aria-pressed` on top.
+          // The name is the state, so there is no `aria-pressed` on top. A hold changes only the icon:
+          // it is not a pause by the button.
           aria-label={isPaused ? 'Play' : 'Pause'}
           onClick={() => setIsPaused(!isPaused)}
           className={CONTROL}
         >
-          {isPaused ? (
+          {isPaused || isHeld ? (
             <Play aria-hidden className="size-5" />
           ) : (
             <Pause aria-hidden className="size-5" />
@@ -184,7 +193,7 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
             <Image
               key={story.id}
               src={story.image}
-              alt={`Story ${index + 1} of ${stories.length} by ${author.name}`}
+              alt={`Story ${position + 1} of ${stories.length} by ${author.name}`}
               fill
               loading="eager"
               sizes="(min-width: 640px) 424px, 100vw"

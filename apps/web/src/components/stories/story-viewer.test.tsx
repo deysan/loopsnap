@@ -1,4 +1,5 @@
-import type { StoryGroup } from '@repo/trpc/schemas';
+import type { Story, StoryGroup } from '@repo/trpc/schemas';
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,9 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoriesBar } from '@/components/dashboard/stories-bar';
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { makeStory, makeStoryGroup } from '@/test/stories';
-import { addressOf, trpcData } from '@/test/trpc';
+import { addressOf, callsTo, trpcData } from '@/test/trpc';
 
-import { StoryViewer } from './story-viewer';
 import { SLIDE_MS, TICK_MS } from './use-slideshow';
 
 const ada = {
@@ -35,6 +35,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  focusManager.setFocused(undefined);
   fetchMock.mockReset();
 });
 
@@ -88,6 +90,70 @@ async function expectClosed() {
 
 const expectStory = (position: number) =>
   expect(addressOfImage(photo())).toContain(grace.stories[position]?.image);
+
+/**
+ * The user comes back to the tab when what the page has read is old, so it reads the stories again.
+ * The answer waits until the test gives it.
+ */
+async function comeBackLater() {
+  let respond: (response: Response) => void = () => {};
+  const before = callsTo(fetchMock, 'stories.getStories').length;
+  fetchMock.mockImplementation((input) =>
+    addressOf(input).includes('/api/me')
+      ? Promise.resolve(Response.json(ada))
+      : new Promise((resolve) => (respond = resolve)),
+  );
+  const later = Date.now() + 10 * 60 * 1000;
+  vi.spyOn(Date, 'now').mockReturnValue(later);
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await vi.waitFor(() => expect(callsTo(fetchMock, 'stories.getStories')).toHaveLength(before + 1));
+  return async (groups: StoryGroup[]) => {
+    respond(trpcData(groups));
+    // The row behind the viewer shows the answer.
+    const names = groups.map(({ username }) => username);
+    await vi.waitFor(() =>
+      expect(
+        screen.getAllByRole('listitem', { hidden: true }).map(({ textContent }) => textContent),
+      ).toEqual(['Your story', ...names]),
+    );
+  };
+}
+
+/** The viewer shows this story, and everything around the photo belongs to the same user. */
+function expectStoryOf(group: StoryGroup, position: number) {
+  const { username, stories } = group;
+  const viewer = screen.getByRole('dialog', {
+    name: group === own ? 'Your story' : `${username}'s story`,
+  });
+  expect(addressOfImage(photo())).toContain((stories[position] as Story).image);
+  expect(photo()).toHaveAccessibleName(`Story ${position + 1} of ${stories.length} by ${username}`);
+  expect(within(viewer).getAllByRole('link')).toHaveLength(1);
+  expect(within(viewer).getByRole('link')).toHaveAccessibleName(username);
+  expect(within(viewer).getByRole('link')).toHaveAttribute(
+    'href',
+    `/users/${encodeURIComponent(group.userId)}`,
+  );
+  expect(
+    within(viewer).getByRole('img', { name: `${username}'s profile picture` }),
+  ).toBeInTheDocument();
+  expect(bars()).toEqual(stories.map((_, bar) => (bar < position ? 100 : 0)));
+}
+
+/** Opens an entry of the row with the keyboard. */
+async function openEntry(groups: StoryGroup[], name: string) {
+  const user = await renderRow(groups);
+  openButton(name).focus();
+  await user.keyboard('{Enter}');
+  const viewer = await screen.findByRole('dialog');
+  await vi.waitFor(() => expect(viewer).toContainElement(document.activeElement as HTMLElement));
+  return { user, viewer };
+}
+
+const playIcon = () =>
+  screen.getByRole('button', { name: /^(Pause|Play)$/ }).querySelector('.lucide-play');
 
 describe('StoryViewer', () => {
   it('opens the stories of the user whose picture was clicked', async () => {
@@ -296,22 +362,10 @@ describe('StoryViewer', () => {
   });
 
   it('keeps the stories it was opened with when the list changes', async () => {
-    const viewer = (stories: StoryGroup['stories']) => (
-      <StoryViewer
-        author={{ id: grace.userId, name: grace.username, image: null }}
-        stories={stories}
-        title="Grace's story"
-        openLabel="Open"
-      >
-        Grace
-      </StoryViewer>
-    );
-    const user = userEvent.setup();
-    const { rerender } = render(viewer(grace.stories));
-    await user.click(openButton('Open'));
-    await screen.findByRole('dialog');
+    await openGrace();
     // The first story has expired.
-    rerender(viewer(grace.stories.slice(1)));
+    const answer = await comeBackLater();
+    await answer([{ ...grace, stories: grace.stories.slice(1) }]);
     expectStory(0);
     expect(bars()).toHaveLength(3);
   });
@@ -382,5 +436,158 @@ describe('StoryViewer', () => {
     pass(SLIDE_MS);
     expectStory(1);
     expect(screen.queryByText('This photo could not be loaded.')).toBeNull();
+  });
+});
+
+describe('StoryViewer, from one user to the next', () => {
+  const maya = makeStoryGroup('Maya Chen', { stories: [makeStory(), makeStory()] });
+
+  it('goes on along the row with "Next", from "Your story" to the last user, then closes', async () => {
+    // The server's order; the row has "Your story" first.
+    const { user } = await openEntry([maya, own, leo], 'View your story');
+    const next = openButton('Next story');
+    expectStoryOf(own, 0);
+    await user.click(next);
+    expectStoryOf(maya, 0);
+    await user.click(next);
+    expectStoryOf(maya, 1);
+    await user.click(next);
+    expectStoryOf(leo, 0);
+    expect(next).toHaveFocus();
+    await user.click(next);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The entry the user opened, not the one of the last user.
+    await vi.waitFor(() => expect(openButton('View your story')).toHaveFocus());
+  });
+
+  it('does not keep the picture of the last user while the next one loads', async () => {
+    const { user } = await openEntry([leo, maya], "View Leo Novak's story");
+    const link = within(screen.getByRole('dialog')).getByRole('link');
+    const picture = within(link).getByRole('img');
+    link.focus();
+    await user.keyboard('{ArrowRight}');
+    // A browser paints the old photo of an image until its new one is there.
+    expect(within(link).getByRole('img')).not.toBe(picture);
+    expect(link).toHaveFocus();
+  });
+
+  it('does not go round to the first user after the last one', async () => {
+    const { user } = await openEntry([maya, leo], "View Leo Novak's story");
+    expectStoryOf(leo, 0);
+    await user.keyboard('{ArrowRight}');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('goes back to the last story of the previous user, up to the first story of the row', async () => {
+    const { user } = await openEntry([maya, leo, own], "View Leo Novak's story");
+    const previous = openButton('Previous story');
+    expect(previous).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(previous);
+    expectStoryOf(maya, 1);
+    await user.keyboard('{ArrowLeft}');
+    expectStoryOf(maya, 0);
+    expect(previous).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(previous);
+    expectStoryOf(own, 0);
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{ArrowLeft}');
+    expectStoryOf(own, 0);
+    await user.keyboard('{ArrowRight}');
+    expectStoryOf(maya, 0);
+  });
+
+  it('plays the stories of all users by itself, then closes', async () => {
+    await openEntry([leo, maya], "View Leo Novak's story");
+    await loadPhoto();
+    pass(SLIDE_MS);
+    expectStoryOf(maya, 0);
+    // The next photo has to load too before its time starts.
+    pass(SLIDE_MS);
+    expectStoryOf(maya, 0);
+    await loadPhoto();
+    pass(SLIDE_MS);
+    expectStoryOf(maya, 1);
+    await loadPhoto();
+    pass(SLIDE_MS);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('stays paused by the button for the next user', async () => {
+    const { user } = await openEntry([leo, maya], "View Leo Novak's story");
+    await user.click(openButton('Pause'));
+    await user.click(openButton('Next story'));
+    await loadPhoto();
+    pass(SLIDE_MS * 2);
+    expectStoryOf(maya, 0);
+
+    await user.click(openButton('Play'));
+    pass(SLIDE_MS);
+    expectStoryOf(maya, 1);
+  });
+
+  it('keeps the order it was opened with when a refetch changes the row', async () => {
+    const { user } = await openEntry([leo, maya, grace], "View Leo Novak's story");
+    const answer = await comeBackLater();
+    await answer([grace, maya, leo]);
+
+    expectStoryOf(leo, 0);
+    expect(openButton('Previous story')).toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{ArrowRight}');
+    expectStoryOf(maya, 0);
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expectStoryOf(grace, 0);
+  });
+
+  it('stays open when a refetch removes the user who was opened, and keeps the focus', async () => {
+    const { user } = await openEntry([leo, maya], "View Leo Novak's story");
+    await user.keyboard('{ArrowRight}');
+    const answer = await comeBackLater();
+    await answer([maya]);
+
+    expectStoryOf(maya, 0);
+    await user.keyboard('{ArrowRight}');
+    expectStoryOf(maya, 1);
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('list', { name: 'Stories' })).toHaveFocus());
+  });
+
+  it('leads to the profile of the user on screen, and closes', async () => {
+    const { user } = await openEntry([leo, maya], "View Leo Novak's story");
+    const link = () => within(screen.getByRole('dialog')).getByRole('link');
+    expect(link()).toHaveAttribute('href', '/users/Leo%20Novak');
+    await user.keyboard('{ArrowRight}');
+    expect(link()).toHaveAccessibleName('Maya Chen');
+    expect(link()).toHaveAttribute('href', '/users/Maya%20Chen');
+    await user.click(link());
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('The icon of the pause button', () => {
+  it.each([
+    ['the mouse button', 'MouseLeft'],
+    ['a finger', 'TouchA'],
+  ])('is Play while %s holds the photo, but the name stays "Pause"', async (_name, key) => {
+    const { user } = await openGrace();
+    expect(playIcon()).toBeNull();
+
+    await user.pointer({ keys: `[${key}>]`, target: photoArea() });
+    expect(playIcon()).not.toBeNull();
+    expect(openButton('Pause')).not.toHaveAttribute('aria-pressed');
+
+    await user.pointer({ keys: `[/${key}]`, target: photoArea() });
+    expect(playIcon()).toBeNull();
+    expect(openButton('Pause')).toBeInTheDocument();
+  });
+
+  it('stays Play through a hold when the button has paused the story', async () => {
+    const { user } = await openGrace();
+    await user.click(openButton('Pause'));
+    await user.pointer({ keys: '[TouchA>]', target: photoArea() });
+    expect(playIcon()).not.toBeNull();
+    await user.pointer({ keys: '[/TouchA]', target: photoArea() });
+    expect(playIcon()).not.toBeNull();
+    expect(openButton('Play')).toBeInTheDocument();
   });
 });

@@ -45,6 +45,17 @@ describe('useSlideshow', () => {
     expect(onEnd).toHaveBeenCalledOnce();
   });
 
+  it('starts at the given slide, with the ones before it within reach', () => {
+    const { result } = renderHook(() =>
+      useSlideshow({ count: 3, start: 2, isPaused: () => false, onEnd }),
+    );
+    expect(result.current).toMatchObject({ index: 2, progress: 0 });
+    act(() => result.current.previous());
+    expect(result.current.index).toBe(1);
+    pass(SLIDE_MS * 2);
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
   it('ends after a single slide', () => {
     start(1);
     pass(SLIDE_MS);
