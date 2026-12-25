@@ -1,6 +1,6 @@
 # Epic 12 report — Home page, saved posts and long lists
 
-The home page now belongs to its reader: the feed and the stories come from the users they follow. Posts can be saved and found again in a private tab. Every long list loads in parts. One command fills a local database with demo data.
+The home page now belongs to its reader: the feed and the stories come from the users they follow. Posts can be saved and found again in a private tab. Every long list loads in parts. The story viewer goes on from one user to the next. One command fills a local database with demo data.
 
 ## What shipped
 | Ticket | PR | Summary |
@@ -9,12 +9,15 @@ The home page now belongs to its reader: the feed and the stories come from the 
 | T-12.1 | [#100](https://github.com/deysan/loopsnap/pull/100) | Feed and stories of followed users, suggestions, `pnpm db:seed` with a guard against production |
 | T-12.2 | [#101](https://github.com/deysan/loopsnap/pull/101) | Saved posts, private to their user |
 | T-12.3 | [#102](https://github.com/deysan/loopsnap/pull/102) | Six lists in pages, by a cursor of time and id |
+| T-12.4 acceptance | [#108](https://github.com/deysan/loopsnap/pull/108) | 7 more scenarios, A12.29–A12.35 |
+| T-12.4 | [#109](https://github.com/deysan/loopsnap/pull/109) | The story viewer goes on to the next user of the row. Added after the first version of this report, by a product decision of the human |
 
 ## Demo
-All screenshots show the seeded data.
+The screenshots show the seeded data unless noted.
 - Home page: `docs/tickets/assets/T-12.1-desktop.png`, `T-12.1-mobile-dark.png`; a paused story: `T-12.1-paused.png`.
 - Saved posts: `docs/tickets/assets/T-12.2-tab.png`, `T-12.2-dialog.png`.
 - Long lists: `docs/tickets/assets/T-12.3-comments.png`; a failed page with "Try again": `T-12.3-error.png`.
+- Story viewer on the second user of the row (test accounts, not the seeded data): `docs/tickets/assets/T-12.4-desktop.png`; while a finger holds the photo: `T-12.4-mobile-dark.png`.
 
 To see it locally:
 1. `pnpm --filter backend db:migrate` (new migrations `0008_saved_posts`, `0009_follow_list_indexes`).
@@ -28,11 +31,12 @@ To see it locally:
 - The feed, the stories and the suggestions follow a follow without a reload.
 - The database refuses a second save of the same post. A failed save goes back with a message.
 - Lists come in parts; the course loads them whole. Comments start with the newest, with "View earlier comments" above them ([ADR 0009](../adr/0009-cursor-pagination.md)).
+- The story viewer goes on to the next user and closes after the last one; in the course it shows one user.
 - Demo data comes from a script that gives the same result at every run.
 
 ## Quality
-- Tests at the end of the epic: backend 485 (unit and integration), web 482, shared contract 143, scripts 312. End to end: 181, all passing in the last full run.
-- CI status: green on every PR of the epic before its merge, but **red on `main` after [#100](https://github.com/deysan/loopsnap/pull/100) and [#101](https://github.com/deysan/loopsnap/pull/101)**, and green after #102 and #103. Both times the test "lets every demo user sign in…" in `seed.int.test.ts` ran into its limit of 5 s; in CI it took 4.1–4.9 s even when it passed. The agent had looked only at the runs of the PRs; the human found it. It is now one test for each user.
+- Tests at the end of the epic: backend 494 (unit and integration), web 495, shared contract 143, scripts 312. End to end: 188, all passing in the last full run.
+- CI status: green on every PR of the epic before its merge, but **red on `main` after [#100](https://github.com/deysan/loopsnap/pull/100) and [#101](https://github.com/deysan/loopsnap/pull/101)**, and green after #102, #103 and #109 (T-12.4). Both times the test "lets every demo user sign in…" in `seed.int.test.ts` ran into its limit of 5 s; in CI it took 4.1–4.9 s even when it passed. The agent had looked only at the runs of the PRs; the human found it. It is now one test for each user.
 - Speed with 200,000 posts: first page of the feed 19 ms, a profile's posts 1.4 ms, comments and follow lists about 1 ms. To reach row 150,000, a cursor takes 0.04 ms and an offset 14.7 ms.
 - Known limits:
   - A9.17 and A7.15 can fail now and then: they scan a dialog while it still fades in. CI has one retry.
@@ -44,9 +48,9 @@ To see it locally:
 $0. No cloud or AI calls; no new recurring cost.
 
 ## Agent process
-- Tickets (by lane): 3 full.
-- Acceptance scenarios: 28 total, 28 passing: 27 automated and A12.10 by hand. None changed after approval, and none was BLOCKED.
-- Review rounds: 6 in total, two for each ticket; findings 0 blocker / 3 major / 8 minor / 7 nit. No ticket was high-risk, so there were no second reviews.
+- Tickets (by lane): 3 full, 1 light.
+- Acceptance scenarios: 35 total, 35 passing: 34 automated and A12.10 by hand. None changed after approval, and none was BLOCKED.
+- Review rounds: 7 in total, two for each full ticket and one for T-12.4; findings 0 blocker / 3 major / 10 minor / 8 nit. No ticket was high-risk, so there were no second reviews.
 - Rescue interventions: 1, after this report: the human found that CI on `main` was red (see Quality).
 - Learning interventions: 0.
 
@@ -65,6 +69,7 @@ $0. No cloud or AI calls; no new recurring cost.
 - `docs/learning/T-12.1-followed-feed.md`
 - `docs/learning/T-12.2-saved-posts.md`
 - `docs/learning/T-12.3-pagination.md`
+- `docs/learning/T-12.4-story-viewer-next-user.md`
 
 ## Decision needed
 1. The retro proposes an edit to `plan-ticket` and one to `write-acceptance`. Both change `.claude/`, so they need your approval. Say yes, and they become one `chore(factory)` PR.
