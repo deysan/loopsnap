@@ -1,9 +1,17 @@
 // Code inside page.evaluate() runs in the browser, so this file needs the DOM types.
 /// <reference lib="dom" />
 
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  request as requests,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 import { freshEmail, registerUser } from '../support/auth.ts';
+import { WEB_URL } from '../support/urls.ts';
 import { ensurePosts } from './helpers/posts.ts';
 import { ensureStories } from './helpers/stories.ts';
 
@@ -25,6 +33,19 @@ async function openDashboard(page: Page): Promise<void> {
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('main')).toBeVisible();
 }
+
+/** Two more users, so that there is always somebody to suggest. */
+async function registerOthers(): Promise<void> {
+  for (let added = 0; added < 2; added += 1) {
+    const user = await requests.newContext({ baseURL: WEB_URL });
+    await registerUser(user);
+    await user.dispose();
+  }
+}
+
+/** The "Follow" buttons of the suggestions. The name may go on, like "Follow Grace". */
+const followButtons = (page: Page): Locator =>
+  sideColumn(page).getByRole('button', { name: /^follow\b/i });
 
 const sideColumn = (page: Page): Locator => page.getByRole('complementary');
 const stories = (page: Page): Locator => page.getByRole('list', { name: 'Stories' });
@@ -246,6 +267,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.8 the stories row shows users stories @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 1);
     await ensureStories(page, 6);
 
     const list = stories(page);
@@ -366,15 +388,15 @@ test.describe('Epic 5 dashboard', () => {
   });
 
   test('A5.13 the side column suggests users to follow @T-5.3', async ({ page }) => {
+    await registerOthers();
     await signIn(page);
     await openDashboard(page);
 
     const side = sideColumn(page);
     const heading = side.getByText('Suggestions for you');
     await expect(heading).toBeVisible();
-    const follow = side.getByRole('button', { name: 'Follow', exact: true });
-    expect(await follow.count()).toBeGreaterThanOrEqual(2);
-    await expect(side.getByText(/followed by/i).first()).toBeVisible();
+    const follow = followButtons(page);
+    await expect.poll(() => follow.count()).toBeGreaterThanOrEqual(2);
 
     // Under the profile card: the user's own name comes before the heading.
     const own = await box(side.getByText(NAME, { exact: true }));
@@ -388,6 +410,7 @@ test.describe('Epic 5 dashboard', () => {
 
   test('A5.14 on a small screen the side column moves under the feed @T-5.3', async ({ page }) => {
     await page.setViewportSize(MOBILE);
+    await registerOthers();
     await signIn(page);
     await openDashboard(page);
     await ensurePosts(page, 1);
@@ -401,9 +424,7 @@ test.describe('Epic 5 dashboard', () => {
     await expectNoSidewaysScroll(page);
 
     await expect(posts(page).first().getByRole('button', { name: 'Like' })).toBeVisible();
-    await expect(
-      sideColumn(page).getByRole('button', { name: 'Follow', exact: true }).first(),
-    ).toBeVisible();
+    await expect(followButtons(page).first()).toBeVisible();
     await expect(sideColumn(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
 
     await chooseTheme(page, 'Dark');

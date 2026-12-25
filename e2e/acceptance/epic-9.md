@@ -14,6 +14,8 @@ The comments section: the "Comment" button of a post opens and closes it, and as
 
 The comment count: the line from A5.11, "View all N comments". For one comment it may say "View 1 comment" or "View all 1 comments". A post without comments has no such line.
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the feed shows the posts of only followed users and the user themselves. In A9.10 and A9.15 the other user follows the author of the post first. What they expect does not change.
+
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order.
 
 ---

@@ -8,6 +8,8 @@ Wording: as in Epics 5 and 6, the user acts in a browser on the web app at `http
 
 Default picture: a user without a profile picture is shown with a default picture that has a text alternative.
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the feed shows the posts of only followed users and the user themselves. In A7.3, A7.4, A7.10 and A7.16 the user who looks for a post of somebody else follows that user first. What they expect does not change.
+
 Test data: each scenario uses its own fresh accounts and unique captions, so scenarios do not depend on each other, on order, or on posts that other tests create in the same database.
 
 ---

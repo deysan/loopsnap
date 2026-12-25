@@ -10,6 +10,8 @@ Amendment (Epic 6 acceptance PR): A5.2, A5.10, A5.14 and A5.15 need posts in the
 
 Amendment (Epic 10 acceptance PR): A5.8 and A5.9 need at least 6 entries in the stories row. Once T-10.2 shows real stories, their tests first let new users add stories when the row has too few; while the row is placeholder data nothing is created. What the two scenarios expect does not change; "Your story" counts as an entry.
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the stories row and the feed show only followed users and the user themselves, and the suggestions are real users. In A5.8 and A5.9 the user follows the new users who add stories, and A5.8 creates a post when the feed is empty. A5.13 and A5.14 sign up two other users first, who can be suggested; the button may be named "Follow Grace". A5.13 no longer asks for "Followed by …" (see there).
+
 Test data: each scenario that signs in uses its own fresh account (name `Ada Lovelace`, a fresh email such as `ada+<random>@example.com`), created through sign-up.
 
 ---
@@ -123,7 +125,7 @@ Tickets: T-5.3
 - Given a signed-in user on `/`
 - Then the side column shows "Suggestions for you" with at least 2 suggested users under the profile card
 - And each suggestion shows a round picture, the user's name and a "Follow" button
-- And at least one suggestion also says who follows them ("Followed by …")
+- (Amended by the Epic 12 acceptance PR: at least one suggestion also had to say "Followed by …". From T-12.1 the bio of the user takes its place, as in lesson 080.)
 
 ### A5.14 On a small screen the side column moves under the feed
 Tickets: T-5.3

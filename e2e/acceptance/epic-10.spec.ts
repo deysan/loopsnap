@@ -9,6 +9,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../support/urls.ts';
+import { follow } from './helpers/api.ts';
 import {
   authorPicture,
   cardPicture,
@@ -102,13 +103,15 @@ async function userId(page: Page): Promise<string> {
 /** The photos of this page's user's own stories. */
 const ownStories = async (page: Page) => storyImages(page.request, await userId(page));
 
-/** Grace adds stories, and this page's user, Alan, opens the dashboard. */
+/** Grace adds stories, and this page's user, Alan, who follows her, opens the dashboard. */
 async function dashboardWithStoriesOfGrace(page: Page, browser: Browser, count: number) {
   const grace = await anotherUser(browser, `Grace ${uniqueTag()}`);
   const images: string[] = [];
   for (let added = 0; added < count; added += 1) images.push(await newStory(grace.page));
+  const graceId = await userId(grace.page);
   await grace.context.close();
   await signUpAs(page, `Alan ${uniqueTag()}`);
+  await follow(page, graceId);
   await openDashboard(page);
   return { images, open: openEntryButton(page, grace.name) };
 }
@@ -193,6 +196,7 @@ test.describe('Epic 10 stories API', () => {
     const grace = await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
     const id = await userId(page);
+    await follow(alan.page, id);
     expect(await storyImages(page.request, id)).toEqual([]);
 
     const image = await newStory(page);
@@ -212,6 +216,8 @@ test.describe('Epic 10 stories API', () => {
     await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
     const [graceId, alanId] = [await userId(page), await userId(alan.page)];
+    await follow(page, alanId);
+    await follow(alan.page, graceId);
 
     const order = async (reader: Page) =>
       (await readStoryGroups(reader.request))
@@ -279,6 +285,8 @@ test.describe('Epic 10 stories row and upload', () => {
     await newStory(page);
     await newStory(page);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
+    await follow(alan.page, await userId(page));
+    await follow(page, await userId(alan.page));
 
     await openDashboard(alan.page);
     await expect(addStoryButton(alan.page)).toBeVisible();
@@ -347,6 +355,8 @@ test.describe('Epic 10 stories row and upload', () => {
     const grace = await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
     const bob = await anotherUser(browser, `Bob ${uniqueTag()}`);
+    await follow(bob.page, await userId(page));
+    await follow(bob.page, await userId(alan.page));
     const expectOrder = async (names: string[]) => {
       await expect(yourStory(bob.page)).toContainText(/your story/i);
       for (const name of names) await expect(entryOf(bob.page, name)).toHaveCount(1);
@@ -466,6 +476,7 @@ test.describe('Epic 10 stories row and upload', () => {
     await shareStoryButton(dialog).click();
     await expect(page).toHaveURL(/\/login\b/, { timeout: 15_000 });
     const alan = await anotherUser(browser);
+    await follow(alan.page, id);
     expect(await storyImages(alan.page.request, id)).toEqual([]);
     await alan.context.close();
   });
@@ -566,6 +577,8 @@ test.describe('Epic 10 story viewer', () => {
     const byAlan = await newStory(page);
     const bob = await anotherUser(browser, `Bob ${uniqueTag()}`);
     const byBob = await newStory(bob.page);
+    await follow(page, await userId(grace.page));
+    await follow(page, await userId(bob.page));
 
     await openDashboard(page);
     // Each photo is held during the checks, so that the slideshow cannot end before they are done.

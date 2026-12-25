@@ -8,6 +8,8 @@ Wording: as in Epics 5–7, the user acts in a browser on the web app at `http:/
 
 Liked and not liked: the button of a post that the user does not like is named "Like". On a post they like, assistive technology hears the difference: the button is announced as pressed, or its name is "Unlike". Sighted users see it too (the course fills the heart with red).
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the feed shows the posts of only followed users and the user themselves. In A8.3, A8.6, A8.12 and A8.13 the other user follows the author of the post first. What they expect does not change.
+
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order.
 
 ---

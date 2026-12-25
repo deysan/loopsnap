@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../../support/urls.ts';
+import { listIn } from './api.ts';
 import { readPost } from './likes.ts';
 import { photo, uniqueTag } from './posts.ts';
 import { uploadFile } from './stories.ts';
@@ -15,6 +16,8 @@ import { uploadFile } from './stories.ts';
 // sees them in the users API (Epic 11). Locators use only roles, labels and text.
 
 // --- The users API --------------------------------------------------------------------------
+
+export { follow, sendUsers, userId } from './api.ts';
 
 export interface ApiProfile {
   id: string;
@@ -28,16 +31,7 @@ export interface ApiProfile {
   isFollowing: boolean;
 }
 
-type Change = 'follow' | 'unfollow' | 'updateProfile';
 type Query = 'getFollowers' | 'getFollowing' | 'getUserProfile';
-
-/** Sends a change to the users API. `data` is the raw request body, so it can be wrong. */
-export const sendUsers = (
-  request: APIRequestContext,
-  procedure: Change,
-  data: Record<string, unknown>,
-): Promise<APIResponse> =>
-  request.post(`/api/trpc/users.${procedure}`, { data, headers: { Origin: WEB_URL } });
 
 export const requestUsers = (
   request: APIRequestContext,
@@ -67,23 +61,10 @@ export async function readList(
   userId: string,
 ): Promise<Record<string, string>> {
   const data = await readUsers(request, procedure, userId);
-  expect(Array.isArray(data), 'the answer is a list of users').toBe(true);
-  const users = data as { id: string; name: string }[];
+  const users = listIn(data, 'users') as { id: string; name: string }[];
   const byId = Object.fromEntries(users.map(({ id, name }) => [id, name]));
   expect(Object.keys(byId), 'nobody is in the list twice').toHaveLength(users.length);
   return byId;
-}
-
-/** This page's user follows another one, through the API. */
-export async function follow(page: Page, userId: string): Promise<void> {
-  expect((await sendUsers(page.request, 'follow', { userId })).status()).toBe(200);
-}
-
-export async function userId(page: Page): Promise<string> {
-  const response = await page.request.get('/api/auth/get-session');
-  const session = (await response.json()) as { user: { id: string } };
-  expect(session.user.id).toBeTruthy();
-  return session.user.id;
 }
 
 /** Ends the session of this page's user behind the back of the open page. */

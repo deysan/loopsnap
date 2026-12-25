@@ -13,6 +13,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../support/urls.ts';
+import { follow, userId } from './helpers/api.ts';
 import {
   expectLikes,
   expectShown,
@@ -129,6 +130,7 @@ test.describe('Epic 8 likes API', () => {
   test('A8.3 likes are counted per user @T-8.1', async ({ page, browser }) => {
     await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
+    await follow(alan.page, await userId(page));
     const first = await newPost(page);
     const second = await newPost(page);
     const { id } = await readPost(page.request, first);
@@ -179,6 +181,7 @@ test.describe('Epic 8 likes API', () => {
   test('A8.6 a user cannot like in the name of someone else @T-8.1', async ({ page, browser }) => {
     await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
+    await follow(alan.page, await userId(page));
     const caption = await newPost(page);
     const { id } = await readPost(page.request, caption);
     const session = (await (await alan.page.request.get('/api/auth/get-session')).json()) as {
@@ -337,6 +340,7 @@ test.describe('Epic 8 likes in the feed', () => {
     await expect.poll(async () => (await readPost(page.request, caption)).likes).toBe(1);
 
     const alan = await anotherUser(browser);
+    await follow(alan.page, await userId(page));
     await openDashboard(alan.page);
     const seen = postWithCaption(alan.page, caption);
     await expectShown(seen, { likes: 1, isLiked: false });
@@ -359,6 +363,7 @@ test.describe('Epic 8 likes in the feed', () => {
     browser,
   }) => {
     const { caption, post } = await signedInWithPost(page);
+    const author = await userId(page);
     const signOut = await page.request.post('/api/auth/sign-out', {
       data: {},
       headers: { Origin: WEB_URL },
@@ -369,6 +374,7 @@ test.describe('Epic 8 likes in the feed', () => {
     await expect(page).toHaveURL(/\/login\b/, { timeout: 15_000 });
 
     const alan = await anotherUser(browser);
+    await follow(alan.page, author);
     await openDashboard(alan.page);
     await expectShown(postWithCaption(alan.page, caption), NONE);
     await alan.context.close();

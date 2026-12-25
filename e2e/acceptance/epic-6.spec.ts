@@ -5,6 +5,7 @@ import { expect, test, type APIResponse, type Locator, type Page } from '@playwr
 
 import { SESSION_COOKIE } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
+import { follow, userId } from './helpers/api.ts';
 import {
   EXIF_HEADER,
   TINY_GIF,
@@ -343,7 +344,7 @@ test.describe('Epic 6 creating posts', () => {
     await expect(dialog.getByLabel('Caption')).toHaveValue('');
   });
 
-  test('A6.13 posts are saved and every user sees them newest first @T-6.6', async ({
+  test('A6.13 posts are saved and followers see them newest first @T-6.6', async ({
     page,
     browser,
   }) => {
@@ -356,6 +357,8 @@ test.describe('Epic 6 creating posts', () => {
     await signedInOnDashboard(pageB);
     const captionB = `From B ${uniqueTag()}`;
     await createPost(pageB, { caption: captionB });
+    await follow(page, await userId(pageB));
+    await follow(pageB, await userId(page));
 
     for (const viewer of [page, pageB]) {
       await viewer.reload();
@@ -533,7 +536,9 @@ test.describe('Epic 6 authorship', () => {
 
     const other = await browser.newContext({ viewport: DESKTOP });
     const otherPage = await other.newPage();
-    await signedInOnDashboard(otherPage);
+    await signUpAs(otherPage);
+    await follow(otherPage, await userId(page));
+    await openDashboard(otherPage);
     await expect(postWithCaption(otherPage, caption)).toBeVisible();
     await expectAuthor(otherPage);
     await other.close();

@@ -15,6 +15,8 @@ The stories row: the list named "Stories" from Epic 5. Its first entry is "Your 
 
 The viewer: a dialog whose name contains "story" or "stories" (for example "Grace's story"). It has the user's picture and name, the photo, one progress bar per story, and the buttons "Next", "Previous" and "Close" (they may say more, like "Next story"). It stands in the middle of a 1280 × 800 window and leaves the corners of the window free. A progress bar is announced as one, with a value: full for the stories before the current one, empty for those after it.
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the stories are only those of followed users and the user themselves. In A10.2, A10.3, A10.7, A10.9, A10.12 and A10.15–A10.20 the users who look for stories of somebody else follow that user first (in A10.3 and A10.7 both follow each other). What they expect does not change.
+
 Test data: each scenario uses its own fresh accounts and photos, so scenarios do not depend on each other, on order, or on stories that other tests add to the same database.
 
 Scenario A10.6 is a developer check with no Playwright test: a browser cannot make 24 hours pass on the server. Every other scenario has a test in `epic-10.spec.ts`.

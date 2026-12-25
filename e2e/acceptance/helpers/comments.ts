@@ -10,6 +10,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../../support/urls.ts';
+import { listIn } from './api.ts';
 
 // Helpers for comments, as a user sees them under a post and as a developer sees them in the
 // comments API (Epic 9). Locators use only roles, labels and text.
@@ -51,9 +52,7 @@ export async function readComments(
   const response = await requestComments(request, { postId });
   expect(response.status()).toBe(200);
   const body = (await response.json()) as { result: { data: unknown } };
-  const { data } = body.result;
-  expect(Array.isArray(data), 'the answer is a list of comments').toBe(true);
-  return data as ApiComment[];
+  return listIn(body.result.data, 'comments') as ApiComment[];
 }
 
 export async function commentTexts(request: APIRequestContext, postId: string): Promise<string[]> {
