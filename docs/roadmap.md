@@ -450,7 +450,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.1 Test pyramid
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
-- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 and A7.15 scan a dialog with axe while it still fades in (100 ms), so they can fail on the contrast of half-faded colours. They should wait until the animation is over; look for other scenarios that scan a dialog.
+- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A6.20, A10.13, A10.20, A11.22, A11.29 and A11.34 scan a dialog with axe while it may still fade in (100 ms), so they can fail on the contrast of half-faded colours. They should wait with `expectAnimationsOver`, as A9.17 and A7.15 do since [#105](https://github.com/deysan/loopsnap/pull/105).
 - **Follow-up of T-12.3**: on a phone the round "Create post" button can cover the "Post" button of a comment, depending on the scroll position.
 
 ### T-15.2 Security pass
