@@ -223,6 +223,39 @@ describe('StoryViewer', () => {
     expectStory(0);
   });
 
+  it('waits after "Pause" until "Play", with the keyboard, and keeps the focus on the button', async () => {
+    const { user } = await openGrace();
+    await loadPhoto();
+    pass(2_000);
+    const button = openButton('Pause');
+    button.focus();
+    await user.keyboard('{Enter}');
+
+    expect(button).toHaveAccessibleName('Play');
+    pass(SLIDE_MS * 2);
+    expectStory(0);
+    expect(bars()).toEqual([40, 0, 0]);
+
+    await user.keyboard(' ');
+    expect(button).toHaveAccessibleName('Pause');
+    expect(button).toHaveFocus();
+    pass(3_000);
+    expectStory(1);
+  });
+
+  it('stays paused on the next story, and after the photo was held', async () => {
+    const { user } = await openGrace();
+    await user.click(openButton('Pause'));
+    await user.click(openButton('Next story'));
+    await loadPhoto();
+    await user.pointer([{ keys: '[MouseLeft>]', target: photoArea() }, { keys: '[/MouseLeft]' }]);
+    pass(SLIDE_MS * 2);
+
+    expectStory(1);
+    expect(bars()).toEqual([100, 0, 0]);
+    expect(openButton('Play')).toBeInTheDocument();
+  });
+
   it('waits while a finger is held on the photo, and goes on when it is lifted', async () => {
     const { user } = await openGrace();
     await loadPhoto();
