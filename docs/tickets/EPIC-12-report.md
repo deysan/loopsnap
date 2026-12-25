@@ -32,7 +32,7 @@ To see it locally:
 
 ## Quality
 - Tests at the end of the epic: backend 485 (unit and integration), web 482, shared contract 143, scripts 312. End to end: 181, all passing in the last full run.
-- CI status: green on every PR of the epic before its merge, but **red on `main` after [#100](https://github.com/deysan/loopsnap/pull/100) and [#101](https://github.com/deysan/loopsnap/pull/101)**, and green after #102 and #103. Both times the test "lets every demo user sign in…" in `seed.int.test.ts` ran into its limit of 5 s; in CI it took 4.1–4.6 s even when it passed. The agent had looked only at the runs of the PRs; the human found it. It is now one test for each user.
+- CI status: green on every PR of the epic before its merge, but **red on `main` after [#100](https://github.com/deysan/loopsnap/pull/100) and [#101](https://github.com/deysan/loopsnap/pull/101)**, and green after #102 and #103. Both times the test "lets every demo user sign in…" in `seed.int.test.ts` ran into its limit of 5 s; in CI it took 4.1–4.9 s even when it passed. The agent had looked only at the runs of the PRs; the human found it. It is now one test for each user.
 - Speed with 200,000 posts: first page of the feed 19 ms, a profile's posts 1.4 ms, comments and follow lists about 1 ms. To reach row 150,000, a cursor takes 0.04 ms and an offset 14.7 ms.
 - Known limits:
   - A9.17 and A7.15 can fail now and then: they scan a dialog while it still fades in. CI has one retry.
@@ -56,10 +56,10 @@ $0. No cloud or AI calls; no new recurring cost.
 | Lists that miss a change (T-12.2 and T-12.3, both major) | The code relied on React Query's "stale" mark, which something else cleared: a second save, or a further page | Both have tests that fail on the old code. Proposed: `plan-ticket` asks, for every list that is only marked stale, what else can clear the mark before it is read | [#101](https://github.com/deysan/loopsnap/pull/101), [#102](https://github.com/deysan/loopsnap/pull/102); the skill edit is open |
 | The production guard worked, but no test noticed when the call was missing (T-12.1, major) | The guard was tested alone, not where it is used | `seed()` runs the guard itself; three tests fail without the call | [#100](https://github.com/deysan/loopsnap/pull/100) |
 | A9.17 and A7.15 failed once each in local runs | They scan a dialog during its 100 ms fade-in. Probes: 20 of 25 and 10 of 25 scans at once fail, none after 400 ms | Not edited here. Proposed: a `test/*` PR makes them wait, and `write-acceptance` asks for that in new scenarios | T-15.1; open |
-| CI on `main` was red after #100 and #101, and the agent did not notice (found by the human after this report) | Ten slow sign-ins in one test, close to the 5 s limit in CI; and nobody looked at the run on `main` after a merge | One test for each user. `ship-ticket` checks the run on `main` after every merge, before the next ticket | [#104](https://github.com/deysan/loopsnap/pull/104) (skill) |
+| CI on `main` was red after #100 and #101, and the agent did not notice (found by the human after this report) | Ten slow sign-ins in one test, close to the 5 s limit in CI; and nobody looked at the run on `main` after a merge | One test for each user. `ship-ticket` gets a step that checks the run on `main` after every merge, before the next ticket | [#104](https://github.com/deysan/loopsnap/pull/104) (skill) |
 | Prettier reformatted eight ADRs and a generated file (T-12.3) | It ran from `apps/web`, where the root ignore list does not apply; the author noticed the number of files after the commit | Undone before the PR. CI would have refused the generated file | [#102](https://github.com/deysan/loopsnap/pull/102) |
 
-- Autonomy: keep HIGH. The one rescue is now a step of `ship-ticket`, and all three major findings were fixed before the merge.
+- Autonomy: keep HIGH. The one rescue becomes a step of `ship-ticket` with [#104](https://github.com/deysan/loopsnap/pull/104), and all three major findings were fixed before the merge.
 
 ## Learning notes
 - `docs/learning/T-12.1-followed-feed.md`
