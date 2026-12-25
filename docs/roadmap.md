@@ -450,7 +450,8 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.1 Test pyramid
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
-- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 scans the delete dialog with axe while it still fades in (100 ms), so it can fail on the contrast of half-faded colours. It should wait until the animation is over.
+- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 and A7.15 scan a dialog with axe while it still fades in (100 ms), so they can fail on the contrast of half-faded colours. They should wait until the animation is over; look for other scenarios that scan a dialog.
+- **Follow-up of T-12.3**: on a phone the round "Create post" button can cover the "Post" button of a comment, depending on the scroll position.
 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
