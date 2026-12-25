@@ -352,9 +352,10 @@ Until now the feed and the stories row showed the posts and stories of all users
 
 A7.3, A10.7 and A10.12 also check that something is *not* there. Without the follow they would pass after T-12.1 for the wrong reason, because the reader would not see the author at all.
 
-Two more changes are needed for other reasons:
+Three more changes are needed for other reasons:
 
 - **A5.8** also needs a post under the stories row, so a user with an empty feed now creates one first.
+- **A5.12 and A5.13** look for the signed-in user's name in the side column, where real suggestions now stand too. Most test users are called "Ada Lovelace", so in these two the signed-in user gets a name of their own.
 - **A5.13 and A5.14** used placeholder suggestions. Real suggestions need other users, so the tests sign up two first, and the button may be named "Follow Grace". A5.13 no longer asks for "Followed by …": in lesson 080 the bio of the user takes its place.
 
 The helpers that read lists of comments, followers and stories through the API also accept a list that comes in parts (T-12.3).
