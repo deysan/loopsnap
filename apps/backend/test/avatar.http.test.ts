@@ -77,9 +77,11 @@ describe('profile picture', () => {
     expect((await share('After')).user.image).toBe(`/api/uploads/${key}`);
     const feed = await http().get('/api/trpc/posts.findAll').set('Cookie', ada.cookie);
     const { data } = (
-      feed.body as { result: { data: { caption: string; user: { image: unknown } }[] } }
+      feed.body as { result: { data: { items: { caption: string; user: { image: unknown } }[] } } }
     ).result;
-    expect(data.find((post) => post.caption === caption)?.user.image).toBe(`/api/uploads/${key}`);
+    expect(data.items.find((post) => post.caption === caption)?.user.image).toBe(
+      `/api/uploads/${key}`,
+    );
   });
 
   it.each<[string, () => Promise<unknown>]>([

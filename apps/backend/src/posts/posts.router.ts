@@ -1,10 +1,11 @@
 import {
   createPostInput,
-  feedSchema,
   findPostsInput,
   likePostInput,
   likePostOutput,
+  postPageSchema,
   postSchema,
+  savedPostsInput,
   savePostInput,
   savePostOutput,
   type CreatePostInput,
@@ -12,6 +13,8 @@ import {
   type LikePostInput,
   type LikePostOutput,
   type Post,
+  type PostPage,
+  type SavedPostsInput,
   type SavePostInput,
   type SavePostOutput,
 } from '@repo/trpc/schemas';
@@ -33,9 +36,9 @@ export class PostsRouter {
   }
 
   /** The feed of the user who asks, or the posts of one user. */
-  @Query({ input: findPostsInput, output: feedSchema })
-  findAll(@Input() input: FindPostsInput, @Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
-    return this.postsService.findAll(ctx.user.id, input?.userId);
+  @Query({ input: findPostsInput, output: postPageSchema })
+  findAll(@Input() input: FindPostsInput, @Ctx() ctx: AuthedTrpcContext): Promise<PostPage> {
+    return this.postsService.findAll(ctx.user.id, input);
   }
 
   /** A toggle: likes the post, or takes the like back. */
@@ -51,8 +54,8 @@ export class PostsRouter {
   }
 
   /** The saved posts of the user who asks. Takes no user id: they are private. */
-  @Query({ output: feedSchema })
-  getSavedPosts(@Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
-    return this.postsService.getSavedPosts(ctx.user.id);
+  @Query({ input: savedPostsInput, output: postPageSchema })
+  getSavedPosts(@Input() input: SavedPostsInput, @Ctx() ctx: AuthedTrpcContext): Promise<PostPage> {
+    return this.postsService.getSavedPosts(ctx.user.id, input?.cursor);
   }
 }

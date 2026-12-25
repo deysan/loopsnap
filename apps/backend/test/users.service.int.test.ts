@@ -89,19 +89,21 @@ describe('follow table', () => {
   });
 
   it.each([
-    ['follower_id', 'follow_pk'],
-    ['following_id', 'follow_following_id_idx'],
-  ])('is searched by %s through %s', async (column, indexName) => {
+    ['follower_id', 'follow_follower_id_created_at_idx', 'following_id'],
+    ['following_id', 'follow_following_id_created_at_idx', 'follower_id'],
+  ])('is listed by %s through %s, without sorting', async (column, indexName, id) => {
     // The test table is tiny, so the planner would read all of it if it could.
     const plan = await db.transaction(async (tx) => {
       await tx.execute('set local enable_seqscan = off');
+      await tx.execute('set local enable_bitmapscan = off');
       const { rows } = await tx.execute<{ 'QUERY PLAN': string }>(
-        `explain select * from follow where ${column} = 'someone'`,
+        `explain select * from follow where ${column} = 'someone' order by created_at desc, ${id} desc limit 10`,
       );
       return rows.map((row) => row['QUERY PLAN']).join('\n');
     });
 
     expect(plan).toContain(indexName);
+    expect(plan).not.toContain('Sort');
   });
 });
 
@@ -171,10 +173,16 @@ describe('UsersService lists', () => {
       { followerId: alan, followingId: grace, createdAt: new Date(at + 2_000) },
     ]);
 
-    expect(idsOf(await service.getFollowers(ada, ada))).toEqual([alan, grace]);
-    expect(idsOf(await service.getFollowing(alan, ada))).toEqual([grace, ada]);
-    await expect(service.getFollowing(ada, ada)).resolves.toEqual([]);
-    await expect(service.getFollowers(alan, ada)).resolves.toEqual([]);
+    expect(idsOf((await service.getFollowers({ userId: ada }, ada)).items)).toEqual([alan, grace]);
+    expect(idsOf((await service.getFollowing({ userId: alan }, ada)).items)).toEqual([grace, ada]);
+    await expect(service.getFollowing({ userId: ada }, ada)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    await expect(service.getFollowers({ userId: alan }, ada)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 
   it('order follows of the same moment by user id', async () => {
@@ -189,14 +197,20 @@ describe('UsersService lists', () => {
     );
     const expected = [...others].sort().reverse();
 
-    expect(idsOf(await service.getFollowers(ada, ada))).toEqual(expected);
-    expect(idsOf(await service.getFollowing(ada, ada))).toEqual(expected);
+    expect(idsOf((await service.getFollowers({ userId: ada }, ada)).items)).toEqual(expected);
+    expect(idsOf((await service.getFollowing({ userId: ada }, ada)).items)).toEqual(expected);
   });
 
   it('are empty for a user who does not exist', async () => {
     const ada = await createUser();
-    await expect(service.getFollowers(randomUUID(), ada)).resolves.toEqual([]);
-    await expect(service.getFollowing(randomUUID(), ada)).resolves.toEqual([]);
+    await expect(service.getFollowers({ userId: randomUUID() }, ada)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    await expect(service.getFollowing({ userId: randomUUID() }, ada)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 
   it('load the public fields only, each list in one query', async () => {
@@ -210,8 +224,8 @@ describe('UsersService lists', () => {
     await service.follow(ada, alan);
     await service.follow(alan, ada);
 
-    const followers = await logged.getFollowers(ada, ada);
-    const following = await logged.getFollowing(alan, ada);
+    const followers = (await logged.getFollowers({ userId: ada }, ada)).items;
+    const following = (await logged.getFollowing({ userId: alan }, ada)).items;
 
     expect(queries).toHaveLength(2);
     for (const query of queries) expect(query).not.toMatch(/email/);
@@ -238,14 +252,14 @@ describe('UsersService lists for a reader', () => {
     await service.follow(grace, ada);
     await service.follow(reader, alan);
 
-    const followers = await service.getFollowers(ada, reader);
+    const followers = (await service.getFollowers({ userId: ada }, reader)).items;
 
     expect(followers).toMatchObject([
       { id: grace, bio: null, isFollowing: false },
       { id: alan, bio: 'Computers', isFollowing: true },
     ]);
     // Alan follows Ada, not the other way round.
-    expect(await service.getFollowing(reader, ada)).toMatchObject([
+    expect((await service.getFollowing({ userId: reader }, ada)).items).toMatchObject([
       { id: alan, isFollowing: false },
     ]);
   });

@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { commentListSchema, commentSchema, type Comment } from '@repo/trpc/schemas';
+import { commentPageSchema, commentSchema, type Comment } from '@repo/trpc/schemas';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -78,7 +78,7 @@ async function comments(): Promise<Comment[]> {
   const response = await list({ postId }, grace);
   expect(response.status).toBe(200);
   expect(response.text).not.toContain('@example.com');
-  return commentListSchema.parse(dataOf(response));
+  return commentPageSchema.parse(dataOf(response)).items;
 }
 
 function expectError(response: request.Response, status: number, code: string): void {
@@ -98,7 +98,7 @@ describe('comments over HTTP', () => {
     const response = await change('delete', { commentId: second.id }, alan);
 
     expect(response.status).toBe(200);
-    expect(dataOf(response)).toEqual({ commentId: second.id });
+    expect(dataOf(response)).toEqual({ commentId: second.id, commentCount: 1 });
     expect(await comments()).toEqual([first]);
   });
 

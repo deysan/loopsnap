@@ -33,7 +33,7 @@ describe('PostsRouter likes (unit)', () => {
     await expect(router.likePost({ postId: 'p1' }, ctx)).resolves.toEqual({ isLiked: true });
 
     expect(findAll).toHaveBeenNthCalledWith(1, 'u1', undefined);
-    expect(findAll).toHaveBeenNthCalledWith(2, 'u1', 'u2');
+    expect(findAll).toHaveBeenNthCalledWith(2, 'u1', { userId: 'u2' });
     expect(likePost).toHaveBeenCalledWith('u1', 'p1');
   });
 });
@@ -46,9 +46,9 @@ describe('PostsRouter saved posts (unit)', () => {
     const ctx = { user: { id: 'u1', name: 'Ada', image: null } } as AuthedTrpcContext;
 
     await expect(router.savePost({ postId: 'p1' }, ctx)).resolves.toEqual({ isSaved: true });
-    await expect(router.getSavedPosts(ctx)).resolves.toEqual([]);
+    await expect(router.getSavedPosts({ cursor: 'c' }, ctx)).resolves.toEqual([]);
 
     expect(savePost).toHaveBeenCalledWith('u1', 'p1');
-    expect(getSavedPosts).toHaveBeenCalledWith('u1');
+    expect(getSavedPosts).toHaveBeenCalledWith('u1', 'c');
   });
 });

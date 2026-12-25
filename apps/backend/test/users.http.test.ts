@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { userListSchema, userProfileSchema } from '@repo/trpc/schemas';
+import { userListSchema, userPageSchema, userProfileSchema } from '@repo/trpc/schemas';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -73,7 +73,7 @@ async function names(procedure: 'getFollowers' | 'getFollowing', of: SignedInUse
   const response = await read(procedure, { userId: of.id }, grace);
   expect(response.status).toBe(200);
   expect(response.text).not.toContain('@example.com');
-  return userListSchema.parse(dataOf(response)).map(({ name }) => name);
+  return userPageSchema.parse(dataOf(response)).items.map(({ name }) => name);
 }
 
 function expectError(response: request.Response, status: number, code: string, message?: string) {
@@ -164,7 +164,7 @@ describe('follower lists over HTTP', () => {
 
     for (const procedure of ['getFollowers', 'getFollowing'] as const) {
       const response = await read(procedure, { userId: grace.id }, bob);
-      const users = userListSchema.parse(dataOf(response));
+      const users = userPageSchema.parse(dataOf(response)).items;
       expect(Object.fromEntries(users.map((user) => [user.name, user.isFollowing]))).toEqual({
         Alan: true,
         Bob: false,

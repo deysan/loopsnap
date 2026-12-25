@@ -1,13 +1,17 @@
 import {
+  followListInput,
   followOutput,
   updateProfileInput,
   userIdInput,
   userListSchema,
+  userPageSchema,
   userProfileSchema,
+  type FollowListInput,
   type FollowOutput,
   type ListedUser,
   type UpdateProfileInput,
   type UserIdInput,
+  type UserPage,
   type UserProfile,
 } from '@repo/trpc/schemas';
 import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
@@ -33,14 +37,14 @@ export class UsersRouter {
     return this.usersService.unfollow(ctx.user.id, input.userId);
   }
 
-  @Query({ input: userIdInput, output: userListSchema })
-  getFollowers(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<ListedUser[]> {
-    return this.usersService.getFollowers(input.userId, ctx.user.id);
+  @Query({ input: followListInput, output: userPageSchema })
+  getFollowers(@Input() input: FollowListInput, @Ctx() ctx: AuthedTrpcContext): Promise<UserPage> {
+    return this.usersService.getFollowers(input, ctx.user.id);
   }
 
-  @Query({ input: userIdInput, output: userListSchema })
-  getFollowing(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<ListedUser[]> {
-    return this.usersService.getFollowing(input.userId, ctx.user.id);
+  @Query({ input: followListInput, output: userPageSchema })
+  getFollowing(@Input() input: FollowListInput, @Ctx() ctx: AuthedTrpcContext): Promise<UserPage> {
+    return this.usersService.getFollowing(input, ctx.user.id);
   }
 
   /** Users whom the one who asks does not follow yet. */

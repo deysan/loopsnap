@@ -4,7 +4,14 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import type { CreatePostInput, LikePostOutput, Post, SavePostOutput } from '@repo/trpc/schemas';
+import type {
+  CreatePostInput,
+  FindPostsInput,
+  LikePostOutput,
+  Post,
+  PostPage,
+  SavePostOutput,
+} from '@repo/trpc/schemas';
 import { and, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -12,6 +19,7 @@ import { user } from '../auth/auth.schema.js';
 import { comment } from '../comments/comments.schema.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import { violatesForeignKey } from '../database/foreign-key-violation.js';
+import { afterCursor, cursorOf, PAGE_ROWS, toPage, type Keyset } from '../database/keyset.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
 import { requireOwnUpload } from '../uploads/upload-ownership.js';
@@ -19,8 +27,8 @@ import { followedAndSelf } from '../users/followed-users.js';
 import { toPost, type PostActivity } from './post.mapper.js';
 import { like, post, savedPost, type Post as PostRow } from './posts.schema.js';
 
-/** Most posts a list returns, until the lists are paginated (T-12.3). */
-export const FEED_LIMIT = 50;
+const NEWEST: Keyset = { time: post.createdAt, id: post.id };
+const LAST_SAVED: Keyset = { time: savedPost.createdAt, id: savedPost.id };
 
 export const UNKNOWN_POST = 'This post no longer exists';
 
@@ -59,34 +67,39 @@ export class PostsService {
   }
 
   /**
-   * The feed of `readerId`: the newest `FEED_LIMIT` posts of the users they follow and their own,
-   * each with its author's public fields, its number of comments and likes, and whether the reader
-   * likes it and has saved it.
+   * The feed of `readerId`: a page of the newest posts of the users they follow and their own, each
+   * with its author's public fields, its number of comments and likes, and whether the reader likes
+   * it and has saved it.
    *
-   * @param authorId the posts of this user instead, followed or not; none when there is no such
+   * @param input `userId`: the posts of this user instead, followed or not; none when there is no such
    *   user.
    */
-  async findAll(readerId: string, authorId?: string): Promise<Post[]> {
-    const rows = await this.selectPosts(readerId)
+  async findAll(readerId: string, input: FindPostsInput = {}): Promise<PostPage> {
+    const { userId: authorId, cursor } = input;
+    const rows = await this.selectPosts(readerId, NEWEST)
       .where(
-        authorId === undefined
-          ? inArray(post.userId, followedAndSelf(this.db, readerId))
-          : eq(post.userId, authorId),
+        and(
+          authorId === undefined
+            ? inArray(post.userId, followedAndSelf(this.db, readerId))
+            : eq(post.userId, authorId),
+          afterCursor(NEWEST, cursor),
+        ),
       )
-      .orderBy(desc(post.createdAt), desc(post.id))
-      .limit(FEED_LIMIT);
+      .orderBy(desc(NEWEST.time), desc(NEWEST.id))
+      .limit(PAGE_ROWS);
 
-    return rows.map((row) => this.toPost(row));
+    return toPage(rows, (row) => this.toPost(row));
   }
 
-  /** The newest `FEED_LIMIT` posts that `readerId` saved, whoever wrote them, the last one first. */
-  async getSavedPosts(readerId: string): Promise<Post[]> {
-    const rows = await this.selectPosts(readerId)
+  /** A page of the posts that `readerId` saved, whoever wrote them, the one saved last first. */
+  async getSavedPosts(readerId: string, cursor?: string): Promise<PostPage> {
+    const rows = await this.selectPosts(readerId, LAST_SAVED)
       .innerJoin(savedPost, and(eq(savedPost.postId, post.id), eq(savedPost.userId, readerId)))
-      .orderBy(desc(savedPost.createdAt), desc(savedPost.id))
-      .limit(FEED_LIMIT);
+      .where(afterCursor(LAST_SAVED, cursor))
+      .orderBy(desc(LAST_SAVED.time), desc(LAST_SAVED.id))
+      .limit(PAGE_ROWS);
 
-    return rows.map((row) => this.toPost(row));
+    return toPage(rows, (row) => this.toPost(row));
   }
 
   /**
@@ -128,7 +141,7 @@ export class PostsService {
   }
 
   /** Posts with their author and what `readerId` sees of them. The caller filters and sorts. */
-  private selectPosts(readerId: string) {
+  private selectPosts(readerId: string, order: Keyset) {
     const ownLike = this.db
       .select({ id: like.id })
       .from(like)
@@ -144,6 +157,7 @@ export class PostsService {
     // Not a relational query: its `extras` cannot refer to another table in Drizzle 0.45.
     return this.db
       .select({
+        cursor: cursorOf(order),
         post,
         author: { id: user.id, name: user.name, image: user.image },
         likes: this.db.$count(like, eq(like.postId, post.id)),

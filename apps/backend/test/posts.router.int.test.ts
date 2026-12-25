@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { feedSchema, postSchema } from '@repo/trpc/schemas';
+import { postPageSchema, postSchema } from '@repo/trpc/schemas';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppRouterHost } from 'nestjs-trpc';
@@ -110,8 +110,8 @@ describe('posts.create through a caller', () => {
       isSaved: false,
       comments: 0,
     });
-    const feed = feedSchema.parse(await callerFor(author).posts.findAll());
-    expect(feed.map((item) => item.id)).toEqual([created.id]);
+    const feed = postPageSchema.parse(await callerFor(author).posts.findAll());
+    expect(feed.items.map((item) => item.id)).toEqual([created.id]);
   });
 
   it('refuses a call without a signed-in user and stores nothing', async () => {
@@ -174,9 +174,9 @@ describe('posts.findAll through a caller', () => {
       await callerFor(grace).posts.create({ image: await uploadedBy(grace.id), caption: 'Second' }),
     );
 
-    const feed = feedSchema.parse(await callerFor(ada).posts.findAll());
+    const feed = postPageSchema.parse(await callerFor(ada).posts.findAll());
 
-    expect(feed.map((item) => [item.id, item.user.name])).toEqual([
+    expect(feed.items.map((item) => [item.id, item.user.name])).toEqual([
       [second.id, 'Grace'],
       [first.id, 'Ada'],
     ]);
@@ -194,7 +194,7 @@ describe('posts over HTTP', () => {
 
     expect(response.status).toBe(200);
     const body = response.body as { result: { data: unknown } };
-    expect(feedSchema.parse(body.result.data)).toMatchObject([
+    expect(postPageSchema.parse(body.result.data).items).toMatchObject([
       { caption: 'Hello', user: { name: 'Ada' } },
     ]);
   });
@@ -216,7 +216,9 @@ describe('posts over HTTP', () => {
 
     expect(response.status).toBe(200);
     const body = response.body as { result: { data: unknown } };
-    expect(feedSchema.parse(body.result.data).map(({ user }) => user.name)).toEqual(['Grace']);
+    expect(postPageSchema.parse(body.result.data).items.map(({ user }) => user.name)).toEqual([
+      'Grace',
+    ]);
     for (const userId of ['', null, 'a\0b']) expect((await read({ userId })).status).toBe(400);
   });
 
@@ -299,7 +301,7 @@ describe('posts.likePost over HTTP', () => {
     ]);
     await db.insert(follow).values({ followerId: alan.id, followingId: grace.id });
     const read = async (user: SignedInUser) =>
-      feedSchema.parse(await callerFor(user).posts.findAll());
+      postPageSchema.parse(await callerFor(user).posts.findAll()).items;
     await expect(read(grace)).resolves.toMatchObject([{ likes: 1, isLiked: true }]);
     await expect(read(alan)).resolves.toMatchObject([{ likes: 1, isLiked: false }]);
   });
@@ -352,7 +354,7 @@ describe('saved posts over HTTP', () => {
       .query(input ? { input: JSON.stringify(input) } : {})
       .set('Cookie', cookie);
     expect(response.status).toBe(200);
-    return feedSchema.parse((response.body as { result: { data: unknown } }).result.data);
+    return postPageSchema.parse((response.body as { result: { data: unknown } }).result.data).items;
   };
 
   it('belong to the user of the session cookie, whatever user id is sent', async () => {

@@ -1,12 +1,13 @@
 import {
-  commentListSchema,
-  commentSchema,
+  commentPageSchema,
   createCommentInput,
+  createCommentOutput,
   deleteCommentInput,
   deleteCommentOutput,
   findCommentsInput,
-  type Comment,
+  type CommentPage,
   type CreateCommentInput,
+  type CreateCommentOutput,
   type DeleteCommentInput,
   type DeleteCommentOutput,
   type FindCommentsInput,
@@ -23,14 +24,17 @@ import { CommentsService } from './comments.service.js';
 export class CommentsRouter {
   constructor(private readonly commentsService: CommentsService) {}
 
-  @Mutation({ input: createCommentInput, output: commentSchema })
-  create(@Input() input: CreateCommentInput, @Ctx() ctx: AuthedTrpcContext): Promise<Comment> {
+  @Mutation({ input: createCommentInput, output: createCommentOutput })
+  create(
+    @Input() input: CreateCommentInput,
+    @Ctx() ctx: AuthedTrpcContext,
+  ): Promise<CreateCommentOutput> {
     return this.commentsService.create(ctx.user, input);
   }
 
-  @Query({ input: findCommentsInput, output: commentListSchema })
-  findByPostId(@Input() input: FindCommentsInput): Promise<Comment[]> {
-    return this.commentsService.findByPostId(input.postId);
+  @Query({ input: findCommentsInput, output: commentPageSchema })
+  findByPostId(@Input() input: FindCommentsInput): Promise<CommentPage> {
+    return this.commentsService.findByPostId(input);
   }
 
   /** Only the author can delete a comment. */

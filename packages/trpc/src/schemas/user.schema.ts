@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { cursorSchema, pageSchema } from './page.js';
 import { isStorable } from './text.js';
 
 export const USER_NAME_MIN_LENGTH = 2;
@@ -65,6 +66,11 @@ export const userIdSchema = z.string().min(1).max(255).refine(isStorable, 'Inval
 /** Whom a `users.*` procedure is about. */
 export const userIdInput = z.object({ userId: userIdSchema });
 
+/** Whose followers, or followed users, to list. */
+export const followListInput = userIdInput.extend({
+  cursor: cursorSchema(userIdSchema).optional(),
+});
+
 /** What `users.follow` and `users.unfollow` left behind. */
 export const followOutput = z.object({ isFollowing: z.boolean() });
 
@@ -80,6 +86,7 @@ export const listedUserSchema = z.object({
 });
 
 export const userListSchema = z.array(listedUserSchema);
+export const userPageSchema = pageSchema(listedUserSchema);
 
 export const userProfileSchema = listedUserSchema.extend({
   website: z.string().nullable(),
@@ -92,6 +99,8 @@ export type EditableProfile = z.infer<typeof editableProfileSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileInput>;
 export type Me = z.infer<typeof meSchema>;
 export type UserIdInput = z.infer<typeof userIdInput>;
+export type FollowListInput = z.infer<typeof followListInput>;
 export type FollowOutput = z.infer<typeof followOutput>;
 export type ListedUser = z.infer<typeof listedUserSchema>;
+export type UserPage = z.infer<typeof userPageSchema>;
 export type UserProfile = z.infer<typeof userProfileSchema>;

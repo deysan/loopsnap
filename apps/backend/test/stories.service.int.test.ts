@@ -11,7 +11,7 @@ import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
 import { follow, story, upload, user } from '../src/database/schema.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
-import { StoriesService } from '../src/stories/stories.service.js';
+import { StoriesService, STORY_GROUPS_LIMIT } from '../src/stories/stories.service.js';
 import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
 
 // StoriesService against PostgreSQL, in a database of its own: every test starts without users.
@@ -142,6 +142,37 @@ describe('StoriesService.getStories', () => {
     const [group] = await service.getStories(ada);
 
     expect(group?.stories.map(({ id }) => id)).toEqual([...ids].sort());
+  });
+
+  it("has only the newest users when there are many, and always the reader's own stories", async () => {
+    const reader = await createUser();
+    const at = Date.now();
+    const rows = [{ id: reader, minutes: 0 }];
+    for (let minutes = 1; minutes <= STORY_GROUPS_LIMIT; minutes += 1) {
+      const id = await createUser();
+      await db.insert(follow).values({ followerId: reader, followingId: id });
+      rows.push({ id, minutes });
+    }
+    const expiresAt = new Date(at + 60_000);
+    await db.insert(story).values(
+      rows.flatMap(({ id, minutes }) =>
+        // Two each, so that a limit of stories instead of users would be noticed.
+        [0, 1].map((second) => ({
+          userId: id,
+          image: 'a.webp',
+          createdAt: new Date(at - 3_600_000 + minutes * 60_000 + second * 1_000),
+          expiresAt,
+        })),
+      ),
+    );
+
+    const groups = await service.getStories(reader);
+
+    expect(groups).toHaveLength(STORY_GROUPS_LIMIT);
+    expect(groups.every(({ stories }) => stories.length === 2)).toBe(true);
+    // The user with the oldest story is left out, not the reader, whose story is older still.
+    const left = rows.filter(({ minutes }) => minutes !== 1).map(({ id }) => id);
+    expect(groups.map(({ userId }) => userId)).toEqual(left.reverse());
   });
 
   it('drops a story at the moment it expires', async () => {
