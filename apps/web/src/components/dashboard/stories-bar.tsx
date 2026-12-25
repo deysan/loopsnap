@@ -2,12 +2,12 @@
 
 import type { Me } from '@repo/trpc/schemas';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 
 import { MyAvatar } from '@/components/avatar/my-avatar';
 import { useMe } from '@/components/avatar/use-me';
 import { AddStory } from '@/components/stories/add-story';
-import { StoryViewer } from '@/components/stories/story-viewer';
+import { StoryViewer, type Show, type Storyteller } from '@/components/stories/story-viewer';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { isUnauthorized } from '@/lib/api-errors';
@@ -21,8 +21,9 @@ const PLACEHOLDERS = 4;
 
 /**
  * The row of stories above the feed: "Your story" with its add button, then every other user with
- * active stories, in the server's order. The picture of a user with stories opens them. "Your story"
- * does not wait for the list, so adding works while it loads and after it failed.
+ * active stories, in the server's order. The picture of a user with stories opens them in the viewer,
+ * which then goes on along the row. "Your story" does not wait for the list, so adding works while it
+ * loads and after it failed.
  *
  * The row scrolls sideways when it does not fit; the list itself takes keyboard focus, so it can be
  * scrolled with the arrow keys too.
@@ -32,13 +33,36 @@ export function StoriesBar({ user }: { user: Me }) {
   const trpc = useTRPC();
   const { data, error, refetch } = useQuery(trpc.stories.getStories.queryOptions());
   const row = useRef<HTMLUListElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const [show, setShow] = useState<Show>();
+  const [isOpen, setIsOpen] = useState(false);
   const ownPicture = <MyAvatar user={user} size={AVATAR_SIZE} className="border-2 border-card" />;
 
   const ownGroup = data?.find(({ userId }) => userId === user.id);
-  const others = data?.filter(({ userId }) => userId !== user.id) ?? [];
+  const others: Storyteller[] = (data ?? [])
+    .filter(({ userId }) => userId !== user.id)
+    .map(({ userId, username, avatar, stories }) => ({
+      author: { id: userId, name: username, image: avatar },
+      title: `${username}'s story`,
+      stories,
+    }));
   // After a 401 the provider is already on its way to the sign-in page.
   const hasFailed = !data && error !== null && !isUnauthorized(error);
   const isLoading = !data && !hasFailed;
+
+  function open(startUserId: string, button: HTMLButtonElement) {
+    opener.current = button;
+    // Not the group's name and picture: the cached list may still have those before a change.
+    const own = ownGroup && { author: me, title: 'Your story', stories: ownGroup.stories };
+    setShow((last) => ({
+      id: (last?.id ?? 0) + 1,
+      storytellers: own ? [own, ...others] : others,
+      startUserId,
+    }));
+    setIsOpen(true);
+  }
+
+  const isOpenFor = (userId: string) => isOpen && show?.startUserId === userId;
 
   return (
     <Card className="gap-0 py-0">
@@ -52,38 +76,32 @@ export function StoriesBar({ user }: { user: Me }) {
         <Entry label="Your story">
           <div className="relative">
             {ownGroup ? (
-              <StoryViewer
-                // Not the group's picture: the cached list may still have the one before a change.
-                author={me}
-                stories={ownGroup.stories}
-                title="Your story"
-                openLabel="View your story"
+              <OpenButton
+                aria-label="View your story"
+                aria-expanded={isOpenFor(user.id)}
+                onClick={({ currentTarget }) => open(user.id, currentTarget)}
               >
                 <Ring active>{ownPicture}</Ring>
-              </StoryViewer>
+              </OpenButton>
             ) : (
               <Ring active={false}>{ownPicture}</Ring>
             )}
             <AddStory user={user} />
           </div>
         </Entry>
-        {others.map(({ userId, username, avatar, stories }) => {
-          const author = { id: userId, name: username, image: avatar };
-          return (
-            <Entry key={userId} label={username}>
-              <StoryViewer
-                author={author}
-                stories={stories}
-                title={`${username}'s story`}
-                openLabel={`View ${username}'s story`}
-              >
-                <Ring active>
-                  <UserAvatar user={author} size={AVATAR_SIZE} className="border-2 border-card" />
-                </Ring>
-              </StoryViewer>
-            </Entry>
-          );
-        })}
+        {others.map(({ author }) => (
+          <Entry key={author.id} label={author.name}>
+            <OpenButton
+              aria-label={`View ${author.name}'s story`}
+              aria-expanded={isOpenFor(author.id)}
+              onClick={({ currentTarget }) => open(author.id, currentTarget)}
+            >
+              <Ring active>
+                <UserAvatar user={author} size={AVATAR_SIZE} className="border-2 border-card" />
+              </Ring>
+            </OpenButton>
+          </Entry>
+        ))}
         {isLoading ? <Placeholders /> : null}
       </ul>
       {isLoading ? (
@@ -108,6 +126,13 @@ export function StoriesBar({ user }: { user: Me }) {
           </Button>
         </div>
       ) : null}
+      <StoryViewer
+        show={show}
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        // The entry goes when a refetch finds no stories of its user any more; the row is always there.
+        finalFocus={() => (opener.current?.isConnected ? opener.current : row.current)}
+      />
     </Card>
   );
 }
@@ -121,6 +146,18 @@ function Entry({ label, children }: { label: string; children: ReactNode }) {
         {label}
       </span>
     </li>
+  );
+}
+
+/** The picture of a user with stories, as the button that opens them. */
+function OpenButton(props: ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className="block cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      {...props}
+    />
   );
 }
 
