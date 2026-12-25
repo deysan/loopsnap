@@ -1,8 +1,10 @@
 # Epic 12 — Real data and saved posts: acceptance scenarios
 
-Holdout set for Epic 12 (T-12.1, T-12.2, T-12.3). Written from the course (lessons 080–083) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 12 must not change this file or `epic-12.spec.ts`; changes go through a `test/*` branch and the human's merge.
+Holdout set for Epic 12 (T-12.1, T-12.2, T-12.3, T-12.4). Written from the course (lessons 080–083) and `docs/roadmap.md`, before any code of the epic. The agent that implements Epic 12 must not change this file or `epic-12.spec.ts`; changes go through a `test/*` branch and the human's merge.
 
 Scope: first (T-12.1) the feed and the stories row show only the users whom the current user follows, and the user's own posts and stories; the suggestions become real users; a story can be paused without holding it; a script fills the database with demo data. Then (T-12.2) a user saves posts and finds them again under "Saved" on their own profile, where nobody else can see them. Then (T-12.3) long lists load in parts. Out of scope: collections of saved posts, how many users saved a post, reasons for a suggestion, dismissing a suggestion, private accounts, and a page that shows the posts of everybody (the course does not have them). Whether the feed should wait for the stories when both load in one request (T-12.3) is a question of measuring, not of what the user can do, so it has no scenario.
+
+Amendment (after Epic 12 shipped, product decision of the human): after a user's last story the viewer goes on to the next user of the stories row. A12.29–A12.35 are new and belong to T-12.4, which is beyond the course. No older scenario changes (see the end of this file).
 
 What following changes: only the feed on `/` and the stories row. The profile page of a user, with their posts, stays open to every signed-in user (Epic 11), and so do the likes and comments of a post.
 
@@ -22,6 +24,8 @@ The suggestions: a list in the side column, named "Suggestions for you". Each en
 Saved and not saved: under the photo of a post, in the feed and in the post dialog, there is a button "Save". On a post that the user has saved, assistive technology hears the difference: the button is announced as pressed, or its name is "Unsave". Sighted users see it too (the course fills the bookmark).
 
 Pausing a story: the viewer has a button "Pause". While the story is paused, the button is named "Play" (or "Resume"), or is announced as pressed.
+
+The order of the stories row (T-12.4): "Your story" first, then the entries as the row shows them from left to right when the viewer opens. "Your story" counts only when the user has stories. Which of two followed users stands first is up to the row, so the scenarios say "the first" and "the last" followed user.
 
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order.
 
@@ -341,6 +345,87 @@ Tickets: T-12.3
 - And "Your story" still opens his own story
 - (The row may leave out older stories of others when there are many.)
 
+## The story viewer goes on to the next user
+
+### A12.29 "Next" goes on to the next user of the row
+Tickets: T-12.4
+
+- Given Alan has one story, and follows Grace, who has two stories and a profile picture, and Bob, who has one story
+- When he opens "Your story" and clicks "Next" again and again
+- Then he sees his own story, then all stories of the first followed user, then all stories of the last one, each user's stories from the oldest to the newest
+- And at every story the name in the header, the name of the viewer and the number of progress bars belong to the user on screen; nothing there names another user; on Grace's stories he sees her profile picture
+- And when he clicks "Next" on the last story of the last user, the viewer closes at once, and the focus is back on "Your story", the entry he opened
+- When he opens the entry of the last user and clicks "Next" until that user's stories end
+- Then the viewer closes at once: it does not start again with the first user
+
+### A12.30 "Previous" goes back to the last story of the previous user
+Tickets: T-12.4
+
+- Given Alan, Grace and Bob have two stories each, and Alan follows Grace and Bob
+- When he opens the entry of the last followed user
+- Then he sees that user's first story, and can click "Previous"
+- When he clicks "Previous" again and again
+- Then he sees the second and then the first story of the first followed user, and then his own second and first story
+- And at every story the names and the progress bars belong to the user on screen, and the bars before the current story are full
+- And only on his own first story, the very first of the row, there is no "Previous" button (or it is disabled)
+- When he clicks "Next"
+- Then he sees his own second story
+
+### A12.31 The stories of all users play by themselves
+Tickets: T-12.4
+
+- Given Grace and Bob have one story each, and Alan, who has none, follows both
+- When he opens the entry of the first one and leaves the mouse outside the viewer
+- Then after about 5 seconds, without a click, he sees the story and the name of the last one, and its progress bar is moving
+- And after about 5 more seconds the viewer closes by itself, and the focus is back on the entry he opened
+
+### A12.32 The keyboard goes through the stories of all users
+Tickets: T-12.4
+
+- Given Grace and Bob have one story each, and Alan, who has none, follows both
+- When he moves the focus to the entry of the first one, presses Enter, and then the right arrow key
+- Then he sees the story of the last one, and the focus is still inside the viewer
+- When he presses the left arrow key
+- Then he sees the story of the first one again
+- When he moves the focus to "Next" and presses Enter
+- Then he sees the story of the last one, and the focus is still inside the viewer
+- And an automated accessibility scan (axe) of the page reports no violations of impact "serious" or "critical", in the light and in the dark theme
+- When he presses the right arrow key on this last story
+- Then the viewer closes at once, and the focus is back on the entry he opened
+
+### A12.33 A pause by the button stays on for the next user
+Tickets: T-12.4
+
+- Given Grace and Bob have two stories each, and Alan, who has none, follows both
+- When he opens the entry of the first one, clicks "Pause", and clicks "Next" until he sees the first story of the last one
+- Then the button still says that the story is paused
+- And after longer than a story lasts, the same photo is still there, and its progress bar does not move
+- When he clicks the button again
+- Then the slideshow goes on, and the second story of the last one comes
+
+### A12.34 A new story does not move the reader
+Tickets: T-12.4
+
+- Given Grace, Bob and Cleo have one story each, and Alan, who has none, follows all three
+- When he opens the entry of the first one and pauses, the last one adds another story, which changes the order of the row, and Alan comes back to the tab after ten minutes, so that the page reads the stories again
+- Then he still sees the same story of the first one, and there is no "Previous" button (or it is disabled)
+- When he clicks "Next"
+- Then he sees the story of the second one
+- When he clicks "Next" again
+- Then he sees a story of the last one
+- (Whether the new story is already there is not decided: only the order of the users is fixed.)
+
+### A12.35 The pause button shows "Play" while the photo is held
+Tickets: T-12.4
+
+- Given Grace has one story, and Alan, who follows her, opens it
+- When he holds the mouse button down on the photo
+- Then the pause button looks the same as after a pause by the button: it shows the Play icon
+- And assistive technology still hears "Pause", and the button is not announced as pressed: a hold is not a pause by the button
+- When he releases the mouse button
+- Then the button shows the Pause icon again
+- (When the user has paused by the button, a hold and its release change nothing: the button shows "Play" all the time.)
+
 ---
 
 ## Changes to the scenarios of Epics 5–11
@@ -359,3 +444,11 @@ Three more changes are needed for other reasons:
 - **A5.13 and A5.14** used placeholder suggestions. Real suggestions need other users, so the tests sign up two first, and the button may be named "Follow Grace". A5.13 no longer asks for "Followed by …": in lesson 080 the bio of the user takes its place.
 
 The helpers that read lists of comments, followers and stories through the API also accept a list that comes in parts (T-12.3).
+
+## Older story scenarios and T-12.4
+
+The older scenarios that open the viewer were checked against the new rule: A10.14–A10.20, A11.23, A12.9 and A12.28. None of them changes, so none gets the tag T-12.4, and all of them keep running in CI before and after the ticket:
+
+- **The viewer closes after the last story** (A10.16, A10.17, A10.18, A10.19, A10.20): Alan follows only Grace and has no stories, so she is the only user in the row with stories, and her last story is the last one of the row. For the same reason there is no "Previous" on her first story (A10.16).
+- **More users in the row** (A10.15, A12.28): the photo is held during the checks, and the viewer is closed by hand or not at all.
+- **One user in the row, and no scenario waits for the end** (A10.14, A11.23, A12.9).
