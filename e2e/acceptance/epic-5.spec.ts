@@ -1,10 +1,18 @@
 // Code inside page.evaluate() runs in the browser, so this file needs the DOM types.
 /// <reference lib="dom" />
 
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  request as requests,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 import { freshEmail, registerUser } from '../support/auth.ts';
-import { ensurePosts } from './helpers/posts.ts';
+import { WEB_URL } from '../support/urls.ts';
+import { ensurePosts, signUpAs, uniqueTag } from './helpers/posts.ts';
 import { ensureStories } from './helpers/stories.ts';
 
 // Acceptance scenarios of Epic 5, one test per scenario in epic-5.md. Locators use only roles,
@@ -12,7 +20,6 @@ import { ensureStories } from './helpers/stories.ts';
 
 const DESKTOP = { width: 1280, height: 800 };
 const MOBILE = { width: 390, height: 844 };
-const NAME = 'Ada Lovelace';
 
 /** Signs up a fresh user in this page's browser context (sign-up also signs in). */
 async function signIn(page: Page): Promise<{ email: string }> {
@@ -25,6 +32,26 @@ async function openDashboard(page: Page): Promise<void> {
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('main')).toBeVisible();
 }
+
+/**
+ * Signs up a user whose name nobody else has. Every user of `registerUser` is called "Ada Lovelace",
+ * and any of them can be suggested in the same column as the profile card.
+ */
+const signInWithOwnName = (page: Page): Promise<{ name: string; email: string }> =>
+  signUpAs(page, `Ada Lovelace ${uniqueTag()}`);
+
+/** Two more users, so that there is always somebody to suggest. */
+async function registerOthers(): Promise<void> {
+  for (let added = 0; added < 2; added += 1) {
+    const user = await requests.newContext({ baseURL: WEB_URL });
+    await registerUser(user);
+    await user.dispose();
+  }
+}
+
+/** The "Follow" buttons of the suggestions. The name may go on, like "Follow Grace". */
+const followButtons = (page: Page): Locator =>
+  sideColumn(page).getByRole('button', { name: /^follow\b/i });
 
 const sideColumn = (page: Page): Locator => page.getByRole('complementary');
 const stories = (page: Page): Locator => page.getByRole('list', { name: 'Stories' });
@@ -246,6 +273,7 @@ test.describe('Epic 5 dashboard', () => {
   test('A5.8 the stories row shows users stories @T-5.2', async ({ page }) => {
     await signIn(page);
     await openDashboard(page);
+    await ensurePosts(page, 1);
     await ensureStories(page, 6);
 
     const list = stories(page);
@@ -343,11 +371,11 @@ test.describe('Epic 5 dashboard', () => {
   });
 
   test('A5.12 the profile card shows the signed-in user @T-5.3', async ({ page, browser }) => {
-    const { email } = await signIn(page);
+    const { name, email } = await signInWithOwnName(page);
     await openDashboard(page);
 
     const side = sideColumn(page);
-    await expect(side.getByText(NAME, { exact: true })).toBeVisible();
+    await expect(side.getByText(name, { exact: true })).toBeVisible();
     const emailText = side.getByText(email, { exact: true });
     await expect(emailText).toBeVisible();
     await expect(side.getByRole('img').first()).toBeVisible();
@@ -366,18 +394,18 @@ test.describe('Epic 5 dashboard', () => {
   });
 
   test('A5.13 the side column suggests users to follow @T-5.3', async ({ page }) => {
-    await signIn(page);
+    await registerOthers();
+    const { name } = await signInWithOwnName(page);
     await openDashboard(page);
 
     const side = sideColumn(page);
     const heading = side.getByText('Suggestions for you');
     await expect(heading).toBeVisible();
-    const follow = side.getByRole('button', { name: 'Follow', exact: true });
-    expect(await follow.count()).toBeGreaterThanOrEqual(2);
-    await expect(side.getByText(/followed by/i).first()).toBeVisible();
+    const follow = followButtons(page);
+    await expect.poll(() => follow.count()).toBeGreaterThanOrEqual(2);
 
     // Under the profile card: the user's own name comes before the heading.
-    const own = await box(side.getByText(NAME, { exact: true }));
+    const own = await box(side.getByText(name, { exact: true }));
     expect((await box(heading)).y).toBeGreaterThan(own.y);
 
     // One picture for the user plus one per suggestion, all loaded.
@@ -388,6 +416,7 @@ test.describe('Epic 5 dashboard', () => {
 
   test('A5.14 on a small screen the side column moves under the feed @T-5.3', async ({ page }) => {
     await page.setViewportSize(MOBILE);
+    await registerOthers();
     await signIn(page);
     await openDashboard(page);
     await ensurePosts(page, 1);
@@ -401,9 +430,7 @@ test.describe('Epic 5 dashboard', () => {
     await expectNoSidewaysScroll(page);
 
     await expect(posts(page).first().getByRole('button', { name: 'Like' })).toBeVisible();
-    await expect(
-      sideColumn(page).getByRole('button', { name: 'Follow', exact: true }).first(),
-    ).toBeVisible();
+    await expect(followButtons(page).first()).toBeVisible();
     await expect(sideColumn(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
 
     await chooseTheme(page, 'Dark');
@@ -441,8 +468,9 @@ test.describe('Epic 5 dashboard', () => {
 async function expectOtherUserSeesOwnCard(browser: Browser, firstEmail: string): Promise<void> {
   const context = await browser.newContext({ viewport: DESKTOP });
   const page = await context.newPage();
-  const { email } = await signIn(page);
+  const { name, email } = await signInWithOwnName(page);
   await openDashboard(page);
+  await expect(sideColumn(page).getByText(name, { exact: true })).toBeVisible();
   await expect(sideColumn(page).getByText(email, { exact: true })).toBeVisible();
   await expect(page.getByText(firstEmail, { exact: true })).toHaveCount(0);
   await context.close();

@@ -11,6 +11,7 @@ import {
 } from '@playwright/test';
 
 import { WEB_URL } from '../support/urls.ts';
+import { follow } from './helpers/api.ts';
 import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
 import {
   askToDelete,
@@ -379,6 +380,7 @@ test.describe('Epic 9 comments in the feed', () => {
     await addComment(page, id, byGrace);
 
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
+    await follow(alan.page, await userId(page));
     await openDashboard(alan.page);
     const seen = postWithCaption(alan.page, caption);
     await expectCount(seen, 1);
@@ -505,6 +507,7 @@ test.describe('Epic 9 comments in the feed', () => {
     browser,
   }) => {
     const { id, caption, post } = await signedInWithComments(page);
+    const author = await userId(page);
     const signOut = await page.request.post('/api/auth/sign-out', {
       data: {},
       headers: { Origin: WEB_URL },
@@ -516,6 +519,7 @@ test.describe('Epic 9 comments in the feed', () => {
 
     const alan = await anotherUser(browser);
     expect(await commentTexts(alan.page.request, id)).toEqual([]);
+    await follow(alan.page, author);
     await openDashboard(alan.page);
     const seen = postWithCaption(alan.page, caption);
     await expect(seen).toBeVisible();

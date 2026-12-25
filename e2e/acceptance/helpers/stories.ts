@@ -12,6 +12,7 @@ import {
 
 import { registerUser } from '../../support/auth.ts';
 import { WEB_URL } from '../../support/urls.ts';
+import { follow, listIn, sessionUserId } from './api.ts';
 import { yourStory } from './avatar.ts';
 import { photo, postPhoto, storedImageUrl, uploadImage, type TestFile } from './posts.ts';
 
@@ -51,9 +52,7 @@ export async function readStoryGroups(request: APIRequestContext): Promise<ApiSt
   const response = await requestStories(request);
   expect(response.status()).toBe(200);
   const body = (await response.json()) as { result: { data: unknown } };
-  const { data } = body.result;
-  expect(Array.isArray(data), 'the answer is a list of groups').toBe(true);
-  return data as ApiStoryGroup[];
+  return listIn(body.result.data, 'groups') as ApiStoryGroup[];
 }
 
 /** The stored name in an answer or an address, or null when there is none. */
@@ -112,8 +111,8 @@ export async function waitForStories(page: Page): Promise<void> {
 }
 
 /**
- * Makes sure the row on the open dashboard has at least `count` entries. New users add stories
- * when it has fewer. While the row is placeholder data (Epic 5) it already has enough, so nothing
+ * Makes sure the row on the open dashboard has at least `count` entries. New users, whom this page's
+ * user follows, add stories when it has fewer. While the row is placeholder data (Epic 5) it already has enough, so nothing
  * is created.
  */
 export async function ensureStories(page: Page, count: number): Promise<void> {
@@ -125,6 +124,7 @@ export async function ensureStories(page: Page, count: number): Promise<void> {
     await registerUser(user);
     const image = await uploadFile(user, await photo(page));
     expect((await sendStory(user, { image })).status()).toBe(200);
+    await follow(page, await sessionUserId(user));
     await user.dispose();
   }
   await page.reload();

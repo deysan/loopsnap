@@ -10,7 +10,9 @@ Amendment (Epic 6 acceptance PR): A5.2, A5.10, A5.14 and A5.15 need posts in the
 
 Amendment (Epic 10 acceptance PR): A5.8 and A5.9 need at least 6 entries in the stories row. Once T-10.2 shows real stories, their tests first let new users add stories when the row has too few; while the row is placeholder data nothing is created. What the two scenarios expect does not change; "Your story" counts as an entry.
 
-Test data: each scenario that signs in uses its own fresh account (name `Ada Lovelace`, a fresh email such as `ada+<random>@example.com`), created through sign-up.
+Amendment (Epic 12 acceptance PR): from T-12.1 the stories row and the feed show only followed users and the user themselves, and the suggestions are real users. In A5.8 and A5.9 the user follows the new users who add stories, and A5.8 creates a post when the feed is empty. A5.13 and A5.14 sign up two other users first, who can be suggested; the button may be named "Follow Grace". A5.13 no longer asks for "Followed by …" (see there). In A5.12 and A5.13 the signed-in user has a name that nobody else has, because other test users called `Ada Lovelace` can now be suggested in the same column.
+
+Test data: each scenario that signs in uses its own fresh account (name `Ada Lovelace`, in A5.12 and A5.13 `Ada Lovelace <random>`, and a fresh email such as `ada+<random>@example.com`), created through sign-up.
 
 ---
 
@@ -110,12 +112,12 @@ Tickets: T-5.2
 ### A5.12 The profile card shows the signed-in user
 Tickets: T-5.3
 
-- Given a user who just signed up with the name `Ada Lovelace` and a fresh email
+- Given a user who just signed up with the name `Ada Lovelace <random>` and a fresh email
 - When they open `/`
-- Then the side column shows a card with a round profile picture, their email and the name `Ada Lovelace`
+- Then the side column shows a card with a round profile picture, their email and the name `Ada Lovelace <random>`
 - And a long email is cut off with an ellipsis inside the card instead of pushing the card wider
 - When a different user signs in in another browser
-- Then that browser shows the other user's email and name, not Ada's
+- Then the card in that browser shows the other user's email and name, not Ada's, and Ada's email is nowhere on the page (from T-12.1 her name may be among the suggestions)
 
 ### A5.13 The side column suggests users to follow
 Tickets: T-5.3
@@ -123,7 +125,7 @@ Tickets: T-5.3
 - Given a signed-in user on `/`
 - Then the side column shows "Suggestions for you" with at least 2 suggested users under the profile card
 - And each suggestion shows a round picture, the user's name and a "Follow" button
-- And at least one suggestion also says who follows them ("Followed by …")
+- (Amended by the Epic 12 acceptance PR: at least one suggestion also had to say "Followed by …". From T-12.1 the bio of the user takes its place, as in lesson 080.)
 
 ### A5.14 On a small screen the side column moves under the feed
 Tickets: T-5.3

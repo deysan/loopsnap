@@ -729,8 +729,9 @@ test.describe('Epic 11 post dialog', () => {
     browser,
   }) => {
     let caption = '';
-    await onProfileOfGrace(page, browser, async (grace) => {
+    await onProfileOfGrace(page, browser, async (grace, alan) => {
       caption = (await newPost(grace.page)).caption;
+      await follow(alan.page, grace.id);
     });
     const expectRefused = async (post: Locator) => {
       await expect(errorMessage(page)).toHaveCount(0);
@@ -848,6 +849,7 @@ test.describe('Epic 11 ways to a profile and editing it', () => {
     // More than one, so that the viewer does not close by itself too early.
     for (let added = 0; added < 3; added += 1) await newStory(grace.page);
     const alan = await signUp(page, 'Alan');
+    await follow(page, grace.id);
     await openDashboard(page);
     const loads = countLoads(page);
     const post = postWithCaption(page, caption);
@@ -888,6 +890,7 @@ test.describe('Epic 11 ways to a profile and editing it', () => {
     const grace = await anotherUser(browser, 'Grace');
     const { caption } = await newPost(grace.page);
     await signUp(page, 'Alan');
+    await follow(page, grace.id);
     await openDashboard(page);
     const post = postWithCaption(page, caption);
     await expectShown(post, { likes: 0, isLiked: false });

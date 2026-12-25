@@ -13,6 +13,7 @@ import {
 
 import { PASSWORD, SESSION_COOKIE, freshEmail } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
+import { follow, userId } from './helpers/api.ts';
 import {
   authorPicture,
   avatarDialog,
@@ -147,6 +148,7 @@ test.describe('Epic 7 posts API needs a signed-in user', () => {
   }) => {
     await signUpAs(page);
     const image = await uploadedPhoto(page);
+    const author = await userId(page);
     const caption = `No session ${uniqueTag()}`;
 
     const forged = { Cookie: `${SESSION_COOKIE}=forged.${uniqueTag()}` };
@@ -168,12 +170,14 @@ test.describe('Epic 7 posts API needs a signed-in user', () => {
     expectUnauthorized(await sendPost(request, { image, caption }, old));
 
     await signUpAs(page);
+    await follow(page, author);
     expect(await postInFeed(page, caption)).toBeNull();
   });
 
   test('A7.4 a post belongs to the user who created it @T-7.2', async ({ page, browser }) => {
     const grace = await signUpAs(page, `Grace ${uniqueTag()}`);
     const alan = await anotherUser(browser, `Alan ${uniqueTag()}`);
+    await follow(alan.page, await userId(page));
     const image = await uploadedPhoto(page);
 
     const caption = `By Grace ${uniqueTag()}`;
@@ -339,6 +343,7 @@ test.describe('Epic 7 profile picture', () => {
     const picture = await changeAvatar(page);
 
     const alan = await anotherUser(browser);
+    await follow(alan.page, await userId(page));
     await openDashboard(alan.page);
     const seen = authorPicture(postWithCaption(alan.page, caption));
     await expectPicture(seen, picture);
@@ -497,6 +502,7 @@ test.describe('Epic 7 profile picture', () => {
     }
 
     const { caption } = await createPost(alan.page);
+    await follow(page, await userId(alan.page));
     await openDashboard(page);
     const seen = authorPicture(postWithCaption(page, caption));
     await expectPicture(seen, byDefault);

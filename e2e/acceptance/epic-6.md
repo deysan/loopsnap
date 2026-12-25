@@ -6,6 +6,8 @@ Scope: a signed-in user creates a post. A button on the dashboard opens a "Creat
 
 Wording: as in Epic 5, the user acts in a browser on the web app at `http://localhost:3000`, with the backend and a migrated database running, and is signed in unless the scenario says otherwise. Quoted text is what the user sees or what assistive technology announces (the accessible name); letter case does not matter. "Desktop" is a 1280 × 800 window, "mobile" a 390 × 844 window. The upload scenarios (A6.2–A6.7) are seen as in Epic 3 by a developer who sends plain HTTP requests: `POST /api/upload/image` through the web app (the browser only talks to port 3000), with the file in a form field named `image`, as the course and the roadmap name them. Response bodies and messages are described by meaning, not by exact wording. Where the course and the roadmap differ, the roadmap wins.
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the feed shows the posts of only followed users and the user themselves. In A6.13 the two users follow each other, and in A6.21 the other user follows the author first.
+
 Test data: each scenario uses its own fresh account and a unique caption, so scenarios do not depend on each other, on order, or on posts that other tests create in the same database. "The feed" means the posts on `/`; since other tests may add posts at the same time, "newest first" is checked between the scenario's own posts and the posts that existed before.
 
 Scenario A6.1 is a developer check with no Playwright test (a spec cannot reset the database). Every other scenario has a test in `epic-6.spec.ts`.
@@ -119,10 +121,10 @@ Tickets: T-6.6
 - When they open the dialog again
 - Then it is empty: no photo and no caption from the last post
 
-### A6.13 Posts are saved, and every user sees them newest first
+### A6.13 Posts are saved, and users who follow each other see them newest first
 Tickets: T-6.6
 
-- Given user A creates a post, and then user B creates a post in another browser
+- Given users A and B, who follow each other; A creates a post, and then B creates one in another browser
 - When each of them reloads `/`
 - Then both see both posts, with B's post above A's
 - And A's post is still there after the reload, with its photo and caption
@@ -189,7 +191,7 @@ Tickets: T-6.6
 
 - Given a user who signed up as `Grace <random>` creates a post
 - Then the post in the feed shows `Grace <random>` as its author, above the photo and before the caption
-- And another signed-in user sees the same author name on that post
+- And another signed-in user who follows them sees the same author name on that post
 - (Amended by the Epic 7 acceptance PR: the ticket was T-7.2, which now ships before T-6.6. The scenario needs the dialog and the real feed, so it must pass after T-6.6.)
 
 ---

@@ -25,6 +25,8 @@ The edit dialog: named "Edit profile", with the fields "Name", "Bio" and "Websit
 
 The lists: a dialog named "Followers" or "Following" with a list of users. Each entry has the user's picture, name and bio, and a button "Follow", or "Unfollow" (or "Following").
 
+Amendment (Epic 12 acceptance PR): from T-12.1 the feed and the stories row show only followed users and the user themselves. In A11.20, A11.23 and A11.24 Alan follows Grace first. What they expect does not change.
+
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order.
 
 ---
