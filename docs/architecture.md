@@ -101,9 +101,9 @@ sequenceDiagram
 
 ### Comment on a post (Epic 9)
 
-`comments.create`, `comments.findByPostId` (oldest first) and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
+`comments.create`, `comments.findByPostId` and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
 
-In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count in every cached list of posts to the length of that list, and reads them again. While a like or a save is in flight it leaves the posts to `usePostToggle`. A new profile picture makes every cached comment list stale.
+In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached pages, writes the post's new count, which `create` and `delete` answer with, into every cached list of posts, and reads them again. The first page has the newest comments, shown oldest first; "View earlier comments" above the list loads the page before. While a like or a save is in flight it leaves the posts to `usePostToggle`. A new profile picture makes every cached comment list stale.
 
 ### Follows and profiles (Epic 11)
 
@@ -119,7 +119,7 @@ Names and pictures lead to profiles through `UserLink`. In a dialog the link als
 
 The numbers of followers and followed users open `FollowListDialog`, which loads its list when it opens. A follow from any place is written into the cached profile of the followed user and into every cached list; the other profiles are read again. After a success the lists are only marked stale and are read again at the next opening (a list that was still loading asks again at once), so an entry does not vanish under the user's hands.
 
-The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, the newest 50, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
+The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `userId`: the same query as the feed, under a cache key of their own below the feed's. A click opens a post in `PostDialog`, which shows it from that list, not from a copy, so likes and comments made there show in the grid too.
 
 ### The home page (Epic 12)
 
@@ -132,6 +132,14 @@ The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `us
 `posts.savePost` is a toggle on `saved_post`, built like `likePost`: insert first, and let the unique `(user_id, post_id)` decide. `posts.getSavedPosts` takes no user id, because saved posts are private: it answers for the user of the session. Every post says `isSaved` for its reader, by `exists`, so no list loads the saved posts to find out. The feed and the saved list select posts with the same query (`selectPosts`).
 
 In the browser a save works as a like does (`usePostToggle`). The "Saved" tab is only on one's own profile. `SavedPosts` shows the posts of its cached list that have `isSaved`, so a post taken out in the open dialog loses its tile but stays in the dialog, and can be put back. The query is paused while the dialog is open, and reads the list again when it closes.
+
+### Long lists (T-12.3)
+
+The feed, a profile's posts, saved posts, comments, followers and followed users come in pages of 24, `{ items, nextCursor }`, by a cursor of time and id ([ADR 0009](adr/0009-cursor-pagination.md)). `stories.getStories` is not paged: it has at most 30 users, those with the newest stories, and always the reader.
+
+In the browser the lists are infinite queries. `LoadMore` stands below a list and asks for the next page 600 px before its end comes into view. After a failure it waits for "Try again" and keeps the focus. Code that writes to a cached list goes through `lib/trpc/pages.ts`.
+
+A change cancels a page that is on its way, because React Query would add that page to the list as it was before the change. `LoadMore` then asks for it again by itself; for comments the button is back.
 
 ### Demo data (T-12.1)
 
