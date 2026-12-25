@@ -272,3 +272,24 @@ export async function drawnBar(page: Page, bar: Locator): Promise<string> {
   const clip = { x, y, width: Math.max(1, width), height: Math.max(1, height) };
   return (await page.screenshot({ clip })).toString('base64');
 }
+
+/** The viewer's button that pauses the slideshow and lets it go on. */
+export const pauseButton = (viewer: Locator): Locator =>
+  viewer.getByRole('button', { name: /^(pause|play|resume)\b/i });
+
+/** The same button, only while it says that the slideshow is paused. */
+export const pausedButton = (viewer: Locator): Locator =>
+  viewer
+    .getByRole('button', { name: /^(play|resume)\b/i })
+    .or(viewer.getByRole('button', { name: /^pause\b/i, pressed: true }));
+
+/** These users in the order in which the row on the open dashboard shows them. */
+export async function inRowOrder<User extends { name: string }>(
+  page: Page,
+  users: User[],
+): Promise<User[]> {
+  for (const { name } of users) await expect(entryOf(page, name)).toHaveCount(1);
+  const entries = await storyEntries(page).allTextContents();
+  const place = ({ name }: User) => entries.findIndex((entry) => entry.includes(name));
+  return [...users].sort((one, other) => place(one) - place(other));
+}

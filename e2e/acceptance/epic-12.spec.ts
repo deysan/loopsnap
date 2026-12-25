@@ -15,11 +15,13 @@ import {
 import { PASSWORD, freshEmail, registerUser } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
 import { follow, sendUsers, sessionUserId, unfollow, userId } from './helpers/api.ts';
+import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
 import {
   comments,
   commentWith,
   confirmDelete,
   expectCount,
+  hasFocusInside,
   openComments,
   sendComment,
   submitComment,
@@ -75,20 +77,30 @@ import {
   addStoryButton,
   drawnBar,
   entryOf,
+  expectClosedAtOnce,
+  expectProgress,
   expectStory,
+  expectUnavailable,
   holdPhoto,
+  inRowOrder,
   leaveViewer,
   newStory,
+  nextButton,
   openEntryButton,
   openOwnButton,
   openViewer,
+  pauseButton,
+  pausedButton,
+  previousButton,
   progressBars,
   readStoryGroups,
   releaseMouse,
+  restOnPhoto,
   sendStory,
   shownStory,
   storedName,
   storyEntries,
+  storyViewer,
   uploadFile,
   waitForStories,
 } from './helpers/stories.ts';
@@ -1050,5 +1062,291 @@ test.describe('Epic 12 long lists', () => {
     await holdPhoto(page, viewer);
     await expectStory(viewer, own);
     await releaseMouse(page);
+  });
+});
+
+interface Storyteller extends User {
+  images: string[];
+}
+
+/** Another user, whom this page's user follows, with this many stories. */
+async function followedStoryteller(
+  page: Page,
+  browser: Browser,
+  firstName: string,
+  count: number,
+): Promise<Storyteller> {
+  const user = await anotherUser(browser, firstName);
+  const images: string[] = [];
+  for (let added = 0; added < count; added += 1) images.push(await newStory(user.page));
+  await follow(page, user.id);
+  return { ...user, images };
+}
+
+/**
+ * The viewer shows this story of this user at once, and everything around the photo belongs to the
+ * same user: the name in the header, the name of the viewer and the progress bars.
+ */
+async function expectStoryOf(
+  viewer: Locator,
+  user: Storyteller,
+  current: number,
+  others: User[],
+): Promise<void> {
+  await expectStory(viewer, user.images[current] as string);
+  await holdPhoto(viewer.page(), viewer);
+  await expectProgress(viewer, { current, count: user.images.length });
+  await expect(viewer.getByText(user.name).first()).toBeVisible();
+  for (const { name } of others.filter(({ id }) => id !== user.id)) {
+    await expect(viewer.getByText(name)).toHaveCount(0);
+    await expect(viewer).not.toHaveAccessibleName(new RegExp(name));
+  }
+  await releaseMouse(viewer.page());
+}
+
+/** The slideshow stands still for longer than a story lasts: same photo, and its bar is not moving. */
+async function expectStandsStill(viewer: Locator, image: string): Promise<void> {
+  const page = viewer.page();
+  // The bar may finish a short transition.
+  await page.waitForTimeout(500);
+  const bar = progressBars(viewer).first();
+  const still = await drawnBar(page, bar);
+  await page.waitForTimeout(8000);
+  expect(await shownStory(viewer)).toBe(image);
+  expect(await drawnBar(page, bar)).toBe(still);
+}
+
+const expectStoryByItself = (viewer: Locator, image: string): Promise<void> =>
+  expect.poll(() => shownStory(viewer), { timeout: 12_000, intervals: [100] }).toBe(image);
+
+test.describe('Epic 12 the story viewer goes on to the next user', () => {
+  test('A12.29 "Next" goes on to the next user of the row @T-12.4', async ({ page, browser }) => {
+    test.slow();
+    const alan = { ...(await signUp(page, 'Alan')), images: [await newStory(page)] };
+    const grace = await followedStoryteller(page, browser, 'Grace', 2);
+    const bob = await followedStoryteller(page, browser, 'Bob', 1);
+    await openDashboard(grace.page);
+    await expect(cardPicture(grace.page)).toBeVisible();
+    const picture = await changeAvatar(grace.page);
+    await openDashboard(page);
+    const [first, last] = (await inRowOrder(page, [grace, bob])) as [Storyteller, Storyteller];
+    const all = [alan, first, last];
+
+    const viewer = await openViewer(page, openOwnButton(page));
+    for (const user of all) {
+      for (const [current] of user.images.entries()) {
+        await expectStoryOf(viewer, user, current, all);
+        if (user.id === grace.id) await expectPicture(authorPicture(viewer), picture);
+        if (user.id !== alan.id) await expect(viewer).toHaveAccessibleName(new RegExp(user.name));
+        await nextButton(viewer).click();
+      }
+    }
+    await expectClosedAtOnce(viewer);
+    await expect(openOwnButton(page)).toBeFocused();
+
+    // From the last user of the row nothing comes after, not even the users before.
+    await openViewer(page, openEntryButton(page, last.name));
+    for (const [current] of last.images.entries()) {
+      await expectStoryOf(viewer, last, current, all);
+      await nextButton(viewer).click();
+    }
+    await expectClosedAtOnce(viewer);
+    await expect(openEntryButton(page, last.name)).toBeFocused();
+  });
+
+  test('A12.30 "Previous" goes back to the last story of the previous user @T-12.4', async ({
+    page,
+    browser,
+  }) => {
+    test.slow();
+    const alan = { ...(await signUp(page, 'Alan')), images: [await newStory(page)] };
+    alan.images.push(await newStory(page));
+    const grace = await followedStoryteller(page, browser, 'Grace', 2);
+    const bob = await followedStoryteller(page, browser, 'Bob', 2);
+    await openDashboard(page);
+    const [first, last] = (await inRowOrder(page, [grace, bob])) as [Storyteller, Storyteller];
+    const all = [alan, first, last];
+
+    const viewer = await openViewer(page, openEntryButton(page, last.name));
+    for (const user of [last, first, alan]) {
+      for (const current of [1, 0]) {
+        // The viewer opens with the first story of the last user, so that is where the way back starts.
+        if (user.id === last.id && current === 1) continue;
+        await expectStoryOf(viewer, user, current, all);
+        if (user.id === alan.id && current === 0) continue;
+        await previousButton(viewer).click();
+      }
+    }
+    await expectUnavailable(previousButton(viewer));
+    await nextButton(viewer).click();
+    await expectStoryOf(viewer, alan, 1, all);
+  });
+
+  test('A12.31 the stories of all users play by themselves @T-12.4', async ({ page, browser }) => {
+    test.slow();
+    await signUp(page, 'Alan');
+    const grace = await followedStoryteller(page, browser, 'Grace', 1);
+    const bob = await followedStoryteller(page, browser, 'Bob', 1);
+    await openDashboard(page);
+    const [first, last] = (await inRowOrder(page, [grace, bob])) as [Storyteller, Storyteller];
+
+    const open = openEntryButton(page, first.name);
+    let since = Date.now();
+    const viewer = await openViewer(page, open);
+    await leaveViewer(page);
+    await expectStory(viewer, first.images[0] as string);
+
+    // About 5 seconds each; a photo that loads slowly may take longer.
+    await expectStoryByItself(viewer, last.images[0] as string);
+    expect(Date.now() - since).toBeGreaterThan(3500);
+    since = Date.now();
+    await expect(viewer.getByText(last.name).first()).toBeVisible();
+    const bar = progressBars(viewer).first();
+    const now = await drawnBar(page, bar);
+    await expect.poll(() => drawnBar(page, bar)).not.toBe(now);
+
+    await expect(viewer).toBeHidden({ timeout: 12_000 });
+    expect(Date.now() - since).toBeGreaterThan(3500);
+    await expect(open).toBeFocused();
+  });
+
+  test('A12.32 the keyboard goes through the stories of all users @T-12.4', async ({
+    page,
+    browser,
+  }) => {
+    test.slow();
+    await signUp(page, 'Alan');
+    const grace = await followedStoryteller(page, browser, 'Grace', 1);
+    const bob = await followedStoryteller(page, browser, 'Bob', 1);
+    await openDashboard(page);
+    const all = await inRowOrder(page, [grace, bob]);
+    const [first, last] = all as [Storyteller, Storyteller];
+
+    const open = openEntryButton(page, first.name);
+    await open.focus();
+    await page.keyboard.press('Enter');
+    const viewer = storyViewer(page);
+    await expectStoryOf(viewer, first, 0, all);
+    await page.keyboard.press('ArrowRight');
+    await expectStoryOf(viewer, last, 0, all);
+    await expect.poll(() => hasFocusInside(viewer)).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await expectStoryOf(viewer, first, 0, all);
+    await nextButton(viewer).focus();
+    await page.keyboard.press('Enter');
+    await expectStory(viewer, last.images[0] as string);
+    await expect.poll(() => hasFocusInside(viewer)).toBe(true);
+
+    // The scans take longer than a story, so the photo is held meanwhile.
+    await holdPhoto(page, viewer);
+    await expectAccessible(page);
+    expect(await shownStory(viewer), 'the viewer was open during the scans').toBe(last.images[0]);
+    await releaseMouse(page);
+
+    await page.keyboard.press('ArrowRight');
+    await expectClosedAtOnce(viewer);
+    await expect(open).toBeFocused();
+  });
+
+  test('A12.33 a pause by the button stays on for the next user @T-12.4', async ({
+    page,
+    browser,
+  }) => {
+    test.slow();
+    await signUp(page, 'Alan');
+    const grace = await followedStoryteller(page, browser, 'Grace', 2);
+    const bob = await followedStoryteller(page, browser, 'Bob', 2);
+    await openDashboard(page);
+    const [first, last] = (await inRowOrder(page, [grace, bob])) as [Storyteller, Storyteller];
+
+    const viewer = await openViewer(page, openEntryButton(page, first.name));
+    await pauseButton(viewer).click();
+    await expect(pausedButton(viewer)).toBeVisible();
+    await nextButton(viewer).click();
+    await expectStory(viewer, first.images[1] as string);
+    await nextButton(viewer).click();
+    await leaveViewer(page);
+    await expectStory(viewer, last.images[0] as string);
+    await expect(pausedButton(viewer)).toBeVisible();
+    await expectStandsStill(viewer, last.images[0] as string);
+
+    await pauseButton(viewer).click();
+    await leaveViewer(page);
+    await expect(pausedButton(viewer)).toHaveCount(0);
+    await expectStoryByItself(viewer, last.images[1] as string);
+  });
+
+  test('A12.34 a new story does not move the reader @T-12.4', async ({ page, browser }) => {
+    test.slow();
+    await signUp(page, 'Alan');
+    const users = [];
+    for (const name of ['Grace', 'Bob', 'Cleo']) {
+      users.push(await followedStoryteller(page, browser, name, 1));
+    }
+    await openDashboard(page);
+    const all = await inRowOrder(page, users);
+    const [first, second, last] = all as [Storyteller, Storyteller, Storyteller];
+    const order = async () => (await readStoryGroups(page.request)).map(({ userId }) => userId);
+    const before = await order();
+
+    const viewer = await openViewer(page, openEntryButton(page, first.name));
+    await pauseButton(viewer).click();
+    const added = await newStory(last.page);
+    expect(await order(), 'the new story changes the order of the row').not.toEqual(before);
+    const answer = page.waitForResponse((response) =>
+      response.url().includes('stories.getStories'),
+    );
+    // The user comes back to the tab after ten minutes, when what the page has read is old. The clock
+    // stands still from here on, which does not matter while the slideshow is paused.
+    await page.clock.setFixedTime(Date.now() + 10 * 60 * 1000);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    );
+    await (await answer).finished();
+    await page.waitForTimeout(500);
+
+    await expectStoryOf(viewer, first, 0, all);
+    await expectUnavailable(previousButton(viewer));
+    await nextButton(viewer).click();
+    await expectStoryOf(viewer, second, 0, all);
+    await nextButton(viewer).click();
+    await expect(viewer.getByText(last.name).first()).toBeVisible();
+    expect([...last.images, added]).toContain(await shownStory(viewer));
+  });
+
+  test('A12.35 the pause button shows "Play" while the photo is held @T-12.4', async ({
+    page,
+    browser,
+  }) => {
+    test.slow();
+    await signUp(page, 'Alan');
+    const grace = await followedStoryteller(page, browser, 'Grace', 1);
+    await openDashboard(page);
+    const viewer = await openViewer(page, openEntryButton(page, grace.name));
+    const button = pauseButton(viewer);
+    const look = async () => (await button.screenshot()).toString('base64');
+
+    // Paused by the button, the button shows "Play". The photo is held for every picture, so that
+    // the mouse and the focus are in the same place each time.
+    await button.click();
+    await expect(pausedButton(viewer)).toBeVisible();
+    await holdPhoto(page, viewer);
+    const play = await look();
+    await releaseMouse(page);
+    await expect.poll(look).toBe(play);
+    await expect(pausedButton(viewer)).toBeVisible();
+    await button.click();
+    await expect(pausedButton(viewer)).toHaveCount(0);
+    await restOnPhoto(page, viewer);
+    await expect.poll(look).not.toBe(play);
+    const pause = await look();
+
+    await holdPhoto(page, viewer);
+    await expect.poll(look).toBe(play);
+    await expect(button).toHaveAccessibleName(/^pause\b/i);
+    await expect(pausedButton(viewer)).toHaveCount(0);
+    await releaseMouse(page);
+    await expect.poll(look).toBe(pause);
+    await expect(pausedButton(viewer)).toHaveCount(0);
   });
 });
