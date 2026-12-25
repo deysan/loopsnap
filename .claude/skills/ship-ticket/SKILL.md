@@ -1,6 +1,6 @@
 ---
 name: ship-ticket
-description: Finish a verified and approved ticket - final learning note, progress board and metrics on the branch, PR, green CI, merge (or hand over to the human for merge). Use as step 6 of a ticket or when asked to "ship", "open PR" or "merge" a ticket.
+description: Finish a verified and approved ticket - final learning note, progress board and metrics on the branch, PR, green CI, merge (or hand over to the human for merge), CI on main checked after it. Use as step 6 of a ticket or when asked to "ship", "open PR" or "merge" a ticket.
 ---
 
 # Ship a ticket
@@ -34,11 +34,16 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
 7. **Merge** when CI is green:
    - Autonomy HIGH (`CLAUDE.md → Autonomy and human gates`), not a `· you build` ticket and no gated area (that section lists them): `gh pr merge --squash --delete-branch`, then switch to `main` and pull. The ticket waits for nobody, so post no Slack message for it.
    - Autonomy MEDIUM, a `· you build` ticket, or the ticket touches a gated area: do not change the files again; tell the human the PR is waiting for them (for paths in `.github/CODEOWNERS`: for their approval on GitHub, which any later push drops), post the "waits for your merge" Slack message (`docs/workflow.md → Notify the human in Slack`) and stop. The human reads the diff and the learning note and merges. A ticket whose file says `shipped` while its PR is still open is in the `waiting-for-human-merge` state; `run-ticket` checks this with `gh pr view` when it resumes.
-8. **Report** to the human in 3–5 lines: what shipped (or is waiting for their merge), PR link, anything they should look at, the learning note path and its self-check questions.
+8. **Check CI on `main`** after every merge, before the next ticket starts. A green PR is not enough: the run on `main` is a new one and can fail on a flaky test.
+   - Find the run by the full SHA of the merge commit (a short one finds nothing): `gh run list --workflow CI --branch main --commit "$(git rev-parse origin/main)"`, after `git fetch`. Then wait for it: `gh run watch <run id> --exit-status`.
+   - Red: read the log (`gh run view <run id> --log-failed`) and fix the cause in a small PR before anything else. Do not only run it again: a test that passes the second time is flaky, and that is a failure too. If you cannot fix it, write `BLOCKED`.
+   - When the human merges the PR, the session that continues does this check first.
+9. **Report** to the human in 3–5 lines: what shipped (or is waiting for their merge), PR link, the result of CI on `main`, anything they should look at, the learning note path and its self-check questions.
 
 ## Rules
 
 - Never merge or hand over a high-risk ticket without a recorded second-review result (step 4).
 - Never merge with red or missing CI, unresolved blockers, or merge conflicts resolved without re-running tests.
+- Never start the next ticket while CI on `main` is running or red (step 8).
 - Never push to `main`; if something must change after the merge, it is a new small PR.
 - Commit messages and PR text in English; the learning note in Ukrainian.
