@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { comment, like, post, user } from '../src/database/schema.js';
+import { comment, like, post, savedPost, user } from '../src/database/schema.js';
 
 // The post table as the committed migrations create it (the global setup applies them).
 
@@ -199,6 +199,53 @@ describe('like table', () => {
     const count = await plan(sql`select count(*) from "like" where post_id = ${randomUUID()}`);
 
     expect(count).toMatch(/using like_post_id_idx/);
+  });
+});
+
+describe('saved_post table', () => {
+  const savesOf = (postId: string) =>
+    db.select().from(savedPost).where(eq(savedPost.postId, postId));
+
+  it('allows one row per user and post, and only for a post that exists', async () => {
+    const userId = await createUser();
+    const { id: postId } = await createPost(userId);
+    await db.insert(savedPost).values({ userId, postId });
+
+    const twice = await databaseError(db.insert(savedPost).values({ userId, postId }));
+    const unknown = await databaseError(
+      db.insert(savedPost).values({ userId, postId: randomUUID() }),
+    );
+
+    expect(twice.constraint).toBe('saved_post_user_id_post_id_unique');
+    // PostsService.savePost recognises an unknown post by this name.
+    expect(unknown.constraint).toBe('saved_post_post_id_post_id_fk');
+  });
+
+  it('deletes rows with their user and with their post', async () => {
+    const author = await createUser();
+    const reader = await createUser();
+    const { id: postId } = await createPost(author);
+    await db.insert(savedPost).values([
+      { userId: author, postId },
+      { userId: reader, postId },
+    ]);
+
+    await db.delete(user).where(eq(user.id, reader));
+    expect((await savesOf(postId)).map((row) => row.userId)).toEqual([author]);
+
+    await db.delete(post).where(eq(post.id, postId));
+    expect(await savesOf(postId)).toEqual([]);
+  });
+
+  it("reads a user's saved posts in order, and those of a post, through indexes", async () => {
+    const list = await plan(
+      sql`select post_id from saved_post where user_id = ${'someone'} order by created_at desc, id desc limit 10`,
+    );
+    const ofPost = await plan(sql`select id from saved_post where post_id = ${randomUUID()}`);
+
+    expect(list).toMatch(/Scan Backward using saved_post_user_id_created_at_id_idx/);
+    expect(list).not.toMatch(/\bSort\b/);
+    expect(ofPost).toMatch(/saved_post_post_id_idx/);
   });
 });
 

@@ -37,3 +37,18 @@ describe('PostsRouter likes (unit)', () => {
     expect(likePost).toHaveBeenCalledWith('u1', 'p1');
   });
 });
+
+describe('PostsRouter saved posts (unit)', () => {
+  it('saves a post and reads the saved ones as the signed-in user', async () => {
+    const savePost = vi.fn(() => Promise.resolve({ isSaved: true }));
+    const getSavedPosts = vi.fn(() => Promise.resolve([]));
+    const router = new PostsRouter({ savePost, getSavedPosts } as unknown as PostsService);
+    const ctx = { user: { id: 'u1', name: 'Ada', image: null } } as AuthedTrpcContext;
+
+    await expect(router.savePost({ postId: 'p1' }, ctx)).resolves.toEqual({ isSaved: true });
+    await expect(router.getSavedPosts(ctx)).resolves.toEqual([]);
+
+    expect(savePost).toHaveBeenCalledWith('u1', 'p1');
+    expect(getSavedPosts).toHaveBeenCalledWith('u1');
+  });
+});

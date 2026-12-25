@@ -17,6 +17,7 @@ const validPost = {
   caption: 'Sunset',
   likes: 0,
   isLiked: false,
+  isSaved: false,
   comments: 0,
   createdAt: '2026-12-21T10:00:00.000Z',
 };
@@ -104,6 +105,7 @@ describe('postSchema', () => {
     ['a date that is not ISO 8601', { createdAt: 'Mon Dec 21 2026' }],
     ['negative likes', { likes: -1 }],
     ['a missing isLiked', { isLiked: undefined }],
+    ['a missing isSaved', { isSaved: undefined }],
     ['fractional comments', { comments: 1.5 }],
     ['an empty image', { image: '' }],
     ['a missing author', { user: undefined }],

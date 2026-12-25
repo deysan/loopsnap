@@ -57,6 +57,13 @@
       "when": 1798119212760,
       "tag": "0007_profile_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798199176453,
+      "tag": "0008_saved_posts",
+      "breakpoints": true
     }
   ]
 }

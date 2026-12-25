@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { comment, follow, like, post, upload, user } from '../src/database/schema.js';
+import { comment, follow, like, post, savedPost, upload, user } from '../src/database/schema.js';
 import { FEED_LIMIT, PostsService } from '../src/posts/posts.service.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import type { TrpcUser } from '../src/trpc/app-context.js';
@@ -87,6 +87,7 @@ describe('PostsService.create', () => {
       caption: 'Sunset',
       likes: 0,
       isLiked: false,
+      isSaved: false,
       comments: 0,
     });
     expect(Date.parse(created.createdAt)).toBeGreaterThanOrEqual(before - 1_000);
@@ -377,5 +378,109 @@ describe('PostsService.likePost', () => {
 
     expect(error).toBeInstanceOf(DrizzleQueryError);
     await expect(db.select().from(like).where(eq(like.postId, id))).resolves.toEqual([]);
+  });
+});
+
+describe('PostsService saved posts', () => {
+  const savedBy = async (reader: TrpcUser) =>
+    (await service.getSavedPosts(reader.id)).map(({ id }) => id);
+
+  it('saves a post, takes it out, and saves it again', async () => {
+    const ada = await createUser();
+    const { id } = await insertPost(ada.id, new Date());
+
+    for (const isSaved of [true, false, true]) {
+      await expect(service.savePost(ada.id, id)).resolves.toEqual({ isSaved });
+      await expect(savedBy(ada)).resolves.toEqual(isSaved ? [id] : []);
+      await expect(service.findAll(ada.id)).resolves.toMatchObject([{ id, isSaved }]);
+    }
+  });
+
+  it('lists them as the API shows a post, the last one saved first, also of users not followed', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const base = Date.now();
+    const older = await insertPost(grace.id, new Date(base), 'Older');
+    const newer = await insertPost(grace.id, new Date(base + 1_000), 'Newer');
+    await insertPost(grace.id, new Date(base + 2_000), 'Not saved');
+    await service.savePost(alan.id, newer.id);
+    await service.savePost(alan.id, older.id);
+    await service.likePost(alan.id, older.id);
+    await db.insert(comment).values({ userId: grace.id, postId: older.id, text: 'Hi' });
+
+    const saved = await service.getSavedPosts(alan.id);
+
+    expect(saved.map((item) => postSchema.parse(item))).toEqual(saved);
+    expect(saved).toMatchObject([
+      { caption: 'Older', user: { id: grace.id }, likes: 1, isLiked: true, comments: 1 },
+      { caption: 'Newer', user: { id: grace.id }, likes: 0, isLiked: false, comments: 0 },
+    ]);
+    expect(saved.every(({ isSaved }) => isSaved)).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain('@example.com');
+  });
+
+  it('tells nobody else', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const { id } = await insertPost(grace.id, new Date());
+    await service.savePost(alan.id, id);
+
+    await expect(savedBy(grace)).resolves.toEqual([]);
+    await expect(service.findAll(grace.id)).resolves.toMatchObject([{ id, isSaved: false }]);
+    await expect(service.findAll(alan.id, grace.id)).resolves.toMatchObject([{ isSaved: true }]);
+
+    // Taking it out touches only one's own.
+    await service.savePost(grace.id, id);
+    await service.savePost(grace.id, id);
+    await expect(savedBy(alan)).resolves.toEqual([id]);
+  });
+
+  it.each([
+    ['not saved yet', false],
+    ['already saved', true],
+  ])('never stores a post twice for ten calls at once: %s', async (_name, saved) => {
+    const ada = await createUser();
+    const { id } = await insertPost(ada.id, new Date());
+    if (saved) await service.savePost(ada.id, id);
+
+    await Promise.all(Array.from({ length: 10 }, () => service.savePost(ada.id, id)));
+
+    const stored = await savedBy(ada);
+    expect([[], [id]]).toContainEqual(stored);
+    await expect(service.savePost(ada.id, id)).resolves.toEqual({ isSaved: stored.length === 0 });
+  });
+
+  it('returns at most FEED_LIMIT posts, the last ones saved', async () => {
+    const ada = await createUser();
+    const base = Date.now();
+    const rows = await db
+      .insert(post)
+      .values(
+        Array.from({ length: FEED_LIMIT + 1 }, (_, index) => ({
+          userId: ada.id,
+          image: 'stored.webp',
+          caption: `Post ${index}`,
+        })),
+      )
+      .returning({ id: post.id });
+    await db.insert(savedPost).values(
+      rows.map(({ id }, index) => ({
+        userId: ada.id,
+        postId: id,
+        createdAt: new Date(base + index),
+      })),
+    );
+
+    const saved = await savedBy(ada);
+
+    expect(saved).toHaveLength(FEED_LIMIT);
+    expect(saved[0]).toBe(rows.at(-1)?.id);
+    expect(saved).not.toContain(rows[0]?.id);
+  });
+
+  it('refuses a post that does not exist with a 404', async () => {
+    const ada = await createUser();
+
+    await expect(service.savePost(ada.id, randomUUID())).rejects.toBeInstanceOf(NotFoundException);
   });
 });

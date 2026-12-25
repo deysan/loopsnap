@@ -6,7 +6,7 @@ import type { TrpcUser } from '../trpc/app-context.js';
 import type { Post as PostRow } from './posts.schema.js';
 
 /** What users did with a post, as one reader sees it. */
-export type PostActivity = Pick<Post, 'likes' | 'isLiked' | 'comments'>;
+export type PostActivity = Pick<Post, 'likes' | 'isLiked' | 'isSaved' | 'comments'>;
 
 /**
  * A stored post as the API returns it (`postSchema`). The only place that shapes a post, so the
@@ -16,7 +16,7 @@ export type PostActivity = Pick<Post, 'likes' | 'isLiked' | 'comments'>;
 export function toPost(
   row: PostRow,
   author: TrpcUser,
-  { likes, isLiked, comments }: PostActivity,
+  { likes, isLiked, isSaved, comments }: PostActivity,
   storage: Pick<StorageProvider, 'publicUrl'>,
 ): Post {
   return {
@@ -26,6 +26,7 @@ export function toPost(
     caption: row.caption,
     likes,
     isLiked,
+    isSaved,
     comments,
     createdAt: row.createdAt.toISOString(),
   };
