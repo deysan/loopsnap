@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
+import { addressOf, callsTo, pageOf, trpcData, trpcError } from '@/test/trpc';
 
 import { UPDATE_PROFILE_FAILED_MESSAGE } from './edit-profile';
 import { UserProfile } from './user-profile';
@@ -49,7 +49,9 @@ beforeEach(() => {
     const procedures = new URL(address, 'http://localhost').pathname.split('/').at(-1)?.split(',');
     return Promise.resolve(
       Response.json(
-        procedures?.map((name) => ({ result: { data: name === 'posts.findAll' ? [] : stored } })),
+        procedures?.map((name) => ({
+          result: { data: name === 'posts.findAll' ? pageOf([]) : stored },
+        })),
       ),
     );
   });

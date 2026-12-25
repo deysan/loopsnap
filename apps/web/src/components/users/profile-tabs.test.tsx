@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { makePost } from '@/test/posts';
-import { callsTo, trpcData, trpcError } from '@/test/trpc';
+import { callsTo, trpcError, trpcPage } from '@/test/trpc';
 
 import { ProfileTabs } from './profile-tabs';
 
@@ -30,7 +30,7 @@ const renderTabs = (viewerId = 'alan') =>
 describe('ProfileTabs', () => {
   it("shows the user's posts in the order of the API, with their numbers in the name", async () => {
     fetchMock.mockResolvedValue(
-      trpcData([
+      trpcPage([
         { ...makePost({ caption: 'Newest' }), likes: 1, comments: 2 },
         makePost({ caption: 'Older' }),
       ]),
@@ -44,12 +44,12 @@ describe('ProfileTabs', () => {
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
     ).toEqual(['1 like, 2 comments: Newest', '0 likes, 0 comments: Older']);
     const [address] = callsTo(fetchMock, 'posts.findAll');
-    expect(decodeURIComponent(address ?? '')).toContain('{"userId":"grace"}');
+    expect(decodeURIComponent(address ?? '')).toContain('"userId":"grace"');
   });
 
   it('says that there is nothing yet, and changes the tab by mouse and by arrow key', async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(() => Promise.resolve(trpcData([])));
+    fetchMock.mockImplementation(() => Promise.resolve(trpcPage([])));
     renderTabs('grace');
     expect(await screen.findByText('No posts yet')).toBeInTheDocument();
 
@@ -63,7 +63,7 @@ describe('ProfileTabs', () => {
   });
 
   it("has no saved posts on another user's profile, and does not ask for them", async () => {
-    fetchMock.mockResolvedValue(trpcData([]));
+    fetchMock.mockResolvedValue(trpcPage([]));
     renderTabs();
     expect(await screen.findByText('No posts yet')).toBeInTheDocument();
 
@@ -82,7 +82,7 @@ describe('ProfileTabs', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the posts.');
     expect(screen.queryByText(/no posts yet|secret detail/i)).not.toBeInTheDocument();
 
-    fetchMock.mockResolvedValue(trpcData([makePost({ caption: 'Back again' })]));
+    fetchMock.mockResolvedValue(trpcPage([makePost({ caption: 'Back again' })]));
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 

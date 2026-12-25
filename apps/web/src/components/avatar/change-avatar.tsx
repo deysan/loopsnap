@@ -44,7 +44,7 @@ export function ChangeAvatar({ user, size }: ChangeAvatarProps) {
       // The feed, the posts of every user, and the saved ones.
       const posts = trpc.posts.pathKey();
       // Of every post.
-      const comments = trpc.comments.findByPostId.queryKey();
+      const comments = trpc.comments.pathKey();
       // Requests already on their way may have read the old picture.
       await Promise.all([
         queryClient.cancelQueries({ queryKey: meQuery.queryKey }),

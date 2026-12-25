@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { SavedPosts } from '@/components/users/saved-posts';
 import { makePost } from '@/test/posts';
-import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
+import { scrollToEnd } from '@/test/scroll';
+import { addressOf, callsTo, pageAt, trpcData, trpcError, trpcPage } from '@/test/trpc';
 
 import { PostFeed } from './post-feed';
 import { SAVE_FAILED_MESSAGE } from './toggle-error';
@@ -25,6 +26,7 @@ let saved: string[];
 let onSave: 'answer' | 'fail' | 'lose the answer';
 /** Reading the saved posts fails. */
 let isListLost: boolean;
+let pageSize: number;
 /** Set to hold the answers to saves back until `release` is called. */
 let gate: Promise<void> | undefined;
 let release: () => void;
@@ -38,12 +40,19 @@ const asRead = (post: Post): Post => ({ ...post, isSaved: saved.includes(post.id
 async function answer(url: string, init?: RequestInit): Promise<Response> {
   if (url.includes(SAVED)) {
     if (isListLost) return trpcError(500, 'INTERNAL_SERVER_ERROR', 'secret detail');
+    const input = new URL(url, 'http://localhost').searchParams.get('input') ?? '{}';
+    const { cursor } = (JSON.parse(input) as Record<string, { cursor?: string }>)[0] ?? {};
+    const all = saved.flatMap((id) => posts.filter((post) => post.id === id));
     return trpcData(
-      saved.flatMap((id) => posts.filter((post) => post.id === id)).map((post) => asRead(post)),
+      pageAt(
+        all.map((post) => asRead(post)),
+        cursor,
+        pageSize,
+      ),
     );
   }
-  if (url.includes('posts.findAll')) return trpcData(posts.map((post) => asRead(post)));
-  if (url.includes('comments.findByPostId')) return trpcData([]);
+  if (url.includes('posts.findAll')) return trpcPage(posts.map((post) => asRead(post)));
+  if (url.includes('comments.findByPostId')) return trpcPage([]);
   const { postId } = (
     JSON.parse(init?.body as string) as Record<string, { postId: string }>
   )[0] as { postId: string };
@@ -67,6 +76,7 @@ beforeEach(() => {
   saved = [];
   onSave = 'answer';
   isListLost = false;
+  pageSize = 24;
   gate = undefined;
   likeGate = undefined;
   // jsdom has no layout, so it cannot scroll.
@@ -234,7 +244,7 @@ describe('saving a post in the feed', () => {
 
     expect(await findTile('Sunset')).toBeInTheDocument();
     // The interrupted answer, from before the save, comes too late.
-    answerList(trpcData([]));
+    answerList(trpcPage([]));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(tile('Sunset')).toBeInTheDocument();
   });
@@ -408,5 +418,58 @@ describe('SavedPosts', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(tile('Sunset')).toBeInTheDocument();
+  });
+
+  it('says that a post is back when taking it out fails after the dialog has closed', async () => {
+    onSave = 'fail';
+    holdSaves();
+    const user = open('saved');
+    await user.click(await findTile('Sunset'));
+    await user.click((await inDialog()).getByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(tile('Sunset')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    release();
+    expect(await findTile('Sunset')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_FAILED_MESSAGE);
+
+    // Gone with the next look at a post, which did not fail.
+    await user.click(await findTile('Harbour'));
+    expect((await inDialog()).queryByRole('alert')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not repeat in the tab what the dialog has said', async () => {
+    onSave = 'fail';
+    const user = open('saved');
+    await user.click(await findTile('Sunset'));
+    const dialog = await inDialog();
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await dialog.findByRole('alert');
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('is not called empty while more posts can be loaded', async () => {
+    pageSize = 1;
+    const user = open('saved');
+    await user.click(await findTile('Harbour'));
+    holdSaves();
+    await user.click((await inDialog()).getByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(tile('Harbour')).not.toBeInTheDocument();
+    expect(screen.queryByText('No saved posts')).not.toBeInTheDocument();
+
+    await waitFor(() => expect(scrollToEnd()).toBe(true));
+    expect(await findTile('Sunset')).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(saved).toEqual([sunset.id]));
+    expect(await findTile('Sunset')).toBeInTheDocument();
   });
 });

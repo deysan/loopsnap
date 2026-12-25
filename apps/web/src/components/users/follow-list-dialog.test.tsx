@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { router } from '@/test/router';
-import { addressOf } from '@/test/trpc';
+import { scrollToEnd } from '@/test/scroll';
+import { addressOf, pageAt, pageOf } from '@/test/trpc';
 
 import { FOLLOW_FAILED_MESSAGE } from './follow-button';
 import { UserProfile } from './user-profile';
@@ -22,6 +23,8 @@ let calls: string[];
 let lost: string[];
 /** What the answer of a procedure waits for. */
 let held: Record<string, Promise<void>>;
+
+let pageSize: number;
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -47,16 +50,16 @@ const followersOfGrace = () => [
   ...(followed.includes('grace') ? [listed(VIEWER)] : []),
 ];
 
-function answer(procedure: string, userId: string): unknown {
+function answer(procedure: string, userId: string, cursor?: string): unknown {
   switch (procedure) {
     case 'posts.findAll':
-      return [];
+      return pageOf([]);
     case 'users.getUserProfile':
       return profile(userId);
     case 'users.getFollowers':
-      return userId === 'grace' ? followersOfGrace() : [];
+      return pageAt(userId === 'grace' ? followersOfGrace() : [], cursor, pageSize);
     case 'users.getFollowing':
-      return userId === VIEWER ? followed.map((id) => listed(id)) : [];
+      return pageAt(userId === VIEWER ? followed.map((id) => listed(id)) : [], cursor, pageSize);
     case 'users.follow':
       followed = [...followed, userId];
       return { isFollowing: true };
@@ -70,6 +73,7 @@ function answer(procedure: string, userId: string): unknown {
 
 beforeEach(() => {
   broken = [];
+  pageSize = 24;
   followed = ['grace'];
   calls = [];
   lost = [];
@@ -80,7 +84,7 @@ beforeEach(() => {
     const url = new URL(addressOf(address), 'http://localhost');
     const inputs = JSON.parse(
       (init?.body as string | undefined) ?? url.searchParams.get('input') ?? '{}',
-    ) as Record<string, { userId: string }>;
+    ) as Record<string, { userId: string; cursor?: string }>;
     const procedures = url.pathname.replace('/api/trpc/', '').split(',');
     const results = procedures.map((procedure, index) => {
       calls.push(procedure);
@@ -90,7 +94,11 @@ beforeEach(() => {
       if (isLost) answer(procedure, inputs[index]?.userId ?? '');
       return isLost || broken.includes(procedure)
         ? { error: { message: 'secret detail', code: -32000, data } }
-        : { result: { data: answer(procedure, inputs[index]?.userId ?? '') } };
+        : {
+            result: {
+              data: answer(procedure, inputs[index]?.userId ?? '', inputs[index]?.cursor),
+            },
+          };
     });
     await Promise.all(procedures.map((procedure) => held[procedure] ?? Promise.resolve()));
     return Response.json(results);
@@ -282,5 +290,40 @@ describe('FollowListDialog', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(dialog).not.toHaveTextContent('Bob'));
     expect(dialog).toHaveTextContent('Alan');
+  });
+
+  it('loads the next users at the end of the list, also after a failure', async () => {
+    pageSize = 1;
+    followed = ['grace'];
+    const { user, dialog, entry } = await openList('grace', '2 followers');
+    await entry('Alan');
+    expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+
+    broken = ['users.getFollowers'];
+    await waitFor(() => expect(scrollToEnd()).toBe(true));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Could not load more users.');
+    expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+
+    broken = [];
+    await user.click(dialog.getByRole('button', { name: 'Try again' }));
+    await entry('Bob');
+    expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+    expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('shows a follow of a user on the second page', async () => {
+    pageSize = 1;
+    followed = ['alan', 'grace'];
+    const { user, entry } = await openList(VIEWER, '2 following');
+    await entry('Alan');
+    await waitFor(() => expect(scrollToEnd()).toBe(true));
+    const grace = await entry('Grace');
+
+    await user.click(grace.getByRole('button', { name: 'Following' }));
+    expect(await grace.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    await waitFor(() => expect(followed).toEqual(['alan']));
+    await user.click(grace.getByRole('button', { name: 'Follow' }));
+    expect(await grace.findByRole('button', { name: 'Following' })).toBeInTheDocument();
   });
 });

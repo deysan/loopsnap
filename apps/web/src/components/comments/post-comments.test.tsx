@@ -8,7 +8,7 @@ import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { OFFLINE_MESSAGE } from '@/lib/api-messages';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { addressOf } from '@/test/trpc';
+import { addressOf, pageAt, pageOf } from '@/test/trpc';
 
 import { ADD_COMMENT_FAILED_MESSAGE } from './comment-form';
 import { DELETE_COMMENT_FAILED_MESSAGE } from './post-comments';
@@ -26,6 +26,7 @@ const makeComment = (text: string, user: Comment['user'] = ME): Comment => ({
 /** What the server stores. The feed's counts come from the comments, as in the backend. */
 let posts: Post[];
 let comments: Map<string, Comment[]>;
+let pageSize: number;
 /** Every procedure call that reached the server, in order. */
 let calls: { procedure: string; input: Record<string, string> }[];
 /** Runs before a call is answered: a test can wait, fail with a status or break the connection. */
@@ -38,25 +39,29 @@ const scrollIntoView = vi.fn<Element['scrollIntoView']>();
 function answer(procedure: string, input: Record<string, string>): unknown {
   switch (procedure) {
     case 'posts.findAll':
-      return posts.map((post) => ({ ...post, comments: comments.get(post.id)?.length ?? 0 }));
+      return pageOf(
+        posts.map((post) => ({ ...post, comments: comments.get(post.id)?.length ?? 0 })),
+      );
     case 'posts.likePost':
       return { isLiked: true };
-    case 'comments.findByPostId':
-      return [...(comments.get(input.postId ?? '') ?? [])];
+    case 'comments.findByPostId': {
+      const newestFirst = (comments.get(input.postId ?? '') ?? []).toReversed();
+      const page = pageAt(newestFirst, input.cursor, pageSize);
+      return { ...page, items: page.items.toReversed() };
+    }
     case 'comments.create': {
       const comment = makeComment(commentTextSchema.parse(input.text));
       const postId = input.postId ?? '';
       comments.set(postId, [...(comments.get(postId) ?? []), comment]);
-      return comment;
+      return { ...comment, commentCount: comments.get(postId)?.length };
     }
     case 'comments.delete': {
-      for (const [postId, list] of comments) {
-        comments.set(
-          postId,
-          list.filter(({ id }) => id !== input.commentId),
-        );
-      }
-      return { commentId: input.commentId };
+      const [postId, list] = [...comments].find(([, all]) =>
+        all.some(({ id }) => id === input.commentId),
+      ) as [string, Comment[]];
+      const left = list.filter(({ id }) => id !== input.commentId);
+      comments.set(postId, left);
+      return { commentId: input.commentId, commentCount: left.length };
     }
     default:
       throw new Error(`Unexpected call: ${procedure}`);
@@ -66,6 +71,7 @@ function answer(procedure: string, input: Record<string, string>): unknown {
 beforeEach(() => {
   posts = [];
   comments = new Map();
+  pageSize = 24;
   calls = [];
   before = () => {};
   vi.stubGlobal('fetch', fetchMock);
@@ -201,7 +207,7 @@ describe('PostComments', () => {
     expect(await card(post).findByText(/no comments yet/i)).toBeInTheDocument();
     expect(toggle(other)).toHaveAttribute('aria-expanded', 'false');
     expect(callsOf('comments.findByPostId').map(({ input }) => input)).toEqual([
-      { postId: post.id },
+      expect.objectContaining({ postId: post.id }),
     ]);
 
     await user.click(toggle(post));
@@ -464,5 +470,88 @@ describe('deleting a comment', () => {
 
     await dialogCloses();
     expect(shownTexts(post)).toEqual([]);
+  });
+});
+
+describe('comments of several pages', () => {
+  const FIVE = ['1st', '2nd', '3rd', '4th', '5th'];
+  const earlier = (post: Post) => card(post).queryByRole('button', { name: /earlier comments/ });
+
+  beforeEach(() => {
+    pageSize = 2;
+  });
+
+  async function openAndLoadEarlier(...texts: (string | Comment)[]) {
+    const opened = await openComments(...texts);
+    await opened.user.click(earlier(opened.post) as HTMLElement);
+    return opened;
+  }
+
+  it('start with the newest ones; a button puts the earlier ones above them', async () => {
+    const { user, post } = await openComments(...FIVE);
+    expect(shownTexts(post)).toEqual(['4th', '5th']);
+
+    earlier(post)?.focus();
+    await user.keyboard('{Enter}');
+    await showsLater(post, ['2nd', '3rd', '4th', '5th']);
+    expect(earlier(post)).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    await showsLater(post, FIVE);
+    expect(earlier(post)).not.toBeInTheDocument();
+    await waitFor(() => expect(card(post).getByRole('list')).toHaveFocus());
+  });
+
+  it('keep the comments when the earlier ones fail, and say so until they come', async () => {
+    const { user, post } = await openComments(...FIVE);
+    // A client error, so that it is not asked twice.
+    during('comments.findByPostId', () => 418);
+    await user.click(earlier(post) as HTMLElement);
+
+    expect(await card(post).findByRole('alert')).toHaveTextContent('earlier comments');
+    expect(shownTexts(post)).toEqual(['4th', '5th']);
+
+    before = () => {};
+    await user.click(earlier(post) as HTMLElement);
+    await showsLater(post, ['2nd', '3rd', '4th', '5th']);
+    expect(card(post).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('count all comments, not the loaded ones, though nothing can be read again', async () => {
+    const { user, post } = await openComments(...FIVE);
+    before = (procedure) => (procedure === 'comments.create' ? undefined : connectionLost());
+    await user.type(field(post), '6th{Enter}');
+
+    await showsLater(post, ['4th', '5th', '6th']);
+    expect(card(post).getByText('View all 6 comments')).toBeInTheDocument();
+  });
+
+  it('lose a deleted one of an earlier page, and count the rest', async () => {
+    const mine = { ...makeComment('3rd'), user: { id: ME.id, username: 'Ada', avatar: null } };
+    const { user, post } = await openAndLoadEarlier('1st', '2nd', mine, '4th', '5th');
+    await showsLater(post, ['2nd', '3rd', '4th', '5th']);
+    before = (procedure) => (procedure === 'comments.delete' ? undefined : connectionLost());
+
+    await user.click((await askToDelete(user, post, '3rd')).confirm);
+    await dialogCloses();
+
+    expect(shownTexts(post)).toEqual(['2nd', '4th', '5th']);
+    expect(card(post).getByText('View all 4 comments')).toBeInTheDocument();
+  });
+
+  it('keep a comment sent while the earlier ones are on their way', async () => {
+    const { user, post } = await openComments(...FIVE);
+    const release = hold('comments.findByPostId');
+    await user.click(earlier(post) as HTMLElement);
+    await card(post).findByRole('button', { name: 'Loading earlier comments…' });
+    await user.type(field(post), '6th{Enter}');
+    await showsLater(post, ['4th', '5th', '6th']);
+
+    release();
+    await settle();
+    expect(shownTexts(post)).toContain('6th');
+    await user.click(await card(post).findByRole('button', { name: 'View earlier comments' }));
+    await waitFor(() => expect(shownTexts(post)).toContain('3rd'));
+    expect(new Set(shownTexts(post)).size).toBe(shownTexts(post).length);
   });
 });

@@ -1,11 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { isUnauthorized, requestErrorMessage } from '@/lib/api-errors';
 import { useTRPC } from '@/lib/trpc/client';
+import { byCursor } from '@/lib/trpc/pages';
 import { cn } from '@/lib/utils';
 
 import { CommentForm } from './comment-form';
@@ -114,7 +115,10 @@ type CommentListProps = Pick<PostCommentsProps, 'postId' | 'viewerId' | 'onNavig
   onRetry: () => void;
 };
 
-/** Loads the comments and shows them, oldest first, or why there are none to see. */
+/**
+ * Loads the newest comments and shows them, oldest first, or why there are none to see. A button
+ * above them loads the ones before.
+ */
 function CommentList({
   postId,
   viewerId,
@@ -125,9 +129,11 @@ function CommentList({
   onNavigate,
 }: CommentListProps) {
   const trpc = useTRPC();
-  const { data, error, dataUpdatedAt, refetch } = useQuery(
-    trpc.comments.findByPostId.queryOptions({ postId }),
+  const query = useInfiniteQuery(
+    trpc.comments.findByPostId.infiniteQueryOptions({ postId }, byCursor),
   );
+  const { data, error, dataUpdatedAt, refetch } = query;
+  const list = useRef<HTMLUListElement>(null);
 
   if (!data) {
     // After a 401 the provider is already on its way to the sign-in page.
@@ -156,35 +162,68 @@ function CommentList({
     );
   }
 
-  if (data.length === 0) {
+  // The first page has the newest comments, so the pages are read from the last one.
+  const comments = data.pages.toReversed().flatMap(({ items }) => items);
+  if (comments.length === 0 && !query.hasNextPage) {
     return (
       <p className="text-sm text-muted-foreground">No comments yet. Be the first to comment.</p>
     );
   }
 
   return (
-    <ul
-      aria-label="Comments"
-      // The keyboard has to reach a list that scrolls, even without a button inside.
-      tabIndex={0}
-      // The padding leaves room for the focus rings of the buttons, which the list would cut off.
-      className={cn(
-        '-mx-1 space-y-4 rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-        scrolls && 'max-h-80 overflow-y-auto',
-      )}
-    >
-      {data.map((comment) => (
-        <CommentItem
-          key={comment.id}
-          comment={comment}
-          now={new Date(dataUpdatedAt)}
-          isNew={comment.id === addedId}
-          onNavigate={onNavigate}
-          onDelete={
-            comment.user.id === viewerId ? (button) => onDelete(comment.id, button) : undefined
-          }
-        />
-      ))}
-    </ul>
+    <>
+      {query.hasNextPage ? (
+        <div className="space-y-2">
+          {query.isFetchNextPageError && !isUnauthorized(error) ? (
+            <p role="alert" className="text-sm">
+              Could not load earlier comments.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="px-0"
+            // Not disabled while it loads, because that would drop the focus.
+            onClick={({ currentTarget: button }) => {
+              if (query.isFetchingNextPage) return;
+              void query.fetchNextPage().then(({ hasNextPage, isError }) => {
+                // The button goes away with the last page; its focus moves on to the list.
+                const hasFocus = [button, document.body].includes(
+                  document.activeElement as HTMLElement,
+                );
+                if (!hasNextPage && !isError && hasFocus) list.current?.focus();
+              });
+            }}
+          >
+            {query.isFetchingNextPage ? 'Loading earlier comments…' : 'View earlier comments'}
+          </Button>
+        </div>
+      ) : null}
+      <ul
+        ref={list}
+        aria-label="Comments"
+        // The keyboard has to reach a list that scrolls, even without a button inside.
+        tabIndex={0}
+        // The padding leaves room for the focus rings of the buttons, which the list would cut off.
+        className={cn(
+          '-mx-1 space-y-4 rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+          scrolls && 'max-h-80 overflow-y-auto',
+        )}
+      >
+        {comments.map((comment) => (
+          <CommentItem
+            key={comment.id}
+            comment={comment}
+            now={new Date(dataUpdatedAt)}
+            isNew={comment.id === addedId}
+            onNavigate={onNavigate}
+            onDelete={
+              comment.user.id === viewerId ? (button) => onDelete(comment.id, button) : undefined
+            }
+          />
+        ))}
+      </ul>
+    </>
   );
 }

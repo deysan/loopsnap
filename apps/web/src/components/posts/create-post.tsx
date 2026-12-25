@@ -6,6 +6,7 @@ import { requestErrorMessage } from '@/lib/api-errors';
 import { uploadImage } from '@/lib/photo/upload-image';
 import type { CreatePostFormData } from '@/lib/posts/schemas';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
+import { mapPages } from '@/lib/trpc/pages';
 
 import { CreatePostDialog } from './create-post-dialog';
 
@@ -26,14 +27,19 @@ export function CreatePost() {
       return client.posts.create.mutate({ image: key, caption });
     },
     onSuccess: async (post) => {
-      const feed = trpc.posts.findAll.queryKey();
+      const feed = trpc.posts.findAll.infiniteQueryKey();
       // A feed request already on its way may have read the posts before this one was stored.
       await queryClient.cancelQueries({ queryKey: feed });
       // The answer is the finished post, so it shows at once, even when the refetch fails. A
       // refetch may have brought it in already.
       queryClient.setQueryData(
         feed,
-        (posts) => posts && [post, ...posts.filter(({ id }) => id !== post.id)],
+        (pages) =>
+          pages &&
+          mapPages(pages, (posts, index) => {
+            const others = posts.filter(({ id }) => id !== post.id);
+            return index === 0 ? [post, ...others] : others;
+          }),
       );
       // Not awaited: the refetch only brings in what other users posted meanwhile.
       void queryClient.invalidateQueries({ queryKey: feed });

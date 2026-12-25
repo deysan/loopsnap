@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
+import { addressOf, callsTo, trpcData, trpcError, trpcPage } from '@/test/trpc';
 
 import { LIKE_FAILED_MESSAGE } from './toggle-error';
 import { PostFeed } from './post-feed';
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 const serverHas = (...posts: Post[]) => {
-  answerFeed = () => Promise.resolve(trpcData(posts));
+  answerFeed = () => Promise.resolve(trpcPage(posts));
 };
 const connectionLost = () => new TypeError('Failed to fetch');
 const liked = (post: Post, likes = post.likes + 1): Post => ({ ...post, likes, isLiked: true });
@@ -187,7 +187,7 @@ describe('LikeButton', () => {
     let finishRefresh: () => void = () => {};
     answerFeed = () =>
       new Promise((resolve) => {
-        finishRefresh = () => resolve(trpcData([post]));
+        finishRefresh = () => resolve(trpcPage([post]));
       });
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(callsTo(fetchMock, FEED)).toHaveLength(2));

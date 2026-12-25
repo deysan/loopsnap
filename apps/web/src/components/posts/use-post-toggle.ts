@@ -15,6 +15,8 @@ type Toggle = { kind: ToggleKind; postId: string; isOn: boolean };
 
 /** Of every like and save. Each kind has its own key below it. */
 export const TOGGLES_KEY = ['post-toggle'];
+const keyOf = (kind: ToggleKind) => [...TOGGLES_KEY, kind];
+export const SAVES_KEY = keyOf('save');
 
 const isOnNow = (post: Pick<Post, 'isLiked' | 'isSaved'>, kind: ToggleKind): boolean =>
   kind === 'like' ? post.isLiked : post.isSaved;
@@ -61,7 +63,7 @@ export function usePostToggle(
   const client = useTRPCClient();
   const queryClient = useQueryClient();
   const lists = usePostLists();
-  const mutationKey = [...TOGGLES_KEY, kind];
+  const mutationKey = keyOf(kind);
 
   const { mutate, error } = useMutation({
     mutationKey,

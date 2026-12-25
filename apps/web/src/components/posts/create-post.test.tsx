@@ -9,7 +9,7 @@ import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 import { useTRPC } from '@/lib/trpc/client';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
+import { addressOf, callsTo, trpcData, trpcError, trpcPage } from '@/test/trpc';
 
 import { CREATE_POST_FAILED_MESSAGE, CreatePost } from './create-post';
 import { PostFeed } from './post-feed';
@@ -25,7 +25,7 @@ type Backend = Record<'feed' | 'profile' | 'upload' | 'create', () => Promise<Re
 
 function backend(overrides: Partial<Backend> = {}): void {
   const answers: Backend = {
-    feed: () => Promise.resolve(trpcData([older])),
+    feed: () => Promise.resolve(trpcPage([older])),
     profile: () => Promise.resolve(trpcError(404, 'NOT_FOUND')),
     upload: () =>
       Promise.resolve(Response.json({ key: KEY, url: `/api/uploads/${KEY}` }, { status: 201 })),
@@ -102,9 +102,9 @@ describe('CreatePost', () => {
     backend({
       feed: () => {
         feedCalls += 1;
-        if (feedCalls === 1) return Promise.resolve(trpcData([older]));
+        if (feedCalls === 1) return Promise.resolve(trpcPage([older]));
         return new Promise((resolve) => {
-          finishRefetch = (posts) => resolve(trpcData(posts));
+          finishRefetch = (posts) => resolve(trpcPage(posts));
         });
       },
     });
@@ -191,9 +191,9 @@ describe('CreatePost', () => {
     backend({
       feed: () => {
         feedCalls += 1;
-        if (feedCalls > 1) return Promise.resolve(trpcData([created, older]));
+        if (feedCalls > 1) return Promise.resolve(trpcPage([created, older]));
         return new Promise((resolve) => {
-          finishFirst = () => resolve(trpcData([older]));
+          finishFirst = () => resolve(trpcPage([older]));
         });
       },
     });
@@ -214,7 +214,7 @@ describe('CreatePost', () => {
         feedCalls += 1;
         // The refetch after sharing never answers, so the test sees the merged cache.
         return feedCalls === 1
-          ? Promise.resolve(trpcData([created, older]))
+          ? Promise.resolve(trpcPage([created, older]))
           : new Promise(() => {});
       },
     });
