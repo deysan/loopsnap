@@ -53,7 +53,11 @@ export function StoriesBar({ user }: { user: Me }) {
   function open(startUserId: string, button: HTMLButtonElement) {
     opener.current = button;
     // Not the group's name and picture: the cached list may still have those before a change.
-    const own = ownGroup && { author: me, title: 'Your story', stories: ownGroup.stories };
+    const own = ownGroup && {
+      author: { ...me, id: user.id },
+      title: 'Your story',
+      stories: ownGroup.stories,
+    };
     setShow((last) => ({
       id: (last?.id ?? 0) + 1,
       storytellers: own ? [own, ...others] : others,

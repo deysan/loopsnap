@@ -143,6 +143,8 @@ function Slideshow({ ref, show: { storytellers, startUserId }, onEnd }: Slidesho
             className="flex w-fit max-w-full items-center gap-3 font-semibold"
           >
             <UserAvatar
+              // Otherwise the last user's picture stays next to the new name until the new one loads.
+              key={author.id}
               user={author}
               size={AVATAR_SIZE}
               eager

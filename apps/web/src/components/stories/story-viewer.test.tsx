@@ -460,6 +460,17 @@ describe('StoryViewer, from one user to the next', () => {
     await vi.waitFor(() => expect(openButton('View your story')).toHaveFocus());
   });
 
+  it('does not keep the picture of the last user while the next one loads', async () => {
+    const { user } = await openEntry([leo, maya], "View Leo Novak's story");
+    const link = within(screen.getByRole('dialog')).getByRole('link');
+    const picture = within(link).getByRole('img');
+    link.focus();
+    await user.keyboard('{ArrowRight}');
+    // A browser paints the old photo of an image until its new one is there.
+    expect(within(link).getByRole('img')).not.toBe(picture);
+    expect(link).toHaveFocus();
+  });
+
   it('does not go round to the first user after the last one', async () => {
     const { user } = await openEntry([maya, leo], "View Leo Novak's story");
     expectStoryOf(leo, 0);
