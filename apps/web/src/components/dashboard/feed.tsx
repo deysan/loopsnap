@@ -11,13 +11,16 @@ type FeedProps = {
   viewerId: string;
 };
 
-/** The list of posts in the main column, newest first as given. */
+/** The list of posts in the main column, newest first as given, or what to do when it is empty. */
 export function Feed({ posts, now, viewerId }: FeedProps) {
   if (posts.length === 0) {
     return (
       <Card>
         <CardContent>
-          <p className="text-muted-foreground">No posts yet. Share the first photo.</p>
+          <p className="font-semibold">No posts yet</p>
+          <p className="text-muted-foreground">
+            Follow people to see their photos here, or share your first one.
+          </p>
         </CardContent>
       </Card>
     );

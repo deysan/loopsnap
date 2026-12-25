@@ -1,7 +1,7 @@
 'use client';
 
 import type { ListedUser } from '@repo/trpc/schemas';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryFilters } from '@tanstack/react-query';
 
 import { isConflict, isNotFound } from '@/lib/api-errors';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
@@ -14,6 +14,14 @@ export function useFollow(userId: string) {
   const profile = trpc.users.getUserProfile.queryKey({ userId });
   // Of every user whose lists were opened.
   const lists = [trpc.users.getFollowers.queryKey(), trpc.users.getFollowing.queryKey()];
+  const suggestions = trpc.users.getSuggestedUsers.queryKey();
+  // What the reader sees of the users they follow, and whom they could follow.
+  const homePage: QueryFilters[] = [
+    // Exact: below this key are the posts of single users, which a follow does not change.
+    { queryKey: trpc.posts.findAll.queryKey(), exact: true },
+    { queryKey: trpc.stories.getStories.queryKey() },
+    { queryKey: suggestions },
+  ];
   const mutationKey = ['follow', userId];
 
   const { mutate, error, isPending } = useMutation({
@@ -46,8 +54,11 @@ export function useFollow(userId: string) {
           .map((query) => query.queryKey),
       );
       await Promise.all(
-        [profile, ...lists].map((queryKey) => queryClient.cancelQueries({ queryKey })),
+        [profile, suggestions, ...lists].map((queryKey) => queryClient.cancelQueries({ queryKey })),
       );
+      if (follow) {
+        queryClient.setQueryData(suggestions, (users) => users?.filter(({ id }) => id !== userId));
+      }
       for (const queryKey of lists) {
         queryClient.setQueriesData<ListedUser[]>({ queryKey }, (users) =>
           users?.map((user) => (user.id === userId ? { ...user, isFollowing: follow } : user)),
@@ -78,6 +89,12 @@ export function useFollow(userId: string) {
       // unfollowed away, with the focus and the way back; the next opening does it.
       const refetchType = result === 'changed' || result === 'was-so' ? 'none' : 'active';
       for (const queryKey of lists) void queryClient.invalidateQueries({ queryKey, refetchType });
+      for (const query of homePage) {
+        // Gone, not only stale, when the home page is not open: it would first show the old feed
+        // again, such as "No posts yet" after the first follow.
+        queryClient.removeQueries({ ...query, type: 'inactive' });
+        void queryClient.invalidateQueries(query);
+      }
     },
   });
 

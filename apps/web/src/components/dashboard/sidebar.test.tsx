@@ -1,9 +1,9 @@
 import { focusManager } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
-import type { SuggestedUser } from '@/lib/dashboard/types';
+import { addressOf, trpcData } from '@/test/trpc';
 
 import { Sidebar } from './sidebar';
 
@@ -16,10 +16,18 @@ const user = {
   image: null,
 };
 
-const suggestions: SuggestedUser[] = [
-  { id: 'maya', name: 'Maya Chen', image: '/mock/maya.svg', followedBy: 'Leo Novak' },
-  { id: 'sam', name: 'Sam Okafor', image: null, followedBy: null },
-];
+/** What `GET /api/me` answers. */
+let me: typeof user;
+
+beforeEach(() => {
+  me = user;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>((input) =>
+      Promise.resolve(addressOf(input).includes('/api/me') ? Response.json(me) : trpcData([])),
+    ),
+  );
+});
 
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -29,7 +37,7 @@ afterEach(() => {
 
 describe('Sidebar', () => {
   it('shows the signed-in user with the theme switcher and sign-out', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
+    render(<Sidebar user={user} />, { wrapper: TrpcProvider });
 
     expect(screen.getByRole('heading', { name: 'Your account' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: "Ada Lovelace's profile picture" })).toBeInTheDocument();
@@ -48,9 +56,9 @@ describe('Sidebar', () => {
 
   it('never mixes two users when another one signed in in a second tab', async () => {
     const bob = { id: 'u2', name: 'Bob Kahn', email: 'bob@example.com', image: null };
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json(bob)));
+    me = bob;
     vi.useFakeTimers({ toFake: ['Date'] });
-    render(<Sidebar user={user} suggestions={[]} />, { wrapper: TrpcProvider });
+    render(<Sidebar user={user} />, { wrapper: TrpcProvider });
 
     // The tab gets the focus back after the user's data has gone stale.
     vi.setSystemTime(Date.now() + 60_000);
@@ -65,38 +73,14 @@ describe('Sidebar', () => {
     expect(screen.queryByText(user.email)).not.toBeInTheDocument();
   });
 
-  it('lists suggestions under the profile card, each with a Follow button', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
+  it('has the suggestions under the profile card', async () => {
+    render(<Sidebar user={user} />, { wrapper: TrpcProvider });
 
     const heading = screen.getByRole('heading', { name: 'Suggestions for you' });
     expect(
       screen.getByText('Ada Lovelace').compareDocumentPosition(heading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(2);
-
-    const [maya, sam] = items as [HTMLElement, HTMLElement];
-    expect(within(maya).getByRole('img', { name: "Maya Chen's profile picture" })).toBeVisible();
-    expect(within(maya).getByText('Followed by Leo Novak')).toBeInTheDocument();
-    expect(within(sam).getByText('Sam Okafor')).toBeInTheDocument();
-    expect(within(sam).queryByText(/followed by/i)).not.toBeInTheDocument();
-  });
-
-  it('names every button "Follow" and describes it with the user it follows', () => {
-    render(<Sidebar user={user} suggestions={suggestions} />, { wrapper: TrpcProvider });
-
-    const buttons = screen.getAllByRole('button', { name: 'Follow' });
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toHaveAccessibleDescription('Maya Chen');
-    expect(buttons[1]).toHaveAccessibleDescription('Sam Okafor');
-  });
-
-  it('leaves the suggestions out when there are none', () => {
-    render(<Sidebar user={user} suggestions={[]} />, { wrapper: TrpcProvider });
-
-    expect(screen.queryByRole('heading', { name: 'Suggestions for you' })).not.toBeInTheDocument();
-    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(await screen.findByText('No suggestions right now.')).toBeInTheDocument();
   });
 });
