@@ -9,12 +9,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { story, upload, user } from '../src/database/schema.js';
+import { follow, story, upload, user } from '../src/database/schema.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import { StoriesService } from '../src/stories/stories.service.js';
 import { createFreshDatabase, type FreshDatabase } from './support/fresh-database.js';
 
-// StoriesService against PostgreSQL, in a database of its own: the list covers all users.
+// StoriesService against PostgreSQL, in a database of its own: every test starts without users.
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -72,7 +72,7 @@ describe('StoriesService.create', () => {
       createdAt: '2026-12-23T10:00:00.123Z',
       expiresAt: '2026-12-24T10:00:00.123Z',
     });
-    await expect(service.getStories()).resolves.toMatchObject([
+    await expect(service.getStories(ada)).resolves.toMatchObject([
       { userId: ada, stories: [created] },
     ]);
   });
@@ -90,9 +90,26 @@ describe('StoriesService.create', () => {
 });
 
 describe('StoriesService.getStories', () => {
+  it('has the stories of followed users and the own ones, in the direction of the follow', async () => {
+    const [ada, grace, alan] = [await createUser(), await createUser(), await createUser()];
+    for (const id of [ada, grace, alan]) await service.create(id, { image: await uploadBy(id) });
+    const ownersFor = async (reader: string) =>
+      (await service.getStories(reader)).map(({ userId }) => userId);
+    await expect(ownersFor(ada)).resolves.toEqual([ada]);
+
+    await db.insert(follow).values({ followerId: ada, followingId: grace });
+
+    await expect(ownersFor(ada)).resolves.toEqual([grace, ada]);
+    await expect(ownersFor(grace)).resolves.toEqual([grace]);
+
+    await db.delete(follow);
+    await expect(ownersFor(ada)).resolves.toEqual([ada]);
+  });
+
   it('puts the user with the newest story first, and the oldest story of a user first', async () => {
     const grace = await createUser('Grace');
     const alan = await createUser('Alan');
+    await db.insert(follow).values({ followerId: grace, followingId: alan });
     const image = 'a.webp';
     const at = Date.now();
     const expiresAt = new Date(at + DAY);
@@ -106,7 +123,7 @@ describe('StoriesService.getStories', () => {
       ])
       .returning();
 
-    const groups = await service.getStories();
+    const groups = await service.getStories(grace);
 
     expect(groups.map(({ userId }) => userId)).toEqual([grace, alan]);
     expect(groups[0]?.stories.map(({ id }) => id)).toEqual([rows[2]?.id, rows[0]?.id]);
@@ -122,7 +139,7 @@ describe('StoriesService.getStories', () => {
       .insert(story)
       .values(ids.map((id) => ({ id, userId: ada, image: 'a.webp', createdAt, expiresAt })));
 
-    const [group] = await service.getStories();
+    const [group] = await service.getStories(ada);
 
     expect(group?.stories.map(({ id }) => id)).toEqual([...ids].sort());
   });
@@ -134,9 +151,9 @@ describe('StoriesService.getStories', () => {
     await service.create(ada, { image: await uploadBy(ada) });
 
     setClock(start + DAY - 1);
-    await expect(service.getStories()).resolves.toHaveLength(1);
+    await expect(service.getStories(ada)).resolves.toHaveLength(1);
     setClock(start + DAY);
-    await expect(service.getStories()).resolves.toEqual([]);
+    await expect(service.getStories(ada)).resolves.toEqual([]);
   });
 
   it('loads the public user fields only, in one query', async () => {
@@ -147,10 +164,11 @@ describe('StoriesService.getStories', () => {
     });
     const ada = await createUser('Ada', 'https://evil.example/track.png');
     const alan = await createUser('Alan', 'alan.webp');
+    await db.insert(follow).values({ followerId: ada, followingId: alan });
     await service.create(ada, { image: await uploadBy(ada) });
     await service.create(alan, { image: await uploadBy(alan) });
 
-    const groups = await new StoriesService(logged, storage).getStories();
+    const groups = await new StoriesService(logged, storage).getStories(ada);
 
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toMatch(/email/);

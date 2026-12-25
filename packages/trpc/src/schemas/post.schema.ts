@@ -18,7 +18,7 @@ export const createPostInput = z.object({
   caption: captionSchema,
 });
 
-/** Whose posts to list; everybody's without a user. */
+/** Whose posts to list; without a user, the feed of the one who asks. */
 export const findPostsInput = z.object({ userId: userIdSchema.optional() }).optional();
 
 export const postAuthorSchema = z.object({

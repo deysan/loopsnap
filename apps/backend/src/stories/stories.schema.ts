@@ -1,10 +1,9 @@
-import { relations } from 'drizzle-orm';
 import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 import { user } from '../auth/auth.schema.js';
 import { createdAt, primaryId } from '../database/columns.js';
 
-/** A photo that everybody can see until `expires_at`. `StoriesCleanup` deletes it after that. */
+/** A photo shown to its user and their followers until `expires_at`. `StoriesCleanup` deletes it after that. */
 export const story = pgTable(
   'story',
   {
@@ -29,7 +28,3 @@ export const story = pgTable(
 );
 
 export type Story = typeof story.$inferSelect;
-
-export const storyRelations = relations(story, ({ one }) => ({
-  user: one(user, { fields: [story.userId], references: [user.id] }),
-}));

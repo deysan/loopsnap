@@ -1,11 +1,13 @@
 import { Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import type { CreateStoryInput, Story, StoryGroup } from '@repo/trpc/schemas';
-import { desc, gt } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 
+import { user } from '../auth/auth.schema.js';
 import { avatarUrl } from '../auth/avatar.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import { requireOwnUpload } from '../uploads/upload-ownership.js';
+import { followedAndSelf } from '../users/followed-users.js';
 import { story, type Story as StoryRow } from './stories.schema.js';
 
 /** How long a story can be seen. */
@@ -38,24 +40,31 @@ export class StoriesService {
   }
 
   /**
-   * The active stories, one group per user. The user with the newest story comes first; inside a
-   * group the oldest story comes first, because the viewer tells the day from its beginning.
+   * The active stories of the users whom the reader follows and the reader's own, one group per
+   * user. The user with the newest story comes first; inside a group the oldest story comes first,
+   * because the viewer tells the day from its beginning.
    */
-  async getStories(): Promise<StoryGroup[]> {
-    const rows = await this.db.query.story.findMany({
-      where: gt(story.expiresAt, new Date()),
-      orderBy: [desc(story.createdAt), desc(story.id)],
-      with: { user: { columns: { id: true, name: true, image: true } } },
-    });
+  async getStories(readerId: string): Promise<StoryGroup[]> {
+    const rows = await this.db
+      .select({ story, author: { id: user.id, name: user.name, image: user.image } })
+      .from(story)
+      .innerJoin(user, eq(user.id, story.userId))
+      .where(
+        and(
+          gt(story.expiresAt, new Date()),
+          inArray(story.userId, followedAndSelf(this.db, readerId)),
+        ),
+      )
+      .orderBy(desc(story.createdAt), desc(story.id));
 
     // Newest first, so a user's group is added at their newest story.
     const groups = new Map<string, StoryGroup>();
-    for (const { user, ...row } of rows) {
-      let group = groups.get(user.id);
+    for (const { story: row, author } of rows) {
+      let group = groups.get(author.id);
       if (!group) {
-        const avatar = avatarUrl(user.image, this.storage);
-        group = { userId: user.id, username: user.name, avatar, stories: [] };
-        groups.set(user.id, group);
+        const avatar = avatarUrl(author.image, this.storage);
+        group = { userId: author.id, username: author.name, avatar, stories: [] };
+        groups.set(author.id, group);
       }
       group.stories.push(this.toStory(row));
     }

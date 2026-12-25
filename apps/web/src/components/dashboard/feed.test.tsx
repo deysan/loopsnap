@@ -19,10 +19,11 @@ describe('Feed', () => {
     expect(articles[1]).toHaveAccessibleName('Post by Leo Novak');
   });
 
-  it('says so when there are no posts', () => {
+  it('says what to do when there are no posts', () => {
     render(<Feed posts={[]} now={now} viewerId="u1" />, { wrapper: TrpcProvider });
 
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
-    expect(screen.getByText(/no posts yet/i)).toBeInTheDocument();
+    expect(screen.getByText('No posts yet')).toBeInTheDocument();
+    expect(screen.getByText(/^follow people/i)).toBeInTheDocument();
   });
 });

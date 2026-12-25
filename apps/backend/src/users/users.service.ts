@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { FollowOutput, ListedUser, UpdateProfileInput, UserProfile } from '@repo/trpc/schemas';
-import { and, desc, eq, exists, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, ne, notExists, sql } from 'drizzle-orm';
 
 import { user } from '../auth/auth.schema.js';
 import { avatarUrl } from '../auth/avatar.js';
@@ -15,6 +15,9 @@ import { violatesForeignKey } from '../database/foreign-key-violation.js';
 import { post } from '../posts/posts.schema.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import { follow } from './users.schema.js';
+
+/** Most users `getSuggestedUsers` returns. */
+export const SUGGESTIONS_LIMIT = 5;
 
 export const UNKNOWN_USER = 'This user does not exist';
 export const SELF_FOLLOW = 'You cannot follow yourself';
@@ -94,6 +97,24 @@ export class UsersService {
   }
 
   /**
+   * Users whom the reader may want to follow: not themselves, and nobody they follow already. Those
+   * with the most followers come first, then the newest accounts.
+   */
+  async getSuggestedUsers(readerId: string): Promise<ListedUser[]> {
+    const rows = await this.db
+      .select(this.listedUser(readerId))
+      .from(user)
+      .where(and(ne(user.id, readerId), notExists(this.ownFollow(readerId))))
+      .orderBy(
+        desc(this.db.$count(follow, eq(follow.followingId, user.id))),
+        desc(user.createdAt),
+        desc(user.id),
+      )
+      .limit(SUGGESTIONS_LIMIT);
+    return rows.map((row) => this.withPicture(row));
+  }
+
+  /**
    * The user's profile as `readerId` sees it.
    *
    * Each number has a subquery of its own. Joining posts and follows instead would multiply their
@@ -140,18 +161,21 @@ export class UsersService {
 
   /** What a query about `user` selects for a list. Field by field: the row also holds the email. */
   private listedUser(readerId: string) {
-    const ownFollow = this.db
-      .select({ followingId: follow.followingId })
-      .from(follow)
-      .where(and(eq(follow.followerId, readerId), eq(follow.followingId, user.id)));
-
     return {
       id: user.id,
       name: user.name,
       image: user.image,
       bio: user.bio,
-      isFollowing: sql<boolean>`${exists(ownFollow)}`,
+      isFollowing: sql<boolean>`${exists(this.ownFollow(readerId))}`,
     };
+  }
+
+  /** The follow of a query's `user` by the reader, if there is one. */
+  private ownFollow(readerId: string) {
+    return this.db
+      .select({ followingId: follow.followingId })
+      .from(follow)
+      .where(and(eq(follow.followerId, readerId), eq(follow.followingId, user.id)));
   }
 
   /** The database keeps the storage key of the picture, the API answers with its address. */

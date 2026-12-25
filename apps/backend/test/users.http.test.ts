@@ -56,7 +56,7 @@ function change(
 }
 
 function read(
-  procedure: 'getFollowers' | 'getFollowing' | 'getUserProfile',
+  procedure: 'getFollowers' | 'getFollowing' | 'getSuggestedUsers' | 'getUserProfile',
   input: object,
   as?: SignedInUser,
 ) {
@@ -170,6 +170,25 @@ describe('follower lists over HTTP', () => {
         Bob: false,
       });
     }
+  });
+});
+
+describe('users.getSuggestedUsers over HTTP', () => {
+  it('leaves out the user of the session cookie and whom they follow', async () => {
+    const suggested = async () => {
+      const response = await read('getSuggestedUsers', {}, alan);
+      expect(response.status).toBe(200);
+      expect(response.text).not.toContain('@example.com');
+      return userListSchema.parse(dataOf(response));
+    };
+    // Other tests add users too, so only what must never be there is checked.
+    const [first] = await suggested();
+    expect(first).toMatchObject({ isFollowing: false });
+    await change('follow', { userId: first?.id }, alan);
+
+    const ids = (await suggested()).map(({ id }) => id);
+    expect(ids).not.toContain(first?.id);
+    expect(ids).not.toContain(alan.id);
   });
 });
 

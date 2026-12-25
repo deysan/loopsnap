@@ -75,6 +75,9 @@ const appRouter = t.router({
       .input(userIdInput)
       .output(userListSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    getSuggestedUsers: publicProcedure
+      .output(userListSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getUserProfile: publicProcedure
       .input(userIdInput)
       .output(userProfileSchema)

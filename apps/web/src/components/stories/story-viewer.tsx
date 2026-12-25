@@ -1,7 +1,7 @@
 'use client';
 
 import type { Story } from '@repo/trpc/schemas';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import Image from 'next/image';
 import {
   useEffect,
@@ -90,12 +90,14 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
   // A refetch while the viewer is open must not move the user to another photo.
   const [stories] = useState(latest);
   const { isHeld, onPointerDown } = useHold();
+  // By the button, for those who cannot hold the photo (WCAG 2.2.2). Lasts until "Play".
+  const [isPaused, setIsPaused] = useState(false);
   // The last photo that has loaded or failed.
   const [settled, setSettled] = useState<{ id: string; hasFailed: boolean }>();
   const { index, progress, next, previous } = useSlideshow({
     count: stories.length,
     // The time of a story starts when its photo is there.
-    isPaused: (current) => isHeld || settled?.id !== stories[current]?.id,
+    isPaused: (current) => isPaused || isHeld || settled?.id !== stories[current]?.id,
     onEnd,
   });
   const story = stories[index];
@@ -143,6 +145,20 @@ function Slideshow({ ref, author, stories: latest, onEnd }: SlideshowProps) {
             <span className="min-w-0 truncate">{author.name}</span>
           </UserLink>
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          // The name is the state, so there is no `aria-pressed` on top.
+          aria-label={isPaused ? 'Play' : 'Pause'}
+          onClick={() => setIsPaused(!isPaused)}
+          className={CONTROL}
+        >
+          {isPaused ? (
+            <Play aria-hidden className="size-5" />
+          ) : (
+            <Pause aria-hidden className="size-5" />
+          )}
+        </Button>
         <DialogClose
           render={<Button variant="ghost" size="icon" aria-label="Close" className={CONTROL} />}
         >
