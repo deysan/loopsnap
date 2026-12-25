@@ -384,6 +384,7 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Follow-up of T-10.2**: the stories and the feed load in one batched request, so the feed waits for the slower of the two; check this when both load in parts.
 - **Follow-up of T-9.3**: `use-comments.ts` sets the comment count of a post to the length of its full list; with pages the count has to come from the server. "Try again" in `PostFeed` disappears with the error and drops the keyboard focus; keep it as `PostComments` does.
 - **Follow-up of T-12.2**: `posts.getSavedPosts` returns the 50 posts saved last; page it the same way, by the time of the save.
+- **Follow-up of T-12.2**: a post taken out in the dialog of the "Saved" tab comes back when the request fails, but without a message if the dialog is closed by then. Say it in the tab.
 - **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
 
 **Epic 12 gate**: demo report with seeded data.
@@ -449,6 +450,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.1 Test pyramid
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
+- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 scans the delete dialog with axe while it still fades in (100 ms), so it can fail on the contrast of half-faded colours. It should wait until the animation is over.
 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
