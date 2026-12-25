@@ -4,7 +4,7 @@ import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from '../auth/auth.schema.js';
 import { createdAt, primaryId } from '../database/columns.js';
 
-/** A photo that everybody can see until `expires_at`. `StoriesCleanup` deletes it after that. */
+/** A photo that its user's followers see until `expires_at`. `StoriesCleanup` deletes it after that. */
 export const story = pgTable(
   'story',
   {

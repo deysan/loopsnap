@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { like, post, upload } from '../src/database/schema.js';
+import { follow, like, post, upload } from '../src/database/schema.js';
 import { UNKNOWN_POST } from '../src/posts/posts.service.js';
 import type { TrpcContext } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
@@ -162,9 +162,10 @@ describe('posts.create through a caller', () => {
 });
 
 describe('posts.findAll through a caller', () => {
-  it('lists the posts newest first', async () => {
+  it('lists the posts of the reader and of a followed user, newest first', async () => {
     const ada = await createUser('Ada');
     const grace = await createUser('Grace');
+    await db.insert(follow).values({ followerId: ada.id, followingId: grace.id });
     const first = postSchema.parse(
       await callerFor(ada).posts.create({ image: await uploadedBy(ada.id), caption: 'First' }),
     );
@@ -295,6 +296,7 @@ describe('posts.likePost over HTTP', () => {
     await expect(db.select({ userId: like.userId }).from(like)).resolves.toEqual([
       { userId: grace.id },
     ]);
+    await db.insert(follow).values({ followerId: alan.id, followingId: grace.id });
     const read = async (user: SignedInUser) =>
       feedSchema.parse(await callerFor(user).posts.findAll());
     await expect(read(grace)).resolves.toMatchObject([{ likes: 1, isLiked: true }]);

@@ -28,7 +28,7 @@ export class PostsRouter {
     return this.postsService.create(ctx.user, input);
   }
 
-  /** The feed, or the posts of one user. */
+  /** The feed of the user who asks, or the posts of one user. */
   @Query({ input: findPostsInput, output: feedSchema })
   findAll(@Input() input: FindPostsInput, @Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
     return this.postsService.findAll(ctx.user.id, input?.userId);

@@ -68,6 +68,7 @@ describe('tRPC authentication', () => {
         'users.follow',
         'users.getFollowers',
         'users.getFollowing',
+        'users.getSuggestedUsers',
         'users.getUserProfile',
         'users.unfollow',
       ]),

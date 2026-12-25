@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { CreatePostInput, LikePostOutput, Post } from '@repo/trpc/schemas';
-import { and, desc, eq, exists, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 
 import { user } from '../auth/auth.schema.js';
 import { comment } from '../comments/comments.schema.js';
@@ -14,6 +14,7 @@ import { violatesForeignKey } from '../database/foreign-key-violation.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import type { TrpcUser } from '../trpc/app-context.js';
 import { requireOwnUpload } from '../uploads/upload-ownership.js';
+import { followedAndSelf } from '../users/followed-users.js';
 import { toPost } from './post.mapper.js';
 import { like, post } from './posts.schema.js';
 
@@ -52,10 +53,12 @@ export class PostsService {
   }
 
   /**
-   * The feed as `readerId` sees it: the newest `FEED_LIMIT` posts, each with its author's public
-   * fields, its number of comments and likes, and whether one of the likes is the reader's.
+   * The feed of `readerId`: the newest `FEED_LIMIT` posts of the users they follow and their own,
+   * each with its author's public fields, its number of comments and likes, and whether one of the
+   * likes is the reader's.
    *
-   * @param authorId only the posts of this user; none when there is no such user.
+   * @param authorId the posts of this user instead, followed or not; none when there is no such
+   *   user.
    */
   async findAll(readerId: string, authorId?: string): Promise<Post[]> {
     const ownLike = this.db
@@ -74,7 +77,11 @@ export class PostsService {
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.userId))
-      .where(authorId === undefined ? undefined : eq(post.userId, authorId))
+      .where(
+        authorId === undefined
+          ? inArray(post.userId, followedAndSelf(this.db, readerId))
+          : eq(post.userId, authorId),
+      )
       .orderBy(desc(post.createdAt), desc(post.id))
       .limit(FEED_LIMIT);
 

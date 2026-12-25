@@ -5,7 +5,7 @@ import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DATABASE, type Database } from '../src/database/database.tokens.js';
-import { upload } from '../src/database/schema.js';
+import { follow, upload } from '../src/database/schema.js';
 import { UNKNOWN_IMAGE } from '../src/uploads/upload-ownership.js';
 import { createApp } from './support/app.js';
 import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
@@ -74,9 +74,10 @@ function expectError(response: request.Response, status: number, code: string): 
 }
 
 describe('stories over HTTP', () => {
-  it('saves a story that every signed-in user finds', async () => {
+  it('saves a story that a follower finds', async () => {
     const grace = await createUser('Grace');
     const alan = await createUser('Alan');
+    await db.insert(follow).values({ followerId: alan.id, followingId: grace.id });
 
     const response = await create({ image: await uploadBy(grace) }, grace);
 

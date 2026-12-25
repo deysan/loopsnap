@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { comment, like, post, upload, user } from '../src/database/schema.js';
+import { comment, follow, like, post, upload, user } from '../src/database/schema.js';
 import { FEED_LIMIT, PostsService } from '../src/posts/posts.service.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import type { TrpcUser } from '../src/trpc/app-context.js';
@@ -19,7 +19,7 @@ import { createFreshDatabase, type FreshDatabase } from './support/fresh-databas
 // whole table returns (order, limit), so no other test file may add posts to it. Tests in this
 // file run one after another and each builds on a clean table.
 
-/** Someone who likes nothing, for the tests that are not about likes. */
+/** Follows every user of `createUser` and does nothing else, so their feed has all posts. */
 const READER = 'reader';
 
 let database: FreshDatabase;
@@ -34,6 +34,7 @@ beforeAll(async () => {
   pool = new Pool({ connectionString: database.url });
   db = drizzle(pool, { schema });
   service = new PostsService(db, storage);
+  await db.insert(user).values({ id: READER, name: 'Reader', email: 'reader@example.com' });
 });
 
 beforeEach(async () => {
@@ -49,6 +50,7 @@ afterAll(async () => {
 async function createUser(name = 'Ada Lovelace', image: string | null = null): Promise<TrpcUser> {
   const id = randomUUID();
   await db.insert(user).values({ id, name, image, email: `ada+${id}@example.com` });
+  await db.insert(follow).values({ followerId: READER, followingId: id });
   return { id, name, image };
 }
 
@@ -139,6 +141,27 @@ describe('PostsService.create', () => {
 describe('PostsService.findAll', () => {
   it('returns an empty feed when there are no posts', async () => {
     await expect(service.findAll(READER)).resolves.toEqual([]);
+  });
+
+  it('has the posts of followed users and the own ones, in the direction of the follow', async () => {
+    const [ada, grace, alan] = [await createUser(), await createUser(), await createUser()];
+    const at = Date.now();
+    for (const [index, author] of [ada, grace, alan].entries()) {
+      await insertPost(author.id, new Date(at + index), author.id);
+    }
+    const authorsFor = async (reader: TrpcUser) =>
+      (await service.findAll(reader.id)).map(({ caption }) => caption);
+    await expect(authorsFor(ada)).resolves.toEqual([ada.id]);
+
+    await db.insert(follow).values({ followerId: ada.id, followingId: grace.id });
+
+    await expect(authorsFor(ada)).resolves.toEqual([grace.id, ada.id]);
+    await expect(authorsFor(grace)).resolves.toEqual([grace.id]);
+    // The posts of one user are open to everybody.
+    await expect(service.findAll(ada.id, alan.id)).resolves.toMatchObject([{ caption: alan.id }]);
+
+    await db.delete(follow).where(eq(follow.followerId, ada.id));
+    await expect(authorsFor(ada)).resolves.toEqual([ada.id]);
   });
 
   it('returns posts newest first, each with its author', async () => {
@@ -287,10 +310,12 @@ describe('PostsService.findAll comment count', () => {
 });
 
 describe('PostsService.likePost', () => {
-  /** The likes of a post as `reader` finds them in the feed. */
+  /** The likes of a post as `reader` finds them on the profile of its author. */
   async function likesOf(postId: string, reader: TrpcUser) {
-    const found = (await service.findAll(reader.id)).find((item) => item.id === postId);
-    if (!found) throw new Error('the post is not in the feed');
+    const [stored] = await db.select().from(post).where(eq(post.id, postId));
+    const posts = await service.findAll(reader.id, stored?.userId);
+    const found = posts.find((item) => item.id === postId);
+    if (!found) throw new Error('the post is not on the profile');
     return { likes: found.likes, isLiked: found.isLiked };
   }
 

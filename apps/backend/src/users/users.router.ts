@@ -43,6 +43,12 @@ export class UsersRouter {
     return this.usersService.getFollowing(input.userId, ctx.user.id);
   }
 
+  /** Users whom the one who asks does not follow yet. */
+  @Query({ output: userListSchema })
+  getSuggestedUsers(@Ctx() ctx: AuthedTrpcContext): Promise<ListedUser[]> {
+    return this.usersService.getSuggestedUsers(ctx.user.id);
+  }
+
   @Query({ input: userIdInput, output: userProfileSchema })
   getUserProfile(@Input() input: UserIdInput, @Ctx() ctx: AuthedTrpcContext): Promise<UserProfile> {
     return this.usersService.getUserProfile(input.userId, ctx.user.id);

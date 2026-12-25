@@ -23,9 +23,9 @@ export class StoriesRouter {
     return this.storiesService.create(ctx.user.id, input);
   }
 
-  /** The active stories of all users, until Epic 12 brings the followed ones only. */
+  /** The active stories of the users whom the one who asks follows, and their own. */
   @Query({ output: storyGroupListSchema })
-  getStories(): Promise<StoryGroup[]> {
-    return this.storiesService.getStories();
+  getStories(@Ctx() ctx: AuthedTrpcContext): Promise<StoryGroup[]> {
+    return this.storiesService.getStories(ctx.user.id);
   }
 }
