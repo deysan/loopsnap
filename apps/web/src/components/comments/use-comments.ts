@@ -1,8 +1,10 @@
 'use client';
 
-import type { Comment, Post } from '@repo/trpc/schemas';
+import type { Comment } from '@repo/trpc/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { usePostLists } from '@/components/posts/use-post-lists';
+import { TOGGLES_KEY } from '@/components/posts/use-post-toggle';
 import { isNotFound } from '@/lib/api-errors';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
 
@@ -11,31 +13,23 @@ function useCommentCache(postId: string) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const list = trpc.comments.findByPostId.queryKey({ postId });
-  // The feed, and the posts of every user.
-  const lists = { queryKey: trpc.posts.findAll.queryKey() };
+  const lists = usePostLists();
 
   return {
     /** Shows a change the server has made, even when nothing can be read again afterwards. */
     apply: async (change: (comments: Comment[]) => Comment[]): Promise<void> => {
       // Requests already on their way may have read the data before the change.
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: list }),
-        queryClient.cancelQueries(lists),
-      ]);
+      await Promise.all([queryClient.cancelQueries({ queryKey: list }), lists.cancel()]);
       const comments = queryClient.setQueryData(list, (current) => current && change(current));
       if (!comments) return;
       // The length, not one more or less: posts read meanwhile may count the change already.
-      queryClient.setQueriesData<Post[]>(lists, (posts) =>
-        posts?.map((post) => (post.id === postId ? { ...post, comments: comments.length } : post)),
-      );
+      lists.update(postId, (post) => ({ ...post, comments: comments.length }));
     },
     /** Reads both again. After a failure too: the change may have been made and its answer lost. */
     refresh: (): void => {
       void queryClient.invalidateQueries({ queryKey: list });
-      // `useLikePost` reads the posts after the last like on its way anyway.
-      if (queryClient.isMutating({ mutationKey: trpc.posts.likePost.mutationKey() }) === 0) {
-        void queryClient.invalidateQueries(lists);
-      }
+      // `usePostToggle` reads the posts after the last like or save on its way anyway.
+      if (queryClient.isMutating({ mutationKey: TOGGLES_KEY }) === 0) lists.refresh(postId);
     },
   };
 }

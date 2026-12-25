@@ -20,10 +20,10 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-const renderTabs = () =>
+const renderTabs = (viewerId = 'alan') =>
   render(
     <TrpcProvider>
-      <ProfileTabs user={{ id: 'grace', name: 'Grace' }} viewerId="alan" />
+      <ProfileTabs user={{ id: 'grace', name: 'Grace' }} viewerId={viewerId} />
     </TrpcProvider>,
   );
 
@@ -49,17 +49,26 @@ describe('ProfileTabs', () => {
 
   it('says that there is nothing yet, and changes the tab by mouse and by arrow key', async () => {
     const user = userEvent.setup();
-    fetchMock.mockResolvedValue(trpcData([]));
-    renderTabs();
+    fetchMock.mockImplementation(() => Promise.resolve(trpcData([])));
+    renderTabs('grace');
     expect(await screen.findByText('No posts yet')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Saved' }));
-    expect(screen.getByText('No saved posts')).toBeInTheDocument();
+    expect(await screen.findByText('No saved posts')).toBeInTheDocument();
     expect(screen.queryByText('No posts yet')).not.toBeInTheDocument();
 
     await user.keyboard('{ArrowLeft}');
     expect(await screen.findByText('No posts yet')).toBeInTheDocument();
     expect(screen.queryByText('No saved posts')).not.toBeInTheDocument();
+  });
+
+  it("has no saved posts on another user's profile, and does not ask for them", async () => {
+    fetchMock.mockResolvedValue(trpcData([]));
+    renderTabs();
+    expect(await screen.findByText('No posts yet')).toBeInTheDocument();
+
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(callsTo(fetchMock, 'getSavedPosts')).toEqual([]);
   });
 
   it('never calls a failure "no posts", and offers a working "Try again"', async () => {

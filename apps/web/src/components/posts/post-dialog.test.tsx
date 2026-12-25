@@ -8,7 +8,7 @@ import { UserPosts } from '@/components/users/user-posts';
 import { makePost } from '@/test/posts';
 import { addressOf } from '@/test/trpc';
 
-import { LIKE_FAILED_MESSAGE } from './like-error';
+import { LIKE_FAILED_MESSAGE } from './toggle-error';
 import { PostFeed } from './post-feed';
 
 /** What the server stores. */
