@@ -387,6 +387,13 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Follow-up of T-12.2**: a post taken out in the dialog of the "Saved" tab comes back when the request fails, but without a message if the dialog is closed by then. Say it in the tab.
 - **Learn**: offset vs cursor pagination and why the cursor is stable while new posts arrive.
 
+### T-12.4 Story viewer: go on to the next user · light · follow-up of T-10.4 · beyond course
+- **Why**: product decision of the human after Epic 12 shipped. The scenarios tagged `@T-12.4` in `e2e/acceptance/` define the behaviour.
+- **Build**: after a user's last story the viewer goes on to the next user in the order of the stories row, by itself, with "Next" and with the right arrow key; "Your story" goes on to the others too. It closes only after the last story of the last user. "Previous" on a user's first story goes back to the previous user's last story, and is disabled only on the very first story of the row.
+- The header, the viewer's name and the progress bars always belong to the user on screen.
+- The order is fixed when the viewer opens, so a refetch does not move the reader. A pause by the button stays on for the next user.
+- While the photo is held, the pause button shows the Play icon, and after the release Pause again. This is visual only: its accessible name does not change, because the hold is not a pause by the button.
+
 **Epic 12 gate**: demo report with seeded data.
 
 ---
