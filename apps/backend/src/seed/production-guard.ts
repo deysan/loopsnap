@@ -1,0 +1,63 @@
+import { sql } from 'drizzle-orm';
+import { Client } from 'pg';
+
+import type { Env } from '../config/env.js';
+import type { Database } from '../database/database.tokens.js';
+
+/** The seed was started against a database that may be a real one. */
+export class SeedRefusedError extends Error {
+  constructor(reason: string) {
+    super(`Refused to write demo data: ${reason}`);
+    this.name = 'SeedRefusedError';
+  }
+}
+
+const LOCAL_HOST = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
+
+/** Roles that only the managed PostgreSQL of a cloud provider has. */
+const MANAGED_ROLES = [
+  'rds_superuser', // Amazon RDS and Aurora
+  'cloudsqlsuperuser', // Google Cloud SQL
+  'azure_pg_admin', // Azure
+  'neon_superuser', // Neon, also behind Vercel
+  'supabase_admin', // Supabase
+];
+
+/**
+ * Lets only a database on this machine through. The passwords of the demo users are public, so in
+ * production they would be open doors. A list of what is allowed, not of what is forbidden: an
+ * address nobody thought of is refused. There is no switch to turn this off.
+ *
+ * @throws SeedRefusedError in production, and for any other host.
+ */
+export function assertLocalTarget(env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL'>): void {
+  if (env.NODE_ENV === 'production') throw new SeedRefusedError('NODE_ENV is production.');
+
+  // Asked from the client that `pg` would connect with, not read from the text of the address:
+  // `?host=` in it, or PGHOST without a host in it, lead somewhere else.
+  const { host } = new Client({ connectionString: env.DATABASE_URL });
+  if (!LOCAL_HOST.test(host)) {
+    throw new SeedRefusedError(
+      `the database is on "${host}". Demo data goes only into a database on this machine.`,
+    );
+  }
+}
+
+/**
+ * A tunnel makes a database in the cloud look local, so the server is asked what it is.
+ *
+ * @throws SeedRefusedError when it is a managed one.
+ */
+export async function assertNotManaged(db: Database): Promise<void> {
+  const { rows } = await db.execute<{ rolname: string }>(
+    sql`select rolname from pg_roles where ${sql.join(
+      MANAGED_ROLES.map((role) => sql`rolname = ${role}`),
+      sql` or `,
+    )}`,
+  );
+  if (rows[0]) {
+    throw new SeedRefusedError(
+      `the server has the role "${rows[0].rolname}", so it is a managed database behind a local address.`,
+    );
+  }
+}
