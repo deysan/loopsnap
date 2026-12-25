@@ -11,7 +11,6 @@ import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provi
 import { StorageModule } from '../storage/storage.module.js';
 import { createDemoData, DEMO_PASSWORD } from './demo-data.js';
 import { drawPicture } from './pictures.js';
-import { assertLocalTarget } from './production-guard.js';
 import { seed } from './seed.js';
 
 /** The app's own settings, database and storage, without its routes and scheduled jobs. */
@@ -27,14 +26,15 @@ try {
   });
   try {
     const config = app.get<ConfigService<Env, true>>(ConfigService);
-    // The pool connects at the first query, so nothing has reached the database yet.
-    assertLocalTarget({
+    const target = {
       NODE_ENV: config.get('NODE_ENV', { infer: true }),
       DATABASE_URL: config.get('DATABASE_URL', { infer: true }),
-    });
+      UI_URL: config.get('UI_URL', { infer: true }),
+      BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
+    };
 
     const storage = app.get<StorageProvider>(STORAGE_PROVIDER);
-    const added = await seed(app.get<Database>(DATABASE), async (picture) =>
+    const added = await seed(target, app.get<Database>(DATABASE), async (picture) =>
       storage.save(picture.key, await drawPicture(picture), 'image/webp'),
     );
 

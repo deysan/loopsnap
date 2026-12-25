@@ -415,6 +415,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
 - **Commercial bar**: automated backups on; credentials in Secrets Manager or SSM Parameter Store instead of plain env if the budget allows (otherwise documented as tech debt).
 - **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail.
+- **Follow-up of T-12.1**: `pnpm db:seed` recognises a managed database behind a tunnel by its roles. If the database is not RDS, add the provider's role to `MANAGED_ROLES` in `production-guard.ts`; one on a server of our own needs another check.
 
 ### T-13.4 Web on Vercel
 - **Lessons**: 089 Vercel UI

@@ -1,11 +1,11 @@
-import type { INestApplication } from '@nestjs/common';
+import { Logger, type INestApplication } from '@nestjs/common';
 import { feedSchema, storyGroupListSchema, userListSchema } from '@repo/trpc/schemas';
 import { eq, like as matches, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
@@ -27,6 +27,14 @@ const storePicture = ({ key }: { key: string }) => {
   files.add(key);
   return Promise.resolve();
 };
+
+/** The settings of a developer. The database itself is passed separately. */
+const LOCAL = {
+  NODE_ENV: 'development',
+  DATABASE_URL: 'postgresql://a:b@localhost:5432/app',
+  UI_URL: 'http://localhost:3000',
+  BETTER_AUTH_URL: 'http://localhost:4000',
+} as const;
 
 const open: { pool: Pool; database: FreshDatabase }[] = [];
 
@@ -65,8 +73,8 @@ describe('seed', () => {
   it('writes the same demo data into every database, with a file for every picture', async () => {
     const [one, two] = [await freshDatabase(), await freshDatabase()];
 
-    const added = await seed(one.db, storePicture);
-    await seed(two.db, storePicture, new Date(Date.now() - 3 * DAY));
+    const added = await seed(LOCAL, one.db, storePicture);
+    await seed(LOCAL, two.db, storePicture, new Date(Date.now() - 3 * DAY));
 
     for (const count of Object.values(added)) expect(count).toBeGreaterThan(0);
     const first = await contents(one.db);
@@ -78,14 +86,14 @@ describe('seed', () => {
   it('changes nothing the second time, and leaves other users alone', async () => {
     const { db } = await freshDatabase();
     await db.insert(user).values({ id: 'ada', name: 'Ada', email: 'ada@example.com' });
-    await seed(db, storePicture);
+    await seed(LOCAL, db, storePicture);
     const everything = async () => ({
       ...(await contents(db)),
       times: await db.select({ id: story.id, at: story.createdAt }).from(story).orderBy(story.id),
     });
     const before = await everything();
 
-    const added = await seed(db, storePicture);
+    const added = await seed(LOCAL, db, storePicture);
 
     expect(Object.values(added).every((count) => count === 0)).toBe(true);
     expect(await everything()).toEqual(before);
@@ -94,12 +102,12 @@ describe('seed', () => {
 
   it('brings the stories back after they have expired', async () => {
     const { db } = await freshDatabase();
-    await seed(db, storePicture, new Date(Date.now() - 2 * DAY));
+    await seed(LOCAL, db, storePicture, new Date(Date.now() - 2 * DAY));
     const [kept] = await db.select().from(story);
     // One was cleaned up already, the others only expired.
     await db.delete(story).where(eq(story.id, kept?.id ?? ''));
 
-    const added = await seed(db, storePicture);
+    const added = await seed(LOCAL, db, storePicture);
 
     const { stories } = createDemoData();
     expect(added).toMatchObject({ users: 0, posts: 0, stories: stories.length });
@@ -114,11 +122,28 @@ describe('seed', () => {
     // Roles belong to the whole server, so this one must not stay.
     await db.execute(sql`create role rds_superuser`);
     try {
-      await expect(seed(db, storePicture)).rejects.toBeInstanceOf(SeedRefusedError);
+      await expect(seed(LOCAL, db, storePicture)).rejects.toBeInstanceOf(SeedRefusedError);
     } finally {
       await db.execute(sql`drop role rds_superuser`);
     }
 
+    expect(files.size).toBe(0);
+    await expect(db.$count(user)).resolves.toBe(0);
+  });
+
+  it.each([
+    ['production', { NODE_ENV: 'production' } as const],
+    ['a remote database', { DATABASE_URL: 'postgresql://a:b@db.example.com:5432/app' }],
+  ])('refuses %s before the first query', async (_name, change) => {
+    const { db } = await freshDatabase();
+    files.clear();
+    const execute = vi.spyOn(db, 'execute');
+
+    await expect(seed({ ...LOCAL, ...change }, db, storePicture)).rejects.toBeInstanceOf(
+      SeedRefusedError,
+    );
+
+    expect(execute).not.toHaveBeenCalled();
     expect(files.size).toBe(0);
     await expect(db.$count(user)).resolves.toBe(0);
   });
@@ -128,9 +153,35 @@ describe('seed', () => {
     const [first] = createDemoData().users;
     await db.insert(user).values({ id: 'other', name: 'Other', email: first?.email ?? '' });
 
-    await expect(seed(db, storePicture)).rejects.toThrow(first?.email);
+    await expect(seed(LOCAL, db, storePicture)).rejects.toThrow(first?.email);
 
     await expect(db.$count(user, matches(user.id, 'demo-%'))).resolves.toBe(0);
+  });
+});
+
+describe('pnpm db:seed', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  it('checks the settings it connects with, and ends with an error', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('DATABASE_URL', 'postgresql://a:b@db.example.invalid:5432/app');
+    vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-that-is-long-enough-for-this');
+    vi.stubEnv('UI_URL', LOCAL.UI_URL);
+    vi.stubEnv('BETTER_AUTH_URL', LOCAL.BETTER_AUTH_URL);
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    await import('../src/seed/main.js');
+
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Refused to write demo data: the database is on "db.example.invalid"',
+      ),
+    );
+    expect(process.exitCode).toBe(1);
   });
 });
 
@@ -141,7 +192,7 @@ describe('the app with demo data', () => {
   beforeAll(async () => {
     database = await createFreshDatabase();
     const pool = new Pool({ connectionString: database.url });
-    await seed(drizzle(pool, { schema }), storePicture);
+    await seed(LOCAL, drizzle(pool, { schema }), storePicture);
     await pool.end();
     app = await createApp(database.url);
   });

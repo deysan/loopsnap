@@ -2,10 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { assertLocalTarget, SeedRefusedError } from './production-guard.js';
 
+const LOCAL = {
+  NODE_ENV: 'development',
+  DATABASE_URL: 'postgresql://a:b@localhost:5432/app',
+  UI_URL: 'http://localhost:3000',
+  BETTER_AUTH_URL: 'http://localhost:4000',
+} as const;
+
 const target =
   (DATABASE_URL: string, NODE_ENV: 'development' | 'production' = 'development') =>
   () =>
-    assertLocalTarget({ DATABASE_URL, NODE_ENV });
+    assertLocalTarget({ ...LOCAL, DATABASE_URL, NODE_ENV });
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -37,6 +44,12 @@ describe('assertLocalTarget', () => {
   it('refuses a host from the environment when the address has none', () => {
     vi.stubEnv('PGHOST', 'db.example.com');
     expect(target('postgresql:///app')).toThrow('db.example.com');
+  });
+
+  it.each(['UI_URL', 'BETTER_AUTH_URL'])('refuses a public %s without NODE_ENV', (name) => {
+    expect(() => assertLocalTarget({ ...LOCAL, [name]: 'https://loopsnap.example.com' })).toThrow(
+      `${name} is on "loopsnap.example.com"`,
+    );
   });
 
   it('never repeats the password', () => {

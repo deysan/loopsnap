@@ -23,6 +23,9 @@ const MANAGED_ROLES = [
   'supabase_admin', // Supabase
 ];
 
+/** The settings that tell where the seed would write. */
+export type SeedTarget = Pick<Env, 'NODE_ENV' | 'DATABASE_URL' | 'UI_URL' | 'BETTER_AUTH_URL'>;
+
 /**
  * Lets only a database on this machine through. The passwords of the demo users are public, so in
  * production they would be open doors. A list of what is allowed, not of what is forbidden: an
@@ -30,8 +33,16 @@ const MANAGED_ROLES = [
  *
  * @throws SeedRefusedError in production, and for any other host.
  */
-export function assertLocalTarget(env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL'>): void {
+export function assertLocalTarget(env: SeedTarget): void {
   if (env.NODE_ENV === 'production') throw new SeedRefusedError('NODE_ENV is production.');
+
+  // Production settings in which NODE_ENV was forgotten: it is "development" by default.
+  for (const name of ['UI_URL', 'BETTER_AUTH_URL'] as const) {
+    const { hostname } = new URL(env[name]);
+    if (!LOCAL_HOST.test(hostname)) {
+      throw new SeedRefusedError(`${name} is on "${hostname}", so this is not a local setup.`);
+    }
+  }
 
   // Asked from the client that `pg` would connect with, not read from the text of the address:
   // `?host=` in it, or PGHOST without a host in it, lead somewhere else.
@@ -44,7 +55,9 @@ export function assertLocalTarget(env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL'>): 
 }
 
 /**
- * A tunnel makes a database in the cloud look local, so the server is asked what it is.
+ * A tunnel makes a database in the cloud look local, so the server is asked what it is. This one is
+ * a list of what is forbidden: a tunnel to a provider that is not in `MANAGED_ROLES`, or to a
+ * PostgreSQL on a server of our own, is not noticed.
  *
  * @throws SeedRefusedError when it is a managed one.
  */

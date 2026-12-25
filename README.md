@@ -25,7 +25,7 @@ pnpm --filter backend db:migrate   # once, and after every new migration
 pnpm db:seed                       # ten users with follows, posts, likes, comments and stories
 ```
 
-Then sign in as `maya@demo.example.com` with the password `loopsnap-demo`; the command prints the other users. The data is the same in every database, and your own users stay as they are. Running it again adds only what is missing, such as the stories, which expire after a day. The passwords are public, so the command refuses to run in production and against any database that is not on this machine.
+Then sign in as `maya@demo.example.com` with the password `loopsnap-demo`; the command prints the other users. The data is the same in every database, and your own users stay as they are. Running it again adds only what is missing, such as the stories, which expire after a day. The passwords are public, so the command refuses to run with production settings, against a database on another host, and against the managed databases it recognises behind a tunnel (Amazon RDS, Google Cloud SQL, Azure, Neon, Supabase). It cannot recognise every tunnel: never run it while one to a real database is open.
 
 ### Good to know
 

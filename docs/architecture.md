@@ -131,7 +131,7 @@ The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `us
 
 `pnpm db:seed` runs `apps/backend/src/seed/main.ts`: a Nest application context with the app's own config, database and storage. `demo-data.ts` makes the same users, follows, posts and stories at every run (a random generator with a fixed seed, fixed ids), `pictures.ts` draws their photos, and `seed.ts` inserts what is missing. It is compiled into `apps/backend/build`, not `dist`, which a running `pnpm dev` uses.
 
-The passwords of the demo users are public, so `production-guard.ts` lets only a local database through: not with `NODE_ENV=production`, not with a host other than this machine (as the `pg` client resolves it), and not when the server has the roles of a managed database, which would mean a tunnel. **When production moves to another provider, add its role to `MANAGED_ROLES`.**
+The passwords of the demo users are public, so `production-guard.ts` lets only a local database through: not with `NODE_ENV=production`, not with a host other than this machine (as the `pg` client resolves it), not when `UI_URL` or `BETTER_AUTH_URL` is a public address, and not when the server has the roles of a managed database, which would mean a tunnel. `seed()` runs these checks itself, so no caller can skip them. A tunnel to a provider that is not listed, or to a PostgreSQL of our own, is not noticed. **When production moves to another provider, add its role to `MANAGED_ROLES`.**
 
 ### Stories (Epic 10)
 

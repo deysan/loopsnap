@@ -5,7 +5,7 @@ import type { Database } from '../database/database.tokens.js';
 import { account, comment, follow, like, post, story, upload, user } from '../database/schema.js';
 import { STORY_LIFETIME_MS } from '../stories/stories.service.js';
 import { createDemoData, DEMO_PASSWORD, type Picture } from './demo-data.js';
-import { assertNotManaged } from './production-guard.js';
+import { assertLocalTarget, assertNotManaged, type SeedTarget } from './production-guard.js';
 
 const MINUTE = 60_000;
 /** Before anything the demo users did. */
@@ -23,16 +23,20 @@ export type SeedResult = Record<
  * Writes the demo data. Only what is missing is added, found by its fixed id, so a second run
  * changes nothing. Stories that have expired since come back. Rows of other users are never touched.
  *
- * Call `assertLocalTarget` before connecting.
+ * The pictures are stored again each time, which brings back files that were deleted.
  *
+ * @param target the settings that `db` was made from.
  * @param storePicture draws the picture and stores it under its key.
- * @throws SeedRefusedError when the server is a managed database; nothing is written then.
+ * @throws SeedRefusedError when the target may be production; nothing is written then.
  */
 export async function seed(
+  target: SeedTarget,
   db: Database,
   storePicture: (picture: Picture) => Promise<void>,
   now = new Date(),
 ): Promise<SeedResult> {
+  // The pool connects at the first query, so this one comes before any connection.
+  assertLocalTarget(target);
   await assertNotManaged(db);
   const { users, follows, posts, likes, comments, stories } = createDemoData();
   await assertEmailsFree(db, users);
