@@ -1,0 +1,74 @@
+# Epic 12 report — Home page, saved posts and long lists
+
+The home page now belongs to its reader: the feed and the stories come from the users they follow. Posts can be saved and found again in a private tab. Every long list loads in parts. One command fills a local database with demo data.
+
+## What shipped
+| Ticket | PR | Summary |
+|---|---|---|
+| Epic 12 acceptance | [#99](https://github.com/deysan/loopsnap/pull/99) | 28 scenarios |
+| T-12.1 | [#100](https://github.com/deysan/loopsnap/pull/100) | Feed and stories of followed users, suggestions, `pnpm db:seed` with a guard against production |
+| T-12.2 | [#101](https://github.com/deysan/loopsnap/pull/101) | Saved posts, private to their user |
+| T-12.3 | [#102](https://github.com/deysan/loopsnap/pull/102) | Six lists in pages, by a cursor of time and id |
+
+## Demo
+All screenshots show the seeded data.
+- Home page: `docs/tickets/assets/T-12.1-desktop.png`, `T-12.1-mobile-dark.png`; a paused story: `T-12.1-paused.png`.
+- Saved posts: `docs/tickets/assets/T-12.2-tab.png`, `T-12.2-dialog.png`.
+- Long lists: `docs/tickets/assets/T-12.3-comments.png`; a failed page with "Try again": `T-12.3-error.png`.
+
+To see it locally:
+1. `pnpm --filter backend db:migrate` (new migrations `0008_saved_posts`, `0009_follow_list_indexes`).
+2. `pnpm db:seed`, then `pnpm dev`.
+3. Sign in as `leo@demo.example.com` with the password `loopsnap-demo`.
+4. Scroll the feed to its end, save a post, and find it in the "Saved" tab of Leo's profile. The demo data has no saved posts of its own.
+
+**The seed script and production.** It refuses to run with `NODE_ENV=production`, with a database on another machine, with a public address in `UI_URL` or `BETTER_AUTH_URL`, and on a server with the roles of a known managed database. `seed()` runs these checks itself, so no caller can skip them. One gap is left: a tunnel to a provider that is not on the list, or to a PostgreSQL server of our own, looks like a local database. Amazon RDS, the plan of T-13.3, is on the list.
+
+## Deviations from the course
+- The feed, the stories and the suggestions follow a follow without a reload.
+- The database refuses a second save of the same post. A failed save goes back with a message.
+- Lists come in parts; the course loads them whole. Comments start with the newest, with "View earlier comments" above them ([ADR 0009](../adr/0009-cursor-pagination.md)).
+- Demo data comes from a script that gives the same result at every run.
+
+## Quality
+- Tests at the end of the epic: backend 485 (unit and integration), web 482, shared contract 143, scripts 312. End to end: 181, all passing in the last full run.
+- CI status: green on every merged PR of the epic.
+- Speed with 200,000 posts: first page of the feed 19 ms, a profile's posts 1.4 ms, comments and follow lists about 1 ms. To reach row 150,000, a cursor takes 0.04 ms and an offset 14.7 ms.
+- Known limits:
+  - A9.17 and A7.15 can fail now and then: they scan a dialog while it still fades in. CI has one retry.
+  - After a like, save or comment the browser reads all loaded pages of the open list again.
+  - On a phone the round "Create post" button can cover the "Post" button of a comment, depending on the scroll position.
+- Open follow-ups: T-13.3 (role of the production database, if it is not RDS), T-14.1 (demo data and the production bucket), T-15.1 (the two scenarios, the button on a phone), T-15.3 (suggestions with many users, reading many pages again).
+
+## Cost
+$0. No cloud or AI calls; no new recurring cost.
+
+## Agent process
+- Tickets (by lane): 3 full.
+- Acceptance scenarios: 28 total, 28 passing: 27 automated and A12.10 by hand. None changed after approval, and none was BLOCKED.
+- Review rounds: 6 in total, two for each ticket; findings 0 blocker / 3 major / 8 minor / 7 nit. No ticket was high-risk, so there were no second reviews.
+- Rescue interventions: 0.
+- Learning interventions: 0.
+
+## Retro
+| Rescue intervention or repeated finding | Root cause | Fix (guard, CI check, skill edit, roadmap change) | PR |
+|---|---|---|---|
+| Lists that miss a change (T-12.2 and T-12.3, both major) | The code relied on React Query's "stale" mark, which something else cleared: a second save, or a further page | Both have tests that fail on the old code. Proposed: `plan-ticket` asks, for every list that is only marked stale, what else can clear the mark before it is read | [#101](https://github.com/deysan/loopsnap/pull/101), [#102](https://github.com/deysan/loopsnap/pull/102); the skill edit is open |
+| The production guard worked, but no test noticed when the call was missing (T-12.1, major) | The guard was tested alone, not where it is used | `seed()` runs the guard itself; three tests fail without the call | [#100](https://github.com/deysan/loopsnap/pull/100) |
+| A9.17 and A7.15 failed once each in local runs | They scan a dialog during its 100 ms fade-in. Probes: 20 of 25 and 10 of 25 scans at once fail, none after 400 ms | Not edited here. Proposed: a `test/*` PR makes them wait, and `write-acceptance` asks for that in new scenarios | T-15.1; open |
+| Prettier reformatted eight ADRs and a generated file (T-12.3) | It ran from `apps/web`, where the root ignore list does not apply; the author noticed the number of files after the commit | Undone before the PR. CI would have refused the generated file | [#102](https://github.com/deysan/loopsnap/pull/102) |
+
+- Autonomy: keep HIGH. No rescue in this epic, and all three major findings were fixed before the merge.
+
+## Learning notes
+- `docs/learning/T-12.1-followed-feed.md`
+- `docs/learning/T-12.2-saved-posts.md`
+- `docs/learning/T-12.3-pagination.md`
+
+## Decision needed
+1. The retro proposes an edit to `plan-ticket` and one to `write-acceptance`. Both change `.claude/`, so they need your approval. Say yes, and they become one `chore(factory)` PR.
+2. A9.17 and A7.15 can only change in a `test/*` PR that you merge. Now, or with T-15.1?
+
+3. Epic 13 is the first with cloud accounts and running costs, and it needs no acceptance scenarios. It starts with T-13.0: I write the steps, a cost estimate and the ADR for the API hosting, and you do the console work and choose the hosting.
+
+Then reply "continue".
