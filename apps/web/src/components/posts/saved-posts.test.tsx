@@ -273,12 +273,16 @@ describe('with several changes on their way', () => {
     holdSaves();
     const user = open('feed');
     await user.click(await bookmark('Sunset'));
+    await waitFor(() => expect(callsTo(fetchMock, SAVE)).toHaveLength(1));
+    // Only that one is slow.
+    gate = undefined;
     await goToOtherPage(user);
     await user.click(await findTile('Harbour'));
     const dialog = within(await screen.findByRole('dialog'));
     const button = dialog.getByRole('button', { name: 'Save' });
     await user.click(button);
     await expectPressed(button, false);
+    await waitFor(() => expect(saved).toEqual([]));
 
     release();
     await waitFor(() => expect(saved).toEqual([sunset.id]));
