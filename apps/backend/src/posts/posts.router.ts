@@ -5,11 +5,15 @@ import {
   likePostInput,
   likePostOutput,
   postSchema,
+  savePostInput,
+  savePostOutput,
   type CreatePostInput,
   type FindPostsInput,
   type LikePostInput,
   type LikePostOutput,
   type Post,
+  type SavePostInput,
+  type SavePostOutput,
 } from '@repo/trpc/schemas';
 import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
 
@@ -38,5 +42,17 @@ export class PostsRouter {
   @Mutation({ input: likePostInput, output: likePostOutput })
   likePost(@Input() input: LikePostInput, @Ctx() ctx: AuthedTrpcContext): Promise<LikePostOutput> {
     return this.postsService.likePost(ctx.user.id, input.postId);
+  }
+
+  /** A toggle: saves the post, or takes it out again. */
+  @Mutation({ input: savePostInput, output: savePostOutput })
+  savePost(@Input() input: SavePostInput, @Ctx() ctx: AuthedTrpcContext): Promise<SavePostOutput> {
+    return this.postsService.savePost(ctx.user.id, input.postId);
+  }
+
+  /** The saved posts of the user who asks. Takes no user id: they are private. */
+  @Query({ output: feedSchema })
+  getSavedPosts(@Ctx() ctx: AuthedTrpcContext): Promise<Post[]> {
+    return this.postsService.getSavedPosts(ctx.user.id);
   }
 }

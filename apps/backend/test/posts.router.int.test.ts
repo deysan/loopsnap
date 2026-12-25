@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { follow, like, post, upload } from '../src/database/schema.js';
+import { follow, like, post, savedPost, upload } from '../src/database/schema.js';
 import { UNKNOWN_POST } from '../src/posts/posts.service.js';
 import type { TrpcContext } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
@@ -107,6 +107,7 @@ describe('posts.create through a caller', () => {
       caption: 'Sunset',
       likes: 0,
       isLiked: false,
+      isSaved: false,
       comments: 0,
     });
     const feed = feedSchema.parse(await callerFor(author).posts.findAll());
@@ -331,6 +332,66 @@ describe('posts.likePost over HTTP', () => {
       const { cookie } = await createUser();
 
       const response = await send(body, cookie);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
+    },
+  );
+});
+
+describe('saved posts over HTTP', () => {
+  const save = (body: object, cookie?: string) => {
+    const call = request(app.getHttpServer())
+      .post('/api/trpc/posts.savePost')
+      .set('Origin', TRUSTED_ORIGIN);
+    return (cookie === undefined ? call : call.set('Cookie', cookie)).send(body);
+  };
+  const readSaved = async (cookie: string, input?: object) => {
+    const response = await request(app.getHttpServer())
+      .get('/api/trpc/posts.getSavedPosts')
+      .query(input ? { input: JSON.stringify(input) } : {})
+      .set('Cookie', cookie);
+    expect(response.status).toBe(200);
+    return feedSchema.parse((response.body as { result: { data: unknown } }).result.data);
+  };
+
+  it('belong to the user of the session cookie, whatever user id is sent', async () => {
+    const grace = await createUser('Grace');
+    const alan = await createUser('Alan');
+    const image = await uploadedBy(grace.id);
+    const { id: postId } = postSchema.parse(
+      await callerFor(grace).posts.create({ image, caption: 'Hi' }),
+    );
+
+    const response = await save({ postId, userId: alan.id }, grace.cookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ result: { data: { isSaved: true } } });
+    await expect(db.select({ userId: savedPost.userId }).from(savedPost)).resolves.toEqual([
+      { userId: grace.id },
+    ]);
+    await expect(readSaved(grace.cookie)).resolves.toMatchObject([{ id: postId, isSaved: true }]);
+    await expect(readSaved(alan.cookie, { userId: grace.id })).resolves.toEqual([]);
+  });
+
+  it('answers 404 for a post that does not exist, without internals', async () => {
+    const { cookie } = await createUser();
+
+    const response = await save({ postId: crypto.randomUUID() }, cookie);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      error: { message: UNKNOWN_POST, data: { code: 'NOT_FOUND' } },
+    });
+    expect(response.text).not.toMatch(/saved_post|insert into|node_modules/);
+  });
+
+  it.each([{}, { postId: null }, { postId: 1 }, { postId: 'not-an-id' }])(
+    'answers 400 for saving %j',
+    async (body) => {
+      const { cookie } = await createUser();
+
+      const response = await save(body, cookie);
 
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });

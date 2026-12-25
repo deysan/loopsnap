@@ -11,8 +11,9 @@ import { UserLink } from '@/components/users/user-link';
 import { formatCount, formatRelativeTime } from '@/lib/format';
 
 import { LikeButton } from './like-button';
-import { LikeError } from './like-error';
-import { useLikePost } from './use-like-post';
+import { SaveButton } from './save-button';
+import { ToggleError } from './toggle-error';
+import { usePostToggle } from './use-post-toggle';
 
 type PostDetailsProps = {
   post: Post;
@@ -59,7 +60,8 @@ function PostDetails({
   /** The reader goes to a profile. It may be the one behind the dialog, so the page may stay. */
   onNavigate: () => void;
 }) {
-  const { toggleLike, error } = useLikePost(post);
+  const like = usePostToggle(post, 'like');
+  const save = usePostToggle(post, 'save');
   const commentsId = useId();
   const { user } = post;
 
@@ -95,11 +97,15 @@ function PostDetails({
           {formatRelativeTime(new Date(post.createdAt), now)}
         </time>
         <div>
-          <div className="-ml-2 flex items-center gap-1">
-            <LikeButton isLiked={post.isLiked} onToggle={toggleLike} />
+          <div className="-mx-2 flex items-center gap-1">
+            <LikeButton isLiked={post.isLiked} onToggle={like.toggle} />
             <p className="font-semibold">{formatCount(post.likes, 'like', 'likes')}</p>
+            <div className="ml-auto">
+              <SaveButton isSaved={post.isSaved} onToggle={save.toggle} />
+            </div>
           </div>
-          <LikeError error={error} />
+          <ToggleError kind="like" error={like.error} />
+          <ToggleError kind="save" error={save.error} />
         </div>
         <PostComments
           id={commentsId}

@@ -11,7 +11,7 @@ const row: PostRow = {
   createdAt: new Date('2026-12-21T10:00:00.000Z'),
 };
 
-const activity = { likes: 3, isLiked: true, comments: 2 };
+const activity = { likes: 3, isLiked: true, isSaved: true, comments: 2 };
 
 const storage = { publicUrl: (key: string) => `/api/uploads/${key}` };
 
@@ -26,6 +26,7 @@ describe('toPost', () => {
       caption: 'Sunset',
       likes: 3,
       isLiked: true,
+      isSaved: true,
       comments: 2,
       createdAt: '2026-12-21T10:00:00.000Z',
     });

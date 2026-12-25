@@ -79,7 +79,7 @@ sequenceDiagram
 
 `posts.likePost` is a toggle. The unique `(user_id, post_id)` constraint decides whether the like existed, so requests at the same moment never count one user twice. `posts.findAll` counts likes in SQL and tells each reader whether one is theirs.
 
-In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingLikes`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one post are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (the feed and each profile), a failure only shows a message, and the lists are read again after the last like in flight.
+In the browser the heart is computed when rendering: the posts as the server knows them, plus the likes still on their way (`useWithPendingToggles`). A pending like holds what the user wants, not "the other way round", so the posts can be read again at any moment. Clicks on one button are sent one after another, and when a toggle ends the wrong way round, it is sent once more. A success is written into every cached list of posts (`usePostLists`: the feed, each profile and the saved posts), a failure only shows a message, and the lists are read again after the last like or save in flight.
 
 ```mermaid
 sequenceDiagram
@@ -96,14 +96,14 @@ sequenceDiagram
   opt the request failed
     Browser->>Browser: undo the click
   end
-  Browser->>API: GET /api/trpc/posts.findAll (after the last like in flight)
+  Browser->>API: GET /api/trpc/posts.findAll (after the last like or save in flight)
 ```
 
 ### Comment on a post (Epic 9)
 
 `comments.create`, `comments.findByPostId` (oldest first) and `comments.delete` live in `comments/`. An unknown post is recognised by the violated foreign key (`database/foreign-key-violation.ts`, shared with likes) and answers 404. Only the author can delete a comment: the delete matches the id and the user in one statement, and anything else answers 404. `posts.findAll` counts comments in SQL.
 
-In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count in every cached list of posts to the length of that list, and reads them again. While a like is in flight it leaves the feed to `useLikePost`. A new profile picture makes every cached comment list stale.
+In the browser `PostComments` loads the comments of a post when its section is opened. A new or deleted comment shows after the server's answer, not before it: `use-comments.ts` changes the cached list, sets the post's count in every cached list of posts to the length of that list, and reads them again. While a like or a save is in flight it leaves the posts to `usePostToggle`. A new profile picture makes every cached comment list stale.
 
 ### Follows and profiles (Epic 11)
 
@@ -126,6 +126,12 @@ The tabs below come from `ProfileTabs`. The posts are `posts.findAll` with a `us
 `posts.findAll` without a `userId`, and `stories.getStories`, show the users whom the reader follows and the reader. Both filter with one subquery, `followedAndSelf` (`users/followed-users.ts`). It is a `union all`, not an `or`, so that PostgreSQL can start from the authors instead of walking through everybody's rows. This is what the reader is shown, not what they may see: profiles, with their posts, stay open to every signed-in user.
 
 `users.getSuggestedUsers` returns at most five users the reader does not follow, those with the most followers first. `SuggestionsCard` loads them in the side column; its entries use `useFollow`, as the profile and the lists do. After a follow or unfollow `useFollow` reads the feed, the stories and the suggestions again when the home page is open. Otherwise it drops them from the cache, so that the home page never opens with the old feed.
+
+### Saved posts (T-12.2)
+
+`posts.savePost` is a toggle on `saved_post`, built like `likePost`: insert first, and let the unique `(user_id, post_id)` decide. `posts.getSavedPosts` takes no user id, because saved posts are private: it answers for the user of the session. Every post says `isSaved` for its reader, by `exists`, so no list loads the saved posts to find out. The feed and the saved list select posts with the same query (`selectPosts`).
+
+In the browser a save works as a like does (`usePostToggle`). The "Saved" tab is only on one's own profile. `SavedPosts` shows the posts of its cached list that have `isSaved`, so a post taken out in the open dialog loses its tile but stays in the dialog, and can be put back. The query is paused while the dialog is open, and reads the list again when it closes.
 
 ### Demo data (T-12.1)
 

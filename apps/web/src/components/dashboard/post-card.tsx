@@ -6,8 +6,9 @@ import { useId, useState } from 'react';
 
 import { PostComments } from '@/components/comments/post-comments';
 import { LikeButton } from '@/components/posts/like-button';
-import { LikeError } from '@/components/posts/like-error';
-import { useLikePost } from '@/components/posts/use-like-post';
+import { SaveButton } from '@/components/posts/save-button';
+import { ToggleError } from '@/components/posts/toggle-error';
+import { usePostToggle } from '@/components/posts/use-post-toggle';
 import { UserLink } from '@/components/users/user-link';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -34,7 +35,8 @@ type PostCardProps = {
 export function PostCard({ post, now, viewerId, priority = false }: PostCardProps) {
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
   const commentsId = useId();
-  const { toggleLike, error: likeError } = useLikePost(post);
+  const like = usePostToggle(post, 'like');
+  const save = usePostToggle(post, 'save');
   const createdAt = new Date(post.createdAt);
   const comments = {
     'aria-expanded': isCommentsOpen,
@@ -67,17 +69,21 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
         </div>
 
         <div className="space-y-2 p-4">
-          <div className="-ml-2 flex items-center gap-1">
-            <LikeButton isLiked={post.isLiked} onToggle={toggleLike} />
+          <div className="-mx-2 flex items-center gap-1">
+            <LikeButton isLiked={post.isLiked} onToggle={like.toggle} />
             <Button type="button" variant="ghost" size="icon" aria-label="Comment" {...comments}>
               <MessageCircleIcon
                 aria-hidden="true"
                 className={cn('size-6', isCommentsOpen && 'fill-current')}
               />
             </Button>
+            <div className="ml-auto">
+              <SaveButton isSaved={post.isSaved} onToggle={save.toggle} />
+            </div>
           </div>
 
-          <LikeError error={likeError} />
+          <ToggleError kind="like" error={like.error} />
+          <ToggleError kind="save" error={save.error} />
 
           <p className="text-sm font-semibold">{formatCount(post.likes, 'like', 'likes')}</p>
 

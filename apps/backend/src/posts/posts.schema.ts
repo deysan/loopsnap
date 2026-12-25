@@ -62,6 +62,30 @@ export const like = pgTable(
   ],
 );
 
+/** A post one user keeps for later. Only that user may know. Taking it out deletes the row. */
+export const savedPost = pgTable(
+  'saved_post',
+  {
+    id: primaryId(),
+    // A saved post goes with its user and with its post.
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // Once per user and post, however many requests arrive at once: `savePost` relies on it.
+    unique('saved_post_user_id_post_id_unique').on(table.userId, table.postId),
+    // A user's saved posts, the last one first (read backwards, as the indexes of `post`).
+    index('saved_post_user_id_created_at_id_idx').on(table.userId, table.createdAt, table.id),
+    // The cascade when a post is deleted.
+    index('saved_post_post_id_idx').on(table.postId),
+  ],
+);
+
 export type Post = typeof post.$inferSelect;
 export type NewPost = typeof post.$inferInsert;
 

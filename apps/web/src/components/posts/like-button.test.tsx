@@ -9,7 +9,7 @@ import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
 import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
 
-import { LIKE_FAILED_MESSAGE } from './like-error';
+import { LIKE_FAILED_MESSAGE } from './toggle-error';
 import { PostFeed } from './post-feed';
 
 const LIKE = 'posts.likePost';

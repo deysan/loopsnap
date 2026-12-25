@@ -15,6 +15,7 @@ export function makePost({
     caption,
     likes: 0,
     isLiked: false,
+    isSaved: false,
     comments: 0,
     createdAt,
   };
