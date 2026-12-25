@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { NotFoundException } from '@nestjs/common';
-import { commentListSchema, commentSchema } from '@repo/trpc/schemas';
+import { commentSchema, createCommentOutput } from '@repo/trpc/schemas';
 import { DrizzleQueryError, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -49,7 +49,7 @@ async function createPost(author: TrpcUser): Promise<string> {
 }
 
 const textsOf = async (postId: string) =>
-  (await service.findByPostId(postId)).map(({ text }) => text);
+  (await service.findByPostId({ postId })).items.map(({ text }) => text);
 
 describe('CommentsService.create', () => {
   it('stores the comment for its author and returns it as the list shows it', async () => {
@@ -59,14 +59,15 @@ describe('CommentsService.create', () => {
 
     const created = await service.create(author, { postId, text: 'Nice!' });
 
-    expect(commentSchema.parse(created)).toEqual(created);
+    expect(createCommentOutput.parse(created)).toEqual(created);
     expect(created).toMatchObject({
       text: 'Nice!',
       user: { id: author.id, username: 'Grace Hopper', avatar: '/api/uploads/grace.webp' },
     });
     // The database clock, so allow for a small skew against this process.
     expect(Math.abs(Date.parse(created.createdAt) - before)).toBeLessThan(60_000);
-    await expect(service.findByPostId(postId)).resolves.toEqual([created]);
+    expect(created.commentCount).toBe(1);
+    expect((await service.findByPostId({ postId })).items).toEqual([commentSchema.parse(created)]);
   });
 
   it('refuses a post that does not exist with a 404', async () => {
@@ -117,7 +118,7 @@ describe('CommentsService.findByPostId', () => {
       .insert(comment)
       .values(ids.map((id) => ({ id, userId: ada.id, postId, text: 'same time', createdAt })));
 
-    const found = await service.findByPostId(postId);
+    const found = (await service.findByPostId({ postId })).items;
 
     expect(found.map(({ id }) => id)).toEqual([...ids].sort());
   });
@@ -139,11 +140,11 @@ describe('CommentsService.findByPostId', () => {
     await service.create(ada, { postId, text: 'One' });
     await service.create(alan, { postId, text: 'Two' });
 
-    const found = await new CommentsService(logged, storage).findByPostId(postId);
+    const found = (await new CommentsService(logged, storage).findByPostId({ postId })).items;
 
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toMatch(/email/);
-    expect(commentListSchema.parse(found)).toEqual(found);
+    expect(found.map((item) => commentSchema.parse(item))).toEqual(found);
     expect(found.map((item) => item.user)).toStrictEqual([
       { id: ada.id, username: 'Ada', avatar: null },
       { id: alan.id, username: 'Alan', avatar: '/api/uploads/alan.webp' },
@@ -158,7 +159,10 @@ describe('CommentsService.delete', () => {
     const { id } = await service.create(ada, { postId, text: 'Oops' });
     await service.create(ada, { postId, text: 'Kept' });
 
-    await expect(service.delete(ada.id, id)).resolves.toEqual({ commentId: id });
+    await expect(service.delete(ada.id, id)).resolves.toEqual({
+      commentId: id,
+      commentCount: 1,
+    });
 
     await expect(textsOf(postId)).resolves.toEqual(['Kept']);
     await expect(service.delete(ada.id, id)).rejects.toBeInstanceOf(NotFoundException);

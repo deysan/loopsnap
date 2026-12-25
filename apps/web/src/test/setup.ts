@@ -3,6 +3,10 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 import { router, routerInstance } from './router';
+import { FakeIntersectionObserver } from './scroll';
+
+// Not `vi.stubGlobal`: many tests end with `vi.unstubAllGlobals`.
+globalThis.IntersectionObserver = FakeIntersectionObserver;
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),

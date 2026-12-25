@@ -51,7 +51,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 11 | T-11.7 | Followers and following modal | shipped | [#96](https://github.com/deysan/loopsnap/pull/96) |
 | Epic 12 | T-12.1 | Feed and stories from followed users; seed data | shipped | [#100](https://github.com/deysan/loopsnap/pull/100) |
 | Epic 12 | T-12.2 | Saved posts | shipped | [#101](https://github.com/deysan/loopsnap/pull/101) |
-| Epic 12 | T-12.3 | Feed pagination | todo | |
+| Epic 12 | T-12.3 | Feed pagination | shipped | [#102](https://github.com/deysan/loopsnap/pull/102) |
 | Epic 13 | T-13.0 | Cloud account safety | todo | |
 | Epic 13 | T-13.1 | Elastic Beanstalk environment | todo | |
 | Epic 13 | T-13.2 | CodePipeline and build | todo | |

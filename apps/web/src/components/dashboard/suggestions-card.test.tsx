@@ -8,7 +8,7 @@ import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { FOLLOW_FAILED_MESSAGE } from '@/components/users/follow-button';
 import { UserProfile } from '@/components/users/user-profile';
 import { makePost } from '@/test/posts';
-import { addressOf } from '@/test/trpc';
+import { addressOf, pageOf } from '@/test/trpc';
 
 import { SuggestionsCard } from './suggestions-card';
 
@@ -39,7 +39,9 @@ function answer(procedure: string, userId: string): unknown {
     case 'users.getSuggestedUsers':
       return PEOPLE.filter((id) => !followed.includes(id)).map(listed);
     case 'posts.findAll':
-      return followed.map((id) => makePost({ author: listed(id).name, caption: `By ${id}` }));
+      return pageOf(
+        followed.map((id) => makePost({ author: listed(id).name, caption: `By ${id}` })),
+      );
     case 'users.getUserProfile':
       return {
         ...listed(userId),

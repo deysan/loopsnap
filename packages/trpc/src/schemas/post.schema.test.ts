@@ -4,7 +4,7 @@ import {
   CAPTION_MAX_LENGTH,
   captionSchema,
   createPostInput,
-  feedSchema,
+  postPageSchema,
   findPostsInput,
   likePostInput,
   postSchema,
@@ -139,11 +139,13 @@ describe('findPostsInput', () => {
   });
 });
 
-describe('feedSchema', () => {
-  it('is a list of posts', () => {
-    expect(feedSchema.parse([validPost, validPost])).toHaveLength(2);
-    expect(feedSchema.parse([])).toEqual([]);
-    expect(feedSchema.safeParse([{ ...validPost, id: 4 }]).success).toBe(false);
-    expect(feedSchema.safeParse(validPost).success).toBe(false);
+describe('postPageSchema', () => {
+  it('is a page of posts', () => {
+    const page = { items: [validPost, validPost], nextCursor: null };
+    expect(postPageSchema.parse(page)).toEqual(page);
+    expect(postPageSchema.safeParse({ ...page, items: [{ ...validPost, id: 4 }] }).success).toBe(
+      false,
+    );
+    expect(postPageSchema.safeParse([validPost]).success).toBe(false);
   });
 });

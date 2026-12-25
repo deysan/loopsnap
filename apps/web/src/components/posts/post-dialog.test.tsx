@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { UserPosts } from '@/components/users/user-posts';
 import { makePost } from '@/test/posts';
-import { addressOf } from '@/test/trpc';
+import { addressOf, pageOf } from '@/test/trpc';
 
 import { LIKE_FAILED_MESSAGE } from './toggle-error';
 import { PostFeed } from './post-feed';
@@ -34,17 +34,17 @@ function answer(procedure: string, input: Record<string, string>): unknown {
   };
   switch (procedure) {
     case 'posts.findAll':
-      return posts;
+      return pageOf(posts);
     case 'posts.likePost':
       change(input.postId, ({ likes }) => ({ likes: likes + 1, isLiked: true }));
       return { isLiked: true };
     case 'comments.findByPostId':
-      return comments;
+      return pageOf(comments);
     case 'comments.create': {
       const comment = makeComment(input.text ?? '');
       comments = [...comments, comment];
       change(input.postId, () => ({ comments: comments.length }));
-      return comment;
+      return { ...comment, commentCount: comments.length };
     }
     default:
       throw new Error(`Unexpected call: ${procedure}`);

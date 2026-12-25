@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { imageKeySchema } from './media.schema.js';
+import { cursorSchema, pageSchema } from './page.js';
 import { requiredText } from './text.js';
 import { userIdSchema } from './user.schema.js';
 
@@ -18,8 +19,15 @@ export const createPostInput = z.object({
   caption: captionSchema,
 });
 
+const postCursorSchema = cursorSchema(z.uuid());
+
 /** Whose posts to list; without a user, the feed of the one who asks. */
-export const findPostsInput = z.object({ userId: userIdSchema.optional() }).optional();
+export const findPostsInput = z
+  .object({ userId: userIdSchema.optional(), cursor: postCursorSchema.optional() })
+  .optional();
+
+/** The saved posts are always those of the user who asks. */
+export const savedPostsInput = z.object({ cursor: postCursorSchema.optional() }).optional();
 
 export const postAuthorSchema = z.object({
   id: z.string().min(1),
@@ -41,7 +49,7 @@ export const postSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
-export const feedSchema = z.array(postSchema);
+export const postPageSchema = pageSchema(postSchema);
 
 export const likePostInput = z.object({ postId: z.uuid() });
 
@@ -55,9 +63,11 @@ export const savePostOutput = z.object({ isSaved: z.boolean() });
 
 export type CreatePostInput = z.infer<typeof createPostInput>;
 export type FindPostsInput = z.infer<typeof findPostsInput>;
+export type SavedPostsInput = z.infer<typeof savedPostsInput>;
 export type PostAuthor = z.infer<typeof postAuthorSchema>;
 export type LikePostInput = z.infer<typeof likePostInput>;
 export type LikePostOutput = z.infer<typeof likePostOutput>;
 export type SavePostInput = z.infer<typeof savePostInput>;
 export type SavePostOutput = z.infer<typeof savePostOutput>;
 export type Post = z.infer<typeof postSchema>;
+export type PostPage = z.infer<typeof postPageSchema>;

@@ -450,7 +450,8 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.1 Test pyramid
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
-- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 scans the delete dialog with axe while it still fades in (100 ms), so it can fail on the contrast of half-faded colours. It should wait until the animation is over.
+- **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A9.17 and A7.15 scan a dialog with axe while it still fades in (100 ms), so they can fail on the contrast of half-faded colours. They should wait until the animation is over; look for other scenarios that scan a dialog.
+- **Follow-up of T-12.3**: on a phone the round "Create post" button can cover the "Post" button of a comment, depending on the scroll position.
 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
@@ -464,6 +465,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Follow-up of T-6.6**: with `deferSessionRefresh`, Better Auth no longer deletes an expired `session` row when it reads one. Delete expired rows in the same cleanup job. The feed loads in the browser after the page; measure whether prefetching it on the server is worth it.
 - **Follow-up of T-7.2**: `TrpcAuthMiddleware` looks the session up once per procedure, so a batch of N calls makes N queries. Measure it on the real pages and share the lookup per request if it matters.
 - **Follow-up of T-12.1**: `users.getSuggestedUsers` counts the followers of every user the reader does not follow. Measure it with many users, and keep the counts or the order somewhere if it matters.
+- **Follow-up of T-12.3**: after a like, save or comment React Query reads all loaded pages of the open list again, one after another, and posts far off the screen stay in the page. Measure both after 20 pages; read only the changed post again, or draw only the visible posts, if it matters.
 
 ### T-15.4 Observability
 - Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.

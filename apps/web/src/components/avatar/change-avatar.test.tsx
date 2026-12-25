@@ -9,7 +9,7 @@ import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 import { PHOTO_TOO_LARGE_MESSAGE, PHOTO_TYPE_MESSAGE } from '@/lib/photo/schemas';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData } from '@/test/trpc';
+import { addressOf, callsTo, trpcPage } from '@/test/trpc';
 
 import { MyAvatar } from './my-avatar';
 import { ChangeAvatar, UPDATE_AVATAR_FAILED_MESSAGE } from './change-avatar';
@@ -39,8 +39,8 @@ function backend({ upload = uploaded, updateStatus = 200 }: Partial<Backend> = {
   fetchMock.mockImplementation((input) => {
     const url = addressOf(input);
     if (url.includes('/api/upload/image')) return upload();
-    if (url.includes('posts.findAll')) return Promise.resolve(trpcData([makePost()]));
-    if (url.includes('comments.findByPostId')) return Promise.resolve(trpcData([]));
+    if (url.includes('posts.findAll')) return Promise.resolve(trpcPage([makePost()]));
+    if (url.includes('comments.findByPostId')) return Promise.resolve(trpcPage([]));
     throw new Error(`Unexpected request: ${url}`);
   });
   if (updateStatus === 'offline') {

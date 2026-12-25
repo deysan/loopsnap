@@ -13,17 +13,17 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createCommentInput, commentSchema, findCommentsInput, commentListSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, feedSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
+import { createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
   comments: t.router({
     create: publicProcedure
       .input(createCommentInput)
-      .output(commentSchema)
+      .output(createCommentOutput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     findByPostId: publicProcedure
       .input(findCommentsInput)
-      .output(commentListSchema)
+      .output(commentPageSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     delete: publicProcedure
       .input(deleteCommentInput)
@@ -42,7 +42,7 @@ const appRouter = t.router({
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     findAll: publicProcedure
       .input(findPostsInput)
-      .output(feedSchema)
+      .output(postPageSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     likePost: publicProcedure
       .input(likePostInput)
@@ -53,7 +53,8 @@ const appRouter = t.router({
       .output(savePostOutput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getSavedPosts: publicProcedure
-      .output(feedSchema)
+      .input(savedPostsInput)
+      .output(postPageSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
     }),
   stories: t.router({
@@ -75,12 +76,12 @@ const appRouter = t.router({
       .output(followOutput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getFollowers: publicProcedure
-      .input(userIdInput)
-      .output(userListSchema)
+      .input(followListInput)
+      .output(userPageSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getFollowing: publicProcedure
-      .input(userIdInput)
-      .output(userListSchema)
+      .input(followListInput)
+      .output(userPageSchema)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getSuggestedUsers: publicProcedure
       .output(userListSchema)

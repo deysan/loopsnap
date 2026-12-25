@@ -1,11 +1,12 @@
 'use client';
 
 import type { ListedUser } from '@repo/trpc/schemas';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { LoadError } from '@/components/load-error';
+import { LoadMore } from '@/components/load-more';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ import {
 import { isUnauthorized } from '@/lib/api-errors';
 import { formatCount } from '@/lib/format';
 import { useTRPC } from '@/lib/trpc/client';
+import { byCursor, itemsOf } from '@/lib/trpc/pages';
 
 import { FollowButton, FollowError } from './follow-button';
 import { useFollow } from './use-follow';
@@ -70,12 +72,16 @@ type FollowListContentProps = FollowListProps & {
 function FollowList({ userId, kind, viewerId, onNavigate }: FollowListContentProps) {
   const trpc = useTRPC();
   const procedure = kind === 'followers' ? trpc.users.getFollowers : trpc.users.getFollowing;
-  const { data, error, isFetching, refetch } = useQuery({
-    ...procedure.queryOptions({ userId }),
+  const query = useInfiniteQuery({
+    ...procedure.infiniteQueryOptions({ userId }, byCursor),
     // Read when it opens, not while it is open: a user who was just unfollowed would vanish.
+    // Always then: loading a further page makes a list that was marked stale count as fresh.
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const { data, error, isFetching, refetch } = query;
+  const users = data && itemsOf(data);
   const content = useRef<HTMLDivElement>(null);
 
   return (
@@ -85,18 +91,21 @@ function FollowList({ userId, kind, viewerId, onNavigate }: FollowListContentPro
       tabIndex={-1}
       className="-mx-4 max-h-[60dvh] overflow-y-auto px-4 outline-none"
     >
-      {data ? (
-        data.length > 0 ? (
-          <ul className="space-y-4 py-1">
-            {data.map((user) => (
-              <FollowEntry
-                key={user.id}
-                user={user}
-                isOwn={user.id === viewerId}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </ul>
+      {users ? (
+        users.length > 0 ? (
+          <>
+            <ul className="space-y-4 py-1">
+              {users.map((user) => (
+                <FollowEntry
+                  key={user.id}
+                  user={user}
+                  isOwn={user.id === viewerId}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </ul>
+            <LoadMore query={query} errorMessage="Could not load more users." scroller={content} />
+          </>
         ) : (
           <p className="py-8 text-center text-muted-foreground">{TEXTS[kind].empty}</p>
         )

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { callsTo, trpcData, trpcError } from '@/test/trpc';
+import { callsTo, trpcError, trpcPage } from '@/test/trpc';
 
 import { PostFeed } from './post-feed';
 
@@ -31,7 +31,7 @@ const renderFeed = () =>
 describe('PostFeed', () => {
   it('says that posts are loading, then shows them in the order of the API', async () => {
     fetchMock.mockResolvedValue(
-      trpcData([makePost({ caption: 'Newest' }), makePost({ caption: 'Older' })]),
+      trpcPage([makePost({ caption: 'Newest' }), makePost({ caption: 'Older' })]),
     );
     renderFeed();
 
@@ -45,14 +45,14 @@ describe('PostFeed', () => {
 
   it('measures ages from the moment the posts were loaded', async () => {
     const createdAt = new Date(Date.now() - 5 * 60_000 - 1000).toISOString();
-    fetchMock.mockResolvedValue(trpcData([makePost({ createdAt })]));
+    fetchMock.mockResolvedValue(trpcPage([makePost({ createdAt })]));
     renderFeed();
 
     expect(await screen.findByText('5 minutes ago')).toBeInTheDocument();
   });
 
   it('says so when there are no posts', async () => {
-    fetchMock.mockResolvedValue(trpcData([]));
+    fetchMock.mockResolvedValue(trpcPage([]));
     renderFeed();
 
     expect(await screen.findByText(/no posts yet/i)).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('PostFeed', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(router.replace).not.toHaveBeenCalled();
 
-    fetchMock.mockResolvedValue(trpcData([makePost({ caption: 'Back again' })]));
+    fetchMock.mockResolvedValue(trpcPage([makePost({ caption: 'Back again' })]));
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 

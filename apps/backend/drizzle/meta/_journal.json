@@ -64,6 +64,13 @@
       "when": 1798199176453,
       "tag": "0008_saved_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798200736968,
+      "tag": "0009_follow_list_indexes",
+      "breakpoints": true
     }
   ]
 }

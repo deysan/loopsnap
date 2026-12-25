@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData, trpcError } from '@/test/trpc';
+import { addressOf, callsTo, trpcData, trpcError, trpcPage } from '@/test/trpc';
 
 import { FOLLOW_FAILED_MESSAGE } from './follow-button';
 import { UserProfile } from './user-profile';
@@ -41,7 +41,7 @@ beforeEach(() => {
     const address = addressOf(input);
     if (address.includes('users.follow')) return answerChange(true);
     if (address.includes('users.unfollow')) return answerChange(false);
-    if (address.includes('posts.findAll')) return Promise.resolve(trpcData([]));
+    if (address.includes('posts.findAll')) return Promise.resolve(trpcPage([]));
     return Promise.resolve(trpcData(stored));
   });
   vi.stubGlobal('fetch', fetchMock);

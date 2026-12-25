@@ -1,5 +1,5 @@
 import { Logger, type INestApplication } from '@nestjs/common';
-import { feedSchema, storyGroupListSchema, userListSchema } from '@repo/trpc/schemas';
+import { postPageSchema, storyGroupListSchema, userListSchema } from '@repo/trpc/schemas';
 import { eq, like as matches, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -219,7 +219,7 @@ describe('the app with demo data', () => {
 
       const followed = data.follows.filter(({ followerId }) => followerId === id);
       const expected = new Set([id, ...followed.map(({ followingId }) => followingId)]);
-      const feed = feedSchema.parse(await read('posts.findAll'));
+      const feed = postPageSchema.parse(await read('posts.findAll')).items;
       expect(new Set(feed.map((item) => item.user.id))).toEqual(expected);
       const groups = storyGroupListSchema.parse(await read('stories.getStories'));
       expect(new Set(groups.map(({ userId }) => userId))).toEqual(expected);

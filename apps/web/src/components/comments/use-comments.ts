@@ -7,23 +7,31 @@ import { usePostLists } from '@/components/posts/use-post-lists';
 import { TOGGLES_KEY } from '@/components/posts/use-post-toggle';
 import { isNotFound } from '@/lib/api-errors';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
+import { mapPages } from '@/lib/trpc/pages';
 
 /** Keeps a post's comments and its comment count, wherever it is listed, in step after a change. */
 function useCommentCache(postId: string) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const list = trpc.comments.findByPostId.queryKey({ postId });
+  const list = trpc.comments.findByPostId.infiniteQueryKey({ postId });
   const lists = usePostLists();
 
   return {
-    /** Shows a change the server has made, even when nothing can be read again afterwards. */
-    apply: async (change: (comments: Comment[]) => Comment[]): Promise<void> => {
+    /**
+     * Shows a change the server has made, even when nothing can be read again afterwards.
+     *
+     * @param change gets the comments of each page; page 0 has the newest ones.
+     * @param count how many the post has now, if the server said so. Not counted here: only some of
+     *   the comments may be loaded, and posts read meanwhile may count the change already.
+     */
+    apply: async (
+      change: (comments: Comment[], page: number) => Comment[],
+      count?: number,
+    ): Promise<void> => {
       // Requests already on their way may have read the data before the change.
       await Promise.all([queryClient.cancelQueries({ queryKey: list }), lists.cancel()]);
-      const comments = queryClient.setQueryData(list, (current) => current && change(current));
-      if (!comments) return;
-      // The length, not one more or less: posts read meanwhile may count the change already.
-      lists.update(postId, (post) => ({ ...post, comments: comments.length }));
+      queryClient.setQueryData(list, (pages) => pages && mapPages(pages, change));
+      if (count !== undefined) lists.update(postId, (post) => ({ ...post, comments: count }));
     },
     /** Reads both again. After a failure too: the change may have been made and its answer lost. */
     refresh: (): void => {
@@ -41,8 +49,11 @@ export function useAddComment(postId: string) {
 
   return useMutation(
     trpc.comments.create.mutationOptions({
-      onSuccess: (comment) =>
-        apply((comments) => [...comments.filter(({ id }) => id !== comment.id), comment]),
+      onSuccess: ({ commentCount, ...comment }) =>
+        apply((comments, page) => {
+          const others = comments.filter(({ id }) => id !== comment.id);
+          return page === 0 ? [...others, comment] : others;
+        }, commentCount),
       onSettled: refresh,
     }),
   );
@@ -56,14 +67,16 @@ export function useDeleteComment(postId: string) {
   return useMutation({
     mutationFn: async (commentId: string) => {
       try {
-        await client.comments.delete.mutate({ commentId });
+        return (await client.comments.delete.mutate({ commentId })).commentCount;
       } catch (error) {
-        // Already deleted, for example in another tab: that is what the user wants.
-        if (!isNotFound(error)) throw error;
+        // Already deleted, for example in another tab: that is what the user wants. How many are
+        // left comes with the posts that `refresh` reads.
+        if (isNotFound(error)) return undefined;
+        throw error;
       }
     },
-    onSuccess: (_result, commentId) =>
-      apply((comments) => comments.filter(({ id }) => id !== commentId)),
+    onSuccess: (commentCount, commentId) =>
+      apply((comments) => comments.filter(({ id }) => id !== commentId), commentCount),
     onSettled: refresh,
   });
 }
