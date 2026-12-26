@@ -1,12 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import {
-  expect,
-  test,
-  type APIResponse,
-  type Browser,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { expect, type APIResponse, type Browser, type Locator, type Page } from '@playwright/test';
 
 import { WEB_URL } from '../support/urls.ts';
 import { follow } from './helpers/api.ts';
@@ -65,6 +58,7 @@ import {
   uploadFile,
   waitForStories,
 } from './helpers/stories.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 10, one test per scenario in epic-10.md (A10.6 is a developer check
 // without a test). Locators use only roles, labels and text, so these tests do not depend on our

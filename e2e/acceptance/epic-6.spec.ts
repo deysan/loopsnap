@@ -1,7 +1,7 @@
 // Code inside page.evaluate() runs in the browser, so this file needs the DOM types.
 /// <reference lib="dom" />
 
-import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { expect, type APIResponse, type Locator, type Page } from '@playwright/test';
 
 import { SESSION_COOKIE } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
@@ -35,6 +35,7 @@ import {
   postPhotoUrls,
   type TestFile,
 } from './helpers/posts.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 6, one test per scenario in epic-6.md (A6.1 is a developer check
 // without a test). Locators use only roles, labels and text, so these tests do not depend on our
