@@ -3,7 +3,7 @@
 Status: in-progress
 Lane: full, in parts (one PR each)
 Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -11,7 +11,7 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | Part | Content | State |
 |---|---|---|
 | 1 | CI race between `next typegen` and `next build` | [#112](https://github.com/deysan/loopsnap/pull/112) |
-| 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | PR open |
+| 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | [#113](https://github.com/deysan/loopsnap/pull/113) |
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges) | next |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | todo |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | todo |
