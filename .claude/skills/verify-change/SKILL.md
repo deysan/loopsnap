@@ -57,7 +57,7 @@ When the ticket changes UI, start the app (`pnpm dev`, see Servers below) and wa
    ps -s <sid> -o pid,lstart,args           # everything that the kill would stop
    readlink /proc/<pid>/cwd                 # must be in your checkout
    ```
-   It is yours if `<sid>` is the one you printed. Playwright gives each server a session of its own; those are yours if the port was free before the run, every process in the list started between the start and the end of that run, and the list holds only the server, no terminal shell and no `pnpm dev`. Then `pkill -TERM -s <sid>`. In any doubt leave it, and tell the human the port, the process id and the folder. Never use `pkill node`, `pkill -f next` or `killall`: they also hit the human's servers.
+   It is yours if `<sid>` is the one you printed. Playwright gives each server a session of its own; those are yours if the port was free before the run, the oldest process in the list started between the start and the end of that run (watchers restart their children later), and the list holds only the server, no terminal shell and no `pnpm dev`. Then `pkill -TERM -s <sid>`. In any doubt leave it, and tell the human the port, the process id and the folder. Never use `pkill node`, `pkill -f next` or `killall`: they also hit the human's servers.
 
 The database of the main checkout (`loopsnap-db-1`) stays up: it is the human's.
 

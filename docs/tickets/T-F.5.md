@@ -561,3 +561,31 @@ Verdict: **CHANGES REQUESTED**. Finding 1 is a change of a few sentences, but it
 
 ### Answers to round 1
 All four are right and fixed. For 1, the agent prints the session id when it starts a server, so it does not have to guess later.
+
+## Review (part 7, round 2)
+
+Scope: commit a6faf64, and the "Servers" and "Extra worktree" sections as a whole. I read files from the branch and started or stopped nothing. In my own shell I confirmed that `echo "sid $$"` prints the session id that `ps` shows, and that `ps -s <sid> -o pid,lstart,args` lists that session. I did not test this with real servers.
+
+**Round 1 findings**
+
+| # | Was | Status | Why |
+|---|---|---|---|
+| 1 | major | fixed | After a clean `TaskStop`, any server on the port counts as not the agent's, so the example from round 1 no longer leads to a kill. Step 4 applies only after a killed run or `&`. `pnpm dev` is identified by the printed session id. For Playwright's servers the start time now has an upper limit, and the session is listed before the kill; one that holds a terminal shell or `pnpm dev` is left alone. |
+| 2 | minor | fixed | In an extra worktree the port comes from the message. The text also says why a run that started its servers proves that the ports were free, which matches `assertPortsAreFree`. |
+| 3 | minor | fixed | Item 5 is named as an exception, one worktree at a time, with the reason. |
+| 4 | nit | fixed | Step 1 says to leave the server and tell the human. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 5 | nit | `.claude/skills/verify-change/SKILL.md`, Servers, step 4 | For Playwright's servers, "every process in the list started between the start and the end of that run" can be false for the agent's own leftovers. The backend runs in watch mode, so a source edit or a rebuild of `@repo/trpc` after the killed run restarts its child with a later start time. The agent then leaves its own server and reports it. This is the safe direction, but the port stays taken. | Apply the time limit to the session's first process (the one whose pid equals `<sid>`), which a restart does not replace. Keep the other conditions. |
+
+The new text brings no other problems: the commands are valid with the installed procps, `CLAUDE.md` did not grow in this round, the learning note matches the skill, and `e2e/**` is unchanged on the branch.
+
+Verdict: **APPROVE**. Finding 5 is optional and needs no further review round.
+
+### Answers to round 2
+Right and fixed, with the oldest process in the list, because the first one may have ended when the run was killed.
+
+Metrics of part 7: model claude-opus-5-6; second review not needed; 2 review rounds; findings 0 / 1 / 2 / 2; rescue 0; learning 0.
