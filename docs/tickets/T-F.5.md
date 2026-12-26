@@ -532,8 +532,32 @@ Tried in the sandbox; the worktree cases in a throwaway worktree, removed afterw
 |---|---|---|
 | 1 | Short `CLAUDE.md` | ✅ one new line, two longer ones; the steps are in `verify-change` |
 | 2 | Commands were run | ✅ first table |
-| 3 | Never the human's servers | ✅ "Servers", steps 1 and 4: only when the port was free before, the folder is this checkout and the process started after the agent's own command |
+| 3 | Never the human's servers | ✅ after round 1 of the review: "Servers", step 4: only after a killed run or `&`, and only the session id that the agent printed itself, or a server that started during its own run. A background task prints the session id that `ps` shows for it (tried) |
 
 The acceptance scenarios are unchanged.
 
 Verdict: **PASS**
+
+## Review (part 7, round 1)
+
+Scope: `git diff main...docs/T-F.5-agent-instructions` (7 files, text only). I compared the text with `scripts/e2e-stack.mjs`, `e2e/playwright.config.ts`, `e2e/package.json`, `turbo.json`, `docker-compose.yml` and the `package.json` scripts. I started and stopped nothing and ran no tests. The results for stopping servers and for the stale build come from the ticket's verification table.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `.claude/skills/verify-change/SKILL.md`, Servers, steps 3 and 4 | The checks can match a server of the human. Example in the main checkout: ports are free in step 1, the agent runs `pnpm dev` and stops it cleanly, and meanwhile the human starts `pnpm dev` in the same folder. Step 3 says "look at the ports again", and the agent finds a listener. All of step 4's conditions hold: the port was free in step 1, the folder is this checkout, and the process started after the agent's command. `pkill -s <sid>` then stops the human's servers, and the whole session with them, which can be their terminal. "Started after" has no upper limit, so acceptance criterion 3 is not met. | Tie the process to the agent's own run. Go to step 4 only if a run was killed or `&` was used, never after a clean `TaskStop`. Require a start time within the run (after its start, before it was killed). For `&`, print `$$` in the same command and require `<sid>` to equal it. List the session with `ps -s <sid> -o pid,lstart,args` before the kill. If in doubt, leave it and report it. |
+| 2 | minor | same file, Servers, steps 1 and 4; Extra worktree, "Port … is taken" | Step 4 is allowed "only when the port was free in step 1", but step 1 looks only at 3000 and 4000. An extra worktree uses 21000–21999 and 22000–22999 (`scripts/e2e-stack.mjs`), so nobody has checked those ports there. The worktree section sends the agent to "Servers" for this case. Read literally, the agent may never stop its own leftovers there, and every later `pnpm test:e2e` keeps failing. | Say that in an extra worktree the port comes from the message. A run that got past the port check proves that the ports were free before it (`assertPortsAreFree` refuses any listener there). The folder and start-time checks still apply. |
+| 3 | minor | same file, Extra worktree, "Do not run … `db:migrate`" against Automated checks, item 5 | Item 5 requires `db:migrate` with an explicit `DATABASE_URL` against the throwaway project; the new section forbids `db:migrate` in a worktree without an exception. An agent there must break one rule or skip the migration check. Item 5 also uses a fixed project (`loopsnap-verify`) and port 5434, so two worktrees doing it at once share one database, and the first `down -v` deletes it under the other. | Add: "Item 5 above is fine, because it names its own database, but run it in one worktree at a time." |
+| 4 | nit | same file, Servers, step 1 | It does not say what to do when a port is taken but `/api/health` does not answer (only one server up, or the database down). | Add: "If it does not answer, leave it and tell the human", as in step 4. |
+
+Checked and correct:
+- **Stale build**: `test`, `lint` and `check-types` all depend on `^build` in `turbo.json`, so the Turbo form builds `@repo/trpc` first.
+- **Step 4 syntax**: `ps -o sid=,lstart=,args= -p <pid>` prints all three columns with the installed procps 4.0.4. Each Bash call of the agent has its own session here, so `pkill -s` on such a session does not hit the agent itself.
+- **Extra worktree**: own ports and compose project, an empty and migrated database on every run, no reuse of servers. `test:e2e:clean` refuses to run in the main checkout. Cleaning before `git worktree remove` is the right order, because the script and the project name depend on the folder.
+- **Compose and `pnpm dev` in a worktree**: `docker-compose.yml` has a fixed project name and `pnpm dev` has fixed ports, so the warning is right.
+- **`CLAUDE.md`**: one new line and two longer ones; the procedures are in the skill. Criterion 1 is met.
+- **Scope**: `e2e/acceptance/**` is unchanged, there are no secrets and no course text, and the roadmap marks match what was done.
+
+Verdict: **CHANGES REQUESTED**. Finding 1 is a change of a few sentences, but it concerns the main promise of this part. Findings 2 and 3 are best fixed in the same edit.
+
+### Answers to round 1
+All four are right and fixed. For 1, the agent prints the session id when it starts a server, so it does not have to guess later.
