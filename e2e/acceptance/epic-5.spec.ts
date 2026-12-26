@@ -4,7 +4,6 @@
 import {
   expect,
   request as requests,
-  test,
   type Browser,
   type Locator,
   type Page,
@@ -14,6 +13,7 @@ import { freshEmail, registerUser } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
 import { ensurePosts, signUpAs, uniqueTag } from './helpers/posts.ts';
 import { ensureStories } from './helpers/stories.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 5, one test per scenario in epic-5.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.

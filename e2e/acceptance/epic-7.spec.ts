@@ -4,7 +4,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
   expect,
-  test,
   type APIRequestContext,
   type APIResponse,
   type Browser,
@@ -48,6 +47,7 @@ import {
   uniqueTag,
   uploadImage,
 } from './helpers/posts.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 7, one test per scenario in epic-7.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.

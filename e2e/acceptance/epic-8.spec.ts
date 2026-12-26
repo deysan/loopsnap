@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import {
   expect,
-  test,
   type APIResponse,
   type Browser,
   type Locator,
@@ -23,6 +22,7 @@ import {
   shownLikes,
 } from './helpers/likes.ts';
 import { photo, postWithCaption, signUpAs, uniqueTag, uploadImage } from './helpers/posts.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 8, one test per scenario in epic-8.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.

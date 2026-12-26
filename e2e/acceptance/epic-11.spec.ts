@@ -1,12 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import {
-  expect,
-  test,
-  type APIResponse,
-  type Browser,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { expect, type APIResponse, type Browser, type Locator, type Page } from '@playwright/test';
 
 import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
 import {
@@ -82,6 +75,7 @@ import {
   storedName,
   waitForStories,
 } from './helpers/stories.ts';
+import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 11, one test per scenario in epic-11.md. Locators use only roles,
 // labels and text, so these tests do not depend on our markup.
@@ -108,7 +102,7 @@ async function signUp(page: Page, firstName: string): Promise<User> {
   return { page, id: await userId(page), ...user };
 }
 
-/** Another user in a browser of their own. Playwright closes it with the test's browser. */
+/** Another user in a browser of their own. `helpers/test.ts` closes it after the test. */
 async function anotherUser(browser: Browser, firstName: string): Promise<User> {
   const context = await browser.newContext({ viewport: DESKTOP });
   return signUp(await context.newPage(), firstName);
