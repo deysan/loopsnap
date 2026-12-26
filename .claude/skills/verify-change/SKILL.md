@@ -41,7 +41,36 @@ Check `e2e/acceptance/epic-<n>.md` for scenarios whose `Tickets:` line names thi
 
 ## UI smoke test
 
-When the ticket changes UI, start the app (`pnpm dev`) and walk the main flow in a real browser (Playwright, or a browser MCP if available). Check desktop and mobile widths and dark mode. Save 1–3 screenshots to `docs/tickets/assets/<id>-*.png` and list them. Check the browser console for errors.
+When the ticket changes UI, start the app (`pnpm dev`, see Servers below) and walk the main flow in a real browser (Playwright, or a browser MCP if available). Check desktop and mobile widths and dark mode. Save 1–3 screenshots to `docs/tickets/assets/<id>-*.png` and list them. Check the browser console for errors.
+
+## Servers
+
+`pnpm test:e2e` stops the servers it started. Only `pnpm dev`, or a run that was killed, can leave some behind.
+
+1. **Before you start one**, look at the ports: `ss -ltnp | grep -E ':(3000|4000) '`. Something already listens there: reuse it if `/api/health` answers, and leave it running at the end. It is the human's, or another session's.
+2. **Start it** as a background task of its own (`run_in_background`), not with `&` inside another command. Then the task owns every process that belongs to it.
+3. **Stop it** with `TaskStop` as soon as you no longer need it, at the latest before you end the session, also when you stop at `BLOCKED` or hand over to the human. Then look at the ports again.
+4. **Something of yours still listens** (a run was killed, or you used `&`): `pnpm dev` starts more than 20 processes, and killing only the listener leaves the rest. They share a session id, so stop that session, once per port:
+   ```sh
+   ss -ltnp | grep ':4000 '            # shows pid=<pid>
+   readlink /proc/<pid>/cwd            # must be in your checkout
+   ps -o sid=,lstart=,args= -p <pid>   # must have started after your own command
+   pkill -TERM -s <sid>
+   ```
+   Do this only when the port was free in step 1 and both checks fit. Otherwise leave it, and tell the human the port, the process id and the folder. Never use `pkill node`, `pkill -f next` or `killall`: they also hit the human's servers.
+
+The database of the main checkout (`loopsnap-db-1`) stays up: it is the human's.
+
+## Extra worktree
+
+In a folder made by `git worktree add`:
+
+- Run `pnpm install` in one new worktree at a time: they share the git hooks, and two installs at once can fail.
+- `pnpm test:e2e` works as it is. It computes its own ports and compose project from the path (`scripts/e2e-stack.mjs`), and every run starts with an empty, migrated database. Do not start or migrate one yourself.
+- "Port … is taken" means that a server is left from an earlier run (see Servers), or, rarely, that another worktree got the same ports. The message names the folder. Never change the ports to get past it.
+- Do not run `pnpm dev`, `db:migrate`, `db:seed` or plain `docker compose` there: they use the ports and the database of the main checkout. For the UI smoke test, write a temporary test in `e2e/tests/` that takes the screenshots, run it, and delete it.
+- When two worktrees test at the same time, run the files in groups. Two whole runs use up the memory of the sandbox. File names go before `--project`, which takes everything after it as project names: `pnpm test:e2e epic-11 epic-12 --project acceptance`.
+- Before you remove the worktree: stop its servers, then `pnpm test:e2e:clean`, then `git worktree remove`. The other way round, the container and its data stay behind.
 
 ## Output
 

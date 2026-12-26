@@ -41,4 +41,5 @@ Slack messages follow `docs/workflow.md → Notify the human in Slack`. Each one
 - Never skip verify or review to save time, in any lane.
 - Never push to `main` directly, never force-push shared branches, never disable checks, never work around a guard.
 - Ask the human only at the gates listed in `CLAUDE.md`.
+- Before you end the session, for any reason, stop the servers you started and only those (`.claude/skills/verify-change/SKILL.md → Servers`).
 - Count every human intervention in the ticket's Metrics section, as rescue (the factory needed the human) or learning (the human chose to do it to learn). See `docs/workflow.md → Metrics`.

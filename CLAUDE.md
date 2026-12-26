@@ -27,12 +27,13 @@ Scripts are in the `package.json` files. This is what they do not tell you:
 - Node and pnpm versions are pinned: run `nvm use` (`.nvmrc`) first.
 - `docker compose up -d --wait` starts the local PostgreSQL with the values from the root `.env`, which only the human creates. Without one, pass `--env-file .env.example`.
 - `docker compose down -v` wipes the human's development data. When you need an empty database, use a throwaway compose project (`verify-change` has the commands).
-- `pnpm dev` runs web (3000) and backend (4000). The browser talks only to 3000, which forwards `/api/*`. The human often has it running already: if `curl localhost:3000/api/health` answers, reuse it. Never stop a process you did not start.
+- `pnpm dev` runs web (3000) and backend (4000). The browser talks only to 3000, which forwards `/api/*`. The human often has it running already: if `curl localhost:3000/api/health` answers, reuse it. Stop the servers you started before you end the session (`verify-change → Servers`); never stop a process you did not start.
 - The backend reads the root `.env`; variables from the shell win. The web app does not read that file: its `API_URL` comes from the shell and is fixed at build time.
 - `pnpm test` needs Docker running (backend integration tests use Testcontainers). `pnpm --filter backend test --project unit` does not.
+- `pnpm --filter <app> …` uses the last build of `@repo/trpc`, so after a change in `packages/trpc/src` it checks the old code. Run the task through Turbo, which builds it first: `pnpm turbo run test --filter=<app>`.
 - After changing a `*.router.ts`, run `pnpm --filter backend trpc:generate` and commit the result; CI fails on a stale file.
 - After changing a Drizzle schema, run `pnpm --filter backend db:generate` and read the SQL before committing it.
-- `pnpm test:e2e` needs the database up and migrated (`pnpm --filter backend db:migrate`); it starts the servers or reuses running ones. Acceptance tests run only for shipped tickets, so add the current one with `ACCEPTANCE_TICKETS=T-x.y`; `--grep` alone finds nothing for an unshipped ticket.
+- `pnpm test:e2e` needs the database up and migrated (`pnpm --filter backend db:migrate`); it starts the servers or reuses running ones. Acceptance tests run only for shipped tickets, so add the current one with `ACCEPTANCE_TICKETS=T-x.y`; `--grep` alone finds nothing for an unshipped ticket. In an extra git worktree the command brings its own servers and database, but `pnpm dev` and `docker compose` there use those of the main checkout: see `verify-change → Extra worktree`.
 - `pnpm --filter web ui:add <component>` pulls source from shadcn's live registry: review the diff, then run `pnpm format`.
 - The agent works in a Docker sandbox: `scripts/agent/setup.sh` prepares it (tools, identity, database, all tests), `node scripts/agent/probe.mjs` checks its isolation. If the human made no root env file there, load the example values before `pnpm dev`, `db:migrate` or `pnpm test:e2e`: `set -a; . ./.env.example; set +a`.
 - `node scripts/ci/guards.mjs` runs the CI `guards` rules against `origin/main`.
