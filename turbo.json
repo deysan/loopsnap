@@ -25,7 +25,18 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["DATABASE_URL", "PORT", "API_URL", "UPLOAD_DIR"]
+      // Turbo hides every other variable from the servers. This is everything that
+      // apps/backend/src/config/env.ts reads, plus API_URL of the web app. NODE_ENV is left out on
+      // purpose: `next dev` reads it too, and these servers are for development.
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "PORT",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "UI_URL",
+        "UPLOAD_DIR",
+        "API_URL"
+      ]
     },
     "trpc:watch": {
       "cache": false,
