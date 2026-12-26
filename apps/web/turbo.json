@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // `next build` deletes .next/types while it starts, and `next typegen` (in check-types) writes
+    // there, so the two must never run at the same time: typegen fails with ENOENT. The build is
+    // the one that waits, so that `pnpm check-types` needs no build of the app.
+    "build": {
+      "dependsOn": ["^build", "check-types"]
+    }
+  }
+}
