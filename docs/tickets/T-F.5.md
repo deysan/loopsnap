@@ -625,11 +625,11 @@ Measured in the 6 GB sandbox: all 188 tests in one go, one worker. "Before" is t
 - ✅ Two worktrees, the whole suite at the same time: 188 of 188 in both, 7.7 min each. Peak 4.3 GB in use, 1.7 GB still available. One attempt. This removes the memory limit of part 4. Three worktrees are not tried.
 - ✅ Temporary tests that pass, fail and time out: the extra context is closed each time, and the trace of the failed ones still shows the extra user's page.
 - Independent review: approved, findings 0 / 0 / 1 / 1. The minor one (a new spec could import Playwright's own `test` and leak again) is the lint rule of part 8; the nit is fixed.
-- CI on `main` for the merge commit `edfbd46`: @@CI@@
+- CI on `main` for the merge commit `edfbd46`: green ([run](https://github.com/deysan/loopsnap/actions/runs/51976290696)).
 
 ## Plan (part 8, step 1)
 
-**Goal**: a new acceptance spec cannot leave contexts open again, the advice that #120 made obsolete is gone, and every unproven point that needs no hands of the human has a result.
+**Goal**: a new acceptance spec does not leave contexts open again unnoticed, the advice that #120 made obsolete is gone, and every unproven point that needs no hands of the human has a result.
 
 **Design.** `no-restricted-imports` in `e2e/eslint.config.js`, for `acceptance/**` except `helpers/test.ts`. It bans `test` and the default export (the same function); `expect` and the types still come from `@playwright/test`. The own tests in `e2e/tests/` are not covered: the fixture lives with the scenarios.
 
@@ -652,7 +652,8 @@ Measured in the 6 GB sandbox: all 188 tests in one go, one worker. "Before" is t
 | `import { test as … }` | error |
 | `import test from` (default) | error |
 | `import * as pw from` | error |
-| `export { test } from`, in a helper | error |
+| `export { test } from`, in a helper; `export * from` | error |
+| `await import('@playwright/test')` | pass: a known limit, nobody writes that by accident |
 | The file as it is; `helpers/test.ts`; a test in `e2e/tests/` | pass |
 | `pnpm lint` and `pnpm check-types` in `e2e` | pass |
 
@@ -675,3 +676,28 @@ Measured in the 6 GB sandbox: all 188 tests in one go, one worker. "Before" is t
 | `bypass_actors` | empty: nobody goes around the rules |
 | `require_code_owner_review` | `true` |
 | `required_approving_review_count` | 0, probably why `reviewDecision` is always empty here |
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types` | pass, 12 of 12 tasks |
+| `pnpm format:check`, `node scripts/ci/guards.mjs` | pass, no violations, no warnings |
+| `pnpm test`, `pnpm build`, `pnpm test:e2e` | not run locally: no application or test code changes; CI runs them on the PR |
+
+Verdict: **PASS**
+
+## Review (part 8, step 1, round 1)
+
+By the `code-reviewer` subagent, shortened: it also confirmed the numbers of part 7b against #120, the timeline of #121 and the lint results.
+
+| # | Severity | File | Finding |
+|---|---|---|---|
+| 1 | minor | `verify-change` | "Two worktrees can run the whole suite" does not say that it was one attempt, and gives no hint about memory if tests time out |
+| 2 | nit | `docs/roadmap.md`, this ticket | "cannot leave contexts open again" is too strong: a dynamic import passes lint |
+| 3 | nit | this ticket | "`.claude/` was pushed afterwards" is true only after the push; the PR body must be replaced |
+
+Verdict: **APPROVE**.
+
+### Answers to round 1
+All three are right and fixed.
+
+Metrics of part 8, step 1: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 1 / 2; rescue 0; learning 0.
