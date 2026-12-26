@@ -138,7 +138,7 @@ Found after the merge, or by the human or their adviser. "Counted" means counted
 | `main` was red after #100 and #101, and the agent went on: it merged #101 and #102 on top of it. The cause was a test close to its 5 s limit | T-12.1 | In this report, not in the metrics | A merge gate that reads the last run on `main` |
 | Wrong claim: the first version of this report said that CI was green | Epic 12 report | Same rescue | The same gate; or a report that must link the run on `main` |
 | In a new sandbox the guard hook could not start `node`, and commands would have run unguarded. The independent review and `/security-review` both missed it | T-F.2, before the merge of #64 | Yes | `probe.mjs` in a new sandbox, through `/bin/sh`. It does this now |
-| Two findings in the guard change of #71, which was closed without a merge. The independent review then found 1 blocker, 5 major and 5 minor problems in three rounds, and the last fix was not reviewed again | #71 | No: not a ticket, so none of this is in the metrics | What the human's two findings were is not recorded. The PR replayed real commands from past sessions |
+| Two findings in the guard change of #71, which was closed without a merge. The independent review found 1 blocker, 5 major and 5 minor problems in three rounds, and the last fix was not reviewed again | #71 | No: not a ticket, so none of this is in the metrics | What the human's two findings were is not recorded. The PR replayed real commands from past sessions |
 | The second review of both auth tickets had not run before their merge. It ran later at the human's request, with 0 findings | T-3.1, T-3.2 (before HIGH) | No, though it is close to one | A step that refuses to hand over without a result. `ship-ticket` has it since #28 |
 | `pr-title` failed on Dependabot's first PR (#7). The human asked for a check of that PR | T-0.4 (before HIGH) | No | A test of the title rule with a Dependabot title |
 
@@ -198,11 +198,11 @@ What this says about "rescue 0":
 - **Two of the three rescues do not point at the level**: leftover servers, and two scenarios that contradicted each other. The third, red `main`, does (below).
 
 **Against HIGH**
-- **When the human or their adviser looked, they often found what the agent's checks had missed**: the hook, the findings on #71, the missing second reviews, red `main`. HIGH takes this look away from ordinary PRs. The first two were in factory PRs, which still wait for the human under HIGH.
+- **When the human or their adviser looked, they often found what the agent's checks had missed**: the hook, the findings on #71, the missing second reviews (before HIGH, and noticed only after the merge), red `main`. HIGH takes this look away from ordinary PRs. The first two were in factory PRs, which still wait for the human under HIGH.
 - **Red runs on `main` went from 0 of 27 to 3 of 84**, all after merges by the agent. More and slower tests are one possible reason, but the numbers cannot show that it is the only one.
 - **A person might have stopped #101 and #102.** `main` had been red for 23 minutes when the agent merged #101, and for 31 minutes after the second red run when it merged #102. The human found it up to two hours after #102, when `main` was green again by luck.
 
-**Why still HIGH.** The strongest case against it, a merge on a red `main`, can be stopped by a machine every time, and a person can miss it. The numbers do not prove that HIGH is safe. They show no serious problem that a second look at a green ticket PR is known to have caught. Without improvement 1 the case for HIGH is clearly weaker.
+**Why still HIGH.** The strongest case against it, a merge on a red `main`, can be stopped by a machine, and a person can miss it. The numbers do not prove that HIGH is safe. They show no serious problem that a second look at a green PR of an app ticket is known to have caught. The one known catch on a ticket, the hook, was in a factory PR, which waits for the human under both levels. Without improvement 1 the case for HIGH is clearly weaker.
 
 Epic 13 does not change under either level: infrastructure, money and production always wait for the human.
 
@@ -210,7 +210,7 @@ Epic 13 does not change under either level: infrastructure, money and production
 
 **Past cases already meet this rule**, so it is a choice to start from zero:
 - #101 and #102 were merged on a red `main`. Since then `ship-ticket` has a step for it.
-- The caption that answered 500 is **major** by the table in `docs/workflow.md` ("wrong error codes"), although the review of T-9.1 called it minor. It came with T-6.1 and T-6.3, after the switch.
+- The caption that answered 500 is **major** by the table in `docs/workflow.md` ("wrong error codes"), although the review of T-9.1 called it minor. It came with T-6.1 and T-6.3, after the switch. The human wrote the caption schema in T-6.3, a `· you build` ticket, from the agent's plan, so MEDIUM would not have changed this case.
 - The picture address that broke a user's own home page is wrong behaviour, so a **blocker** by the same table. It came partly from before the switch.
 
 Whoever finds these cases too serious for a new start should choose MEDIUM until improvement 1 is done.
@@ -219,9 +219,9 @@ Whoever finds these cases too serious for a new start should choose MEDIUM until
 
 | # | Change | Why | Cost |
 |---|---|---|---|
-| 1 | **A gate on `main` before a merge.** A small script merges only when the last `CI` run on `main` is green, except for a PR that fixes it. The guard hook refuses a direct `gh pr merge`, so that the script cannot be forgotten | #101 and #102 were merged on a red `main`. Since #104 a step in `ship-ticket` asks for the check. It has held for the 8 merges by the agent since then, but it is only text | One script and one hook rule with tests, both with the owner's approval; a merge waits up to 10 minutes for the run before it |
+| 1 | **A gate on `main` before a merge.** A small script merges only when the last `CI` run on `main` is green, except for a PR that fixes it. The guard hook refuses a direct `gh pr merge`, so that the script cannot be forgotten. A merge through the GitHub API needs its own rule | #101 and #102 were merged on a red `main`. Since #104 a step in `ship-ticket` asks for the check. It has held for the 8 merges by the agent since then, but it is only text | One script and one hook rule with tests, both with the owner's approval; a merge waits up to 10 minutes for the run before it |
 | 2 | **CI fails on a flaky test.** `failOnFlakyTests` in the Playwright config for CI. The retry stays, because its trace helps to find the cause | On #112 a scenario failed and the run was green. It is the only such run among the 173 green ones with browser tests since the switch, so few PRs would be stopped | One line; needs the owner's approval |
-| 3 | **Playwright specs for Epics 1–4**, through `write-acceptance`. Scenarios that no browser test can check get a written reason | HIGH relies on the scenarios, and for sign-up, sign-in and route protection CI runs none of them, only our own tests, which the agent may change | One session and one PR that the human merges |
+| 3 | **Playwright specs for Epics 1–4**, through `write-acceptance`. Scenarios that no browser test can check get a written reason | HIGH relies on the scenarios, and CI runs none of those of Epics 1–4 (sign-up, sign-in, route protection). Later scenarios and our own tests cover a part, and the agent may change our own tests | One session and one PR that the human merges |
 
 ### Decision on autonomy
 

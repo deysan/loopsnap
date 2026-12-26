@@ -62,3 +62,32 @@ Verdict: **CHANGES REQUESTED** (0 blocker / 2 major / 6 minor / 2 nit)
 
 ### Answers to round 1
 All ten are right and fixed. For 1, the rule counts from the decision on, and the report names the past cases that meet it. For 6, the improvement now includes a hook rule against a direct `gh pr merge`; the 8 merges were checked one by one against the run before them.
+
+## Review (round 2)
+
+By the same reviewer on `3046a79`, shortened. All ten findings of round 1 are closed, and the new statements were checked against their sources.
+
+| # | Severity | Place | Finding |
+|---|---|---|---|
+| 1 | minor | "Why still HIGH" | "No serious problem that a second look is known to have caught" is true only for app tickets: the hook problem was found on a green PR of T-F.2 |
+| 2 | minor | "Past cases" | The caption schema was the human's code in a `· you build` ticket, so MEDIUM would not have changed that case |
+| 3 | minor | "Against HIGH" | The missing second reviews are from the time of MEDIUM; the bullet does not say so |
+| 4 | minor | Improvement 3 | "CI runs none of them" is too strong: A5.7 and A11.12 check route protection |
+| 5 | nit | "Why still HIGH" | "Every time" is more than improvement 1 can promise: a merge through the API needs its own rule |
+| 6 | nit | #71 row | "Then" gives an order that the PR does not record |
+
+Verdict: **APPROVE** (0 blocker / 0 major / 4 minor / 2 nit), no third round needed.
+
+### Answers to round 2
+All six are right and fixed.
+
+## Metrics
+- Model: claude-opus-5-6
+- Second review: not needed
+- Started / shipped: 2026-12-26 / open, waits for the human's decision
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 2 / 10 / 4
+- Acceptance scenarios run: none for this ticket
+- CI runs until green: see the PR
+- Rescue interventions: 0
+- Learning interventions: 0
