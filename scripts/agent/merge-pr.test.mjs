@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -48,8 +48,9 @@ function fakeWorld(changes = {}) {
       headRefName: 'feat/T-12.4-story-viewer',
       headRefOid: HEAD,
       title: 'feat(stories): go on to the next user (T-12.4)',
-      reviewDecision: '',
+      reviewRequests: [],
     },
+    reviews: [],
     main: MAIN,
     runs: [run('success')],
     required: ['checks', 'guards', 'pr-title'],
@@ -67,6 +68,7 @@ function fakeWorld(changes = {}) {
     commentFails: false,
     mergeFails: false,
     mergedAnyway: false,
+    lookFails: false,
     ...changes,
   };
   const log = [];
@@ -77,6 +79,7 @@ function fakeWorld(changes = {}) {
   const gh = (args) => {
     const [group, name] = args;
     if (group === 'pr' && name === 'view') {
+      if (writes.length > 0 && world.lookFails) throw new Error('no network');
       const state = merged ? 'MERGED' : world.pr.state;
       return JSON.stringify({ ...world.pr, state, mergeCommit: { oid: 'c'.repeat(40) } });
     }
@@ -94,6 +97,7 @@ function fakeWorld(changes = {}) {
     expect(group).toBe('api');
     if (name.endsWith('/git/ref/heads/main'))
       return JSON.stringify({ object: { sha: world.main } });
+    if (name.includes('/pulls/7/reviews')) return JSON.stringify(world.reviews);
     if (name.endsWith('/rules/branches/main')) {
       const required = world.required.map((context) => ({ context, integration_id: ACTIONS }));
       return JSON.stringify([
@@ -225,12 +229,32 @@ describe('the PR itself', () => {
     ['closed', { state: 'CLOSED' }, /CLOSED/],
     ['already merged', { state: 'MERGED' }, /MERGED/],
     ['for another base', { baseRefName: 'feat/x' }, /into feat\/x/],
-    ['waiting for a review', { reviewDecision: 'REVIEW_REQUIRED' }, /REVIEW_REQUIRED/],
-    ['rejected by a review', { reviewDecision: 'CHANGES_REQUESTED' }, /CHANGES_REQUESTED/],
+    ['waiting for a review', { reviewRequests: [{ login: 'deysan' }] }, /requested review/],
   ])('refuses a PR that is %s', async (_, pr, message) => {
     const fake = fakeWorld();
     Object.assign(fake.world.pr, pr);
     await expectRefusal(fake, message);
+  });
+
+  const review = (state, login = 'deysan') => ({ user: { login }, state });
+  it.each([
+    ['one', [review('CHANGES_REQUESTED')]],
+    ['one with a later comment', [review('CHANGES_REQUESTED'), review('COMMENTED')]],
+    ['one after an approval', [review('APPROVED'), review('CHANGES_REQUESTED')]],
+    ['one, approved by somebody else', [review('CHANGES_REQUESTED'), review('APPROVED', 'x')]],
+  ])('refuses while a review asks for changes: %s', async (_, reviews) => {
+    await expectRefusal(fakeWorld({ reviews }), /changes are requested by deysan/);
+  });
+
+  it.each(['APPROVED', 'DISMISSED'])('goes on when the request ended as %s', async (state) => {
+    const fake = fakeWorld({ reviews: [review('CHANGES_REQUESTED'), review(state)] });
+    await fake.merge();
+    expect(fake.writes).toHaveLength(1);
+  });
+
+  it('says that the result is unknown when GitHub does not answer after the merge', async () => {
+    const fake = fakeWorld({ lookFails: true });
+    await expect(fake.merge()).rejects.toThrow(/was sent, but its result is UNKNOWN/);
   });
 
   const replace = (name, ...runs) => [...greenChecks().filter((c) => c.name !== name), ...runs];
@@ -442,6 +466,16 @@ describe('humanGates', () => {
     'truncate "post";',
     'DELETE FROM "post" WHERE true;',
     `UPDATE "post" SET "caption" = '';`,
+    'ALTER TABLE "post" DROP "caption";',
+    'ALTER TABLE "post" DROP IF EXISTS "caption";',
+    'ALTER TABLE "post" ADD COLUMN "a" text, DROP COLUMN "caption";',
+    'ALTER TABLE "post" RENAME COLUMN "caption" TO "text";',
+    `UPDATE "post" AS p SET "caption" = '';`,
+    `UPDATE ONLY "post" SET "caption" = '';`,
+    `INSERT INTO "post" VALUES (1) ON CONFLICT DO UPDATE SET "caption" = '';`,
+    'MERGE INTO "post" USING "x" ON true WHEN MATCHED THEN DELETE;',
+    'CREATE INDEX "i" ON "post" ("id");--> statement-breakpoint\nDROP TABLE "post";',
+    'DO $$ BEGIN DELETE FROM "post"; END $$;',
   ])('stops the destructive migration `%s`', (sql) => {
     const pr = { ...changed(migration, 'A'), onHead: { [migration]: sql } };
     expect(gates(pr).join()).toMatch(/may lose data/);
@@ -449,11 +483,9 @@ describe('humanGates', () => {
 
   it('lets every migration so far through: none of them loses data', () => {
     const folder = join(import.meta.dirname, '../../apps/backend/drizzle');
-    for (const name of [
-      '0000_auth_tables.sql',
-      '0004_comments.sql',
-      '0009_follow_list_indexes.sql',
-    ]) {
+    const names = readdirSync(folder).filter((name) => name.endsWith('.sql'));
+    expect(names.length).toBeGreaterThanOrEqual(10);
+    for (const name of names) {
       const onHead = { [migration]: readFileSync(join(folder, name), 'utf8') };
       expect(gates({ ...changed(migration, 'A'), onHead }), name).toEqual([]);
     }
@@ -462,6 +494,7 @@ describe('humanGates', () => {
   it.each([
     ['not filled in', 'ran / not needed / skipped (why)'],
     ['requested', 'requested (human)'],
+    ['done for one part', 'part 1 ran (`/security-review`), part 2 not run yet'],
     ['empty', ''],
   ])('stops when the second review is %s', (_, answer) => {
     const label =

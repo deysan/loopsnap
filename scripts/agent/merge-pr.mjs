@@ -5,7 +5,7 @@
 //   node scripts/agent/merge-pr.mjs <PR number> --fixes-red-main "<reason>"
 //
 // It refuses (exit 1) unless
-// 1. the PR is open, not a draft, and every check that the ruleset requires is green on its head commit;
+// 1. the PR is open, not a draft, no review is asked for or rejects it, and every check that the ruleset requires is green on its head commit;
 // 2. the PR does not wait for the human (CLAUDE.md → Autonomy and human gates);
 // 3. the `CI` run of the commit that is the head of `main` right now has finished and is green. It waits
 //    for a running one, for up to 30 minutes, so start the script as a background command.
@@ -36,9 +36,36 @@ const POLL_MS = 30 * 1000;
 const INFRA_TICKET = /^T-(13|14|16)\.|^T-B\.10$/;
 const INFRA_PATH =
   /(^|\/)(infra|terraform|\.ebextensions|\.platform)\/|\.(tf|tfvars|hcl)$|(^|\/)(Dockerfile[^/]*|[^/]*\.Dockerfile|(docker-)?compose[^/]*\.ya?ml|vercel\.json|buildspec[^/]*\.ya?ml|Procfile)$/i;
-/** Statements that lose or rewrite rows. `ON DELETE` and `ON UPDATE` of a foreign key do not match. */
-const DESTRUCTIVE_SQL =
-  /\bDROP\s+(TABLE|COLUMN|SCHEMA|DATABASE|TYPE|SEQUENCE|(MATERIALIZED\s+)?VIEW)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bUPDATE\s+\S+\s+SET\b|\bALTER\s+COLUMN\s+\S+\s+(SET\s+DATA\s+)?TYPE\b/i;
+/** A table, column or type in SQL. */
+const NAME = String.raw`("[^"]+"|\w+)(\.("[^"]+"|\w+))?`;
+/**
+ * Statements that cannot lose or rewrite rows. Every other one waits for the human: a list of the
+ * dangerous ones would always miss a spelling (`DROP "caption"` without `COLUMN`, `UPDATE "post" p SET`).
+ */
+const SAFE_SQL = [
+  /^CREATE\s+(TABLE|(UNIQUE\s+)?INDEX|TYPE|SEQUENCE|SCHEMA|EXTENSION)\b/i,
+  /^DROP\s+INDEX\b/i,
+  new RegExp(String.raw`^ALTER\s+TYPE\s+${NAME}\s+ADD\s+VALUE\b`, 'i'),
+  new RegExp(
+    String.raw`^ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(ONLY\s+)?${NAME}\s+` +
+      String.raw`(ADD\b|DROP\s+CONSTRAINT\b|ALTER\s+COLUMN\s+${NAME}\s+(SET|DROP)\s+(DEFAULT|NOT\s+NULL)\b)` +
+      // A second action after a comma could be anything.
+      String.raw`(?![^]*,\s*(DROP|ALTER|RENAME)\b)`,
+    'i',
+  ),
+];
+
+/**
+ * The first statement of a migration that is not known to be safe.
+ * @param {string} sql
+ */
+function unsafeStatement(sql) {
+  return sql
+    .replace(/--> statement-breakpoint|^\s*--.*$/gm, '')
+    .split(';')
+    .map((statement) => statement.trim())
+    .find((statement) => statement !== '' && !SAFE_SQL.some((rule) => rule.test(statement)));
+}
 
 /**
  * @typedef {import('../ci/guards.mjs').Change} Change
@@ -100,6 +127,21 @@ export function checkProblems(required, checkRuns, docsOnly) {
   });
 }
 
+/**
+ * Who asked for changes and has not approved since. GitHub's own summary (`reviewDecision`) is always
+ * empty in this repo, because the ruleset asks for no approvals.
+ * @param {{ user: { login: string } | null, state: string }[]} reviews oldest first, as GitHub sends them
+ */
+export function rejectedBy(reviews) {
+  /** @type {Map<string, string>} */
+  const latest = new Map();
+  for (const { user, state } of reviews) {
+    // A later comment does not take the request back.
+    if (state !== 'COMMENTED' && state !== 'PENDING') latest.set(user?.login ?? 'unknown', state);
+  }
+  return [...latest].filter(([, state]) => state === 'CHANGES_REQUESTED').map(([login]) => login);
+}
+
 /** The ticket ids in a text. @param {string} text */
 const ticketIds = (text) => [...new Set(text.match(/\bT-(?:\d+|[A-Z])\.\d+\b/g) ?? [])];
 
@@ -137,8 +179,8 @@ export function humanGates({ title, branch, changes, readMain, readHead }) {
     if (status === 'D' || !path.startsWith(MIGRATIONS_DIR) || posix.extname(path) !== '.sql')
       continue;
     const sql = readHead(path);
-    const match = sql === null ? 'a file that cannot be read' : DESTRUCTIVE_SQL.exec(sql)?.[0];
-    if (match) reasons.push(`the migration ${path} may lose data (${match})`);
+    const unsafe = sql === null ? 'a file that cannot be read' : unsafeStatement(sql);
+    if (unsafe) reasons.push(`the migration ${path} may lose data: ${unsafe.slice(0, 80)}`);
   }
 
   // Prose that belongs to no ticket (an epic report, the roadmap) has no lane.
@@ -166,7 +208,8 @@ export function humanGates({ title, branch, changes, readMain, readHead }) {
     }
     // The template's own text ("ran / not needed / skipped (why)") is not an answer.
     const second = /^- Second review.*?:[ \t]*(.*)$/m.exec(ticket)?.[1] ?? '';
-    if (second.startsWith('ran /') || !/\b(ran|skipped) \(|\bnot needed\b/.test(second)) {
+    const open = /^ran \/|\bnot (run|yet)\b|\brequested\b|\bpending\b/i.test(second);
+    if (open || !/\b(ran|skipped) \(|\bnot needed\b/.test(second)) {
       reasons.push(`${id} has no recorded result of the second review`);
     }
   }
@@ -206,7 +249,7 @@ const refuse = (title, reasons) => new Refusal([title, ...reasons.map((r) => `- 
 function inspect(number, { gh, git }) {
   /** @param {string} path */
   const api = (path) => JSON.parse(gh(['api', `${REPO_PATH}/${path}`]));
-  const fields = 'state,isDraft,baseRefName,headRefName,headRefOid,title,reviewDecision';
+  const fields = 'state,isDraft,baseRefName,headRefName,headRefOid,title,reviewRequests';
   const pr = JSON.parse(gh(['pr', 'view', number, '--repo', `${OWNER}/${REPO}`, '--json', fields]));
   const head = pr.headRefOid;
   /** @type {string} */
@@ -216,9 +259,11 @@ function inspect(number, { gh, git }) {
   if (pr.state !== 'OPEN') wrong.push(`it is ${pr.state}, not open`);
   if (pr.isDraft) wrong.push('it is a draft');
   if (pr.baseRefName !== 'main') wrong.push(`it goes into ${pr.baseRefName}, not main`);
-  if (pr.reviewDecision && pr.reviewDecision !== 'APPROVED') {
-    wrong.push(`its review state is ${pr.reviewDecision}`);
-  }
+  if (pr.reviewRequests.length > 0) wrong.push('it waits for a requested review');
+  const reviews = api(`pulls/${number}/reviews?per_page=100`);
+  if (reviews.length === 100) wrong.push('it has more reviews than this script reads');
+  const rejecting = rejectedBy(reviews);
+  if (rejecting.length > 0) wrong.push(`changes are requested by ${rejecting.join(', ')}`);
   if (wrong.length > 0) throw refuse(`PR #${number} cannot be merged:`, wrong);
 
   git(['fetch', '--quiet', 'origin', 'main', `refs/pull/${number}/head`]);
@@ -313,9 +358,15 @@ export async function mergePr(argv, tools) {
     failure = error; // for example: merged, but the branch could not be deleted
   }
   const fields = 'state,mergeCommit';
-  const after = JSON.parse(
-    gh(['pr', 'view', number, '--repo', `${OWNER}/${REPO}`, '--json', fields]),
-  );
+  let after;
+  try {
+    after = JSON.parse(gh(['pr', 'view', number, '--repo', `${OWNER}/${REPO}`, '--json', fields]));
+  } catch (error) {
+    throw new Refusal(
+      `The merge of PR #${number} was sent, but its result is UNKNOWN. Look at the PR; if it is merged, go on with the CI run on main (ship-ticket, step 8).`,
+      { cause: failure ?? error },
+    );
+  }
   if (after.state !== 'MERGED') {
     throw new Refusal(`PR #${number} is not merged (${after.state}).`, { cause: failure });
   }
@@ -346,7 +397,7 @@ async function main() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main().catch((error) => {
     const cause = error.cause ? `\n${describe(error.cause)}` : '';
-    process.stderr.write(`merge-pr: REFUSED. ${describe(error)}${cause}\n`);
+    process.stderr.write(`merge-pr: STOPPED. ${describe(error)}${cause}\n`);
     process.exitCode = 1;
   });
 }

@@ -24,7 +24,7 @@ None: beyond the course.
 **The script**: `node scripts/agent/merge-pr.mjs <PR number> [--fixes-red-main "<reason>"]`. It reads everything from GitHub, and the rules (`CLAUDE.md`, `CODEOWNERS`) from the head commit of `main`, not from the working copy. Any error or unknown answer means "refuse" (exit 1).
 
 1. **The PR** is refused unless all of this is true:
-   - open, not a draft, into `main`, no review missing or asking for changes;
+   - open, not a draft, into `main`, no review requested and none that asks for changes;
    - every check that the ruleset of `main` requires has finished green on the PR's head commit. The list comes from the ruleset, so a check that never started counts as missing. A skipped `checks` is accepted only when the diff is documentation only (`isDocsOnly`), which is when `ci.yml` skips it.
 2. **PRs that wait for the human** are refused. From the diff between `main` and the PR's head:
 
@@ -34,7 +34,7 @@ None: beyond the course.
    | Factory rules, acceptance scenarios | any path with an owner in `CODEOWNERS` (both paths of a rename) |
    | `· you build` ticket | the roadmap heading or `Lane:` of each ticket named in the title or branch |
    | Infra, production | tickets of epics 13, 14, 16 and B.10, `infra/*` branches, Terraform, Docker and hosting files |
-   | Destructive migration | SQL in the changed migrations that drops, deletes, rewrites or changes the type of data |
+   | Destructive migration | any statement in the changed migrations that is not on a short list of safe ones (changed after review round 1) |
    | Second review not recorded | the Metrics line of the ticket file |
    | `BLOCKED` or waiting for the human | `Status:` of the ticket file |
 
@@ -60,7 +60,7 @@ None: beyond the course.
 
 Text in quotes, commit messages, heredocs, `grep` and the edit tools are not commands, so they pass.
 
-**Ways around the hook that remain** (it stops a mistake, not an intention): a script file or `node -e` that merges; `curl` with the App's token; a `gh` alias; a command or address kept in a variable; text piped into `bash`; a GraphQL query file written by an earlier command; tools other than Bash that run commands (Monitor). GitHub itself does not know this rule: the ruleset asks for the PR's checks and the owner's approval, not for a green `main`. Only the ruleset cannot be talked around.
+**Ways around the hook that remain** (it stops a mistake, not an intention): a script file or `node -e` that merges; `curl` with the App's token; a `gh` alias; a command or address kept in a variable; text sent into `bash` by a pipe or a heredoc; a GraphQL query file written by an earlier command; tools other than Bash that run commands (Monitor). GitHub itself does not know this rule: the ruleset asks for the PR's checks and the owner's approval, not for a green `main`. Only the ruleset cannot be talked around.
 
 **Other limits**: another merge can land in the seconds between the last look at `main` and the merge. The script that runs is the one in the working copy.
 
@@ -113,7 +113,7 @@ CI on `main` after #124: run [52022069157](https://github.com/deysan/loopsnap/ac
 | 1 | ✅ `merge-pr.test.mjs → CI on main` (16 cases). On real data, read-only, 17 merged PRs judged as if they were open: `main` was "failed" before #101 and #102 and green before the other 15 |
 | 2 | ✅ `→ the PR itself`, `→ humanGates`. On the same 17 PRs: #117 stops at its owned paths, #69 and #45 as `· you build`, #86 (Dependabot) because it names no ticket; the others pass. Run for real on #124, #116 (merged) and #118 (closed draft): refused, exit 1 |
 | 3 | ✅ `→ --fixes-red-main` |
-| 4 | ✅ `guard.test.mjs → merging a PR`: 39 blocked, 26 allowed, 9 known ways around it. All 2350 different shell commands of past sessions replayed: 45 blocked, of them 44 real merges and one `gh pr merge --help`. That one stays blocked (`--help` can also be the value of `--body`); the message names `gh help pr merge`. 12 commands that only mention a merge pass |
+| 4 | ✅ `guard.test.mjs → merging a PR`: 39 blocked, 26 allowed, 9 known ways around it. All 2350 different shell commands of past sessions replayed: 45 blocked: 43 merges, and `gh pr merge --help` twice. That one stays blocked (`--help` can also be the value of `--body`); the message names `gh help pr merge`. 12 commands that only mention a merge pass |
 | 5 | ✅ A temporary test, `expect(test.info().retry).toBe(1)`, run as in the CI step (`CI=1 pnpm test:e2e`, built apps, real servers): "1 flaky" with **exit 0** without the setting and **exit 1** with it. With `CI` unset the config gives `retries: 0, failOnFlakyTests: false`. The test was deleted and never committed, so this was not shown on GitHub's own runner |
 | 6 | ✅ `docs/workflow.md → Hands-on check at the epic gate`, `docs/templates/epic-report.md → Try it yourself`, `CLAUDE.md → Epic gates` |
 | 7 | ✅ `ship-ticket`, step 7 |
@@ -123,3 +123,49 @@ To see whether the tests notice a broken rule, 21 rules were broken one at a tim
 Not tried for real: a merge by the script. This PR waits for the human, so the first real merge comes with a later ticket. `e2e/acceptance/` is unchanged.
 
 Verdict: **PASS**
+
+## Review (round 1)
+
+Scope checked:
+- The full diff against `origin/main` (`c7aa632`).
+- The live ruleset and the last 100 PRs, read-only.
+- About 80 shell commands run through `mergesPullRequest`.
+- `humanGates` run on all ten existing migrations and on hand-written SQL.
+
+I did not run `merge-pr.mjs` against any PR. `e2e/acceptance/**` is unchanged.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/agent/merge-pr.mjs`, `inspect()` (`pr.reviewDecision` check); `docs/tickets/T-F.6.md`, Design step 1 | **The review gate never fires in this repo.** `reviewDecision` is always empty here because the ruleset asks for 0 approvals. `docs/tickets/T-F.5.md:493` already says so ("`reviewDecision` says nothing in this repo"). I confirmed it: all 27 of the last 100 PRs that have a review show an empty value, including the approved owned-path PR #117. If the human presses "Request changes" on an ordinary ticket PR, the script reads `''` and carries on. The plan promises "no review missing or asking for changes". The tests pass only because the fake returns `CHANGES_REQUESTED`, which GitHub has not been seen to return here. I did not test whether GitHub itself would refuse such a merge. | Read the reviews themselves (`latestReviews` or `pulls/<n>/reviews`). Refuse when a reviewer's latest deciding review is `CHANGES_REQUESTED`. Consider refusing on an open review request too. Test with `reviewDecision: ''` plus such a review. |
+| 2 | major | `scripts/agent/merge-pr.mjs`, `DESTRUCTIVE_SQL` | **Some destructive migrations pass the data-loss gate.** `humanGates` returned no reason for these valid PostgreSQL statements: `ALTER TABLE "post" DROP "caption"` and `… DROP IF EXISTS "caption"` (`COLUMN` is optional), `UPDATE "post" AS p SET …`, `UPDATE "post" p SET …`, `UPDATE ONLY "post" SET …`, `INSERT … ON CONFLICT DO UPDATE SET …`, `MERGE INTO …`. Drizzle writes `DROP COLUMN`, so generated SQL is caught. Hand-written backfills are the risky case, and an aliased `UPDATE` is common there. CLAUDE.md always leaves these to the human. | Turn the rule round, to match "unknown means refuse": allow only statements known to be safe (`CREATE TABLE/INDEX/TYPE`, `ADD COLUMN`, `ADD CONSTRAINT`, …) and refuse the rest. At least match any `UPDATE` that is not `ON UPDATE`, any `DROP` except constraint, index, default or not null, and `MERGE`. Add these statements to the tests. |
+| 3 | minor | `scripts/agent/merge-pr.mjs`, second-review check in `humanGates` | The pattern accepts a line that contains `ran (` anywhere. `part 1 ran (…), part 2 not run yet` passes. T-F.2 was reviewed in two parts, so this form is realistic. | Refuse when the line also contains `not run`, `requested` or `pending`, or anchor the answer at its start. |
+| 4 | minor | `scripts/hooks/shell.mjs`, `commandStart` and `ghApiWrites` | Some direct merges are neither blocked nor in the lists of known gaps: `timeout -s KILL 60 gh pr merge 5`, `timeout 1.5m gh …`, `env -C /tmp gh …`, `sudo --user agent gh …`, `setsid gh …`, `flock f gh …`, `watch "gh pr merge 5"`, `gh api -iX PUT …/pulls/5/merge`, and `bash <<EOF … EOF`. | Handle prefix options that take a value, add `setsid` and `flock`, and accept `X` inside a group of short flags. List what stays open in `shell.mjs` and `docs/workflow.md`, with a "does not see" test. |
+| 5 | minor | `scripts/hooks/shell.mjs`, last `return` of `mergesPullRequest` (`/\/pulls\/$/`) | Honest writes are blocked with the merge message when the number is an unquoted `$(…)` and the method comes first: `gh api -X PATCH repos/o/r/pulls/$(…) -f title=x` and `gh api -X POST repos/o/r/pulls/$(…)/comments -f body=x`. The replay of past commands did not contain this form. | Limit the cut-off case to `PUT` or an unknown method (the REST merge is a `PUT`). Add both commands to the allowed list. |
+| 6 | minor | `scripts/agent/merge-pr.mjs`, end of `mergePr` | If the merge succeeds but the following `gh pr view` fails (network, rate limit), the script prints `REFUSED` and exits 1 although the PR is merged. The agent may then skip the check of CI on `main` (`ship-ticket`, step 8). | Catch that error separately and say "the merge was sent, its result is unknown: check the PR". Add a test. |
+| 7 | nit | `scripts/agent/merge-pr.test.mjs`, "lets every migration so far through" | The name says every migration, but the test reads three of ten. All ten do pass today. | Read the folder, or rename the test. |
+| 8 | nit | `docs/learning/T-F.6-merge-gate.md`, diagram | It shows the PR's checks before the human gates. The code does the gates first. | Swap the two steps. |
+
+Checked and found right:
+- **`main` state**: it looks for the exact SHA, with `push` and `main` filters. Missing, cancelled and skipped runs are refused, and everything is read again after each wait.
+- **Required checks**: they come from the ruleset and match by app id. The live ruleset has the shape the code expects. The skipped `checks` exception uses the same `isDocsOnly` as `ci.yml`.
+- **Rules from `main`**: `CLAUDE.md` and `CODEOWNERS` are read from the head of `main`. Owned paths are refused even when approved, as `CLAUDE.md` wants.
+- **Exception**: `--fixes-red-main` lifts only the rule about `main`, and there is no merge without the comment.
+- **Refactoring of `shell.mjs`**: I found no regression in the write rules. The new `-u` handling closes a gap: `sudo -u agent rm …` is now seen as a write.
+- **Known limits**: the race with another merge and the gates that leave no trace are written down honestly.
+
+Verdict: **CHANGES REQUESTED**. Findings 1 and 2 let the script merge PRs that the plan and `CLAUDE.md` leave to the human.
+
+CHANGES REQUESTED: 0 blocker, 2 major, 4 minor, 2 nit
+
+### Answers to round 1
+All eight are right and fixed, each with a test that names the reviewer's case.
+1. The script reads the reviews themselves and refuses while somebody's latest decision is "changes requested", or while a review is requested. The field it used before is always empty in this repo; the test had invented a value for it.
+2. The rule is turned round: a short list of safe statements, everything else waits for the human. All ten migrations so far pass.
+3. A second review with a part "not run", "requested" or "pending" is not accepted.
+4. All named forms are blocked now, except `bash <<EOF`, which is in the lists of known ways around.
+5. The parser's two halves of `pulls/$(…)/merge` are put together again, so only a real merge is blocked. This also closes one of the known ways around (`-X PUT` after the address).
+6. "The merge was sent, but its result is UNKNOWN", with what to do next. The script says "STOPPED" instead of "REFUSED".
+7. The test reads the whole folder.
+8. The diagram has the order of the code.
+
+Checked again after the fixes: scripts 565 tests, lint, the replay of past commands (the same 45 blocked), the review data of #109, #117, #119 and #124 on GitHub.

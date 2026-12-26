@@ -202,6 +202,18 @@ describe('env files', () => {
   });
 });
 
+describe('command prefixes', () => {
+  it.each([
+    'sudo -s rm e2e/acceptance/a.md',
+    'sudo -u agent rm e2e/acceptance/a.md',
+    'timeout -k 5 60 rm e2e/acceptance/a.md',
+    'env -C /tmp rm -rf /repo/e2e/acceptance',
+    'setsid rm e2e/acceptance/a.md',
+  ])('sees the write behind `%s`', (command) => {
+    expect(bash(command)).toMatch(/holdout/);
+  });
+});
+
 describe('acceptance scenarios', () => {
   it('blocks edit tools outside test/* and allows them on test/*', () => {
     const input = { file_path: 'e2e/acceptance/epic-1.md' };
@@ -285,6 +297,12 @@ describe('merging a PR', () => {
     'env -u GH_TOKEN gh pr merge 5',
     'sudo -u agent gh pr merge 5',
     'timeout 60 gh pr merge 5',
+    'timeout -s KILL 1.5m gh pr merge 5',
+    'env -C /tmp gh pr merge 5',
+    'sudo --user agent gh pr merge 5',
+    'setsid gh pr merge 5',
+    'flock /tmp/lock gh pr merge 5',
+    'watch -n 60 "gh pr merge 5"',
     'echo "$(gh pr merge 5)"',
     'echo 5 | xargs gh pr merge --squash',
     'bash -l -c "gh pr merge 5"',
@@ -300,6 +318,8 @@ describe('merging a PR', () => {
     'gh api --method PUT /repos/deysan/loopsnap/pulls/5/merge -f merge_method=squash',
     'gh api repos/deysan/loopsnap/pulls/5/merge --method=put',
     'gh api -XPUT "repos/{owner}/{repo}/pulls/$N/merge"',
+    'gh api -iX PUT repos/{owner}/{repo}/pulls/5/merge',
+    'gh api repos/o/r/pulls/$(cat n)/merge -X PUT',
     'gh api -X "$METHOD" repos/{owner}/{repo}/pulls/5/merge',
     'gh api -X PUT https://api.github.com/repos/deysan/loopsnap/pulls/5/merge',
     'gh api -X PUT "repos/o/r/pulls/$(gh pr view --json number -q .number)/merge"',
@@ -342,6 +362,10 @@ describe('merging a PR', () => {
     'gh pr comment 5 --body "gh pr merge 5 is blocked"',
     'gh api repos/deysan/loopsnap/pulls -f title=x -f head=y -f base=main',
     'git merge origin/main',
+    'gh api -X PATCH repos/o/r/pulls/$(cat n) -f title=x',
+    'gh api -X POST repos/o/r/pulls/$(cat n)/comments -f body=x',
+    'gh api -X PUT repos/o/r/pulls/$(cat n)/update-branch',
+    'gh api repos/o/r/pulls/$(cat n)/merge',
     // Mentions.
     'git commit -m "feat: refuse gh pr merge --auto and gh api -X PUT repos/o/r/pulls/5/merge"',
     `git commit -m "$(cat <<'EOF'\nfix: hook\n\ngh pr merge 5\ngh api graphql -f query='mergePullRequest(x)'\nEOF\n)"`,
@@ -372,7 +396,7 @@ describe('merging a PR', () => {
     'G=gh; $G pr merge 5',
     'gh api -X PUT "$URL"',
     'echo "gh pr merge 5" | bash',
-    'gh api repos/o/r/pulls/$(cat n)/merge -X PUT',
+    'bash <<EOF\ngh pr merge 5\nEOF',
     'gh api graphql -F query=@/tmp/earlier.graphql',
   ])('does not see `%s`', (command) => {
     expect(bash(command)).toBeNull();
