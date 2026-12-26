@@ -3,7 +3,7 @@
 Status: waiting-for-human-merge
 Lane: full
 Branch: docs/T-F.4-autonomy-review
-PR: —
+PR: [#124](https://github.com/deysan/loopsnap/pull/124)
 Learning note: docs/learning/T-F.4-autonomy-review.md
 
 ## Roadmap entry
