@@ -2,20 +2,29 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    // playwright.config.ts imports this script from outside the package; hash it, or a change to
-    // its signature would replay a cached green lint or check-types.
+    // playwright.config.ts imports these scripts from outside the package; hash them, or a change to
+    // a signature would replay a cached green lint or check-types.
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/acceptance-grep.mjs"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/acceptance-grep.mjs",
+        "$TURBO_ROOT$/scripts/e2e-stack.mjs"
+      ]
     },
     "check-types": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/acceptance-grep.mjs"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/acceptance-grep.mjs",
+        "$TURBO_ROOT$/scripts/e2e-stack.mjs"
+      ]
     },
     // Not run through Turbo today (`pnpm test:e2e` calls Playwright directly), but declared so the
-    // env rule knows it: Playwright reads CI to pick the server commands, retries and workers, and
-    // ACCEPTANCE_TICKETS to add tickets still in work to the acceptance filter.
+    // env rule knows it: Playwright reads CI to pick the server commands and retries,
+    // ACCEPTANCE_TICKETS to add tickets still in work to the acceptance filter, and
+    // E2E_PORTS_CHECKED, which it sets itself, to check the ports once per run.
     "test:e2e": {
       "cache": false,
-      "passThroughEnv": ["CI", "ACCEPTANCE_TICKETS"]
+      "passThroughEnv": ["CI", "ACCEPTANCE_TICKETS", "E2E_PORTS_CHECKED"]
     }
   }
 }
