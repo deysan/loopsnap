@@ -38,3 +38,27 @@ None: beyond the course.
 Only documents change, so `pnpm lint`, `check-types`, `test`, `build` and `test:e2e` were not run locally. `e2e/acceptance/` is unchanged.
 
 Verdict: **PASS**
+
+## Review (round 1)
+
+By the `code-reviewer` subagent on `1419a95`, shortened. Lines refer to the "Autonomy review" section of the Epic 12 report.
+
+| # | Severity | Place | Finding |
+|---|---|---|---|
+| 1 | major | "When to go back to MEDIUM" | By the severity table of `docs/workflow.md`, past cases already meet the trigger (U+0000 answered 500: major; the picture address: blocker; #101 and #102 on a red `main`), and the report does not say so |
+| 2 | major | "Proposal: keep HIGH" | One-sided. Missing against HIGH: the human often found what the agent's reviews had missed; red runs on `main` went from 0 to 3, all after merges by the App; #101 and #102 would have waited for a person. Two bullets contradict each other about red `main` |
+| 3 | minor | "Numbers per epic" | "After HIGH: 31 tickets" is not 31 merges by the agent: 17 certainly, 5 by or for the human, 9 unknown |
+| 4 | minor | #71 row, factory row | Left out: the review of #71 (1 blocker, 5 major, 5 minor, the last fix not reviewed again), and the findings on T-F.2 that come on top |
+| 5 | minor | Problem tables | T-6.2 is missing: the agent stopped the human's running `pnpm dev` |
+| 6 | minor | Improvement 1 | The present rule has held for 8 merges since #104, and a script that a skill asks for is also only text |
+| 7 | minor | "Never done", improvement 3 | T-15.1 overlaps in part; A4.10–A4.18 have end-to-end tests; the work was in the "Done when" of T-4.3 |
+| 8 | minor | Red runs on `main` | The run of #123 has finished, green: 3 of 84 |
+| 9 | nit | Factory row | Hides one red run on #59 after its first green one |
+| 10 | nit | A6.16 row | A6.12 had the same fault |
+
+Recomputed by the reviewer, all matching: the table and totals from the 49 rows, the rates, CI runs to green for every ticket PR, reruns, red runs on `main`, the flaky run in 189 logs, the 59 scenarios, the model of the 7 serious findings. Not checked: the cause of the T-3.1 failures in their logs, the "Came with" column in git history, the ticket files outside a sample of 15, anything said only in chat.
+
+Verdict: **CHANGES REQUESTED** (0 blocker / 2 major / 6 minor / 2 nit)
+
+### Answers to round 1
+All ten are right and fixed. For 1, the rule counts from the decision on, and the report names the past cases that meet it. For 6, the improvement now includes a hook rule against a direct `gh pr merge`; the 8 merges were checked one by one against the run before them.
