@@ -3,14 +3,14 @@
 Status: in-progress
 Lane: full, in parts (one PR each)
 Branch: fix/T-F.5-typegen-race (part 1)
-PR: — (part 1)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
 
 | Part | Content | State |
 |---|---|---|
-| 1 | CI race between `next typegen` and `next build` | this PR |
+| 1 | CI race between `next typegen` and `next build` | [#112](https://github.com/deysan/loopsnap/pull/112) |
 | next | The other points of the roadmap entry; the split is agreed with the human after part 1 | not started |
 
 ## Roadmap entry
