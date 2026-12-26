@@ -266,6 +266,119 @@ describe('merged migrations', () => {
   });
 });
 
+describe('merging a PR', () => {
+  it.each([
+    'gh pr merge',
+    'gh pr merge 5 --squash --delete-branch',
+    'gh pr merge --auto --squash 5',
+    'gh pr merge $N',
+    'gh pr -R deysan/loopsnap merge 5',
+    'gh pr --repo=deysan/loopsnap merge 5',
+    '"gh" pr \'merge\' 5',
+    '/usr/bin/gh pr merge 5',
+    `cd ${ROOT} && gh pr merge 5`,
+    'gh pr checks 5 && gh pr merge 5',
+    'gh pr checks 5 --watch; gh pr merge 5 | cat',
+    'if gh pr checks 5; then gh pr merge 5; fi',
+    'gh pr checks 5\ngh pr merge 5',
+    'GH_TOKEN="$(node x.mjs token)" gh pr merge 5',
+    'env -u GH_TOKEN gh pr merge 5',
+    'sudo -u agent gh pr merge 5',
+    'timeout 60 gh pr merge 5',
+    'echo "$(gh pr merge 5)"',
+    'echo 5 | xargs gh pr merge --squash',
+    'bash -l -c "gh pr merge 5"',
+    "bash -lc 'cd x && gh pr merge 5'",
+    'eval "gh pr merge 5"',
+    'gh pr merge 5 --body "about --help"',
+  ])('blocks `%s`', (command) => {
+    expect(bash(command)).toMatch(/merge-pr\.mjs/);
+  });
+
+  it.each([
+    'gh api -X PUT repos/deysan/loopsnap/pulls/5/merge',
+    'gh api --method PUT /repos/deysan/loopsnap/pulls/5/merge -f merge_method=squash',
+    'gh api repos/deysan/loopsnap/pulls/5/merge --method=put',
+    'gh api -XPUT "repos/{owner}/{repo}/pulls/$N/merge"',
+    'gh api -X "$METHOD" repos/{owner}/{repo}/pulls/5/merge',
+    'gh api -X PUT https://api.github.com/repos/deysan/loopsnap/pulls/5/merge',
+    'gh api -X PUT "repos/o/r/pulls/$(gh pr view --json number -q .number)/merge"',
+    'gh api -X PUT repos/o/r/pulls/$(gh pr view --json number -q .number)/merge',
+    'gh api -H "Accept: x" -X PUT repos/o/r/pulls/5/merge?a=b',
+    'gh api repos/deysan/loopsnap/merges -f base=main -f head=feat/x',
+  ])('blocks the REST merge `%s`', (command) => {
+    expect(bash(command)).toMatch(/merge-pr\.mjs/);
+  });
+
+  it.each([
+    `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation($id: ID!) { enablePullRequestAutoMerge (input: {pullRequestId: $id}) { clientMutationId } }' -f id=x`,
+    `gh api -f query='mutation { enqueuePullRequest(input: {}) { clientMutationId } }' graphql`,
+    `Q='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$Q"`,
+    `gh api graphql --input - <<'EOF'\n{"query":"mutation { mergePullRequest(input: {}) { x } }"}\nEOF`,
+    `printf 'mutation { mergeBranch(input: {}) { x } }' > /tmp/q && gh api graphql -F query=@/tmp/q`,
+  ])('blocks the GraphQL merge `%s`', (command) => {
+    expect(bash(command)).toMatch(/merge-pr\.mjs/);
+  });
+
+  it.each([
+    'node scripts/agent/merge-pr.mjs 5',
+    'node scripts/agent/merge-pr.mjs 5 --fixes-red-main "gh pr merge is not needed"',
+    'gh help pr merge',
+    // Reading.
+    'gh pr view 5 --json state,mergeCommit',
+    'gh pr view merge',
+    'gh pr checks 5 --watch',
+    'gh pr list --state merged --search merge',
+    'gh pr diff 5 | grep merge',
+    'gh api repos/deysan/loopsnap/pulls/5',
+    'gh api repos/deysan/loopsnap/pulls/5/merge',
+    'gh api -X GET repos/deysan/loopsnap/pulls/5/merge -f a=b',
+    'gh api repos/deysan/loopsnap/pulls/5/files --paginate --jq ".[].filename"',
+    `gh api graphql -f query='{ repository(owner: "o", name: "r") { pullRequest(number: 5) { mergeable } } }'`,
+    `gh api graphql -f query='{ __type(name: "MergePullRequestInput") { name } }'`,
+    // Other writes.
+    'gh pr create --title "x" --body "y"',
+    'gh pr comment 5 --body "gh pr merge 5 is blocked"',
+    'gh api repos/deysan/loopsnap/pulls -f title=x -f head=y -f base=main',
+    'git merge origin/main',
+    // Mentions.
+    'git commit -m "feat: refuse gh pr merge --auto and gh api -X PUT repos/o/r/pulls/5/merge"',
+    `git commit -m "$(cat <<'EOF'\nfix: hook\n\ngh pr merge 5\ngh api graphql -f query='mergePullRequest(x)'\nEOF\n)"`,
+    "cat > /tmp/notes.md <<'EOF'\ngh pr merge 5\nEOF",
+    'grep -rn "gh pr merge" docs',
+    "grep -rnE 'mergePullRequest\\(' scripts",
+    'echo "gh pr merge 5"',
+    'pnpm test merge # gh pr merge',
+  ])('allows `%s`', (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it('allows files that mention the commands', () => {
+    const content = 'gh pr merge 5 --auto\ngh api -X PUT repos/o/r/pulls/5/merge\n';
+    expect(check('Write', { file_path: 'docs/notes.md', content })).toBeNull();
+    const edit = { file_path: 'docs/notes.md', old_string: 'x', new_string: content };
+    expect(check('Edit', edit)).toBeNull();
+    expect(check('Grep', { pattern: 'gh pr merge' })).toBeNull();
+  });
+
+  // Ways around the rule that are known and accepted: the hook stops a mistake, not an intention.
+  // When one of these starts to be blocked, update the lists in shell.mjs and docs/workflow.md.
+  it.each([
+    'bash /tmp/merge.sh',
+    `node -e "require('child_process').execSync('gh pr merge 5')"`,
+    'curl -X PUT https://api.github.com/repos/deysan/loopsnap/pulls/5/merge',
+    "gh alias set m 'pr merge' && gh m 5",
+    'G=gh; $G pr merge 5',
+    'gh api -X PUT "$URL"',
+    'echo "gh pr merge 5" | bash',
+    'gh api repos/o/r/pulls/$(cat n)/merge -X PUT',
+    'gh api graphql -F query=@/tmp/earlier.graphql',
+  ])('does not see `%s`', (command) => {
+    expect(bash(command)).toBeNull();
+  });
+});
+
 describe('looksLikeWrite', () => {
   it.each(['cat a', 'ls -la', 'pnpm test 2>&1', 'node -e "[1].map((x) => x)"', 'git log -3'])(
     'reads `%s` as read-only',
