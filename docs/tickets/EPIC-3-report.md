@@ -55,7 +55,7 @@ $0. No cloud or AI accounts; no recurring cost.
 - Review rounds total: 2 (1 per ticket). Findings blocker / major / minor / nit: 0 / 0 / 5 / 5. All fixed except one nit (Zod output schema for `/api/me`, left until Epic 6). Second reviews: requested in both PRs, not run before merge; one `/security-review` over both after merge, no high or medium findings (see "Second review (high risk)").
 - Rescue interventions: 1 (T-3.1: the CI migration guard rejected the journal append that every migration needs; the human approved the guard fix, #25).
 - Learning interventions: 0.
-- CI runs until green: T-3.1 2 (first failed on the guard above), T-3.2 1 (two earlier runs were cancelled by newer pushes, not failed).
+- CI runs until green: T-3.1 3 (the first two failed on the guard above; corrected from 2 by T-F.4), T-3.2 1 (two earlier runs were cancelled by newer pushes, not failed).
 
 ## Retro
 | Rescue intervention or repeated finding | Root cause | Fix (guard, CI check, skill edit, roadmap change) | PR |
