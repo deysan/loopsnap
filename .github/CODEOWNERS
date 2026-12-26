@@ -16,3 +16,21 @@ CLAUDE.local.md @deysan
 /.github/ @deysan
 # The acceptance scenarios: the agent must not change its own exam.
 /e2e/acceptance/ @deysan
+# It decides which acceptance scenarios run.
+/scripts/acceptance-grep.mjs @deysan
+# It can delete a database volume.
+/scripts/e2e-stack.mjs @deysan
+# They run on the owner's machine: at every install and at every commit.
+/scripts/prepare.mjs @deysan
+lefthook.* @deysan
+.lefthook.* @deysan
+lefthook-local.* @deysan
+.lefthook-local.* @deysan
+# They decide what `checks` checks. Vitest reads a Vite config when it finds none of its own.
+eslint.config.* @deysan
+/packages/eslint-config/*.js @deysan
+playwright.config.* @deysan
+vitest.config.* @deysan
+vite.config.* @deysan
+# Files that run code but change often (package.json scripts, turbo.json, the pnpm config) have no
+# owner: the `runs-code` rule in scripts/ci/guards.mjs shows a warning for them.

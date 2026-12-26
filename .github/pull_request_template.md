@@ -6,6 +6,9 @@ Ticket: docs/tickets/T-x.y.md
 ## Deviations from the course
 <!-- Differences from the course in behaviour, tools, architecture or data model, and why. Code style and structure are ours and need no entry. "None" is fine. -->
 
+## Files that run code
+<!-- One line for each `runs-code` warning of the `guards` job (package.json scripts, turbo.json, the pnpm config): what changed there and why. "None" is fine. -->
+
 ## Test evidence
 - [ ] `pnpm lint`
 - [ ] `pnpm check-types`
