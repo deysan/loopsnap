@@ -2,7 +2,7 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6)
 PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
@@ -14,8 +14,9 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | [#113](https://github.com/deysan/loopsnap/pull/113) |
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
-| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | todo |
+| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | in progress |
 | 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
+| 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
 | 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
 
 ## Decisions of the human (2026-12-26)
@@ -376,7 +377,7 @@ Run on the code of round 3 (`c218f3f`). Two extra worktrees next to the main che
 |---|---|---|
 | 1 | Main checkout as before | ✅ `loadStack` test; `docker-compose.yml` unchanged; own tests pass there (19 of 19) on 3000 and 4000 |
 | 2 | Two worktrees at the same time | ✅ all 188 tests passed in both, always the same tests at the same moment, in five groups (72, 35, 30, 17, 34); see "Memory" below. Ports 21181, 22181, 23181 and 21484, 22484, 23484. The main database had the same numbers of users and sessions before and after |
-| 3 | Foreign server stops the main checkout, own one is reused | ✅ a server of a worktree on 3000, and one on 4000: the run stops and names port and folder. A server that takes 4000 after the first check: the second check stops the run. Own `pnpm dev`: 19 of 19, same process ids before and after. ⚠️ all on Linux; macOS is not tried |
+| 3 | Foreign server stops the main checkout, own one is reused | ✅ a server of a worktree on 3000, and one on 4000: the run stops and names port and folder. A server that takes 4000 after the first check: the second check stops the run. Own `pnpm dev`: 19 of 19, same process ids before and after. All on Linux. ✅ macOS, by the human on their Mac (2026-12-26): their own servers on 3000 and 4000 were recognised, and refused for another folder |
 | 4 | Any server on the ports of a worktree stops its run | ✅ during a run in progress; and once for real, when servers were left behind by a killed run |
 | 5 | One worker locally | ✅ `workers: 1` |
 | 6 | `test:e2e:clean` | ✅ removed container, volume and network of both worktrees; refuses in the main checkout (test and by hand) |
@@ -388,3 +389,35 @@ After the proof the containers, volumes, networks, servers and both worktrees we
 Verdict: **PASS**, with the memory limit above.
 
 Metrics of part 4: model claude-opus-5-6; second review not needed; 3 review rounds; findings 0 / 3 / 6 / 3; rescue 0; learning 0.
+
+## Plan (parts 5 and 6)
+
+**Goal**: nobody changes a file that runs code without it being noticed, and a guard hook that cannot start blocks instead of letting everything through.
+
+**Decisions of the human**: C and D above, plus (2026-12-26) `scripts/acceptance-grep.mjs` and `scripts/e2e-stack.mjs` get an owner.
+
+**Design**
+- `.github/CODEOWNERS`: the files of decision C. The patterns match in every folder and also cover files that do not exist yet but would take over: `lefthook-local.yml`, another lefthook format, a `vite.config` (Vitest reads it when it has no config of its own). The shared rules in `packages/eslint-config/*.js` belong to the ESLint configs. Its `package.json` has no owner, so that dependency updates do not wait.
+- `guards`: a new rule `runs-code` writes `::warning` and does not change the exit code. It covers `turbo.json`, `pnpm-workspace.yaml`, `.npmrc` and `.pnpmfile.*` in any folder, and a `package.json` only when its `scripts` differ (the message names them). A warning on every dependency update would teach everybody to ignore it.
+- The PR template gets a section "Files that run code".
+- `.claude/settings.json`: `|| exit 2` after the hook command.
+- `probe.mjs` accepted exit code 2 as proof that the guard works. Now a missing `node` gives 2 as well, so it also asks for the guard's own message.
+- `CLAUDE.md`: the list of paths that wait for the human names the new ones. The rest of `CLAUDE.md` is part 7.
+
+**Tasks**
+- [x] Code owners, `runs-code` warning, PR template
+- [x] Hook command, probe
+- [x] Tests; runbook, architecture, learning note
+
+**Acceptance criteria**
+1. Every file of decision C and the two additions have @deysan as owner; GitHub finds no error in the file.
+2. A change of `package.json` scripts, `turbo.json` or the pnpm config gives a visible warning, and `guards` still passes. A dependency update gives none.
+3. An ordinary file has no owner and gives no warning.
+4. With `node` missing from `PATH`, the hook command ends with 2. With `node`, a normal command passes and a forbidden one is blocked.
+5. The runbook says how the human repairs the hook.
+
+**Test plan.** `scripts/ci/owners.test.mjs` checks owner and warning together for the three kinds of file, with the real `CODEOWNERS`. `guards.test.mjs`: scripts compared, new, deleted, renamed and broken files. `guard.test.mjs`: the real command of `settings.json` through `/bin/sh`.
+
+**Risks.** On a machine where the hook cannot find `node`, Claude Code can do nothing until the human repairs it: that is the point of decision D. Rollback: revert the PR.
+
+**Deviations from course**: none.
