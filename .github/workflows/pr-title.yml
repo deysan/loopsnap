@@ -1,6 +1,7 @@
 name: PR title
 
 # The squash commit on main takes the PR title, which the local commit-msg hook never sees.
+# The rules it checks are in commitlint.config.mjs.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
