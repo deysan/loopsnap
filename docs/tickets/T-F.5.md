@@ -238,7 +238,7 @@ Metrics of part 3 (the component test): model claude-opus-5-6; second review not
 | Server already on the port | reused if its process runs in this checkout; otherwise the run stops and names the folder | the run stops |
 | After the servers have answered | both ports must belong to this checkout | the same |
 
-`docker-compose.yml` does not change. The owner of a port comes from `/proc` on Linux and `lsof` on macOS. If it cannot be read (Windows, another user's process), the run stops.
+`docker-compose.yml` does not change. The owner of a port comes from `/proc` on Linux and `lsof` on macOS. If it cannot be read (Windows, another user's process), the run stops; after startup, outside Linux, it warns and continues.
 
 | Option for the values | Why (not) |
 |---|---|
@@ -339,3 +339,52 @@ Scope: commit 64d26cc and "Answers to round 1". I ran no tests, servers or Docke
 
 ### Answers to round 2
 All three are right and fixed. Outside Linux, an owner that cannot be read after startup gives a warning. So on macOS free ports always work; only the reuse of a running `pnpm dev` depends on `lsof`, and there the run would stop with a message.
+
+## Review (part 4, round 3)
+
+Scope: commit c218f3f and "Answers to round 2". I read the code and tests but ran no tests, servers or Docker commands.
+
+**Round 2 findings**
+
+| # | Status |
+|---|---|
+| 1 (major) | Fixed. Outside Linux, an unreadable owner after startup gives a warning naming the port, and the run continues. A known foreign owner still stops the run on every platform, and so does an unreadable owner before startup. Linux still stops in both cases. Tests cover `win32`, `darwin` and `linux`. |
+| 2 (minor) | Fixed. `up` and the `down` command share one function, which throws if the removal fails, so old data is not reused silently. |
+| 3 (nit) | Fixed. The header says that `up` deletes the data. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | `docs/tickets/T-F.5.md`, Design (part 4); `docs/learning/T-F.5-factory-gaps.md`, "Чий це сервер" | Both still say that a run always stops when the owner cannot be read. After startup that is now true only on Linux. | Add: "after startup, outside Linux, it warns and continues". |
+
+**Remaining limits, no change asked**
+- **Outside Linux, if the owner cannot be read:** another checkout that takes a port during startup could still be used, but the run prints a warning, so it is not silent. This is the trade-off I suggested in round 2.
+- **`E2E_PORTS_CHECKED` exported by hand:** this skips the early check. Where the owner cannot be read outside Linux, only the warning is left in the main checkout. This narrows what I wrote in round 2, but no normal run does it.
+- **macOS:** reuse of a running `pnpm dev` is still unproven. If `lsof` cannot read the owner, the run stops with a message. Record the result of the human's try in the ticket, because the `pnpm dev` half of criterion 3 depends on it on that machine.
+
+**Verdict: APPROVE.** No blocker or major findings are open. This covers the code only: the verification of part 4, including the two-worktree proof on the final code, still has to be recorded before shipping.
+
+### Answers to round 3
+Right and fixed.
+
+## Verification (part 4)
+
+Run on the code of round 3 (`c218f3f`). Two extra worktrees next to the main checkout, both started at the same moment, with the values of the main checkout loaded in the shell on purpose.
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Main checkout as before | ✅ `loadStack` test; `docker-compose.yml` unchanged; own tests pass there (19 of 19) on 3000 and 4000 |
+| 2 | Two worktrees at the same time | ✅ all 188 tests passed in both, always the same tests at the same moment, in five groups (72, 35, 30, 17, 34); see "Memory" below. Ports 21181, 22181, 23181 and 21484, 22484, 23484. The main database had the same numbers of users and sessions before and after |
+| 3 | Foreign server stops the main checkout, own one is reused | ✅ a server of a worktree on 3000, and one on 4000: the run stops and names port and folder. A server that takes 4000 after the first check: the second check stops the run. Own `pnpm dev`: 19 of 19, same process ids before and after. ⚠️ all on Linux; macOS is not tried |
+| 4 | Any server on the ports of a worktree stops its run | ✅ during a run in progress; and once for real, when servers were left behind by a killed run |
+| 5 | One worker locally | ✅ `workers: 1` |
+| 6 | `test:e2e:clean` | ✅ removed container, volume and network of both worktrees; refuses in the main checkout (test and by hand) |
+
+**Memory: two whole runs in one go failed on this machine.** In one piece, 1 to 3 of the 188 tests failed per worktree, in every attempt (on earlier commits of this branch), with timeouts and once a dropped connection between a worktree's web app and its own backend. No failure showed data or servers of the other worktree. The cause: many scenarios open a browser context for a second user and never close it. With one worker the browser lives for the whole run, so they pile up (from 2 to 18 page processes within Epic 11), until two stacks use up the 6 GB of the sandbox. In smaller groups the browser starts fresh, and everything passes. One run at a time is not affected by a second stack. The fix is in the protected scenarios, so it is a follow-up.
+
+After the proof the containers, volumes, networks, servers and both worktrees were removed; only `loopsnap-db-1` is left.
+
+Verdict: **PASS**, with the memory limit above.
+
+Metrics of part 4: model claude-opus-5-6; second review not needed; 3 review rounds; findings 0 / 3 / 6 / 3; rescue 0; learning 0.
