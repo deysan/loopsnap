@@ -191,6 +191,7 @@ function Slideshow({ ref, show: { storytellers, startUserId }, onEnd }: Slidesho
             </p>
           ) : (
             <Image
+              // Otherwise the last photo stays until the new one loads.
               key={story.id}
               src={story.image}
               alt={`Story ${position + 1} of ${stories.length} by ${author.name}`}
