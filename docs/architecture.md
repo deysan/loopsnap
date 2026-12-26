@@ -16,7 +16,7 @@ _Target after Epic B: a worker process and a queue for Motion jobs, an AI video 
 
 ## Monorepo
 
-pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `check-types`, `test` and `dev` (`turbo.json`). Workspace packages use the `@repo/*` scope and depend on each other with `workspace:*`.
+pnpm workspaces (`apps/*`, `packages/*`) with Turborepo tasks `build`, `lint`, `check-types`, `test` and `dev` (`turbo.json`). In `apps/web`, `build` waits for `check-types` (`apps/web/turbo.json`), because both write to `.next`. Workspace packages use the `@repo/*` scope and depend on each other with `workspace:*`.
 
 | Package | Purpose | Since |
 |---|---|---|
