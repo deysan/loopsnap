@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  changedScripts,
+  changedCommands,
   diffChanges,
   findCaseClashes,
   findViolations,
@@ -222,28 +222,34 @@ describe('findViolations', () => {
   });
 });
 
-describe('changedScripts', () => {
+describe('changedCommands', () => {
   const manifest = (scripts, rest = {}) => JSON.stringify({ name: 'x', scripts, ...rest });
 
   it('names added, changed and removed scripts', () => {
     const base = manifest({ a: '1', b: '2', c: '3' });
     const head = manifest({ a: '1', b: 'other', d: '4' });
-    expect(changedScripts({ base, head })).toEqual(['b', 'c', 'd']);
+    expect(changedCommands({ base, head })).toEqual(['scripts.b', 'scripts.c', 'scripts.d']);
   });
 
   it('ignores a dependency update and the order of the scripts', () => {
     const base = manifest({ a: '1', b: '2' }, { dependencies: { next: '1.0.0' } });
     const head = manifest({ b: '2', a: '1' }, { dependencies: { next: '1.0.1' } });
-    expect(changedScripts({ base, head })).toEqual([]);
+    expect(changedCommands({ base, head })).toEqual([]);
+  });
+
+  it('names another package manager', () => {
+    const base = manifest({ a: '1' }, { packageManager: 'pnpm@1.0.0' });
+    const head = manifest({ a: '1' }, { packageManager: 'pnpm@1.0.1' });
+    expect(changedCommands({ base, head })).toEqual(['packageManager']);
   });
 
   it('names every script of a new or deleted file', () => {
-    expect(changedScripts({ base: null, head: manifest({ a: '1' }) })).toEqual(['a']);
-    expect(changedScripts({ base: manifest({ a: '1' }), head: null })).toEqual(['a']);
+    expect(changedCommands({ base: null, head: manifest({ a: '1' }) })).toEqual(['scripts.a']);
+    expect(changedCommands({ base: manifest({ a: '1' }), head: null })).toEqual(['scripts.a']);
   });
 
   it('gives null when a version is not valid JSON', () => {
-    expect(changedScripts({ base: '{', head: '{}' })).toBeNull();
+    expect(changedCommands({ base: '{', head: '{}' })).toBeNull();
   });
 });
 

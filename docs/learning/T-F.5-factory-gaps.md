@@ -151,21 +151,21 @@ flowchart TD
 
 | Файл | Що відбувається |
 |---|---|
-| `lefthook.yml`, `scripts/prepare.mjs`, `scripts/acceptance-grep.mjs`, `scripts/e2e-stack.mjs`, конфіги ESLint, Vitest і Playwright | PR чекає на схвалення |
-| `scripts` у `package.json`, `turbo.json`, конфіг pnpm | попередження, PR не зупиняється |
+| `lefthook.yml`, `commitlint.config.mjs`, `scripts/prepare.mjs`, `scripts/acceptance-grep.mjs`, `scripts/e2e-stack.mjs`, конфіги ESLint, Vitest і Playwright | PR чекає на схвалення |
+| `scripts` і `packageManager` у `package.json`, `turbo.json`, конфіг pnpm | попередження, PR не зупиняється |
 | звичайний код і документи | нічого |
 
-**Шум убиває попередження.** Якби воно з'являлося на кожне оновлення залежностей, його швидко перестали б читати. Тому `guards` порівнює лише поле `scripts` і називає скрипти, які змінилися.
+**Шум убиває попередження.** Якби воно з'являлося на кожне оновлення залежностей, його швидко перестали б читати. Тому `guards` порівнює лише поля `scripts` і `packageManager` та називає те, що змінилося.
 
 **Команда workflow.** Рядок `::warning file=…::текст` у виводі GitHub Actions стає позначкою в PR. `::error` працює так само. Сам рядок нічого не зупиняє: це робить код виходу.
 
 **Fail open і fail closed.** Claude Code блокує дію лише тоді, коли hook завершився з кодом 2. Якщо `node` не знайдено, shell повертає 127, і дія виконується (fail open). `|| exit 2` перетворює будь-яку невдачу на 2 (fail closed). Ціна: зі зламаним hook агент не може нічого, навіть полагодити його.
 
-**Перевірка, яка сама стала б хибною.** `probe.mjs` вважав код 2 доказом, що захист працює. Після цієї зміни код 2 дає і відсутній `node`. Тому тепер він шукає ще й текст самого hook.
+**Перевірка, яка сама стала б хибною.** `probe.mjs` вважав код 2 доказом, що захист працює. Після цієї зміни код 2 дає і відсутній `node`. Тому тепер він шукає ще й причину, яку пише сам hook.
 
 ### Де це в нашому коді
 - `.github/CODEOWNERS`: файли з власником.
-- `scripts/ci/guards.mjs`: `findWarnings`, `changedScripts`; тест на всі три випадки — `scripts/ci/owners.test.mjs`.
+- `scripts/ci/guards.mjs`: `findWarnings`, `changedCommands`; тест на всі три випадки — `scripts/ci/owners.test.mjs`.
 - `.claude/settings.json`: команда hook; як полагодити — `docs/runbooks/agent-identity.md → Repair the guard hook`.
 
 ### Питання для самоперевірки

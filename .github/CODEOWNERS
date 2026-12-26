@@ -26,6 +26,9 @@ lefthook.* @deysan
 .lefthook.* @deysan
 lefthook-local.* @deysan
 .lefthook-local.* @deysan
+# It also decides what the `pr-title` check accepts.
+commitlint.config.* @deysan
+.commitlintrc* @deysan
 # They decide what `checks` checks. Vitest reads a Vite config when it finds none of its own.
 eslint.config.* @deysan
 /packages/eslint-config/*.js @deysan

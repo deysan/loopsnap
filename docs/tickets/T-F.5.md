@@ -398,10 +398,10 @@ Metrics of part 4: model claude-opus-5-6; second review not needed; 3 review rou
 
 **Design**
 - `.github/CODEOWNERS`: the files of decision C. The patterns match in every folder and also cover files that do not exist yet but would take over: `lefthook-local.yml`, another lefthook format, a `vite.config` (Vitest reads it when it has no config of its own). The shared rules in `packages/eslint-config/*.js` belong to the ESLint configs. Its `package.json` has no owner, so that dependency updates do not wait.
-- `guards`: a new rule `runs-code` writes `::warning` and does not change the exit code. It covers `turbo.json`, `pnpm-workspace.yaml`, `.npmrc` and `.pnpmfile.*` in any folder, and a `package.json` only when its `scripts` differ (the message names them). A warning on every dependency update would teach everybody to ignore it.
+- `guards`: a new rule `runs-code` writes `::warning` and does not change the exit code. It covers `turbo.json`, `pnpm-workspace.yaml`, `.npmrc` and `.pnpmfile.*` in any folder, and a `package.json` only when its `scripts` or `packageManager` differ (the message names them). A warning on every dependency update would teach everybody to ignore it.
 - The PR template gets a section "Files that run code".
 - `.claude/settings.json`: `|| exit 2` after the hook command.
-- `probe.mjs` accepted exit code 2 as proof that the guard works. Now a missing `node` gives 2 as well, so it also asks for the guard's own message.
+- `probe.mjs` accepted exit code 2 as proof that the guard works. Now a missing `node` gives 2 as well, so it also asks for the guard's reason.
 - `CLAUDE.md`: the list of paths that wait for the human names the new ones. The rest of `CLAUDE.md` is part 7.
 
 **Tasks**
@@ -449,3 +449,31 @@ Each rule was also tried for real. For the first three, one commit per case in a
 `probe.mjs` in the sandbox: the line about the guard hook is `ok`. `e2e/acceptance/` is unchanged.
 
 Verdict: **PASS**
+
+## Review (parts 5 and 6, round 1)
+
+Reviewed `git diff main...HEAD` (4 commits, 18 files) against decisions C and D, the plan and the verification.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `.github/CODEOWNERS:25-30`, `scripts/ci/guards.mjs:26` | `commitlint.config.mjs` has no owner and gives no warning. It is JavaScript that the `commit-msg` hook in `lefthook.yml` loads at every commit on the human's Mac. It also decides what the required `pr-title` check accepts. A ticket PR could put any code there, or drop the `extends`, and merge with nobody told. That misses the plan's goal ("nobody changes a file that runs code without it being noticed"). Decision C does not name the file, so this is a gap in the list, not a broken decision. I confirmed that `findWarnings` returns nothing for it and that `CODEOWNERS` has no commitlint pattern. It has changed in only one or two commits, so an owner costs almost nothing. | Add `commitlint.config.*` and `.commitlintrc*` under "They run on the owner's machine", and `commitlint.config.mjs` to the first list in `owners.test.mjs`. As this extends decision C, name it in the PR body. |
+| 2 | minor | `.claude/skills/ship-ticket/SKILL.md:21` | Decision C says the PR body states what changed in these files and why. The template has the new section, but the skill that writes the body lists its sections one by one and leaves this one out. No skill mentions `runs-code` either. An agent that follows the list can skip the section, and the job stays green because the warning blocks nothing. | Add "files that run code (one line for each `runs-code` warning)" to that list, here or explicitly in part 7. |
+| 3 | minor | `scripts/ci/guards.mjs:230-242` | `changedScripts` compares only `scripts`, so a changed `packageManager` in the root `package.json` gives no warning (confirmed). That field decides which pnpm version `setup.sh` and the CI setup action install, so it also decides what code runs. | Compare the root `packageManager` too and name it in the message, or record in the plan why it is left out. |
+| 4 | nit | `scripts/agent/setup.sh:69-70` | The comment is now false: it says that without the link the hook ends with 127 and Claude Code runs the command as if it were allowed. After this PR, the same case blocks every call. | Say that without the link the hook cannot start and blocks everything. |
+| 5 | nit | `scripts/agent/probe.mjs:236` | `GUARD_MESSAGE` also starts the guard's own failure text ("the guard itself failed (…)", `guard.mjs:206`). A guard that crashes inside its checks would still show `ok` in the probe, although it blocks everything. The unit test avoids this by also asking for `acceptance scenarios`. The weakness is older than this PR, but the new comment presents the prefix as proof. | Also require `acceptance scenarios` in the probe. |
+
+**Checklist**
+- **Correctness**: The hook command gives 2 for a missing `node` and for any other failure, and leaves 0 and 2 unchanged. `readManifests` handles added, copied, deleted and renamed files. A manifest that cannot be parsed gives a warning, not silence.
+- **CI**: Warnings are printed before violations and do not change the exit code. The `guards` job has the full history that `merge-base` needs. On this branch, `guards.mjs` reports no violations and one warning, for `scripts/turbo.json`. The PR body needs a line for it.
+- **Security**: File names and script names in the annotations are escaped. The new `CODEOWNERS` patterns only add protection. GitHub applies them only after the merge, as the verification says.
+- **Tests**: `owners.test.mjs` reads the real `CODEOWNERS`, and `guard.test.mjs` runs the real command from `settings.json`, so both would fail if the protection were removed. I ran `owners.test.mjs` and `guards.test.mjs`: 92 of 92 pass. The Turbo inputs include both files, so a cached result cannot hide a change.
+- **Scope**: Everything in the plan is there and nothing is unrelated. `e2e/acceptance/**` is unchanged. There is no course material in the diff.
+- **Runbook**: The repair steps match how `setup.sh` creates the `node` link, and the diagnostic command exits 0 with a working guard, as described.
+- **Not applicable**: data, API contract and frontend.
+
+Verdict: **APPROVE**. Finding 1 is best fixed in this PR: `CODEOWNERS` already waits for the human here, and a later change would need another approval.
+
+### Answers to round 1
+All five are right and fixed. Finding 1 adds `commitlint.config.*` and `.commitlintrc*` to the owned files, which goes beyond the list of decision C, so the PR names it for the human to decide. After the fixes: 378 tests of `scripts` and its lint pass, `probe.mjs` says `ok` for the hook, `guards` has no violations.
+
+Metrics of parts 5 and 6: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 3 / 2; rescue 0; learning 0.

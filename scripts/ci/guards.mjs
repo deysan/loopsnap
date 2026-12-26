@@ -222,16 +222,18 @@ export function findViolations({ changes, headRef, workspaceYaml, journal, track
 }
 
 /**
- * The scripts that differ between two versions of a package.json, or null when a version cannot be
- * read as one.
+ * The fields of a package.json that decide which code runs (each script, and `packageManager`: the
+ * pnpm that CI and setup.sh install) and differ between two versions, or null when a version cannot
+ * be read as one.
  * @param {ManifestVersions} manifest
  * @returns {string[] | null}
  */
-export function changedScripts({ base, head }) {
+export function changedCommands({ base, head }) {
   try {
     const [before, after] = [base, head].map((text) => {
-      const scripts = text === null ? {} : (JSON.parse(text).scripts ?? {});
-      return new Map(Object.entries(scripts));
+      const { scripts = {}, packageManager } = text === null ? {} : JSON.parse(text);
+      const fields = Object.entries(scripts).map(([name, script]) => [`scripts.${name}`, script]);
+      return new Map([...fields, ['packageManager', packageManager]]);
     });
     const names = new Set([...before.keys(), ...after.keys()]);
     return [...names].filter((name) => before.get(name) !== after.get(name));
@@ -256,13 +258,13 @@ export function findWarnings({ changes, manifests }) {
       warnings.push({ rule: 'runs-code', path, message: `${path} changed. ${reason}` });
     }
     const manifest = manifests.get(path);
-    const scripts = manifest ? changedScripts(manifest) : [];
-    if (scripts === null || scripts.length > 0) {
-      const names = scripts ? `: ${scripts.join(', ')}` : ' (the file cannot be read)';
+    const fields = manifest ? changedCommands(manifest) : [];
+    if (fields === null || fields.length > 0) {
+      const names = fields ? `: ${fields.join(', ')}` : ' (the file cannot be read)';
       warnings.push({
         rule: 'runs-code',
         path,
-        message: `Scripts of ${path} changed${names}. ${reason}`,
+        message: `${path} changed${names}. ${reason}`,
       });
     }
   }

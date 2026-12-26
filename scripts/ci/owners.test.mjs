@@ -59,6 +59,8 @@ describe('who notices a changed file', () => {
     'lefthook.yml',
     'lefthook-local.yml',
     '.config/lefthook.toml',
+    'commitlint.config.mjs',
+    '.commitlintrc.json',
     'eslint.config.mjs',
     'apps/web/eslint.config.js',
     'packages/eslint-config/base.js',
