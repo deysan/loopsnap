@@ -10,12 +10,12 @@ description: Implement a planned ticket on its own branch with small commits, te
 1. Read `## Plan` in `docs/tickets/<id>.md`, plus `## Verification` and `## Review` if you are here to fix findings.
 2. `git switch main && git pull`, then create or switch to `feat/<id>-<slug>` (or `fix/…`, `infra/…`).
 3. When you are here to fix findings, check each one against the code first. If a finding is wrong, leave the code as it is and write why under the review table. A blocker or major you reject goes back to the reviewer in the next round; you cannot close it yourself.
-4. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. Set `Status: in-progress`.
+4. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. In an extra worktree only `pnpm install` (`.claude/skills/verify-change/SKILL.md → Extra worktree`). When you need `pnpm dev`, follow `→ Servers` in the same file. Set `Status: in-progress`.
 
 ## While coding
 
 - Follow the task list in order and tick tasks in the ticket file as you finish them.
-- Write the test with or before the code for each behaviour. Run the narrowest test command often (`pnpm --filter <app> test -- <pattern>`).
+- Write the test with or before the code for each behaviour. Run the narrowest test command often (`pnpm --filter <app> test <pattern>`). After a change in `packages/trpc/src`, also a regenerated one, run it once through Turbo, or the app tests the old build: `pnpm turbo run test --filter=<app> -- <pattern>`. The same goes for `lint` and `check-types`.
 - Database: change the Drizzle schema, then `pnpm --filter backend db:generate`. Read the generated SQL before committing it. Never edit an already merged migration; add a new one.
 - Shared contracts go into `packages/trpc/src/schemas` first, then backend, then frontend.
 - New env variable: add it to env validation, `.env.example` and the plan's Config list. Never write real secret values anywhere.

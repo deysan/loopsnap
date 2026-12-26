@@ -41,7 +41,36 @@ Check `e2e/acceptance/epic-<n>.md` for scenarios whose `Tickets:` line names thi
 
 ## UI smoke test
 
-When the ticket changes UI, start the app (`pnpm dev`) and walk the main flow in a real browser (Playwright, or a browser MCP if available). Check desktop and mobile widths and dark mode. Save 1–3 screenshots to `docs/tickets/assets/<id>-*.png` and list them. Check the browser console for errors.
+When the ticket changes UI, start the app (`pnpm dev`, see Servers below) and walk the main flow in a real browser (Playwright, or a browser MCP if available). Check desktop and mobile widths and dark mode. Save 1–3 screenshots to `docs/tickets/assets/<id>-*.png` and list them. Check the browser console for errors.
+
+## Servers
+
+`pnpm test:e2e` stops the servers it started. Only `pnpm dev`, or a run that was killed, can leave some behind.
+
+1. **Before you start one**, look at the ports: `ss -ltnp | grep -E ':(3000|4000) '`. Something already listens there: it is the human's, or another session's, so leave it running at the end. Reuse it if `/api/health` answers; if not, tell the human.
+2. **Start it** as a background task of its own (`run_in_background`), not with `&` inside another command: `echo "sid $$"; pnpm dev`. The task owns every process that belongs to it, and the printed session id proves later which ones are yours.
+3. **Stop it** with `TaskStop` as soon as you no longer need it, at the latest before you end the session, also when you stop at `BLOCKED` or hand over to the human. After that, a server on the port is not yours: the human may have started one in the meantime.
+4. **Only when a run of yours was killed, or you used `&`**, servers can be left. `pnpm dev` starts more than 20 processes, and killing only the listener leaves the rest, so stop their whole session. Look first, once per port:
+   ```sh
+   ss -ltnp | grep ':4000 '                 # shows pid=<pid>
+   ps -o sid= -p <pid>
+   ps -s <sid> -o pid,lstart,args           # everything that the kill would stop
+   readlink /proc/<pid>/cwd                 # must be in your checkout
+   ```
+   It is yours if `<sid>` is the one you printed. Playwright gives each server a session of its own; those are yours if the port was free before the run, the oldest process in the list started between the start and the end of that run (watchers restart their children later), and the list holds only the server, no terminal shell and no `pnpm dev`. Then `pkill -TERM -s <sid>`. In any doubt leave it, and tell the human the port, the process id and the folder. Never use `pkill node`, `pkill -f next` or `killall`: they also hit the human's servers.
+
+The database of the main checkout (`loopsnap-db-1`) stays up: it is the human's.
+
+## Extra worktree
+
+In a folder made by `git worktree add`:
+
+- Run `pnpm install` in one new worktree at a time: they share the git hooks, and two installs at once can fail.
+- `pnpm test:e2e` works as it is. It computes its own ports and compose project from the path (`scripts/e2e-stack.mjs`), and every run starts with an empty, migrated database. Do not start or migrate one yourself.
+- "Port … is taken" means that a server is left from an earlier run (see Servers), or, rarely, that another worktree got the same ports. The message names the port and the folder; use that port in Servers, step 4. A run that got as far as starting its servers proves that the ports were free before it. Never change the ports to get past the message.
+- Do not run `pnpm dev`, `db:migrate`, `db:seed` or plain `docker compose` there: they use the ports and the database of the main checkout. The migration check above (item 5) is fine, because it names its own database, but run it in one worktree at a time: its project name and port are fixed. For the UI smoke test, write a temporary test in `e2e/tests/` that takes the screenshots, run it, and delete it.
+- When two worktrees test at the same time, run the files in groups. Two whole runs use up the memory of the sandbox. File names go before `--project`, which takes everything after it as project names: `pnpm test:e2e epic-11 epic-12 --project acceptance`.
+- Before you remove the worktree: stop its servers, then `pnpm test:e2e:clean`, then `git worktree remove`. The other way round, the container and its data stay behind.
 
 ## Output
 

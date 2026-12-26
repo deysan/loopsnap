@@ -2,8 +2,8 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -15,9 +15,9 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
-| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | [#119](https://github.com/deysan/loopsnap/pull/119), waits for the human |
 | 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
-| 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
+| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | todo |
 
 ## Decisions of the human (2026-12-26)
 The split above is approved.
@@ -477,3 +477,132 @@ Verdict: **APPROVE**. Finding 1 is best fixed in this PR: `CODEOWNERS` already w
 All five are right and fixed. Finding 1 adds `commitlint.config.*` and `.commitlintrc*` to the owned files, which goes beyond the list of decision C, so the PR names it for the human to decide. After the fixes: 378 tests of `scripts` and its lint pass, `probe.mjs` says `ok` for the hook, `guards` has no violations.
 
 Metrics of parts 5 and 6: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 3 / 2; rescue 0; learning 0.
+
+### The new owners on GitHub (2026-12-26, after the merge of #117)
+CI on `main` is green for the merge commit `1221a9f`.
+
+Test: [#118](https://github.com/deysan/loopsnap/pull/118), a draft PR by the App that changed only a comment in `commitlint.config.mjs`. Closed without a merge, its branch deleted. For comparison, [#119](https://github.com/deysan/loopsnap/pull/119), which changes `CLAUDE.md` and the skills (owned since T-F.2).
+
+| PR | `reviewDecision` | Review requested from | `mergeStateStatus` |
+|---|---|---|---|
+| #118, draft, new owner | empty; expected `REVIEW_REQUIRED` | nobody | `BLOCKED`, but the `checks` job had not finished |
+| #119, draft, old owner | empty | nobody | `BLOCKED`, the same |
+| #119, ready for review | empty | @deysan | `BLOCKED`, the same |
+
+**Result: not proven for the new paths.**
+- `reviewDecision` says nothing in this repo: it is empty also where the owner rule applies. Probable reason: the ruleset asks for 0 approvals in general (`required_approving_review_count: 0`) and only for the owner's.
+- What shows the owner is the review request, and in this comparison it appeared only when the PR left the draft state.
+- What speaks for the new paths: `codeowners/errors` for `main` is empty, the ruleset has `require_code_owner_review: true`, and `owners.test.mjs` matches the patterns.
+- Open: the same test with a PR that is ready for review; expected is a review request to @deysan. Moved to part 8, because the human asked for a draft.
+
+## Plan (part 7)
+
+**Goal**: an agent that reads only `CLAUDE.md` and the skills does not test an old build, leaves no servers behind, never stops the human's, and can use an extra worktree without touching the main checkout's data.
+
+**Design.** `CLAUDE.md` says what is surprising and points to the procedure. The procedures are two sections of `verify-change`, "Servers" and "Extra worktree", because most servers are started there. `implement-ticket` and `run-ticket` point to them.
+
+| Option for finding an agent's own servers | Why (not) |
+|---|---|
+| **Background task, then `TaskStop`; the session id for what is left** (chosen) | The task owns the whole process tree. Needs no new code |
+| Kill by name (`pkill node`) | Also hits the human's servers |
+| Kill what listens on the port | The watchers and Turbo stay, and the owner is unknown |
+| A script or a hook that cleans up at the end | It cannot know who started a server in the main checkout. Worth it only if the text is not enough |
+
+**Acceptance criteria**
+1. `CLAUDE.md` names the stale build, the servers and the extra worktree in at most three more lines; the steps are in the skills.
+2. Every command in the new text was run and does what the text says.
+3. The text forbids stopping a server that the agent did not start, and says how to tell.
+
+**Tasks**
+- [x] Measure how servers stop and what a killed run leaves
+- [x] Reproduce the stale build
+- [x] `CLAUDE.md`, three skills, learning note
+
+**Risks.** Text can be ignored, unlike a guard. Rollback: revert the PR.
+
+**Deviations from course**: none.
+
+## Verification (part 7, round 1)
+
+Tried in the sandbox; the worktree cases in a throwaway worktree, removed afterwards with its container and volume.
+
+| Case | Result |
+|---|---|
+| `pnpm dev` as a background task, then `TaskStop` | no process left, ports 3000 and 4000 free |
+| `pnpm dev &` inside a command | survives the command. Killing the listener of 4000 leaves the web server on 3000; `pkill -TERM -s <sid>` ends everything |
+| `pnpm test:e2e` in a worktree, then `TaskStop` | both servers gone, the container stays |
+| The same, Playwright killed with `SIGKILL` | both servers stay, each in its own session. The next run stops with "Port … is taken" and names the folder. `pkill -TERM -s <sid>` for each port ends them |
+| Who listens | `lsof` does not show the web server on this machine, `ss` shows both. So the skill uses `ss` |
+| `pnpm test:e2e:clean` | removes container, volume and network of the worktree; refuses in the main checkout |
+| UI smoke test in a worktree | a temporary test took its screenshot and passed |
+| File names with `--project` | after it: "Project(s) … not found"; before it: works |
+| Changed message in a schema of `@repo/trpc`, with a test for it in the backend | `pnpm --filter backend …`: fails, gets the old message. `pnpm turbo run test --filter=backend`: passes |
+| Pattern for one test file | `test -- env.test` ignored it and ran all 494 tests, `test env.test` ran 31. `implement-ticket` had the first form; corrected |
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types build test` | pass, 18 of 18 tasks (16 from the cache: no code changed); tests: trpc 143, web 496, backend 494, scripts 378 |
+| `pnpm format:check` | pass |
+| `pnpm test:e2e` | not run in full: only text changes; CI runs it on the PR |
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Short `CLAUDE.md` | ✅ one new line, two longer ones; the steps are in `verify-change` |
+| 2 | Commands were run | ✅ first table |
+| 3 | Never the human's servers | ✅ after round 1 of the review: "Servers", step 4: only after a killed run or `&`, and only the session id that the agent printed itself, or a server that started during its own run. A background task prints the session id that `ps` shows for it (tried) |
+
+The acceptance scenarios are unchanged.
+
+Verdict: **PASS**
+
+## Review (part 7, round 1)
+
+Scope: `git diff main...docs/T-F.5-agent-instructions` (7 files, text only). I compared the text with `scripts/e2e-stack.mjs`, `e2e/playwright.config.ts`, `e2e/package.json`, `turbo.json`, `docker-compose.yml` and the `package.json` scripts. I started and stopped nothing and ran no tests. The results for stopping servers and for the stale build come from the ticket's verification table.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `.claude/skills/verify-change/SKILL.md`, Servers, steps 3 and 4 | The checks can match a server of the human. Example in the main checkout: ports are free in step 1, the agent runs `pnpm dev` and stops it cleanly, and meanwhile the human starts `pnpm dev` in the same folder. Step 3 says "look at the ports again", and the agent finds a listener. All of step 4's conditions hold: the port was free in step 1, the folder is this checkout, and the process started after the agent's command. `pkill -s <sid>` then stops the human's servers, and the whole session with them, which can be their terminal. "Started after" has no upper limit, so acceptance criterion 3 is not met. | Tie the process to the agent's own run. Go to step 4 only if a run was killed or `&` was used, never after a clean `TaskStop`. Require a start time within the run (after its start, before it was killed). For `&`, print `$$` in the same command and require `<sid>` to equal it. List the session with `ps -s <sid> -o pid,lstart,args` before the kill. If in doubt, leave it and report it. |
+| 2 | minor | same file, Servers, steps 1 and 4; Extra worktree, "Port … is taken" | Step 4 is allowed "only when the port was free in step 1", but step 1 looks only at 3000 and 4000. An extra worktree uses 21000–21999 and 22000–22999 (`scripts/e2e-stack.mjs`), so nobody has checked those ports there. The worktree section sends the agent to "Servers" for this case. Read literally, the agent may never stop its own leftovers there, and every later `pnpm test:e2e` keeps failing. | Say that in an extra worktree the port comes from the message. A run that got past the port check proves that the ports were free before it (`assertPortsAreFree` refuses any listener there). The folder and start-time checks still apply. |
+| 3 | minor | same file, Extra worktree, "Do not run … `db:migrate`" against Automated checks, item 5 | Item 5 requires `db:migrate` with an explicit `DATABASE_URL` against the throwaway project; the new section forbids `db:migrate` in a worktree without an exception. An agent there must break one rule or skip the migration check. Item 5 also uses a fixed project (`loopsnap-verify`) and port 5434, so two worktrees doing it at once share one database, and the first `down -v` deletes it under the other. | Add: "Item 5 above is fine, because it names its own database, but run it in one worktree at a time." |
+| 4 | nit | same file, Servers, step 1 | It does not say what to do when a port is taken but `/api/health` does not answer (only one server up, or the database down). | Add: "If it does not answer, leave it and tell the human", as in step 4. |
+
+Checked and correct:
+- **Stale build**: `test`, `lint` and `check-types` all depend on `^build` in `turbo.json`, so the Turbo form builds `@repo/trpc` first.
+- **Step 4 syntax**: `ps -o sid=,lstart=,args= -p <pid>` prints all three columns with the installed procps 4.0.4. Each Bash call of the agent has its own session here, so `pkill -s` on such a session does not hit the agent itself.
+- **Extra worktree**: own ports and compose project, an empty and migrated database on every run, no reuse of servers. `test:e2e:clean` refuses to run in the main checkout. Cleaning before `git worktree remove` is the right order, because the script and the project name depend on the folder.
+- **Compose and `pnpm dev` in a worktree**: `docker-compose.yml` has a fixed project name and `pnpm dev` has fixed ports, so the warning is right.
+- **`CLAUDE.md`**: one new line and two longer ones; the procedures are in the skill. Criterion 1 is met.
+- **Scope**: `e2e/acceptance/**` is unchanged, there are no secrets and no course text, and the roadmap marks match what was done.
+
+Verdict: **CHANGES REQUESTED**. Finding 1 is a change of a few sentences, but it concerns the main promise of this part. Findings 2 and 3 are best fixed in the same edit.
+
+### Answers to round 1
+All four are right and fixed. For 1, the agent prints the session id when it starts a server, so it does not have to guess later.
+
+## Review (part 7, round 2)
+
+Scope: commit a6faf64, and the "Servers" and "Extra worktree" sections as a whole. I read files from the branch and started or stopped nothing. In my own shell I confirmed that `echo "sid $$"` prints the session id that `ps` shows, and that `ps -s <sid> -o pid,lstart,args` lists that session. I did not test this with real servers.
+
+**Round 1 findings**
+
+| # | Was | Status | Why |
+|---|---|---|---|
+| 1 | major | fixed | After a clean `TaskStop`, any server on the port counts as not the agent's, so the example from round 1 no longer leads to a kill. Step 4 applies only after a killed run or `&`. `pnpm dev` is identified by the printed session id. For Playwright's servers the start time now has an upper limit, and the session is listed before the kill; one that holds a terminal shell or `pnpm dev` is left alone. |
+| 2 | minor | fixed | In an extra worktree the port comes from the message. The text also says why a run that started its servers proves that the ports were free, which matches `assertPortsAreFree`. |
+| 3 | minor | fixed | Item 5 is named as an exception, one worktree at a time, with the reason. |
+| 4 | nit | fixed | Step 1 says to leave the server and tell the human. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 5 | nit | `.claude/skills/verify-change/SKILL.md`, Servers, step 4 | For Playwright's servers, "every process in the list started between the start and the end of that run" can be false for the agent's own leftovers. The backend runs in watch mode, so a source edit or a rebuild of `@repo/trpc` after the killed run restarts its child with a later start time. The agent then leaves its own server and reports it. This is the safe direction, but the port stays taken. | Apply the time limit to the session's first process (the one whose pid equals `<sid>`), which a restart does not replace. Keep the other conditions. |
+
+The new text brings no other problems: the commands are valid with the installed procps, `CLAUDE.md` did not grow in this round, the learning note matches the skill, and `e2e/**` is unchanged on the branch.
+
+Verdict: **APPROVE**. Finding 5 is optional and needs no further review round.
+
+### Answers to round 2
+Right and fixed, with the oldest process in the list, because the first one may have ended when the run was killed.
+
+Metrics of part 7: model claude-opus-5-6; second review not needed; 2 review rounds; findings 0 / 1 / 2 / 2; rescue 0; learning 0.
