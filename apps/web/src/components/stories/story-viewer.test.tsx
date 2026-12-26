@@ -429,6 +429,16 @@ describe('StoryViewer', () => {
     expect(bars()).toEqual([100, 0, 0]);
   });
 
+  it('does not keep the last photo while the next one loads', async () => {
+    const { user } = await openGrace();
+    await loadPhoto();
+    const lastPhoto = photo();
+    await user.keyboard('{ArrowRight}');
+    expectStory(1);
+    // A browser paints the old photo of an image until its new one is there.
+    expect(photo()).not.toBe(lastPhoto);
+  });
+
   it('says that a photo could not be loaded, and goes on', async () => {
     await openGrace();
     fireEvent.error(photo());
