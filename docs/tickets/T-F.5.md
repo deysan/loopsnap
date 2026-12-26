@@ -2,7 +2,7 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2)
 PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
@@ -11,7 +11,23 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | Part | Content | State |
 |---|---|---|
 | 1 | CI race between `next typegen` and `next build` | [#112](https://github.com/deysan/loopsnap/pull/112) |
-| next | The other points of the roadmap entry; the split is agreed with the human after part 1 | not started |
+| 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | PR open |
+| 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges) | next |
+| 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | todo |
+| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | todo |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
+| 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
+
+## Decisions of the human (2026-12-26)
+The split above is approved.
+
+- **A. A12.34** is fixed by this session. First prove the cause by delaying the photo, then make the test wait without weakening it. Check the other scenarios for the same single read of a photo's address and fix them in the same PR.
+- **B. Playwright** uses one worker locally, as in CI.
+- **C. Files that run code but have no owner**: both ways.
+  - Files that rarely change get @deysan as code owner: `lefthook.yml`, `scripts/prepare.mjs` and the ESLint, Playwright and Vitest configs.
+  - For files that change often (`package.json` scripts, the pnpm config, `turbo.json`), `guards` shows a visible warning that does not block, and the PR body says what changed there and why.
+- **D. The hook** gets `|| exit 2`. Test it with `node` missing from `PATH`, and write in the runbook how the human repairs it.
+- Parts 5 and 6 are one PR, after part 4 is merged.
 
 ## Roadmap entry
 See `docs/roadmap.md → T-F.5`. Part 1 is its first point:
@@ -119,3 +135,30 @@ The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
 - Acceptance scenarios run: none for this ticket
 - Rescue interventions: 0
 - Learning interventions: 0
+
+## Plan (part 2)
+
+**Goal**: `pnpm lint` works on a fresh clone, and `pnpm dev` works with the example values loaded in the shell.
+
+**Design**
+- `users/[userId]/page.tsx` types its `params` by hand instead of using `PageProps`, which exists only after `next typegen` or a build. An edge from `lint` to `check-types` would not be enough: `check-types` has no `outputs`, so a cache hit does not bring the folder back.
+- `turbo.json → dev → passThroughEnv` lists everything `apps/backend/src/config/env.ts` reads. New: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `UI_URL`. `NODE_ENV` is left out on purpose: the web app's `next dev` gets the same list and expects `development`.
+
+**Acceptance criteria**
+1. Web lint passes on a clone without `.next` and `next-env.d.ts`.
+2. A wrong type of the route parameter still fails `check-types`.
+3. `pnpm dev` starts without a root env file when the example values are in the shell, and `/api/health` answers through the web app.
+
+**Deviations from course**: none.
+
+## Verification (part 2, round 1)
+
+| # | Before | After |
+|---|---|---|
+| 1 | ❌ fresh clone: two `no-unsafe-assignment` errors, `Failed: web#lint`. So it failed every time there, not only in a race | ✅ same clone without both: 3 of 3 tasks pass |
+| 2 | not checked | ✅ `userId: number` gives `TS2322` in `check-types` |
+| 3 | ❌ `BETTER_AUTH_SECRET: is required`, `UI_URL: is required` | ✅ `localhost:3000/api/health` answers 200 after 5 s |
+
+`pnpm turbo run lint check-types build` and `pnpm turbo run test` pass; tests: trpc 143, backend 494, scripts 312, web 495. `pnpm test:e2e` was not run locally: the page behaves the same, and CI runs it on the PR. `e2e/acceptance/` is unchanged.
+
+Verdict: **PASS**
