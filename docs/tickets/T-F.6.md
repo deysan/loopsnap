@@ -1,9 +1,9 @@
 # T-F.6 — Merge gate on `main` and no hidden flaky tests
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.6-merge-gate
-PR: —
+PR: [#125](https://github.com/deysan/loopsnap/pull/125)
 Learning note: docs/learning/T-F.6-merge-gate.md
 
 ## Roadmap entry
@@ -243,3 +243,14 @@ APPROVE: 0 blocker, 0 major, 1 minor, 1 nit
 
 ### Answers to round 3
 Both are right. 1 is in the lists of known ways around, with a test. 2 is fixed as suggested, with a test. The reviewer has not seen these two small changes; the second one can only make the script refuse more.
+
+## Metrics
+- Model: claude-opus-5-6
+- Second review: not needed
+- Started / shipped: 2026-12-27 / 2026-12-27 (PR open, waits for the human)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 3 / 7 / 4
+- Acceptance scenarios run: none for this ticket; CI runs those of all shipped tickets
+- CI runs until green: see PR #125
+- Rescue interventions: 0
+- Learning interventions: 0
