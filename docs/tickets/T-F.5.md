@@ -3,7 +3,7 @@
 Status: in-progress
 Lane: full, in parts (one PR each)
 Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -14,7 +14,7 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | [#113](https://github.com/deysan/loopsnap/pull/113) |
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
-| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | in progress |
+| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
 | 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
 | 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
 | 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
