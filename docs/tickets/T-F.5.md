@@ -421,3 +421,31 @@ Metrics of part 4: model claude-opus-5-6; second review not needed; 3 review rou
 **Risks.** On a machine where the hook cannot find `node`, Claude Code can do nothing until the human repairs it: that is the point of decision D. Rollback: revert the PR.
 
 **Deviations from course**: none.
+
+## Verification (parts 5 and 6, round 1)
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types build` | pass, 14 of 14 tasks |
+| `pnpm turbo run test` | pass; tests: trpc 143, web 496, backend 494, scripts 375 |
+| `pnpm format:check` | pass |
+| `pnpm test:e2e` | not run locally: no application or e2e code changes; CI runs it on the PR |
+
+Each rule was also tried for real. For the first three, one commit per case in a throwaway clone, then `node scripts/ci/guards.mjs`:
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Owned file | ✅ `owners.test.mjs`: 19 paths match a pattern with @deysan and give no warning. `lefthook.yml` changed in the clone: no warning. GitHub reads the file of this branch without errors (`codeowners/errors`: empty). ⚠️ That GitHub really holds back such a PR can only be seen after the merge, because it reads `CODEOWNERS` from `main` |
+| 2 | Warning only | ✅ a new `postinstall` in `package.json`: warning that names `postinstall`, exit 0. The same for `turbo.json` and `pnpm-workspace.yaml`. A changed dependency version: no warning |
+| 3 | Ordinary file | ✅ `README.md` and `apps/backend/src/main.ts`: no owner, no warning |
+| 4 | Hook | ✅ table below; also in Claude Code itself: with the new command it blocked a shell command that named an env file, with the guard's message, and let normal ones through |
+| 5 | Runbook | ✅ `agent-identity.md → Repair the guard hook` |
+
+| Hook command, `git status` as input | `node` missing from `PATH` | `node` works |
+|---|---|---|
+| Before | 127: Claude Code runs the command | 0 |
+| After | 2: blocked | 0 |
+
+`probe.mjs` in the sandbox: the line about the guard hook is `ok`. `e2e/acceptance/` is unchanged.
+
+Verdict: **PASS**
