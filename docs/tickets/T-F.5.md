@@ -2,8 +2,8 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -11,7 +11,23 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | Part | Content | State |
 |---|---|---|
 | 1 | CI race between `next typegen` and `next build` | [#112](https://github.com/deysan/loopsnap/pull/112) |
-| next | The other points of the roadmap entry; the split is agreed with the human after part 1 | not started |
+| 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | [#113](https://github.com/deysan/loopsnap/pull/113) |
+| 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges) | next |
+| 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | todo |
+| 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | todo |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
+| 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
+
+## Decisions of the human (2026-12-26)
+The split above is approved.
+
+- **A. A12.34** is fixed by this session. First prove the cause by delaying the photo, then make the test wait without weakening it. Check the other scenarios for the same single read of a photo's address and fix them in the same PR.
+- **B. Playwright** uses one worker locally, as in CI.
+- **C. Files that run code but have no owner**: both ways.
+  - Files that rarely change get @deysan as code owner: `lefthook.yml`, `scripts/prepare.mjs` and the ESLint, Playwright and Vitest configs.
+  - For files that change often (`package.json` scripts, the pnpm config, `turbo.json`), `guards` shows a visible warning that does not block, and the PR body says what changed there and why.
+- **D. The hook** gets `|| exit 2`. Test it with `node` missing from `PATH`, and write in the runbook how the human repairs it.
+- Parts 5 and 6 are one PR, after part 4 is merged.
 
 ## Roadmap entry
 See `docs/roadmap.md → T-F.5`. Part 1 is its first point:
@@ -119,3 +135,57 @@ The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
 - Acceptance scenarios run: none for this ticket
 - Rescue interventions: 0
 - Learning interventions: 0
+
+## Plan (part 2)
+
+**Goal**: `pnpm lint` works on a fresh clone, and `pnpm dev` works with the example values loaded in the shell.
+
+**Design**
+- `users/[userId]/page.tsx` types its `params` by hand instead of using `PageProps`, which exists only after `next typegen` or a build. An edge from `lint` to `check-types` would not be enough: `check-types` has no `outputs`, so a cache hit does not bring the folder back.
+- `turbo.json → dev → passThroughEnv` lists everything `apps/backend/src/config/env.ts` reads. New: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `UI_URL`. `NODE_ENV` is left out on purpose: the web app's `next dev` gets the same list and expects `development`.
+
+**Acceptance criteria**
+1. Web lint passes on a clone without `.next` and `next-env.d.ts`.
+2. A wrong use of the route parameter's value still fails `check-types`. A key that differs from the folder name `[userId]` no longer does (review, finding 1).
+3. `pnpm dev` starts without a root env file when the example values are in the shell, and `/api/health` answers through the web app.
+
+**Deviations from course**: none.
+
+## Verification (part 2, round 1)
+
+| # | Before | After |
+|---|---|---|
+| 1 | ❌ fresh clone: two `no-unsafe-assignment` errors, `Failed: web#lint`. So it failed every time there, not only in a race | ✅ same clone without both: 3 of 3 tasks pass |
+| 2 | not checked | ✅ `userId: number` gives `TS2322` in `check-types` |
+| 3 | ❌ `BETTER_AUTH_SECRET: is required`, `UI_URL: is required` | ✅ `localhost:3000/api/health` answers 200 after 5 s |
+
+`pnpm turbo run lint check-types build` and `pnpm turbo run test` pass; tests: trpc 143, backend 494, scripts 312, web 495. `pnpm test:e2e` was not run locally: the page behaves the same, and CI runs it on the PR. `e2e/acceptance/` is unchanged.
+
+Verdict: **PASS**
+
+## Review (part 2, round 1)
+
+Scope: `git diff main...fix/T-F.5-lint-and-dev-env`, part 2 only. Parts 3 to 8 and the empty PR link, metrics and close-out are not findings.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `apps/web/src/app/(app)/users/[userId]/page.tsx:12`, `docs/learning/T-F.5-factory-gaps.md:60`, `docs/tickets/T-F.5.md:151` (criterion 2) | **`check-types` no longer checks that the parameter name matches the route folder, but the docs say type errors are still caught.** I type-checked variants of the page in memory, with the generated `validator.ts` included. With `params: Promise<{ id: string }>` and `const { id: userId } = await params`, the new code gives **0 errors**. The same mistake with `PageProps` gave `TS2339`. Next's validator does not help, because it types the props as `{ params: … } & any`, which is `any`. The `TS2322` in the verification comes from passing a number to `<UserProfile userId>`, not from a check against the route. So if someone renames `[userId]` or mistypes the key, `userId` is `undefined` at runtime while lint and types stay green. The epic 11 and 12 acceptance scenarios open this page and should catch it, so this does not block. | Keep the hand-written type, since lint needs it. Correct the claim in the learning note and narrow criterion 2: `check-types` catches a wrong use of the value, not a name that differs from the folder. Add to the code comment that the key must match the folder name `[userId]`. |
+| 2 | minor | `turbo.json:28-39`, `apps/backend/src/config/env.ts:24` | **Nothing at the place of change reminds the next developer to update the list.** The new comment is in `turbo.json`, but a new variable is added in `env.ts`, which does not mention Turbo. That is how `BETTER_AUTH_SECRET` and `UI_URL` were missed. Anyone with a root env file will not notice, because the backend reads the file itself. The next required variable would break `pnpm dev` again only for shell-only setups, such as the agent sandbox. | Add one line above `envSchema`: a new variable also goes into `dev.passThroughEnv` in `turbo.json`. A test that compares the two lists is optional. |
+| 3 | nit | `docs/learning/T-F.5-factory-gaps.md:79` | Self-check question 2 asks why `NODE_ENV` is not in the list, but the note never explains it. The answer is only in `turbo.json` and the ticket. | Add one sentence after the table: `next dev` gets the same list and expects `development`. |
+
+**What I checked**
+- **Lint**: this page was the only user of a generated global type (`PageProps`, `LayoutProps`, `RouteContext`) in `apps/web`, and none is left. The unchanged branch version of the page has 0 type errors. I did not rerun lint on a fresh clone; that result is the author's.
+- **Edge `lint → check-types`**: the reason for rejecting it is right, because `check-types` declares no `outputs`.
+- **`passThroughEnv`**: the list has every key of `envSchema` except `NODE_ENV`, plus the web app's `API_URL`. The names match `.env.example`. The `POSTGRES_*` values are not in the backend schema. Leaving out `NODE_ENV` is sound.
+- **Security**: only variable names are committed. The web dev server now also receives `BETTER_AUTH_SECRET` in its process environment. This affects local development only, and Next.js does not put variables without the `NEXT_PUBLIC_` prefix into browser code. The web app reads the environment in `next.config.ts` and `session.ts`, both through `resolveApiUrl`.
+- **Cache**: `dev` has `cache: false`, so `passThroughEnv` is enough. The `build` task is unchanged.
+- **Runtime behaviour**: only the type annotation of the page changed.
+- **Tests**: no new permanent test is acceptable for a type annotation and a configuration list. I ran no builds, servers or test suites, as instructed, so the `pnpm dev` result is also the author's.
+- **Scope**: only part 2 and its documents. `e2e/acceptance/**` is unchanged, and there is no course material in the diff. Data, API contract and UI state items do not apply.
+
+Verdict: **APPROVE**. Findings 1 and 2 can be fixed now with small text changes or listed as follow-ups.
+
+### Answers to round 1
+All three are right and fixed: comments at both places of change, criterion 2 narrowed, the learning note corrected.
+
+Metrics of part 2: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 2 / 1; rescue 0; learning 0.
