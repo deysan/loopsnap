@@ -596,7 +596,10 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
   - (Done in part 7) Follow-up of T-10.3: servers started by an agent outlive its session and hold ports 3000 and 4000 (T-10.1, T-10.3). Make the skills that start servers stop them at the end.
   - (Done in parts 5 and 6) The guard hook lets a command run when it cannot start (exit 127 if `node` is missing; only 2 blocks). Add `|| exit 2` to the hook command in `.claude/settings.json`, if the human agrees.
   - (Done in part 8) Not proven in part 7: that GitHub asks the owner for the paths added in parts 5 and 6. A draft PR does not show it (#118); #121, ready for review, does.
-  - Not proven in T-F.2: `setup.sh` on a brand-new sandbox; the App opening a PR that changes `.github/workflows/` (the human pushes a throwaway branch), then remove "not tried yet" from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook. (Done in part 8: the ruleset's bypass list is empty, read with the human's login on 2026-12-26.)
+  - (Done in part 8) Not proven in T-F.2, results of 2026-12-26:
+    - The App can open a PR that changes `.github/workflows/`, after the human pushed the branch (#122). The human's one approval was enough to merge it.
+    - `setup.sh` works on a brand-new sandbox without the App's key: exit code 0, all tests pass. Its identity step with a key is **not proven** there.
+    - The ruleset's bypass list is empty, read with the human's login.
 - **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, two worktrees can run the e2e tests at the same time, a hook that cannot start blocks the command, and each unproven point has a recorded result.
 
 ### T-F.1 Ticket driver script

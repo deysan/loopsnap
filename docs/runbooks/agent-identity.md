@@ -54,6 +54,7 @@ No path at the end of `sbx create`: a path would mount that folder of your Mac. 
    git clone https://github.com/deysan/loopsnap.git ~/workspace/loopsnap
    ~/workspace/loopsnap/scripts/agent/setup.sh
    ```
+   A 403 for `playwright.download.prss.microsoft.com` during the FFmpeg download is harmless: Playwright then uses `cdn.playwright.dev`. No allow rule is needed.
 
 Then start Claude Code in `~/workspace/loopsnap` and sign in with your Claude subscription. Do not set `ANTHROPIC_API_KEY`: it bills the API.
 
@@ -110,7 +111,7 @@ To revoke it, for example after a leak: <https://api.slack.com/apps> → the app
 
 ## Daily use
 - Agent work happens in the sandbox. Claude Code started on the Mac has your GitHub login, so nothing there stops it from acting as you.
-- To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR. This is not tried yet. If GitHub refuses to let the App open it (HTTP 500 or 403), open the PR yourself and untick the rule from step 5 for the merge, because you cannot approve your own PR. Then write the result here.
+- To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR. Your one approval is enough to merge it (#122, 2026-12-26). If GitHub ever refuses to let the App open it, open the PR yourself and untick the rule from step 5 only for the merge.
 - After a change of `scripts/agent/github-app.mjs`, run `setup.sh --skip-tests` again: `git` and `gh` use a copy in `~/.local/share/loopsnap-agent`.
 - Commits that were not pushed are lost when the sandbox is removed.
 
