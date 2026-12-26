@@ -3,7 +3,7 @@
 Status: in-progress
 Lane: full, in parts (one PR each)
 Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -15,9 +15,9 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
-| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | in review |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | [#119](https://github.com/deysan/loopsnap/pull/119), waits for the human |
 | 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
-| 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
+| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | todo |
 
 ## Decisions of the human (2026-12-26)
 The split above is approved.
@@ -477,6 +477,23 @@ Verdict: **APPROVE**. Finding 1 is best fixed in this PR: `CODEOWNERS` already w
 All five are right and fixed. Finding 1 adds `commitlint.config.*` and `.commitlintrc*` to the owned files, which goes beyond the list of decision C, so the PR names it for the human to decide. After the fixes: 378 tests of `scripts` and its lint pass, `probe.mjs` says `ok` for the hook, `guards` has no violations.
 
 Metrics of parts 5 and 6: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 3 / 2; rescue 0; learning 0.
+
+### The new owners on GitHub (2026-12-26, after the merge of #117)
+CI on `main` is green for the merge commit `1221a9f`.
+
+Test: [#118](https://github.com/deysan/loopsnap/pull/118), a draft PR by the App that changed only a comment in `commitlint.config.mjs`. Closed without a merge, its branch deleted. For comparison, [#119](https://github.com/deysan/loopsnap/pull/119), which changes `CLAUDE.md` and the skills (owned since T-F.2).
+
+| PR | `reviewDecision` | Review requested from | `mergeStateStatus` |
+|---|---|---|---|
+| #118, draft, new owner | empty; expected `REVIEW_REQUIRED` | nobody | `BLOCKED`, but the `checks` job had not finished |
+| #119, draft, old owner | empty | nobody | `BLOCKED`, the same |
+| #119, ready for review | empty | @deysan | `BLOCKED`, the same |
+
+**Result: not proven for the new paths.**
+- `reviewDecision` says nothing in this repo: it is empty also where the owner rule applies. Probable reason: the ruleset asks for 0 approvals in general (`required_approving_review_count: 0`) and only for the owner's.
+- What shows the owner is the review request, and in this comparison it appeared only when the PR left the draft state.
+- What speaks for the new paths: `codeowners/errors` for `main` is empty, the ruleset has `require_code_owner_review: true`, and `owners.test.mjs` matches the patterns.
+- Open: the same test with a PR that is ready for review; expected is a review request to @deysan. Moved to part 8, because the human asked for a draft.
 
 ## Plan (part 7)
 
