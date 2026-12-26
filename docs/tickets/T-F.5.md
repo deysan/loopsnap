@@ -2,7 +2,7 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7)
 PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
@@ -15,7 +15,7 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
-| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | in review |
 | 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
 | 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
 
@@ -477,3 +477,63 @@ Verdict: **APPROVE**. Finding 1 is best fixed in this PR: `CODEOWNERS` already w
 All five are right and fixed. Finding 1 adds `commitlint.config.*` and `.commitlintrc*` to the owned files, which goes beyond the list of decision C, so the PR names it for the human to decide. After the fixes: 378 tests of `scripts` and its lint pass, `probe.mjs` says `ok` for the hook, `guards` has no violations.
 
 Metrics of parts 5 and 6: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 3 / 2; rescue 0; learning 0.
+
+## Plan (part 7)
+
+**Goal**: an agent that reads only `CLAUDE.md` and the skills does not test an old build, leaves no servers behind, never stops the human's, and can use an extra worktree without touching the main checkout's data.
+
+**Design.** `CLAUDE.md` says what is surprising and points to the procedure. The procedures are two sections of `verify-change`, "Servers" and "Extra worktree", because most servers are started there. `implement-ticket` and `run-ticket` point to them.
+
+| Option for finding an agent's own servers | Why (not) |
+|---|---|
+| **Background task, then `TaskStop`; the session id for what is left** (chosen) | The task owns the whole process tree. Needs no new code |
+| Kill by name (`pkill node`) | Also hits the human's servers |
+| Kill what listens on the port | The watchers and Turbo stay, and the owner is unknown |
+| A script or a hook that cleans up at the end | It cannot know who started a server in the main checkout. Worth it only if the text is not enough |
+
+**Acceptance criteria**
+1. `CLAUDE.md` names the stale build, the servers and the extra worktree in at most three more lines; the steps are in the skills.
+2. Every command in the new text was run and does what the text says.
+3. The text forbids stopping a server that the agent did not start, and says how to tell.
+
+**Tasks**
+- [x] Measure how servers stop and what a killed run leaves
+- [x] Reproduce the stale build
+- [x] `CLAUDE.md`, three skills, learning note
+
+**Risks.** Text can be ignored, unlike a guard. Rollback: revert the PR.
+
+**Deviations from course**: none.
+
+## Verification (part 7, round 1)
+
+Tried in the sandbox; the worktree cases in a throwaway worktree, removed afterwards with its container and volume.
+
+| Case | Result |
+|---|---|
+| `pnpm dev` as a background task, then `TaskStop` | no process left, ports 3000 and 4000 free |
+| `pnpm dev &` inside a command | survives the command. Killing the listener of 4000 leaves the web server on 3000; `pkill -TERM -s <sid>` ends everything |
+| `pnpm test:e2e` in a worktree, then `TaskStop` | both servers gone, the container stays |
+| The same, Playwright killed with `SIGKILL` | both servers stay, each in its own session. The next run stops with "Port … is taken" and names the folder. `pkill -TERM -s <sid>` for each port ends them |
+| Who listens | `lsof` does not show the web server on this machine, `ss` shows both. So the skill uses `ss` |
+| `pnpm test:e2e:clean` | removes container, volume and network of the worktree; refuses in the main checkout |
+| UI smoke test in a worktree | a temporary test took its screenshot and passed |
+| File names with `--project` | after it: "Project(s) … not found"; before it: works |
+| Changed message in a schema of `@repo/trpc`, with a test for it in the backend | `pnpm --filter backend …`: fails, gets the old message. `pnpm turbo run test --filter=backend`: passes |
+| Pattern for one test file | `test -- env.test` ignored it and ran all 494 tests, `test env.test` ran 31. `implement-ticket` had the first form; corrected |
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types build test` | pass, 18 of 18 tasks (16 from the cache: no code changed); tests: trpc 143, web 496, backend 494, scripts 378 |
+| `pnpm format:check` | pass |
+| `pnpm test:e2e` | not run in full: only text changes; CI runs it on the PR |
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Short `CLAUDE.md` | ✅ one new line, two longer ones; the steps are in `verify-change` |
+| 2 | Commands were run | ✅ first table |
+| 3 | Never the human's servers | ✅ "Servers", steps 1 and 4: only when the port was free before, the folder is this checkout and the process started after the agent's own command |
+
+The acceptance scenarios are unchanged.
+
+Verdict: **PASS**
