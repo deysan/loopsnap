@@ -195,3 +195,25 @@ Metrics of part 2: model claude-opus-5-6; second review not needed; 1 review rou
 The cause, the changed scenarios and the evidence are in [#114](https://github.com/deysan/loopsnap/pull/114). Its follow-up is a component test: `story-viewer.test.tsx`, "does not keep the last photo while the next one loads". It passes with the `key`, and is the only one of 496 web tests that fails when the `key` is removed.
 
 Verdict: **PASS**
+
+## Review (part 3, round 1)
+
+Scope: `git diff main...fix/T-F.5-story-photo-key` at `14477a2`. Parts 4 to 8 are open on purpose and are not findings.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `docs/tickets/T-F.5.md:15`, `docs/learning/T-F.5-factory-gaps.md` | Part 3 is marked "done", but the learning note stops at part 2. The ticket says the note "grows with each part". Part 3 has two ideas worth teaching: a single read of an address that is not there yet, and why `src` changes at once while the old picture stays on screen. | Add a short "Частина 3", or note in the ticket that it comes at close-out. |
+| 2 | nit | `apps/web/src/components/stories/story-viewer.tsx:194` (unchanged line) | The `key` on the avatar has a comment that says why it is there; the `key` on the photo has none. The reason is now only in the test. | Optional: add a one-line comment like the avatar's. |
+
+**What I checked**
+- **The test catches the fault.** Without the `key`, React would reuse the same `<img>` and only change its `src`, so `not.toBe(lastPhoto)` would fail. `expectStory(1)` runs first, so the test cannot pass by staying on the first story.
+- **It checks the right thing.** jsdom paints nothing, so comparing the elements is a reasonable stand-in for "the old picture is gone". The comment in the test explains this.
+- **Test run**: I ran only the new test, and it passes. I did not remove the `key`, because this review is read-only. "The only one of 496 that fails" is therefore the author's result; the code supports that this test fails.
+- **Scope**: one test and two status documents. No application code changes, `e2e/acceptance/**` is unchanged, and there is no course material. Security, data and API items do not apply.
+
+Verdict: **APPROVE**. Finding 1 can be fixed now or listed as a follow-up.
+
+### Answers to round 1
+Both are right and fixed.
+
+Metrics of part 3 (the component test): model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 1 / 1; rescue 0; learning 0.
