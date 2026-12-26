@@ -33,4 +33,6 @@ Then sign in as `maya@demo.example.com` with the password `loopsnap-demo`; the c
 
 `docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
 
+`pnpm test:e2e` runs the browser tests against the database above, which must be migrated. In an extra git worktree the same command starts its own servers and database, so several worktrees can run it at the same time; `pnpm test:e2e:clean` then removes that database.
+
 > Work in progress. See `docs/roadmap.md` and `docs/progress.md`. This README is rewritten in ticket T-P.1.

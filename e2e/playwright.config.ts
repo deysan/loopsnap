@@ -1,23 +1,40 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { loadAcceptanceGrep } from '../scripts/acceptance-grep.mjs';
+import { assertPortsAreOurs, loadStack } from '../scripts/e2e-stack.mjs';
 import { API_URL, WEB_URL } from './support/urls.ts';
 
 const inCI = Boolean(process.env.CI);
+const stack = loadStack();
+
+if (inCI && stack.isExtraWorktree) {
+  // `next build` has the backend's address built in, so that app would talk to port 4000, which
+  // belongs to the main checkout.
+  throw new Error(
+    'CI mode tests a production build and works only in the main checkout. Unset CI.',
+  );
+}
+// Workers load this file again, while the servers of this run are up.
+if (!inCI && process.env.TEST_WORKER_INDEX === undefined) await assertPortsAreOurs(stack);
+
+// The main checkout has its database running already.
+const startDatabase = stack.isExtraWorktree ? 'node ../scripts/e2e-stack.mjs up && ' : '';
 
 /**
  * End-to-end tests against the real stack: the web app, the backend and a migrated PostgreSQL
  * (the compose database locally, the same container in CI). Playwright starts both servers.
  *
- * CI runs the build from the Turbo step (`start`). Locally it runs the dev servers, and reuses
- * servers that already answer, so a running `pnpm dev` is picked up. The backend reads the root
- * env file locally and real variables in CI.
+ * CI runs the build from the Turbo step (`start`). Locally it runs the dev servers, and the main
+ * checkout reuses its own running `pnpm dev`. The backend reads the root env file locally and real
+ * variables in CI. An extra git worktree has its own ports and database (scripts/e2e-stack.mjs).
  */
 export default defineConfig({
   forbidOnly: inCI,
   // One retry in CI, reported as "flaky" so it is visible, never silent.
   retries: inCI ? 1 : 0,
-  workers: inCI ? 1 : undefined,
+  // All tests share one feed: with several workers, posts of other tests push a post down while its
+  // own test looks at it.
+  workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: WEB_URL,
@@ -45,17 +62,21 @@ export default defineConfig({
       // that is already running, and Playwright could then take it for missing.
       command: inCI
         ? 'pnpm --filter backend start'
-        : 'pnpm -w exec turbo run build --filter=@repo/trpc && pnpm --filter backend dev',
+        : `${startDatabase}pnpm -w exec turbo run build --filter=@repo/trpc && pnpm --filter backend dev`,
       // 200 only when the database answers too.
       url: `${API_URL}/api/health`,
-      reuseExistingServer: !inCI,
+      env: stack.env,
+      reuseExistingServer: !inCI && !stack.isExtraWorktree,
       timeout: 120_000,
     },
     {
       name: 'web',
-      command: inCI ? 'pnpm --filter web start' : 'pnpm --filter web dev',
+      command: inCI
+        ? 'pnpm --filter web start'
+        : `pnpm --filter web exec next dev --port ${stack.webPort}`,
       url: `${WEB_URL}/login`,
-      reuseExistingServer: !inCI,
+      env: stack.env,
+      reuseExistingServer: !inCI && !stack.isExtraWorktree,
       timeout: 120_000,
     },
   ],

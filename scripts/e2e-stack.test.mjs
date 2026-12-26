@@ -1,0 +1,157 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { assertPortsAreOurs, isExtraWorktree, loadStack } from './e2e-stack.mjs';
+
+const EXAMPLE = `POSTGRES_USER=u
+POSTGRES_PASSWORD=p
+POSTGRES_DB=d
+POSTGRES_PORT=5432
+DATABASE_URL=postgresql://u:p@localhost:5432/d
+BETTER_AUTH_SECRET=dev-only-secret
+UI_URL=http://localhost:3000
+`;
+
+/** @type {string} */
+let base;
+/** @type {import('node:child_process').ChildProcess[]} */
+let servers;
+
+beforeEach(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'e2e-stack-')));
+  servers = [];
+});
+
+afterEach(async () => {
+  for (const server of servers) {
+    server.kill();
+    await once(server, 'exit');
+  }
+  rmSync(base, { recursive: true });
+});
+
+/** @param {string} path */
+function mainCheckout(path) {
+  const root = join(base, path);
+  mkdirSync(join(root, '.git'), { recursive: true });
+  writeFileSync(join(root, '.env.example'), EXAMPLE);
+  return root;
+}
+
+/** @param {string} path */
+function worktree(path) {
+  const root = join(base, path);
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, '.git'), `gitdir: ${base}/main/.git/worktrees/${path}\n`);
+  writeFileSync(join(root, '.env.example'), EXAMPLE);
+  return root;
+}
+
+/**
+ * A process that listens on a free port, started in the given folder.
+ * @param {string} folder
+ */
+async function serverIn(folder) {
+  mkdirSync(folder, { recursive: true });
+  const code =
+    "const s = require('net').createServer(); s.listen(0, () => console.log(s.address().port))";
+  const server = spawn(process.execPath, ['-e', code], {
+    cwd: folder,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  servers.push(server);
+  const [line] = await once(/** @type {import('node:stream').Readable} */ (server.stdout), 'data');
+  return Number(String(line));
+}
+
+describe('loadStack', () => {
+  it('keeps the usual ports in the main checkout, and changes no variable', () => {
+    expect(loadStack(mainCheckout('main'))).toMatchObject({
+      isExtraWorktree: false,
+      webUrl: 'http://localhost:3000',
+      apiUrl: 'http://localhost:4000',
+      project: null,
+      env: {},
+    });
+  });
+
+  it('treats a copy without git, and a submodule, as a main checkout', () => {
+    mkdirSync(join(base, 'copy'));
+    expect(isExtraWorktree(join(base, 'copy'))).toBe(false);
+    mkdirSync(join(base, 'sub'));
+    writeFileSync(join(base, 'sub/.git'), 'gitdir: ../.git/modules/sub\n');
+    expect(isExtraWorktree(join(base, 'sub'))).toBe(false);
+  });
+
+  it('gives an extra worktree its own address for everything', () => {
+    const root = worktree('Fix_T-1.2');
+    const { webPort, apiPort, webUrl, apiUrl, project, env } = loadStack(root);
+    expect(webPort).toBeGreaterThanOrEqual(21_000);
+    expect(webPort).toBeLessThan(22_000);
+    expect(apiPort).toBe(webPort + 1_000);
+    expect(project).toMatch(/^loopsnap-e2e-fix-t-1-2-[0-9a-f]{8}$/);
+    expect(env).toEqual({
+      POSTGRES_USER: 'u',
+      POSTGRES_PASSWORD: 'p',
+      POSTGRES_DB: 'd',
+      POSTGRES_PORT: String(webPort + 2_000),
+      DATABASE_URL: `postgresql://u:p@localhost:${webPort + 2_000}/d`,
+      PORT: String(apiPort),
+      BETTER_AUTH_SECRET: 'dev-only-secret',
+      BETTER_AUTH_URL: apiUrl,
+      UI_URL: webUrl,
+      API_URL: apiUrl,
+      UPLOAD_DIR: join(root, 'uploads'),
+    });
+  });
+
+  it('gives the same values every time, and others to another worktree', () => {
+    const first = worktree('a');
+    expect(loadStack(first)).toEqual(loadStack(first));
+    expect(loadStack(worktree('b')).project).not.toBe(loadStack(first).project);
+  });
+});
+
+describe('assertPortsAreOurs', () => {
+  const NOBODY = 1;
+  /** @param {string} root @param {number} webPort @param {number} [apiPort] */
+  const check = (root, webPort, apiPort = NOBODY) =>
+    assertPortsAreOurs({ ...loadStack(root), webPort, apiPort });
+
+  it('accepts free ports', async () => {
+    await expect(check(mainCheckout('main'), NOBODY)).resolves.toBeUndefined();
+    await expect(check(worktree('a'), NOBODY)).resolves.toBeUndefined();
+  });
+
+  it('lets the main checkout reuse its own server', async () => {
+    const root = mainCheckout('main');
+    const port = await serverIn(join(root, 'apps/web'));
+    await expect(check(root, port)).resolves.toBeUndefined();
+  });
+
+  it('stops the main checkout at a server of another worktree, also of one inside it', async () => {
+    const root = mainCheckout('main');
+    for (const other of [worktree('a'), worktree('main/worktrees/b')]) {
+      const port = await serverIn(join(other, 'apps/web'));
+      await expect(check(root, port)).rejects.toThrow(`Port ${port} is taken by a process`);
+      await expect(check(root, port)).rejects.toThrow(join(other, 'apps/web'));
+    }
+  });
+
+  it('checks the port of the backend too', async () => {
+    const root = mainCheckout('main');
+    const port = await serverIn(join(worktree('a'), 'apps/backend'));
+    await expect(check(root, NOBODY, port)).rejects.toThrow(`Port ${port} is taken`);
+  });
+
+  it('stops an extra worktree at any server, even its own', async () => {
+    const root = worktree('a');
+    const port = await serverIn(join(root, 'apps/web'));
+    await expect(check(root, port)).rejects.toThrow(`Port ${port} is taken`);
+  });
+});

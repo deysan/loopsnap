@@ -205,6 +205,9 @@ The agent acts on GitHub as the App `loopsnap-agent`, never as the human ([ADR 0
 | Env | Web | API | DB | Media |
 |---|---|---|---|---|
 | local | localhost:3000 | localhost:4000 | Docker Postgres | `./uploads` |
+| end-to-end tests in an extra git worktree | own port, 21000–21999 | web port + 1000 | own Docker Postgres, web port + 2000 | `./uploads` of the worktree |
+
+`scripts/e2e-stack.mjs` computes the second row from the path of the worktree. Only `pnpm test:e2e` uses these values; `pnpm dev` and `docker compose` in an extra worktree still use the ports and the database of the main checkout.
 
 ## Decisions
 See `docs/adr/`.
