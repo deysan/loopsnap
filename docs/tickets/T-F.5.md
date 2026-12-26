@@ -1,12 +1,12 @@
 # T-F.5 — Gaps left by T-F.2
 
-Status: in-progress
+Status: shipped
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7), test/T-F.5-close-browser-contexts (part 7b), chore/T-F.5-acceptance-test-import (part 8, step 1)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7), [#120](https://github.com/deysan/loopsnap/pull/120) (part 7b), [#121](https://github.com/deysan/loopsnap/pull/121) (part 8, step 1)
-Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7), test/T-F.5-close-browser-contexts (part 7b), chore/T-F.5-acceptance-test-import (part 8, step 1), ci/T-F.5-workflow-pr-test (part 8, step 2, pushed by the human), chore/T-F.5-close (closing)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7), [#120](https://github.com/deysan/loopsnap/pull/120) (part 7b), [#121](https://github.com/deysan/loopsnap/pull/121) (part 8, step 1), [#122](https://github.com/deysan/loopsnap/pull/122) (part 8, step 2), [#123](https://github.com/deysan/loopsnap/pull/123) (closing)
+Learning note: docs/learning/T-F.5-factory-gaps.md (finished)
 
-The ticket stays open until every point of the roadmap entry has a recorded result.
+Every point of the roadmap entry has a recorded result: see "Roadmap entry, point by point".
 
 | Part | Content | State |
 |---|---|---|
@@ -17,7 +17,7 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
 | 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | [#119](https://github.com/deysan/loopsnap/pull/119), done |
 | 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | [#120](https://github.com/deysan/loopsnap/pull/120), done |
-| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | step 1: [#121](https://github.com/deysan/loopsnap/pull/121); step 2: todo |
+| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | step 1: [#121](https://github.com/deysan/loopsnap/pull/121); step 2: [#122](https://github.com/deysan/loopsnap/pull/122) and `setup.sh` in a brand-new sandbox; closing: [#123](https://github.com/deysan/loopsnap/pull/123) |
 
 ## Decisions of the human (2026-12-26)
 The split above is approved.
@@ -127,7 +127,7 @@ Verdict: **APPROVE**. Finding 1 can be fixed now or recorded as a follow-up.
 - 2: fixed.
 
 ## Metrics
-The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
+The totals of the whole ticket are in `docs/agent-metrics.md`; the other parts have their own line below. Part 1:
 - Model: claude-opus-5-6
 - Second review: not needed
 - Started: 2026-12-26
@@ -701,3 +701,87 @@ Verdict: **APPROVE**.
 All three are right and fixed.
 
 Metrics of part 8, step 1: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 1 / 2; rescue 0; learning 0.
+
+## Results (part 8, step 2, 2026-12-26)
+
+**1. The App opens a PR that changes a workflow: proven.** [#122](https://github.com/deysan/loopsnap/pull/122), one comment line in `pr-title.yml`. The human pushed the branch from the agent's patch.
+
+| Question | Result |
+|---|---|
+| Does GitHub let the App open it? | yes, at the first try |
+| PR author | the App |
+| Review requested from @deysan | yes, when the PR was opened (ready for review) |
+| With green CI, before the approval | `BLOCKED` |
+| After the human's one approval | merged by the human; `require_extra_approval_for_unattributed_changes` asked for nothing more. The commit had the bot as author and the human as committer |
+| CI on `main` for `950d9a8` | green ([run](https://github.com/deysan/loopsnap/actions/runs/52002147024)) |
+
+**2. `setup.sh` in a brand-new sandbox: proven without the App's key.** Run by the human's adviser, who reported these values; the agent did not see the run. `sbx` 0.57.0, created with the runbook's command under another name, fresh clone of `main` at `950d9a8`, script unchanged and without flags. One attempt. The sandbox is removed.
+
+| Check | Result |
+|---|---|
+| `setup.sh` | exit code 0 after 748 s |
+| Unit and integration tests | 1511 passed (trpc 143, scripts 378, web 496, backend 494) |
+| End-to-end tests | 188 of 188, 7.1 min |
+| `/bin/sh` finds Node | v26.15.1 |
+| Guard hook | blocks an edit of the acceptance scenarios |
+| `probe.mjs` | 11 ok, 2 FAIL: the App's permissions and its installation. Expected, because the key was deliberately not copied there |
+
+- **Not proven on a brand-new sandbox: the identity step of `setup.sh` with a key** (the bot's name for commits, `git push` and `gh` through the App). Without a key the step installs the credential helper and the `gh` wrapper, which cannot work yet, does not set the bot's name, prints a message and goes on. The next real rebuild of the sandbox can show the rest. `probe.mjs` does not check it, so runbook step 4 now names the checks.
+- Harmless: the FFmpeg download first got a 403 for `playwright.download.prss.microsoft.com`, then Playwright used `cdn.playwright.dev`. The runbook says so.
+
+## Roadmap entry, point by point
+
+| Point | Result | Where |
+|---|---|---|
+| CI race between `next typegen` and `next build` | done: the build waits | part 1, #112 |
+| `web#lint` reads `.next/types` | done: the prop is typed by hand | part 2, #113 |
+| Files that run code but have no owner | done: owners for files that rarely change, a `guards` warning for the others | parts 5 and 6, #117 |
+| Turbo passes only four variables to `dev` | done | part 2, #113 |
+| Stale build of `@repo/trpc` in `CLAUDE.md` | done | part 7, #119 |
+| Parallel worktrees share data and servers | done | part 4, #116 |
+| Several Playwright workers locally | done: one worker | part 4, #116 |
+| Extra browser contexts stay open | done; two whole runs at once pass (one attempt), three not tried | part 7b, #120 |
+| Lint rule for the acceptance helper | done; a dynamic `import()` passes | part 8, #121 |
+| Servers outlive the agent's session | done: instructions in the skills | part 7, #119 |
+| The hook lets a command run when it cannot start | done: `\|\| exit 2` | parts 5 and 6, #117 |
+| GitHub asks the owner for the new paths | proven for `eslint.config.*`; the other new patterns not one by one | part 8, #121 |
+| `setup.sh` on a brand-new sandbox | proven without a key; the identity step with a key is not | part 8, above |
+| The App opens a workflow PR | proven | part 8, #122 |
+| The ruleset's bypass list | empty | part 8, #121 |
+
+| Done when | Met |
+|---|---|
+| `checks` does not depend on which of the two tasks runs first | yes, part 1 |
+| A PR that changes one of those files is visible as such | yes, by an owner or a warning |
+| Two worktrees can run the e2e tests at the same time | yes, parts 4 and 7b |
+| A hook that cannot start blocks the command | yes, parts 5 and 6 |
+| Each unproven point has a recorded result | yes; one result is partial (`setup.sh` with a key) |
+
+## Verification (closing)
+Only text changes: documents, `CLAUDE.md` and one skill.
+
+| Check | Result |
+|---|---|
+| "not tried yet" about the workflow PR | gone from `CLAUDE.md`, `ship-ticket`, `docs/workflow.md`, ADR 0007 and the runbook; only the history in `T-F.2.md` still has it |
+| `pnpm format:check`, `node scripts/ci/guards.mjs` | pass, no violations, no warnings |
+| `pnpm lint`, `pnpm check-types`, `pnpm test`, `pnpm build`, `pnpm test:e2e` | not run locally: no code changes; CI runs them on the PR |
+
+Verdict: **PASS**
+
+## Review (closing, round 1)
+
+By the `code-reviewer` subagent, shortened: it also confirmed the point-by-point table, the metrics row and the data of #122 on GitHub.
+
+| # | Severity | File | Finding |
+|---|---|---|---|
+| 1 | minor | this ticket, "Not proven" | An all-`ok` `probe.mjs` would not prove the identity step: it never looks at the bot's name, the `gh` wrapper or a push. The runbook does not name the open point |
+| 2 | minor | this ticket, learning note | "Without a key the step only prints a message" is wrong: it also installs the credential helper and the `gh` wrapper |
+| 3 | nit | `docs/roadmap.md` | The point about the new code owners claims more than `eslint.config.*` |
+| 4 | nit | `docs/progress.md` | #115 is missing in the row |
+
+Verdict: **APPROVE**.
+
+### Answers to round 1
+All four are right and fixed. For finding 1, runbook step 4 now has the two checks.
+
+Metrics of the closing step: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 2 / 2; rescue 0; learning 0.

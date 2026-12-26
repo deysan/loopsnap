@@ -67,7 +67,7 @@ sequenceDiagram
 ## Де це в нашому коді
 - `.github/CODEOWNERS` — захищені шляхи.
 - `scripts/agent/github-app.mjs` — `createAppJwt`, `getToken` (кеш і поновлення), `answerCredential` (відповідь для git).
-- `scripts/agent/setup.sh` — від клону до зелених тестів однією командою (на зовсім новому sandbox ще не перевірено, це в T-F.5).
+- `scripts/agent/setup.sh` — від клону до зелених тестів однією командою (на зовсім новому sandbox перевірено в T-F.5, але без ключа App).
 - `scripts/agent/probe.mjs` — перевіряє зсередини, що агент не дістає зайвого: `hostMounts` (теки Mac), `loginAttempts` (чужий логін), `runEditHooks` (чи hook справді блокує), `permissionDifferences` (права App).
 - `scripts/ci/guards.mjs` — правило `path-case`.
 - `docs/adr/0007-agent-github-identity.md` і `docs/runbooks/agent-identity.md` — рішення і кроки.
