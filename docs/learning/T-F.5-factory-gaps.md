@@ -57,7 +57,7 @@ sequenceDiagram
 
 ### Ключові поняття
 
-**Лінт із типами.** `typescript-eslint` питає в TypeScript тип кожного виразу. `PageProps<'/users/[userId]'>` — глобальний тип, який Next.js пише в `.next/types`. Немає папки — тип невідомий, і правило `no-unsafe-assignment` скаржиться. Ми описали `params` вручну. Помилку в типі все одно ловить `check-types`.
+**Лінт із типами.** `typescript-eslint` питає в TypeScript тип кожного виразу. `PageProps<'/users/[userId]'>` — глобальний тип, який Next.js пише в `.next/types`. Немає папки — тип невідомий, і правило `no-unsafe-assignment` скаржиться. Ми описали `params` вручну. Ціна: `check-types` ловить неправильне використання значення, але вже не порівнює назву ключа з папкою `[userId]`. Якщо перейменувати папку, помилку покажуть лише сценарії в браузері.
 
 **Чому не залежність `lint → check-types`.** `check-types` не має `outputs`. Якщо результат узято з кешу, Turbo не запускає команду і папку не відновлює.
 
@@ -68,7 +68,7 @@ sequenceDiagram
 | `env` | так | так |
 | `passThroughEnv` | так | ні |
 
-`dev` не кешується, тому тут досить `passThroughEnv`.
+`dev` не кешується, тому тут досить `passThroughEnv`. `NODE_ENV` у списку немає: той самий список отримує `next dev`, а він очікує `development`.
 
 ### Де це в нашому коді
 - `apps/web/src/app/(app)/users/[userId]/page.tsx`: тип `UserPageProps`.

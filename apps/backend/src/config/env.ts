@@ -25,6 +25,7 @@ const HTTPS_IN_PRODUCTION = 'must use https:// in production';
 /** Prefixes of the secrets committed in the example env file and the test config. */
 const PUBLIC_SECRET_PREFIXES = ['dev-only', 'test-only'];
 
+// A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
 export const envSchema = z
   .object({
     DATABASE_URL: databaseUrlSchema,

@@ -146,7 +146,7 @@ The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
 
 **Acceptance criteria**
 1. Web lint passes on a clone without `.next` and `next-env.d.ts`.
-2. A wrong type of the route parameter still fails `check-types`.
+2. A wrong use of the route parameter's value still fails `check-types`. A key that differs from the folder name `[userId]` no longer does (review, finding 1).
 3. `pnpm dev` starts without a root env file when the example values are in the shell, and `/api/health` answers through the web app.
 
 **Deviations from course**: none.
@@ -162,3 +162,30 @@ The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
 `pnpm turbo run lint check-types build` and `pnpm turbo run test` pass; tests: trpc 143, backend 494, scripts 312, web 495. `pnpm test:e2e` was not run locally: the page behaves the same, and CI runs it on the PR. `e2e/acceptance/` is unchanged.
 
 Verdict: **PASS**
+
+## Review (part 2, round 1)
+
+Scope: `git diff main...fix/T-F.5-lint-and-dev-env`, part 2 only. Parts 3 to 8 and the empty PR link, metrics and close-out are not findings.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `apps/web/src/app/(app)/users/[userId]/page.tsx:12`, `docs/learning/T-F.5-factory-gaps.md:60`, `docs/tickets/T-F.5.md:151` (criterion 2) | **`check-types` no longer checks that the parameter name matches the route folder, but the docs say type errors are still caught.** I type-checked variants of the page in memory, with the generated `validator.ts` included. With `params: Promise<{ id: string }>` and `const { id: userId } = await params`, the new code gives **0 errors**. The same mistake with `PageProps` gave `TS2339`. Next's validator does not help, because it types the props as `{ params: … } & any`, which is `any`. The `TS2322` in the verification comes from passing a number to `<UserProfile userId>`, not from a check against the route. So if someone renames `[userId]` or mistypes the key, `userId` is `undefined` at runtime while lint and types stay green. The epic 11 and 12 acceptance scenarios open this page and should catch it, so this does not block. | Keep the hand-written type, since lint needs it. Correct the claim in the learning note and narrow criterion 2: `check-types` catches a wrong use of the value, not a name that differs from the folder. Add to the code comment that the key must match the folder name `[userId]`. |
+| 2 | minor | `turbo.json:28-39`, `apps/backend/src/config/env.ts:24` | **Nothing at the place of change reminds the next developer to update the list.** The new comment is in `turbo.json`, but a new variable is added in `env.ts`, which does not mention Turbo. That is how `BETTER_AUTH_SECRET` and `UI_URL` were missed. Anyone with a root env file will not notice, because the backend reads the file itself. The next required variable would break `pnpm dev` again only for shell-only setups, such as the agent sandbox. | Add one line above `envSchema`: a new variable also goes into `dev.passThroughEnv` in `turbo.json`. A test that compares the two lists is optional. |
+| 3 | nit | `docs/learning/T-F.5-factory-gaps.md:79` | Self-check question 2 asks why `NODE_ENV` is not in the list, but the note never explains it. The answer is only in `turbo.json` and the ticket. | Add one sentence after the table: `next dev` gets the same list and expects `development`. |
+
+**What I checked**
+- **Lint**: this page was the only user of a generated global type (`PageProps`, `LayoutProps`, `RouteContext`) in `apps/web`, and none is left. The unchanged branch version of the page has 0 type errors. I did not rerun lint on a fresh clone; that result is the author's.
+- **Edge `lint → check-types`**: the reason for rejecting it is right, because `check-types` declares no `outputs`.
+- **`passThroughEnv`**: the list has every key of `envSchema` except `NODE_ENV`, plus the web app's `API_URL`. The names match `.env.example`. The `POSTGRES_*` values are not in the backend schema. Leaving out `NODE_ENV` is sound.
+- **Security**: only variable names are committed. The web dev server now also receives `BETTER_AUTH_SECRET` in its process environment. This affects local development only, and Next.js does not put variables without the `NEXT_PUBLIC_` prefix into browser code. The web app reads the environment in `next.config.ts` and `session.ts`, both through `resolveApiUrl`.
+- **Cache**: `dev` has `cache: false`, so `passThroughEnv` is enough. The `build` task is unchanged.
+- **Runtime behaviour**: only the type annotation of the page changed.
+- **Tests**: no new permanent test is acceptable for a type annotation and a configuration list. I ran no builds, servers or test suites, as instructed, so the `pnpm dev` result is also the author's.
+- **Scope**: only part 2 and its documents. `e2e/acceptance/**` is unchanged, and there is no course material in the diff. Data, API contract and UI state items do not apply.
+
+Verdict: **APPROVE**. Findings 1 and 2 can be fixed now with small text changes or listed as follow-ups.
+
+### Answers to round 1
+All three are right and fixed: comments at both places of change, criterion 2 narrowed, the learning note corrected.
+
+Metrics of part 2: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 2 / 1; rescue 0; learning 0.
