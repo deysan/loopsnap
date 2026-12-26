@@ -61,6 +61,8 @@ function fakeWorld(changes = {}) {
       'docs/roadmap.md': ROADMAP,
       'docs/tickets/T-12.4.md': TICKET,
     },
+    /** What the PR itself changes in `files`. */
+    headFiles: {},
     onSleep: () => {},
     commentFails: false,
     mergeFails: false,
@@ -114,8 +116,16 @@ function fakeWorld(changes = {}) {
       expect(args.at(-1)).toBe(`${world.main}...${world.pr.headRefOid}`);
       return world.diff;
     }
-    if (args[0] === 'ls-tree') return args.at(-1) in world.files ? args.at(-1) : '';
-    if (args[0] === 'show') return world.files[args[1].slice(args[1].indexOf(':') + 1)];
+    /** The files of a commit: `main`, or the PR's head with its own changes. */
+    const filesAt = (commit) => {
+      expect([world.main, world.pr.headRefOid]).toContain(commit);
+      return commit === world.main ? world.files : { ...world.files, ...world.headFiles };
+    };
+    if (args[0] === 'ls-tree') return args.at(-1) in filesAt(args.at(-3)) ? args.at(-1) : '';
+    if (args[0] === 'show') {
+      const [commit, path] = args[1].split(':');
+      return filesAt(commit)[path];
+    }
     throw new Error(`unexpected: git ${args.join(' ')}`);
   };
   const tools = {
@@ -287,6 +297,14 @@ describe('the PR itself', () => {
 
   it('refuses a PR that waits for the human, also with a green main', async () => {
     await expectRefusal(fakeWorld({ diff: 'M\0CLAUDE.md\0' }), /waits for the human/);
+  });
+
+  it('judges a PR by the rules on main, and by its own ticket file', async () => {
+    const diff = 'M\0scripts/ci/guards.mjs\0M\0.github/CODEOWNERS\0';
+    const headFiles = { '.github/CODEOWNERS': 'nothing @deysan' };
+    await expectRefusal(fakeWorld({ diff, headFiles }), /an owner: scripts\/ci\/guards\.mjs/);
+    const blocked = { 'docs/tickets/T-12.4.md': TICKET.replace('shipped', 'BLOCKED: x') };
+    await expectRefusal(fakeWorld({ headFiles: blocked }), /BLOCKED: x/);
   });
 });
 

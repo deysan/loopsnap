@@ -1,6 +1,6 @@
 # T-F.6 — Merge gate on `main` and no hidden flaky tests
 
-Status: planned
+Status: in-review
 Lane: full
 Branch: chore/T-F.6-merge-gate
 PR: —
@@ -65,12 +65,12 @@ Text in quotes, commit messages, heredocs, `grep` and the edit tools are not com
 **Other limits**: another merge can land in the seconds between the last look at `main` and the merge. The script that runs is the one in the working copy.
 
 ### Tasks
-- [ ] `scripts/ci/owners.mjs`: which paths have an owner, shared with `owners.test.mjs`
-- [ ] `scripts/agent/merge-pr.mjs` with tests
-- [ ] Hook rule with tests on both sides; replay the real commands of past sessions for false alarms
-- [ ] `failOnFlakyTests` in CI; prove it with a temporary test, not committed
-- [ ] `ship-ticket`, `CLAUDE.md`, `docs/workflow.md`, `docs/templates/epic-report.md`, `docs/architecture.md`
-- [ ] Learning note
+- [x] `scripts/ci/owners.mjs`: which paths have an owner, shared with `owners.test.mjs`
+- [x] `scripts/agent/merge-pr.mjs` with tests
+- [x] Hook rule with tests on both sides; replay the real commands of past sessions for false alarms
+- [x] `failOnFlakyTests` in CI; prove it with a temporary test, not committed
+- [x] `ship-ticket`, `CLAUDE.md`, `docs/workflow.md`, `docs/templates/epic-report.md`, `docs/architecture.md`
+- [x] Learning note
 
 ### Test plan
 - **`main`**: green; red; running and then green, red, or over the time limit; missing; cancelled; a green run of an older commit with a red or missing one on the head; `main` moves during the wait.
@@ -95,3 +95,31 @@ Text in quotes, commit messages, heredocs, `grep` and the edit tools are not com
 
 ### Deviations from course
 None.
+
+## Verification (round 1)
+
+CI on `main` after #124: run [52022069157](https://github.com/deysan/loopsnap/actions/runs/52022069157) of `c7aa632`, the head of `main`, is green.
+
+| Command | Result |
+|---|---|
+| `pnpm format:check`, `pnpm lint`, `pnpm check-types` | pass |
+| `pnpm test` | pass: scripts 531, backend 494, web 496, trpc 143 |
+| `pnpm build` | pass (from the cache: no app code changed) |
+| `node scripts/ci/guards.mjs` | no violations, no warnings |
+| `pnpm test:e2e`, whole suite | not run locally: no app code changed. CI runs it with the new setting |
+
+| # | Evidence |
+|---|---|
+| 1 | ✅ `merge-pr.test.mjs → CI on main` (16 cases). On real data, read-only, 17 merged PRs judged as if they were open: `main` was "failed" before #101 and #102 and green before the other 15 |
+| 2 | ✅ `→ the PR itself`, `→ humanGates`. On the same 17 PRs: #117 stops at its owned paths, #69 and #45 as `· you build`, #86 (Dependabot) because it names no ticket; the others pass. Run for real on #124, #116 (merged) and #118 (closed draft): refused, exit 1 |
+| 3 | ✅ `→ --fixes-red-main` |
+| 4 | ✅ `guard.test.mjs → merging a PR`: 39 blocked, 26 allowed, 9 known ways around it. All 2350 different shell commands of past sessions replayed: 45 blocked, of them 44 real merges and one `gh pr merge --help`. That one stays blocked (`--help` can also be the value of `--body`); the message names `gh help pr merge`. 12 commands that only mention a merge pass |
+| 5 | ✅ A temporary test, `expect(test.info().retry).toBe(1)`, run as in the CI step (`CI=1 pnpm test:e2e`, built apps, real servers): "1 flaky" with **exit 0** without the setting and **exit 1** with it. With `CI` unset the config gives `retries: 0, failOnFlakyTests: false`. The test was deleted and never committed, so this was not shown on GitHub's own runner |
+| 6 | ✅ `docs/workflow.md → Hands-on check at the epic gate`, `docs/templates/epic-report.md → Try it yourself`, `CLAUDE.md → Epic gates` |
+| 7 | ✅ `ship-ticket`, step 7 |
+
+To see whether the tests notice a broken rule, 21 rules were broken one at a time in a copy. One went unnoticed at first: reading the rules from the PR instead of `main`. A test for it was added, and now all 21 are caught.
+
+Not tried for real: a merge by the script. This PR waits for the human, so the first real merge comes with a later ticket. `e2e/acceptance/` is unchanged.
+
+Verdict: **PASS**
