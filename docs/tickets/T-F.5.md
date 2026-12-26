@@ -2,8 +2,8 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4), fix/T-F.5-owners-and-hook (parts 5 and 6), docs/T-F.5-agent-instructions (part 7), test/T-F.5-close-browser-contexts (part 7b), chore/T-F.5-acceptance-test-import (part 8, step 1)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7), [#120](https://github.com/deysan/loopsnap/pull/120) (part 7b), [#121](https://github.com/deysan/loopsnap/pull/121) (part 8, step 1)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -15,9 +15,9 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 | 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
 | 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | [#116](https://github.com/deysan/loopsnap/pull/116), done |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | [#117](https://github.com/deysan/loopsnap/pull/117), done |
-| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | [#119](https://github.com/deysan/loopsnap/pull/119), waits for the human |
-| 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | todo |
-| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | todo |
+| 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | [#119](https://github.com/deysan/loopsnap/pull/119), done |
+| 7b | After part 7: the acceptance scenarios close their extra browser contexts (`test/*` PR, the human merges) | [#120](https://github.com/deysan/loopsnap/pull/120), done |
+| 8 | The points not proven in T-F.2, the new code owners with a PR that is not a draft, then close the ticket (needs the human) | step 1: [#121](https://github.com/deysan/loopsnap/pull/121); step 2: todo |
 
 ## Decisions of the human (2026-12-26)
 The split above is approved.
@@ -606,3 +606,98 @@ Verdict: **APPROVE**. Finding 5 is optional and needs no further review round.
 Right and fixed, with the oldest process in the list, because the first one may have ended when the run was killed.
 
 Metrics of part 7: model claude-opus-5-6; second review not needed; 2 review rounds; findings 0 / 1 / 2 / 2; rescue 0; learning 0.
+
+
+## Part 7b: the scenarios close their extra browser contexts
+[#120](https://github.com/deysan/loopsnap/pull/120), merged by the human on 2026-12-26. That PR could change nothing outside `e2e/acceptance/`, so its results are recorded here.
+
+One automatic fixture in `e2e/acceptance/helpers/test.ts` closes them after every test, also after a failed or timed-out one. The eight specs import `test` from there. No expected value, time limit or step of a scenario changed.
+
+Measured in the 6 GB sandbox: all 188 tests in one go, one worker. "Before" is the same code with the closing taken out.
+
+| | Before | After |
+|---|---|---|
+| Extra contexts open at the end of a run | 71 (38 from Epic 11, 33 from Epic 12) | 0 after every test |
+| Most page processes at once | 73 | 4 |
+| Peak memory in use, whole machine | 4.8 GB (0.5 GB before the start) | 2.7 GB (0.6 GB before the start) |
+| Result | 188 passed, 8.0 min | 188 passed, 7.3 min |
+
+- ✅ Two worktrees, the whole suite at the same time: 188 of 188 in both, 7.7 min each. Peak 4.3 GB in use, 1.7 GB still available. One attempt. This removes the memory limit of part 4. Three worktrees are not tried.
+- ✅ Temporary tests that pass, fail and time out: the extra context is closed each time, and the trace of the failed ones still shows the extra user's page.
+- Independent review: approved, findings 0 / 0 / 1 / 1. The minor one (a new spec could import Playwright's own `test` and leak again) is the lint rule of part 8; the nit is fixed.
+- CI on `main` for the merge commit `edfbd46`: green ([run](https://github.com/deysan/loopsnap/actions/runs/51976290696)).
+
+## Plan (part 8, step 1)
+
+**Goal**: a new acceptance spec does not leave contexts open again unnoticed, the advice that #120 made obsolete is gone, and every unproven point that needs no hands of the human has a result.
+
+**Design.** `no-restricted-imports` in `e2e/eslint.config.js`, for `acceptance/**` except `helpers/test.ts`. It bans `test` and the default export (the same function); `expect` and the types still come from `@playwright/test`. The own tests in `e2e/tests/` are not covered: the fixture lives with the scenarios.
+
+**Acceptance criteria**
+1. Lint fails when a file in `e2e/acceptance/` imports Playwright's `test`, and passes on the current files.
+2. No document advises groups for two worktrees; `verify-change` and the roadmap say that three are not tried.
+3. The result of the code owner test says what it proves and what not.
+
+**Step 2, with the human**: the App opens a PR that changes a workflow; `setup.sh` in a brand-new sandbox. Then close the ticket.
+
+**Deviations from course**: none.
+
+## Verification (part 8, step 1)
+
+**Lint rule.** Wrong content went through `eslint --stdin` under the name of a real file, so no scenario was changed.
+
+| Import in `epic-5.spec.ts` | Result |
+|---|---|
+| `import { test } from '@playwright/test'` | error |
+| `import { test as … }` | error |
+| `import test from` (default) | error |
+| `import * as pw from` | error |
+| `export { test } from`, in a helper; `export * from` | error |
+| `await import('@playwright/test')` | pass: a known limit, nobody writes that by accident |
+| The file as it is; `helpers/test.ts`; a test in `e2e/tests/` | pass |
+| `pnpm lint` and `pnpm check-types` in `e2e` | pass |
+
+**The new code owners on GitHub: proven for `e2e/eslint.config.js`.** #120 proved nothing about them, because `e2e/acceptance/` had an owner before #117. `.claude/` is an old path too, so a PR with both would not show which one caused the request. So the first push of #121 held only `e2e/eslint.config.js`:
+
+| State of #121 | Files | Review requested from |
+|---|---|---|
+| Draft | `e2e/eslint.config.js` | nobody |
+| Ready for review, 2026-12-26 16:37:44 UTC | `e2e/eslint.config.js` | @deysan, in the same second |
+
+- `eslint.config.* @deysan` on `main` is the only pattern that matches the file, and it came with #117. `.claude/` was pushed afterwards.
+- It proves that GitHub applies the new `eslint.config.*` pattern. The other patterns of #117 were not tried one by one; for them there is `owners.test.mjs` and the empty `codeowners/errors`.
+- A request alone does not prove that the merge is blocked. The ruleset values below say that it is.
+- It also confirms the result of #119: a draft gets no request.
+
+**Ruleset of `main`**, read by the human's adviser with the owner's login on 2026-12-26 (the App cannot see the bypass list):
+
+| Value | Result |
+|---|---|
+| `bypass_actors` | empty: nobody goes around the rules |
+| `require_code_owner_review` | `true` |
+| `required_approving_review_count` | 0, probably why `reviewDecision` is always empty here |
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types` | pass, 12 of 12 tasks |
+| `pnpm format:check`, `node scripts/ci/guards.mjs` | pass, no violations, no warnings |
+| `pnpm test`, `pnpm build`, `pnpm test:e2e` | not run locally: no application or test code changes; CI runs them on the PR |
+
+Verdict: **PASS**
+
+## Review (part 8, step 1, round 1)
+
+By the `code-reviewer` subagent, shortened: it also confirmed the numbers of part 7b against #120, the timeline of #121 and the lint results.
+
+| # | Severity | File | Finding |
+|---|---|---|---|
+| 1 | minor | `verify-change` | "Two worktrees can run the whole suite" does not say that it was one attempt, and gives no hint about memory if tests time out |
+| 2 | nit | `docs/roadmap.md`, this ticket | "cannot leave contexts open again" is too strong: a dynamic import passes lint |
+| 3 | nit | this ticket | "`.claude/` was pushed afterwards" is true only after the push; the PR body must be replaced |
+
+Verdict: **APPROVE**.
+
+### Answers to round 1
+All three are right and fixed.
+
+Metrics of part 8, step 1: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 1 / 2; rescue 0; learning 0.

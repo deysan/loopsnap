@@ -69,7 +69,8 @@ In a folder made by `git worktree add`:
 - `pnpm test:e2e` works as it is. It computes its own ports and compose project from the path (`scripts/e2e-stack.mjs`), and every run starts with an empty, migrated database. Do not start or migrate one yourself.
 - "Port … is taken" means that a server is left from an earlier run (see Servers), or, rarely, that another worktree got the same ports. The message names the port and the folder; use that port in Servers, step 4. A run that got as far as starting its servers proves that the ports were free before it. Never change the ports to get past the message.
 - Do not run `pnpm dev`, `db:migrate`, `db:seed` or plain `docker compose` there: they use the ports and the database of the main checkout. The migration check above (item 5) is fine, because it names its own database, but run it in one worktree at a time: its project name and port are fixed. For the UI smoke test, write a temporary test in `e2e/tests/` that takes the screenshots, run it, and delete it.
-- When two worktrees test at the same time, run the files in groups. Two whole runs use up the memory of the sandbox. File names go before `--project`, which takes everything after it as project names: `pnpm test:e2e epic-11 epic-12 --project acceptance`.
+- Two worktrees can run the whole suite at the same time (tried once: at most 4.3 of the sandbox's 6 GB in use). Three are not tried. If tests time out, check the memory first.
+- To run only some files, put their names before `--project`, which takes everything after it as project names: `pnpm test:e2e epic-11 epic-12 --project acceptance`.
 - Before you remove the worktree: stop its servers, then `pnpm test:e2e:clean`, then `git worktree remove`. The other way round, the container and its data stay behind.
 
 ## Output
