@@ -1,12 +1,18 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { assertPortsAreOurs, isExtraWorktree, loadStack } from './e2e-stack.mjs';
+import {
+  assertPortsAreFree,
+  assertServersAreOurs,
+  isExtraWorktree,
+  listenerFoldersLsof,
+  loadStack,
+} from './e2e-stack.mjs';
 
 const EXAMPLE = `POSTGRES_USER=u
 POSTGRES_PASSWORD=p
@@ -117,11 +123,11 @@ describe('loadStack', () => {
   });
 });
 
-describe('assertPortsAreOurs', () => {
+describe('assertPortsAreFree', () => {
   const NOBODY = 1;
   /** @param {string} root @param {number} webPort @param {number} [apiPort] */
   const check = (root, webPort, apiPort = NOBODY) =>
-    assertPortsAreOurs({ ...loadStack(root), webPort, apiPort });
+    assertPortsAreFree({ ...loadStack(root), webPort, apiPort });
 
   it('accepts free ports', async () => {
     await expect(check(mainCheckout('main'), NOBODY)).resolves.toBeUndefined();
@@ -143,6 +149,14 @@ describe('assertPortsAreOurs', () => {
     }
   });
 
+  it('stops the main checkout at a server whose worktree was deleted', async () => {
+    const root = mainCheckout('main');
+    const other = worktree('main/worktrees/b');
+    const port = await serverIn(join(other, 'apps/web'));
+    rmSync(other, { recursive: true });
+    await expect(check(root, port)).rejects.toThrow(`Port ${port} is taken`);
+  });
+
   it('checks the port of the backend too', async () => {
     const root = mainCheckout('main');
     const port = await serverIn(join(worktree('a'), 'apps/backend'));
@@ -154,4 +168,54 @@ describe('assertPortsAreOurs', () => {
     const port = await serverIn(join(root, 'apps/web'));
     await expect(check(root, port)).rejects.toThrow(`Port ${port} is taken`);
   });
+});
+
+describe('assertServersAreOurs', () => {
+  it.each([mainCheckout, worktree])('accepts only servers of the same checkout', async (create) => {
+    const root = create('main');
+    const webPort = await serverIn(join(root, 'apps/web'));
+    const own = await serverIn(join(root, 'apps/backend'));
+    const foreign = await serverIn(join(worktree('other'), 'apps/backend'));
+    const stack = { ...loadStack(root), webPort };
+    expect(() => assertServersAreOurs({ ...stack, apiPort: own })).not.toThrow();
+    expect(() => assertServersAreOurs({ ...stack, apiPort: foreign })).toThrow(
+      'other/apps/backend',
+    );
+  });
+});
+
+describe('listenerFoldersLsof', () => {
+  /** @param {Record<string, string>} folders */
+  const lsof = (folders) => (/** @type {string[]} */ args) => {
+    if (args.includes('-iTCP:3000')) return 'p10\nf22\np11\nf22\n';
+    return folders[args[args.indexOf('-p') + 1]] ?? '';
+  };
+
+  it('reads the folder of every process that listens', () => {
+    const run = lsof({ 10: 'p10\nfcwd\nn/repo/apps/web\n', 11: 'p11\nfcwd\nn/my repo/apps\n' });
+    expect(listenerFoldersLsof(3000, run)).toEqual(['/repo/apps/web', '/my repo/apps']);
+  });
+
+  it('knows nothing when one folder cannot be read', () => {
+    expect(listenerFoldersLsof(3000, lsof({ 10: 'p10\nfcwd\nn/repo\n' }))).toEqual([]);
+  });
+});
+
+describe('the command line', () => {
+  it.each(['up', 'down'])(
+    'refuses "%s" in the main checkout, before it calls Docker',
+    (command) => {
+      const root = mainCheckout('main');
+      mkdirSync(join(root, 'scripts'));
+      const script = join(root, 'scripts/e2e-stack.mjs');
+      copyFileSync(new URL('./e2e-stack.mjs', import.meta.url), script);
+      // Without a PATH there is no Docker to call.
+      const { status, stderr } = spawnSync(process.execPath, [script, command], {
+        env: { PATH: '' },
+        encoding: 'utf8',
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain('This is the main checkout');
+    },
+  );
 });

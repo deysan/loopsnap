@@ -137,6 +137,18 @@ function answers(port) {
 }
 
 /**
+ * @template T
+ * @param {() => T} read
+ */
+function attempt(read) {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The working folders of the processes that listen on a port, from /proc.
  * @param {number} port
  */
@@ -151,13 +163,11 @@ function listenerFoldersLinux(port) {
   /** @type {Map<string, string[]>} */
   const folders = new Map(inodes.map((inode) => [inode, []]));
   for (const pid of readdirSync('/proc').filter((entry) => /^\d+$/.test(entry))) {
-    try {
-      for (const fd of readdirSync(`/proc/${pid}/fd`)) {
-        const found = folders.get(readlinkSync(`/proc/${pid}/fd/${fd}`));
-        if (found) found.push(readlinkSync(`/proc/${pid}/cwd`));
-      }
-    } catch {
-      // The process has ended, or belongs to another user.
+    // Nothing to read: the process or the file is closed by now, or belongs to another user.
+    for (const fd of attempt(() => readdirSync(`/proc/${pid}/fd`)) ?? []) {
+      const found = folders.get(attempt(() => readlinkSync(`/proc/${pid}/fd/${fd}`)) ?? '');
+      const folder = found && attempt(() => readlinkSync(`/proc/${pid}/cwd`));
+      if (folder) found.push(folder);
     }
   }
   // A listener without a visible process makes the whole answer unknown.
@@ -168,11 +178,15 @@ function listenerFoldersLinux(port) {
 /**
  * The same with `lsof`, which macOS has. Windows has neither, so there the owner stays unknown.
  * @param {number} port
+ * @param {(args: string[]) => string} [run]
  */
-function listenerFoldersLsof(port) {
+export function listenerFoldersLsof(
+  port,
+  run = (args) => spawnSync('lsof', args, { encoding: 'utf8' }).stdout ?? '',
+) {
   /** @param {string[]} args @param {string} field */
   const lsof = (args, field) =>
-    (spawnSync('lsof', ['-nP', ...args], { encoding: 'utf8' }).stdout ?? '')
+    run(['-nP', ...args])
       .split('\n')
       .filter((line) => line.startsWith(field))
       .map((line) => line.slice(1));
@@ -183,37 +197,61 @@ function listenerFoldersLsof(port) {
 
 /**
  * The checkout a folder is in: the nearest folder upwards with a `.git`. A worktree can be inside
- * the main checkout, so "starts with the same path" is not enough.
+ * the main checkout, so "starts with the same path" is not enough. A folder that is gone belongs to
+ * nobody: a server can outlive its worktree, and the walk would then end at the main checkout.
  * @param {string} folder
  */
 function checkoutOf(folder) {
+  if (!existsSync(folder)) return null;
   for (let current = folder; ; current = dirname(current)) {
     if (existsSync(join(current, '.git'))) return realpathSync(current);
     if (dirname(current) === current) return null;
   }
 }
 
+/** @param {number} port */
+function listenerFolders(port) {
+  return process.platform === 'linux' ? listenerFoldersLinux(port) : listenerFoldersLsof(port);
+}
+
+/** @param {Stack} stack @param {number} port @param {string[]} folders */
+function taken(stack, port, folders) {
+  const foreign = folders.find((folder) => checkoutOf(folder) !== stack.root) ?? folders[0];
+  const owner = foreign
+    ? `a process that runs in ${foreign}`
+    : 'a process whose folder cannot be read';
+  return new Error(
+    `Port ${port} is taken by ${owner}. The end-to-end tests of ${stack.root} do not use it, ` +
+      'because it may run other code on another database. Stop that process, then run the tests again.',
+  );
+}
+
+/** @param {Stack} stack @param {string[]} folders */
+const allOurs = (stack, folders) =>
+  folders.length > 0 && folders.every((folder) => checkoutOf(folder) === stack.root);
+
 /**
- * Stops the run when a port holds something the tests must not use: in the main checkout a server
- * of another checkout, in an extra worktree anything at all.
+ * Before the servers start. Stops the run when a port holds something the tests must not use: in
+ * the main checkout a server of another checkout, in an extra worktree anything at all.
  * @param {Stack} stack
  */
-export async function assertPortsAreOurs(stack) {
+export async function assertPortsAreFree(stack) {
   for (const port of [stack.webPort, stack.apiPort]) {
     if (!(await answers(port))) continue;
-    const folders =
-      process.platform === 'linux' ? listenerFoldersLinux(port) : listenerFoldersLsof(port);
-    const others = folders.filter((folder) => checkoutOf(folder) !== stack.root);
-    if (!stack.isExtraWorktree && folders.length > 0 && others.length === 0) continue;
+    const folders = listenerFolders(port);
+    if (stack.isExtraWorktree || !allOurs(stack, folders)) throw taken(stack, port, folders);
+  }
+}
 
-    const owner =
-      folders.length === 0
-        ? 'a process whose folder cannot be read'
-        : `a process that runs in ${others[0] ?? folders[0]}`;
-    throw new Error(
-      `Port ${port} is taken by ${owner}. The end-to-end tests of ${stack.root} do not use it, ` +
-        'because it may run other code on another database. Stop that process, then run the tests again.',
-    );
+/**
+ * After the servers have answered. Another checkout can take a port between the first check and the
+ * start of our server; then its answer would look like ours.
+ * @param {Stack} stack
+ */
+export function assertServersAreOurs(stack) {
+  for (const port of [stack.webPort, stack.apiPort]) {
+    const folders = listenerFolders(port);
+    if (!allOurs(stack, folders)) throw taken(stack, port, folders);
   }
 }
 
@@ -231,8 +269,12 @@ function compose({ root, project, env }, args) {
   }).status;
 }
 
-/** @param {Stack} stack */
+/**
+ * Starts from an empty database: the data may be from another branch that had the same folder.
+ * @param {Stack} stack
+ */
 function up(stack) {
+  compose(stack, ['down', '-v']);
   if (compose(stack, ['up', '-d', '--wait', '--wait-timeout', '90']) !== 0) {
     throw new Error(
       `The database of this worktree did not start (project ${stack.project}, port ${stack.env.POSTGRES_PORT}).`,

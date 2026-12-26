@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { loadAcceptanceGrep } from '../scripts/acceptance-grep.mjs';
-import { assertPortsAreOurs, loadStack } from '../scripts/e2e-stack.mjs';
+import { assertPortsAreFree, loadStack } from '../scripts/e2e-stack.mjs';
 import { API_URL, WEB_URL } from './support/urls.ts';
 
 const inCI = Boolean(process.env.CI);
@@ -14,8 +14,11 @@ if (inCI && stack.isExtraWorktree) {
     'CI mode tests a production build and works only in the main checkout. Unset CI.',
   );
 }
-// Workers load this file again, while the servers of this run are up.
-if (!inCI && process.env.TEST_WORKER_INDEX === undefined) await assertPortsAreOurs(stack);
+// Other processes of the same run load this file again, while its servers are up.
+if (!inCI && !process.env.E2E_PORTS_CHECKED) {
+  await assertPortsAreFree(stack);
+  process.env.E2E_PORTS_CHECKED = '1';
+}
 
 // The main checkout has its database running already.
 const startDatabase = stack.isExtraWorktree ? 'node ../scripts/e2e-stack.mjs up && ' : '';
@@ -29,6 +32,7 @@ const startDatabase = stack.isExtraWorktree ? 'node ../scripts/e2e-stack.mjs up 
  * variables in CI. An extra git worktree has its own ports and database (scripts/e2e-stack.mjs).
  */
 export default defineConfig({
+  globalSetup: './support/global-setup.ts',
   forbidOnly: inCI,
   // One retry in CI, reported as "flaky" so it is visible, never silent.
   retries: inCI ? 1 : 0,
