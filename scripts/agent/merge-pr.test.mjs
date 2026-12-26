@@ -480,6 +480,7 @@ describe('humanGates', () => {
     'ALTER TABLE "post" ADD "a" text, -- note\nDROP COLUMN "b";',
     'ALTER TABLE "post" ADD "a" text, /* note */ DROP COLUMN "b";',
     `ALTER TABLE "post" ADD "a" text DEFAULT '\n-- '; DROP TABLE "post";`,
+    `ALTER TABLE "post" ADD "a" text DEFAULT ';\n-- ', DROP COLUMN "b";`,
     'DO $$ BEGIN DELETE FROM "post"; END $$;',
   ])('stops the destructive migration `%s`', (sql) => {
     const pr = { ...changed(migration, 'A'), onHead: { [migration]: sql } };

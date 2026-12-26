@@ -209,3 +209,37 @@ All four are right and fixed, with the reviewer's cases as tests.
 2. The options of `time` and `sudo` and the grouped field flag are read. `env -S` is in the lists of known ways around.
 3. A cut-off address is joined only with a tail before the next cut-off address.
 4. `flock` reads only the word after `-c`.
+
+## Review (round 3)
+
+I reviewed commit `cfff64b`. I ran `humanGates` on 14 SQL samples and about 30 commands through the hook parser. The merge-gate, hook and owners tests pass (373), and Prettier is clean on the hook and agent scripts, `docs/workflow.md` and the ticket file. I did not touch any PR or run `merge-pr.mjs`. `e2e/acceptance/**` is unchanged.
+
+**Round 2 findings**
+
+| # | State | Evidence |
+|---|---|---|
+| 1 | closed | Every case I named is refused now: a statement without `;` before Drizzle's marker, an action hidden behind `-- note` or `/* n */`, and a `--` line inside a string before `DROP TABLE`. A comment in front of `DROP TABLE` or `UPDATE` does not hide it either. All ten existing migrations still pass. |
+| 2 | closed | The options of `time` and `sudo` and the grouped field flag are read. `env -S` is listed as a known gap and tested. |
+| 3 | closed | Both of my commands now give the right answer. One rare nested form remains: finding 1 below. |
+| 4 | closed | `flock … git commit -m "gh pr merge 5"` passes. `flock … -c "gh pr merge 5"` and `flock … bash -c "…"` are blocked. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `scripts/hooks/shell.mjs`, `nextCut` in `mergesPullRequest` | A merge passes when the `$(…)` inside its address has a cut-off `…/pulls/` address of its own: `gh api -X PUT repos/o/r/pulls/$(gh api repos/o/r/pulls/$(cat n) --jq .number)/merge`. The search for `/merge` stops at the inner address. The form is unnatural, and the usual ones (`$(cat n)`, `$(gh pr list \| head -1)`, backticks) are blocked. | Add it to the lists of known gaps, or let `parseShell` keep an unquoted `$(…)` inside its word, as it does in double quotes. |
+| 2 | nit | `scripts/agent/merge-pr.mjs`, `unsafeStatement` | A string that contains `;`, a new line and `--` can still hide an action: `ALTER TABLE p ADD a text DEFAULT ';\n-- ', DROP COLUMN b;` passes. It has to be written on purpose, so it is not a realistic mistake. | Treat a piece with an odd number of `'` as unsafe. |
+
+Checked and found right:
+- **Migration rule, strict side**: a comment inside a statement, a `;` in a comment, and a comment with Windows line endings are refused, although they are harmless. Such a PR goes to the human, which is the safe direction. A 50,000-line input takes milliseconds.
+- **Write rules of the hook**: no regression in 12 `sudo`, `time` and `env` forms. `sudo -nu x rm`, which `main` misses, is now seen.
+- **Everyday commands**: reading `…/pulls/5/merge`, `gh api --paginate` and `time pnpm test` still pass.
+
+Still not proven, as the ticket says: a real merge by the script, and `failOnFlakyTests` on GitHub's own runner. Watch the first ordinary ticket that merges through the script.
+
+Verdict: **APPROVE**. No blocker or major findings are open. Both new findings can be follow-ups. The human still approves and merges this PR, because it changes owned paths.
+
+APPROVE: 0 blocker, 0 major, 1 minor, 1 nit
+
+### Answers to round 3
+Both are right. 1 is in the lists of known ways around, with a test. 2 is fixed as suggested, with a test. The reviewer has not seen these two small changes; the second one can only make the script refuse more.

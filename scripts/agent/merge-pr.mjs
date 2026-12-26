@@ -68,7 +68,10 @@ function unsafeStatement(sql) {
     .find(
       (statement) =>
         statement !== '' &&
-        (/--|\/\*/.test(statement) || !SAFE_SQL.some((rule) => rule.test(statement))),
+        (/--|\/\*/.test(statement) ||
+          // Cut inside a string: the rest of the statement is in another piece.
+          statement.split("'").length % 2 === 0 ||
+          !SAFE_SQL.some((rule) => rule.test(statement))),
     );
 }
 

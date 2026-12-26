@@ -474,8 +474,8 @@ function ghApiWrites(args) {
  * the pattern of `grep`), and reading a PR is no merge.
  *
  * Not seen: a merge inside a script file or `node -e`, `curl`, a `gh` alias, a command or address in a
- * variable, `env -S "…"`, text sent into a shell (`echo … | bash`, `bash <<EOF`), a GraphQL file from an earlier
- * command.
+ * variable, `env -S "…"`, text sent into a shell (`echo … | bash`, `bash <<EOF`), a GraphQL file from an
+ * earlier command, an address with an unquoted `$(gh api …/pulls/$(…))` inside.
  * @param {string} command
  * @returns {boolean}
  */

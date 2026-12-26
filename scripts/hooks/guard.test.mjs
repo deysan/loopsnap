@@ -405,6 +405,7 @@ describe('merging a PR', () => {
     'gh api -X PUT "$URL"',
     'echo "gh pr merge 5" | bash',
     'env -S "gh pr merge 5"',
+    'gh api -X PUT repos/o/r/pulls/$(gh api repos/o/r/pulls/$(cat n) --jq .number)/merge',
     'bash <<EOF\ngh pr merge 5\nEOF',
     'gh api graphql -F query=@/tmp/earlier.graphql',
   ])('does not see `%s`', (command) => {
