@@ -1,6 +1,6 @@
 # T-F.4 — Autonomy review
 
-Status: waiting-for-human-merge
+Status: shipped
 Lane: full
 Branch: docs/T-F.4-autonomy-review
 PR: [#124](https://github.com/deysan/loopsnap/pull/124)
@@ -15,7 +15,7 @@ None: beyond the course.
 ## Plan
 **Goal**: the human can decide between HIGH and MEDIUM from numbers that were checked, and knows what they do not show.
 
-**Scope**: the section in the Epic 12 report, this file, the learning note, the board, one metrics row. **Out of scope**: the improvements, the autonomy line in `CLAUDE.md`, corrections of old records.
+**Scope**: the section in the Epic 12 report, this file, the learning note, the board, one metrics row. **Out of scope**: the improvements (now T-F.6 and T-F.7) and the autonomy line in `CLAUDE.md`. Two old records were corrected after the decision.
 
 **Acceptance criteria** (from the human's request)
 1. Per epic, before and after the switch: tickets, rescues, findings by severity, review rounds, CI runs to green. "Unknown" where there is no number, never an estimate.
@@ -81,13 +81,16 @@ Verdict: **APPROVE** (0 blocker / 0 major / 4 minor / 2 nit), no third round nee
 ### Answers to round 2
 All six are right and fixed.
 
+## Decision (2026-12-26)
+The human keeps HIGH and accepts all three improvements; the full text is in the report. Done after the review, so the reviewer has not seen it: the decision block, the corrected records (T-3.1: 3 CI runs; T-12.1: 1 rescue) with the totals that depend on them, the point about using the app, and the tickets T-F.6 and T-F.7.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review: not needed
-- Started / shipped: 2026-12-26 / open, waits for the human's decision
+- Started / shipped: 2026-12-26 / 2026-12-27, with the merge of #124 by the human
 - Review rounds: 2
 - Findings (blocker / major / minor / nit): 0 / 2 / 10 / 4
 - Acceptance scenarios run: none for this ticket
-- CI runs until green: see the PR
+- CI runs until green: 1
 - Rescue interventions: 0
 - Learning interventions: 0

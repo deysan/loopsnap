@@ -602,6 +602,24 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
     - The ruleset's bypass list is empty, read with the human's login.
 - **Done when**: `checks` no longer depends on which of the two tasks runs first, a PR that changes one of those files is visible as such, two worktrees can run the e2e tests at the same time, a hook that cannot start blocks the command, and each unproven point has a recorded result.
 
+### T-F.6 Merge gate on `main` and no hidden flaky tests (follow-up of T-F.4)
+- **When**: next, before any other new work (the human's decision, 2026-12-26).
+- **Why**: #101 and #102 were merged on a red `main`, and on #112 a scenario failed in CI but the run was green, because the retry passed. See `docs/tickets/EPIC-12-report.md → Autonomy review`.
+- **Build**:
+  - A script merges a PR only when the last `CI` run on `main` has finished and is green. A PR that fixes a red `main` can still be merged, and the script says so. `ship-ticket` uses the script.
+  - The guard hook refuses a direct `gh pr merge` and a merge through `gh api`, so that the script cannot be forgotten.
+  - Playwright gets `failOnFlakyTests` in CI. The retry stays, because its trace helps to find the cause.
+- **Learn**: a rule in text vs a rule in code; why a retry hides a problem.
+- **Commercial bar**: unit tests for a green, a red, a running and a missing run on `main`, and for the hook rule.
+- **Done when**: the script refuses on a red and on a running `main`, the hook blocks the direct ways to merge, and a test that passes only on the retry makes the CI run red. The PR changes owned paths, so the human merges it.
+
+### T-F.7 Playwright specs for the scenarios of Epics 1–4 (follow-up of T-F.4)
+- **When**: right after T-F.6.
+- **Why**: the 59 approved scenarios of Epics 1–4 are only Markdown, so CI does not run them. This is the open half of "Done when" in T-4.3.
+- **Build**: through `write-acceptance`, on a `test/` branch, `epic-<n>.spec.ts` with a `@T-x.y` tag for each test. A scenario that no browser test can check gets a written reason and names what checks it instead. What the scenarios expect does not change; if the app now behaves differently on purpose, ask the human.
+- **Learn**: acceptance scenarios as a regression net for old features.
+- **Done when**: each of the 59 scenarios has a test that passes in CI or a written reason, and the human has merged the PR.
+
 ### T-F.1 Ticket driver script
 - **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
 - **Build**: `scripts/factory/run.mjs`: reads `Status:` from `docs/tickets/<id>.md`, runs each step as a separate headless process with a fresh context (`claude -p` or the Claude Agent SDK; the review step in its own process with a review-only prompt and read-only tools), checks that the step wrote its section and moved the status, retries a failed step at most twice, stops on `BLOCKED` and gated states, and writes tokens, cost and wall time per step to the ticket's Metrics.

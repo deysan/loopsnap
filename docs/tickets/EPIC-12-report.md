@@ -84,34 +84,34 @@ None for this epic. When Epic 13 starts: it is the first with cloud accounts and
 
 The roadmap puts this review at the Epic 9 gate. That gate has passed, so it is here and covers Epics 0–12 and the two factory tickets.
 
-**Proposal: keep HIGH**, with three improvements (below). The decision is the human's: see [Decision on autonomy](#decision-on-autonomy).
+**Proposal: keep HIGH**, with three improvements (below). **Decided by the human on 2026-12-26: HIGH stays**, see [Decision on autonomy](#decision-on-autonomy).
 
 ### Numbers per epic
 
 The switch was [#33](https://github.com/deysan/loopsnap/pull/33), merged on 2026-12-20 at 14:07 UTC, after Epic 4 and before Epic 5. T-7.2 counts for Epic 7, although it shipped before T-6.6.
 
-| Epic | Tickets | Rescues: in the metrics / checked | Findings: blocker / major / minor / nit | Review rounds | CI runs to green, per ticket |
+| Epic | Tickets | Rescues | Findings: blocker / major / minor / nit | Review rounds | CI runs to green, per ticket |
 |---|---|---|---|---|---|
-| 0 | 5 | 1 / 1 | 0 / 5 / 27 / 11 | 9 | T-0.1 to T-0.3: no CI yet; 1, 1 |
-| 1 | 3 | 0 / 0 | 0 / 0 / 3 / 8 | 3 | 1, 1, 1 |
-| 2 | 3 | 1 / 1 | 0 / 0 / 7 / 4 | 3 | 1, 1, 1 |
-| 3 | 2 | 1 / 1 | 0 / 0 / 5 / 5 | 2 | **3** (T-3.1, the metrics say 2), 1 |
-| 4 | 3 | 0 / 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
-| **Before HIGH** | **16** | **3 / 3** | **0 / 5 / 45 / 35** | **20** | **12 of 13 green on the first run** |
-| 5 | 3 | 0 / 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
-| 6 | 6 | 0 / 0 | 0 / 1 / 9 / 12 | 7 | 1 each |
-| 7 | 2 | 0 / 0 | 0 / 0 / 4 / 6 | 2 | 1, 1 |
-| 8 | 2 | 0 / 0 | 0 / 0 / 2 / 3 | 2 | 1, 1 |
-| 9 | 3 | 0 / 0 | 0 / 0 / 5 / 4 | 3 | 1, 1, 1 |
-| 10 | 4 | 1 / 1 | 0 / 1 / 8 / 3 | 5 | 1 each |
-| 11 | 7 | 1 / 1 | 1 / 1 / 20 / 14 | 9 | 2 (T-11.6), the others 1 |
-| 12 | 4 | **0 / 1** | 0 / 3 / 10 / 8 | 7 | 1 each |
-| **After HIGH, Epics 5–12** | **31** | **2 / 3** | **1 / 6 / 61 / 57** | **38** | **30 of 31 green on the first run** |
-| Factory (T-F.2, T-F.5) | 2 | 1 / 1 | 0 / 8 / 32 / 26 | 17 | 1 for each of 14 merged PRs |
+| 0 | 5 | 1 | 0 / 5 / 27 / 11 | 9 | T-0.1 to T-0.3: no CI yet; 1, 1 |
+| 1 | 3 | 0 | 0 / 0 / 3 / 8 | 3 | 1, 1, 1 |
+| 2 | 3 | 1 | 0 / 0 / 7 / 4 | 3 | 1, 1, 1 |
+| 3 | 2 | 1 | 0 / 0 / 5 / 5 | 2 | 3 (T-3.1), 1 |
+| 4 | 3 | 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
+| **Before HIGH** | **16** | **3** | **0 / 5 / 45 / 35** | **20** | **12 of 13 green on the first run** |
+| 5 | 3 | 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
+| 6 | 6 | 0 | 0 / 1 / 9 / 12 | 7 | 1 each |
+| 7 | 2 | 0 | 0 / 0 / 4 / 6 | 2 | 1, 1 |
+| 8 | 2 | 0 | 0 / 0 / 2 / 3 | 2 | 1, 1 |
+| 9 | 3 | 0 | 0 / 0 / 5 / 4 | 3 | 1, 1, 1 |
+| 10 | 4 | 1 | 0 / 1 / 8 / 3 | 5 | 1 each |
+| 11 | 7 | 1 | 1 / 1 / 20 / 14 | 9 | 2 (T-11.6), the others 1 |
+| 12 | 4 | 1 | 0 / 3 / 10 / 8 | 7 | 1 each |
+| **After HIGH, Epics 5–12** | **31** | **3** | **1 / 6 / 61 / 57** | **38** | **30 of 31 green on the first run** |
+| Factory (T-F.2, T-F.5) | 2 | 1 | 0 / 8 / 32 / 26 | 17 | 1 for each of 14 merged PRs |
 
 | Per ticket | Before | After, Epics 5–12 |
 |---|---|---|
-| Rescues (checked) | 0.19 (3 in 16) | 0.10 (3 in 31) |
+| Rescues | 0.19 (3 in 16) | 0.10 (3 in 31) |
 | Blocker and major findings | 0.31 (5 in 16; all in Epic 0, none in the 11 tickets of Epics 1–4) | 0.23 (7 in 31) |
 | Review rounds | 1.25 | 1.23 |
 | Red runs on `main` after a merge | 0 of 27 | 3 of 84, up to and including #123 |
@@ -123,9 +123,9 @@ How the numbers were made:
 - The last row of the second table counts all pushes to `main`, factory work included. The three red runs came after #77, #100 and #101, all merged by the agent.
 - No number had to be marked "unknown", apart from the three tickets without CI. What nobody recorded is in "What the numbers cannot show".
 
-**Mistakes in the record**, not corrected in this PR:
-- T-3.1 needed 3 runs, not 2: `guards` failed twice for the same reason (runs [1](https://github.com/deysan/loopsnap/actions/runs/50320786532) and [2](https://github.com/deysan/loopsnap/actions/runs/50321135626)). The metrics, the ticket and the Epic 3 report all say 2.
-- The rescue of Epic 12 (red `main`) is in this report, but the row of T-12.1 still says 0. A rescue found after the merge has no way into the table.
+**Mistakes in the record**, found by this review and corrected in the same PR after the decision. The tables above have the corrected numbers:
+- T-3.1 needed 3 runs, not 2: `guards` failed twice for the same reason (runs [1](https://github.com/deysan/loopsnap/actions/runs/50320786532) and [2](https://github.com/deysan/loopsnap/actions/runs/50321135626)). The metrics, the ticket and the Epic 3 report all said 2.
+- The rescue of Epic 12 (red `main`) is in this report, but the row of T-12.1 said 0, so the sum for Epics 5–12 was 2 instead of 3. No step puts a rescue that is found after the merge into the table.
 
 ### Problems the ticket's own checks missed
 
@@ -135,7 +135,7 @@ Found after the merge, or by the human or their adviser. "Counted" means counted
 
 | Problem | Came with | Counted | Which check could have caught it |
 |---|---|---|---|
-| `main` was red after #100 and #101, and the agent went on: it merged #101 and #102 on top of it. The cause was a test close to its 5 s limit | T-12.1 | In this report, not in the metrics | A merge gate that reads the last run on `main` |
+| `main` was red after #100 and #101, and the agent went on: it merged #101 and #102 on top of it. The cause was a test close to its 5 s limit | T-12.1 | Yes. In the metrics only since this review | A merge gate that reads the last run on `main` |
 | Wrong claim: the first version of this report said that CI was green | Epic 12 report | Same rescue | The same gate; or a report that must link the run on `main` |
 | In a new sandbox the guard hook could not start `node`, and commands would have run unguarded. The independent review and `/security-review` both missed it | T-F.2, before the merge of #64 | Yes | `probe.mjs` in a new sandbox, through `/bin/sh`. It does this now |
 | Two findings in the guard change of #71, which was closed without a merge. The independent review found 1 blocker, 5 major and 5 minor problems in three rounds, and the last fix was not reviewed again | #71 | No: not a ticket, so none of this is in the metrics | What the human's two findings were is not recorded. The PR replayed real commands from past sessions |
@@ -174,10 +174,12 @@ Found after the merge, or by the human or their adviser. "Counted" means counted
 **Never done, found in this review**: the 59 scenarios of Epics 1–4 are still only Markdown. Playwright specs for them were part of the "Done when" of T-4.3, which is marked shipped, in a separate session started by the human. `docs/workflow.md` says that CI runs the scenarios of all shipped tickets. Our own end-to-end tests cover A4.10–A4.18; the others were walked by hand or are covered by other tests. T-15.1 asks for Playwright tests of the main flows, auth included, but does not name these scenarios. A check that each shipped ticket has a tagged spec, or a written reason, would have caught it.
 
 What this says about "rescue 0":
-- One rescue was missing from the metrics. It changes 2 to 3 for Epics 5–12.
+- One rescue was missing from the metrics. It changed 2 to 3 for Epics 5–12.
 - "Rescue 0" means that nobody had to help. It does not mean that nothing was wrong: Epics 5, 6, 7 and 9 have 0, and each left something in the tables above.
 - Most of these problems are in tests, scenarios and tools. Two reached the product; no user was affected, because nothing is deployed.
 - Most of them were found by later work, not by a check meant to find them.
+
+**What only using the app shows.** The human found two gaps in the story viewer by using it: it did not pause while the photo is held and did not close after the last photo (T-10.4), and it did not go on to the next user (T-12.4). They are recorded as product decisions, not defects, so no count above has them. The viewer did what its scenarios asked, so neither CI nor reading a diff would show such a gap. **The epic gate therefore needs a short hands-on check by the human, under both levels.**
 
 ### What the numbers cannot show
 - **How much the agent really merged alone.** "After HIGH" is a period, not a count of the agent's merges. Of the 31 tickets, 17 were certainly merged by the agent. Five were merged by the human or had to wait for them (T-6.3, T-7.2, T-8.2, T-10.1, T-11.6). For the other 9, all in Epics 5–7, it is unknown: until T-F.2 the agent used the human's GitHub login.
@@ -215,7 +217,9 @@ Epic 13 does not change under either level: infrastructure, money and production
 
 Whoever finds these cases too serious for a new start should choose MEDIUM until improvement 1 is done.
 
-### Three improvements (proposed, not started)
+### Three improvements (accepted, not started)
+
+1 and 2 are T-F.6, 3 is T-F.7 in `docs/roadmap.md`.
 
 | # | Change | Why | Cost |
 |---|---|---|---|
@@ -225,11 +229,9 @@ Whoever finds these cases too serious for a new start should choose MEDIUM until
 
 ### Decision on autonomy
 
-> **DECISION OF THE HUMAN: not made yet**
+> **DECISION OF THE HUMAN, 2026-12-26: keep HIGH**
 >
-> - Level: `keep HIGH` / `back to MEDIUM`
-> - Improvements to do: `1` / `2` / `3` / none
-> - Correct the two mistakes in the record (T-3.1, T-12.1): yes / no
-> - Date and reason:
-
-T-F.4 is done when this block is filled in. Until then the PR stays open and the autonomy line in `CLAUDE.md` stays as it is.
+> - **Level**: HIGH stays. The count for going back to MEDIUM starts on 2026-12-26, with the rule above.
+> - **Improvements**: 1, 2 and 3. First 1 and 2 (T-F.6), before any other new work; then 3 (T-F.7).
+> - **Records**: T-3.1 and T-12.1 are corrected, also where the T-3.1 ticket and the Epic 3 report repeated the number.
+> - **Reason**: the independent review found the serious problems before the merge and is the same under both levels. The strongest case against HIGH, a merge on a red `main`, can be stopped by a machine.
