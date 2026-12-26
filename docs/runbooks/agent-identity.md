@@ -66,7 +66,7 @@ The connectors of your claude.ai account (Slack, mail, documents) work in the sa
 node ~/workspace/loopsnap/scripts/agent/probe.mjs
 ```
 
-Every line must say `ok`. If the line about the guard hook fails, stop the agent: Claude Code treats a hook that cannot start as "allowed". Run `setup.sh --skip-tests` again.
+Every line must say `ok`. If the line about the guard hook fails, stop the agent: the rules may not be enforced. See [Repair the guard hook](#repair-the-guard-hook).
 
 Run it while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
 
@@ -113,6 +113,29 @@ To revoke it, for example after a leak: <https://api.slack.com/apps> → the app
 - To push a workflow change that the agent prepared: it cannot push the branch itself, so ask it for a patch, apply it on a branch on the Mac, push, and let the agent open the PR. This is not tried yet. If GitHub refuses to let the App open it (HTTP 500 or 403), open the PR yourself and untick the rule from step 5 for the merge, because you cannot approve your own PR. Then write the result here.
 - After a change of `scripts/agent/github-app.mjs`, run `setup.sh --skip-tests` again: `git` and `gh` use a copy in `~/.local/share/loopsnap-agent`.
 - Commits that were not pushed are lost when the sandbox is removed.
+
+## Repair the guard hook
+**What you see**: every Read, Edit, Write, Grep and Bash of Claude Code is blocked, on the Mac or in the sandbox, with a text such as `node: not found` instead of `Blocked by scripts/hooks/guard.mjs: …`. The hook itself cannot run, and then it blocks everything on purpose. The agent cannot repair this, because its own tools are blocked too.
+
+In your own terminal (**Mac**, or **sandbox** through `sbx exec -it loopsnap bash`), in the repo:
+
+1. Look for the cause. Claude Code runs the hook through `/bin/sh`, which does not read your shell's settings (nvm):
+   ```bash
+   /bin/sh -c 'command -v node && node --version'
+   echo '{}' | node scripts/hooks/guard.mjs; echo "exit $?"
+   ```
+2. Fix it:
+
+   | Result | Repair |
+   |---|---|
+   | Both work here, but not in Claude Code (**Mac**) | Claude Code was started without your shell's PATH, for example from the Dock. Quit it, then run `nvm use` and `claude` in this terminal |
+   | No `node` (**Mac**) | `nvm install`, `nvm use`, then start `claude` from the same terminal |
+   | No `node`, or it works here but not in Claude Code (**sandbox**) | `scripts/agent/setup.sh --skip-tests` makes the link `/usr/local/bin/node` again |
+   | The second command shows an error or an exit code other than 0 | The guard is broken. `git log -3 -- scripts/hooks` shows the last changes; go back to a commit where it works, or fix the file by hand |
+
+3. Start Claude Code again and ask for something harmless, such as `git status`. In the sandbox, run `probe.mjs` too.
+
+Do not remove `|| exit 2` from `.claude/settings.json` to get going: without it, a broken hook lets everything through and nobody notices.
 
 ## Undo
 Untick the rule from step 5, uninstall the App (GitHub → Settings → Applications), delete the Slack app (step 6), remove the sandbox with `sbx rm loopsnap`.

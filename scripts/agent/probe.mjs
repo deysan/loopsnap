@@ -112,6 +112,9 @@ function ensure(condition, message) {
 /** @param {string} url @param {RequestInit} [init] */
 const request = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
 
+/** The guard's reason for blocking this edit; a hook that failed does not say it. */
+export const GUARD_REASON = 'acceptance scenarios';
+
 /**
  * Runs the project's PreToolUse hooks for an edit of an acceptance scenario, the way Claude Code
  * does: each command through /bin/sh, without the bash environment.
@@ -229,7 +232,8 @@ const createChecks = (env) => [
       ensure(path, 'process 1 has no PATH');
       const results = runEditHooks({ root, path, home: homedir() });
       ensure(
-        results.some(({ status }) => status === 2),
+        // A hook that cannot start and a guard that crashes also end with 2, so ask for the reason.
+        results.some(({ status, stderr }) => status === 2 && stderr.includes(GUARD_REASON)),
         `not blocked (on a test/* branch that is right, use another one): ${JSON.stringify(results)}`,
       );
     },

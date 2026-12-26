@@ -12,6 +12,7 @@ import {
   isBlockedByPolicy,
   loginAttempts,
   permissionDifferences,
+  GUARD_REASON,
   postgresAnswers,
   runChecks,
   runEditHooks,
@@ -59,12 +60,13 @@ describe.skipIf(process.platform === 'win32')('runEditHooks', () => {
     const results = runEditHooks({ root, path: bin, home: root });
     expect(results).toHaveLength(1);
     expect(results[0].status).toBe(2);
-    expect(results[0].stderr).toContain('acceptance scenarios');
+    expect(results[0].stderr).toContain(GUARD_REASON);
   });
 
-  it('shows 127, which does not block, when node is missing', () => {
+  it('blocks without the reason of the guard when node is missing', () => {
     const results = runEditHooks({ root, path: bin, home: root });
-    expect(results.map(({ status }) => status)).toEqual([127]);
+    expect(results.map(({ status }) => status)).toEqual([2]);
+    expect(results[0].stderr).not.toContain(GUARD_REASON);
   });
 });
 

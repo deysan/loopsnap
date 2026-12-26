@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -340,6 +340,43 @@ describe('the hook process', () => {
     const link = join(repo, 'guard-link.mjs');
     symlinkSync(script, link);
     expect(runHook(json('Read', { file_path: '.env' }), link).status).toBe(2);
+  });
+
+  // Windows has no /bin/sh.
+  describe.skipIf(process.platform === 'win32')('the command in .claude/settings.json', () => {
+    const project = join(dirname(script), '../..');
+    const settings = JSON.parse(readFileSync(join(project, '.claude/settings.json'), 'utf8'));
+    const { command } = settings.hooks.PreToolUse[0].hooks[0];
+    const normal = () => json('Bash', { command: 'git status' });
+
+    /** Runs the command through /bin/sh, with only `nodeTarget` (if any) on the PATH. */
+    function runCommand(input, nodeTarget) {
+      const bin = mkdtempSync(join(tmpdir(), 'guard-path-'));
+      if (nodeTarget) symlinkSync(nodeTarget, join(bin, 'node'));
+      const env = { PATH: bin, CLAUDE_PROJECT_DIR: project };
+      const result = spawnSync('/bin/sh', ['-c', command], { input, env, encoding: 'utf8' });
+      rmSync(bin, { recursive: true, force: true });
+      return result;
+    }
+
+    it('lets a normal call through and blocks a forbidden one when node works', () => {
+      expect(runCommand(normal(), process.execPath).status).toBe(0);
+      const blocked = runCommand(json('Read', { file_path: '.env' }), process.execPath);
+      expect(blocked.status).toBe(2);
+      expect(blocked.stderr).toMatch(/^Blocked by/);
+    });
+
+    it('blocks every call when node is missing', () => {
+      const result = runCommand(normal());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(/node.*not found/);
+    });
+
+    it('blocks every call when the guard ends with another error', () => {
+      const broken = join(repo, 'broken-node');
+      writeFileSync(broken, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      expect(runCommand(normal(), broken).status).toBe(2);
+    });
   });
 
   // Last: it removes the local main branch.

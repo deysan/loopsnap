@@ -1,5 +1,7 @@
 // Claude Code PreToolUse hook: turns the most important workflow rules into code.
 // Wired in .claude/settings.json (matcher: Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Bash).
+// The command there ends with `|| exit 2`: only 2 blocks, so without it a hook that cannot start (no
+// `node` on the PATH) would let everything through.
 // CI enforces the same rules on every PR, including commits made outside Claude Code: scripts/ci/guards.mjs.
 //
 // Blocks (exit code 2, the message goes back to the agent):

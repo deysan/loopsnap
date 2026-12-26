@@ -6,14 +6,17 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  changedCommands,
   diffChanges,
   findCaseClashes,
   findViolations,
+  findWarnings,
   formatAnnotation,
   listTracked,
   MIGRATION_JOURNAL,
   parseNameStatus,
   readJournalVersions,
+  readManifests,
 } from './guards.mjs';
 
 /** @param {Partial<Parameters<typeof findViolations>[0]>} input */
@@ -219,6 +222,50 @@ describe('findViolations', () => {
   });
 });
 
+describe('changedCommands', () => {
+  const manifest = (scripts, rest = {}) => JSON.stringify({ name: 'x', scripts, ...rest });
+
+  it('names added, changed and removed scripts', () => {
+    const base = manifest({ a: '1', b: '2', c: '3' });
+    const head = manifest({ a: '1', b: 'other', d: '4' });
+    expect(changedCommands({ base, head })).toEqual(['scripts.b', 'scripts.c', 'scripts.d']);
+  });
+
+  it('ignores a dependency update and the order of the scripts', () => {
+    const base = manifest({ a: '1', b: '2' }, { dependencies: { next: '1.0.0' } });
+    const head = manifest({ b: '2', a: '1' }, { dependencies: { next: '1.0.1' } });
+    expect(changedCommands({ base, head })).toEqual([]);
+  });
+
+  it('names another package manager', () => {
+    const base = manifest({ a: '1' }, { packageManager: 'pnpm@1.0.0' });
+    const head = manifest({ a: '1' }, { packageManager: 'pnpm@1.0.1' });
+    expect(changedCommands({ base, head })).toEqual(['packageManager']);
+  });
+
+  it('names every script of a new or deleted file', () => {
+    expect(changedCommands({ base: null, head: manifest({ a: '1' }) })).toEqual(['scripts.a']);
+    expect(changedCommands({ base: manifest({ a: '1' }), head: null })).toEqual(['scripts.a']);
+  });
+
+  it('gives null when a version is not valid JSON', () => {
+    expect(changedCommands({ base: '{', head: '{}' })).toBeNull();
+  });
+});
+
+describe('findWarnings', () => {
+  it('warns when a config is renamed away', () => {
+    const changes = [{ status: 'R', path: 'old.json', oldPath: 'turbo.json' }];
+    expect(findWarnings({ changes, manifests: new Map() })).toHaveLength(1);
+  });
+
+  it('warns about a package.json that cannot be read', () => {
+    const manifests = new Map([['package.json', { base: '{}', head: '{' }]]);
+    const [warning] = findWarnings({ changes: [modify('package.json')], manifests });
+    expect(warning.message).toContain('cannot be read');
+  });
+});
+
 describe('findCaseClashes', () => {
   const base = ['CLAUDE.md', '.claude/settings.json', 'scripts/ci/guards.mjs', 'apps/web/a.ts'];
 
@@ -306,6 +353,41 @@ describe('diffChanges (real git)', () => {
     ]);
   });
 
+  it('reads both versions of every changed package.json', () => {
+    root = mkdtempSync(join(tmpdir(), 'guards-'));
+    writeFileSync(join(root, 'gitconfig'), '');
+    repo = join(root, 'repo');
+    mkdirSync(repo);
+    const manifest = (script) =>
+      `${JSON.stringify({ name: 'some-package', private: true, scripts: { test: script } }, null, 2)}\n`;
+    git('init', '-q', '-b', 'main');
+    write('package.json', manifest('root'));
+    write('old/package.json', manifest('moved'));
+    write('gone/package.json', manifest('a script that no other file has'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('switch', '-q', '-c', 'feat/x');
+    write('package.json', manifest('changed'));
+    write('new/package.json', '{"scripts":{"postinstall":"node setup.mjs"}}\n');
+    git('mv', 'old', 'moved');
+    git('rm', '-q', 'gone/package.json');
+    write('README.md');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+
+    const changes = diffChanges('main', repo);
+    const manifests = readManifests('main', changes, repo);
+    expect(manifests.get('moved/package.json')).toEqual({
+      base: manifest('moved'),
+      head: manifest('moved'),
+    });
+    expect(findWarnings({ changes, manifests }).map((w) => w.path)).toEqual([
+      'gone/package.json',
+      'new/package.json',
+      'package.json',
+    ]);
+  });
+
   it('reads the journal at the merge base and at HEAD, so an append passes', () => {
     root = mkdtempSync(join(tmpdir(), 'guards-'));
     writeFileSync(join(root, 'gitconfig'), '');
@@ -349,6 +431,12 @@ describe('formatAnnotation', () => {
     expect(
       formatAnnotation({ rule: 'env-file', path: 'a,b:c%.env', message: '100% bad\nnext' }),
     ).toBe('::error file=a%2Cb%3Ac%25.env,title=guards/env-file::100%25 bad%0Anext');
+  });
+
+  it('writes a warning when asked to', () => {
+    expect(formatAnnotation({ rule: 'x', message: 'm' }, 'warning')).toBe(
+      '::warning title=guards/x::m',
+    );
   });
 
   it('omits file= when the violation has no path', () => {

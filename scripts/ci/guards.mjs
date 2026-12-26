@@ -5,6 +5,9 @@
 // Usage (CI, `guards` job): GUARDS_BASE_REF=main GUARDS_HEAD_REF=<branch> node scripts/ci/guards.mjs
 // Only Node built-ins: the job runs it without `pnpm install`.
 //
+// Some changes only give a warning, which does not fail the job: files that run code or decide what
+// the checks check, and that change too often for a code owner (`runs-code`).
+//
 // "Already merged" means "exists on the PR's base branch". For a stacked PR (base is not main)
 // that is stricter than main, which is safe: the final PR into main is checked against main.
 import { execFileSync } from 'node:child_process';
@@ -19,6 +22,8 @@ export const MIGRATION_JOURNAL = `${MIGRATIONS_DIR}meta/_journal.json`;
 const TEST_BRANCH_PREFIX = 'test/';
 /** Names that steer Claude Code in any folder; CODEOWNERS protects exactly these spellings. */
 const AGENT_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'];
+/** Configs that change often. The rarely changed ones have a code owner (.github/CODEOWNERS). */
+const RUNS_CODE = /^(turbo\.jsonc?|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[cm]?js)$/;
 const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
 
 /**
@@ -26,6 +31,8 @@ const RELEASE_AGE_EXCLUDE = /^\s*minimumReleaseAgeExclude\s*:/m;
  *   `status` is the first letter of git's status (A, M, D, R, C, T); for R and C,
  *   `oldPath` is the source and `path` the destination.
  * @typedef {{ rule: string, path?: string, message: string }} Violation
+ * @typedef {{ base: string | null, head: string | null }} ManifestVersions
+ *   A package.json at the merge base and at HEAD; null where it does not exist.
  * @typedef {{ base: string, head: string }} JournalVersions
  *   The migration journal's text at the merge base and at HEAD.
  */
@@ -81,8 +88,9 @@ export function parseNameStatus(output) {
  * Formats a violation as a GitHub workflow command, escaped as GitHub requires
  * (`%`, CR, LF everywhere; also `:` and `,` in properties).
  * @param {Violation} violation
+ * @param {'error' | 'warning'} [level]
  */
-export function formatAnnotation({ rule, path, message }) {
+export function formatAnnotation({ rule, path, message }, level = 'error') {
   /** @param {string} value */
   const escapeData = (value) =>
     value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
@@ -94,7 +102,7 @@ export function formatAnnotation({ rule, path, message }) {
   ]
     .filter(Boolean)
     .join(',');
-  return `::error ${params}::${escapeData(message)}`;
+  return `::${level} ${params}::${escapeData(message)}`;
 }
 
 /**
@@ -214,6 +222,56 @@ export function findViolations({ changes, headRef, workspaceYaml, journal, track
 }
 
 /**
+ * The fields of a package.json that decide which code runs (each script, and `packageManager`: the
+ * pnpm that CI and setup.sh install) and differ between two versions, or null when a version cannot
+ * be read as one.
+ * @param {ManifestVersions} manifest
+ * @returns {string[] | null}
+ */
+export function changedCommands({ base, head }) {
+  try {
+    const [before, after] = [base, head].map((text) => {
+      const { scripts = {}, packageManager } = text === null ? {} : JSON.parse(text);
+      const fields = Object.entries(scripts).map(([name, script]) => [`scripts.${name}`, script]);
+      return new Map([...fields, ['packageManager', packageManager]]);
+    });
+    const names = new Set([...before.keys(), ...after.keys()]);
+    return [...names].filter((name) => before.get(name) !== after.get(name));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Changes that a reader of the PR should notice, but that block nothing.
+ * @param {{ changes: Change[], manifests: Map<string, ManifestVersions> }} input
+ *   `manifests` has every changed package.json by its path in `changes`.
+ * @returns {Violation[]}
+ */
+export function findWarnings({ changes, manifests }) {
+  const reason =
+    'It runs code or decides what the checks check, and it has no code owner. Say in the PR body what changed here and why.';
+  /** @type {Violation[]} */
+  const warnings = [];
+  for (const { path, oldPath } of changes) {
+    if ([path, oldPath].some((p) => p !== undefined && RUNS_CODE.test(posix.basename(p)))) {
+      warnings.push({ rule: 'runs-code', path, message: `${path} changed. ${reason}` });
+    }
+    const manifest = manifests.get(path);
+    const fields = manifest ? changedCommands(manifest) : [];
+    if (fields === null || fields.length > 0) {
+      const names = fields ? `: ${fields.join(', ')}` : ' (the file cannot be read)';
+      warnings.push({
+        rule: 'runs-code',
+        path,
+        message: `${path} changed${names}. ${reason}`,
+      });
+    }
+  }
+  return warnings;
+}
+
+/**
  * @param {string[]} args
  * @param {string} [cwd]
  */
@@ -254,6 +312,34 @@ export function readJournalVersions(baseRef, cwd) {
   };
 }
 
+/**
+ * Both versions of every changed package.json, by its path in `changes`.
+ * @param {string} baseRef
+ * @param {Change[]} changes
+ * @param {string} [cwd]
+ * @returns {Map<string, ManifestVersions>}
+ */
+export function readManifests(baseRef, changes, cwd) {
+  /** @param {string | undefined} path */
+  const isManifest = (path) => path !== undefined && posix.basename(path) === 'package.json';
+  const changed = changes.filter(({ path, oldPath }) => isManifest(path) || isManifest(oldPath));
+  if (changed.length === 0) return new Map();
+  const mergeBase = git(['merge-base', baseRef, 'HEAD'], cwd).trim();
+  return new Map(
+    changed.map(({ status, path, oldPath }) => {
+      const before = status === 'R' ? oldPath : path;
+      const isNew = status === 'A' || status === 'C';
+      return [
+        path,
+        {
+          base: !isNew && isManifest(before) ? git(['show', `${mergeBase}:${before}`], cwd) : null,
+          head: status !== 'D' && isManifest(path) ? git(['show', `HEAD:${path}`], cwd) : null,
+        },
+      ];
+    }),
+  );
+}
+
 function main() {
   const baseRef = process.env.GUARDS_BASE_REF || 'main';
   const headRef = process.env.GUARDS_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
@@ -262,6 +348,14 @@ function main() {
   const journal = changes.some((c) => c.status === 'M' && c.path === MIGRATION_JOURNAL)
     ? readJournalVersions(`origin/${baseRef}`)
     : undefined;
+
+  const warnings = findWarnings({
+    changes,
+    manifests: readManifests(`origin/${baseRef}`, changes),
+  });
+  for (const warning of warnings) {
+    process.stdout.write(`${formatAnnotation(warning, 'warning')}\n`);
+  }
 
   const violations = findViolations({
     changes,
@@ -272,7 +366,7 @@ function main() {
   });
   if (violations.length === 0) {
     process.stdout.write(
-      `guards: ${changes.length} changed file(s) against origin/${baseRef}, no violations\n`,
+      `guards: ${changes.length} changed file(s) against origin/${baseRef}, no violations, ${warnings.length} warning(s)\n`,
     );
     return;
   }

@@ -4,8 +4,14 @@
   "tasks": {
     "test": {
       "outputs": [],
-      // acceptance-grep.test.mjs reads the real progress board.
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/progress.md"],
+      // Files outside the package that the tests read: the progress board (acceptance-grep), the
+      // code owners (ci/owners) and the hook command (agent/probe).
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/progress.md",
+        "$TURBO_ROOT$/.github/CODEOWNERS",
+        "$TURBO_ROOT$/.claude/settings.json"
+      ],
       // Runtime inputs of the CI guards and the Claude Code hook. The scripts read them when run
       // outside Turborepo (CI step, hook); they are passed through, not cache inputs.
       "passThroughEnv": ["GUARDS_BASE_REF", "GUARDS_HEAD_REF", "CLAUDE_PROJECT_DIR"]

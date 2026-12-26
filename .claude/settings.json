@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/guard.mjs\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/guard.mjs\" || exit 2"
           }
         ]
       }
