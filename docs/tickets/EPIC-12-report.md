@@ -79,3 +79,140 @@ $0. No cloud or AI calls; no new recurring cost.
 
 ## Decision needed
 None for this epic. When Epic 13 starts: it is the first with cloud accounts and running costs, and it needs no acceptance scenarios. It begins with T-13.0, where the agent writes the steps, a cost estimate and the ADR for the API hosting, and the human does the console work and chooses the hosting.
+
+## Autonomy review (T-F.4, 2026-12-26)
+
+The roadmap puts this review at the Epic 9 gate. That gate has passed, so it is here and covers Epics 0–12 and the two factory tickets.
+
+**Proposal: keep HIGH**, with three improvements (below). The decision is the human's: see [Decision on autonomy](#decision-on-autonomy).
+
+### Numbers per epic
+
+The switch was [#33](https://github.com/deysan/loopsnap/pull/33), merged on 2026-12-20 at 14:07 UTC, after Epic 4 and before Epic 5. T-7.2 counts for Epic 7, although it shipped before T-6.6.
+
+| Epic | Tickets | Rescues: in the metrics / checked | Findings: blocker / major / minor / nit | Review rounds | CI runs to green, per ticket |
+|---|---|---|---|---|---|
+| 0 | 5 | 1 / 1 | 0 / 5 / 27 / 11 | 9 | T-0.1 to T-0.3: no CI yet; 1, 1 |
+| 1 | 3 | 0 / 0 | 0 / 0 / 3 / 8 | 3 | 1, 1, 1 |
+| 2 | 3 | 1 / 1 | 0 / 0 / 7 / 4 | 3 | 1, 1, 1 |
+| 3 | 2 | 1 / 1 | 0 / 0 / 5 / 5 | 2 | **3** (T-3.1, the metrics say 2), 1 |
+| 4 | 3 | 0 / 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
+| **Before HIGH** | **16** | **3 / 3** | **0 / 5 / 45 / 35** | **20** | **12 of 13 green on the first run** |
+| 5 | 3 | 0 / 0 | 0 / 0 / 3 / 7 | 3 | 1, 1, 1 |
+| 6 | 6 | 0 / 0 | 0 / 1 / 9 / 12 | 7 | 1 each |
+| 7 | 2 | 0 / 0 | 0 / 0 / 4 / 6 | 2 | 1, 1 |
+| 8 | 2 | 0 / 0 | 0 / 0 / 2 / 3 | 2 | 1, 1 |
+| 9 | 3 | 0 / 0 | 0 / 0 / 5 / 4 | 3 | 1, 1, 1 |
+| 10 | 4 | 1 / 1 | 0 / 1 / 8 / 3 | 5 | 1 each |
+| 11 | 7 | 1 / 1 | 1 / 1 / 20 / 14 | 9 | 2 (T-11.6), the others 1 |
+| 12 | 4 | **0 / 1** | 0 / 3 / 10 / 8 | 7 | 1 each |
+| **After HIGH, Epics 5–12** | **31** | **2 / 3** | **1 / 6 / 61 / 57** | **38** | **30 of 31 green on the first run** |
+| Factory (T-F.2, T-F.5) | 2 | 1 / 1 | 0 / 8 / 32 / 26 | 17 | 1 for each of 14 merged PRs |
+
+| Per ticket | Before | After, Epics 5–12 |
+|---|---|---|
+| Rescues (checked) | 0.19 (3 in 16) | 0.10 (3 in 31) |
+| Blocker and major findings | 0.31 (5 in 16; all in Epic 0, none in the 11 tickets of Epics 1–4) | 0.23 (7 in 31) |
+| Review rounds | 1.25 | 1.23 |
+| Red runs on `main` after a merge | 0 of 27 | 3 of 83, plus the run of #123 (see below) |
+
+How the numbers were made:
+- Tickets, rounds, findings and rescues are sums over `docs/agent-metrics.md`. A script compared them with the findings tables in the ticket files. Tickets with one review round match exactly; later rounds list old findings again, so there the ticket's own total was used.
+- 31 rows say "see PR" for CI. For every ticket, the runs come from GitHub: finished `CI` runs of the PR up to the first green one. A run cancelled by a newer push does not count.
+- The factory row stands alone: these two tickets change the rules, not the app. The last row counts all pushes to `main`, factory work included.
+- No number had to be marked "unknown", apart from the three tickets without CI. What nobody recorded is in "What the numbers cannot show".
+
+**Mistakes in the record**, not corrected in this PR:
+- T-3.1 needed 3 runs, not 2: `guards` failed twice for the same reason (runs [1](https://github.com/deysan/loopsnap/actions/runs/50320786532) and [2](https://github.com/deysan/loopsnap/actions/runs/50321135626)). The metrics, the ticket and the Epic 3 report all say 2.
+- The rescue of Epic 12 (red `main`) is in this report, but the row of T-12.1 still says 0. A rescue found after the merge has no way into the table.
+
+### Problems the ticket's own checks missed
+
+Found after the merge, or by the human or their adviser. "Counted" means counted as a rescue.
+
+**Found by the human or their adviser**
+
+| Problem | Came with | Counted | Which check could have caught it |
+|---|---|---|---|
+| `main` was red after #100 and #101, and the agent went on: it merged #101 and #102 on top of it. The cause was a test close to its 5 s limit | T-12.1 | In this report, not in the metrics | A merge gate that reads the last run on `main` |
+| Wrong claim: the first version of this report said that CI was green | Epic 12 report | Same rescue | The same gate; or a report that must link the run on `main` |
+| In a new sandbox the guard hook could not start `node`, and commands would have run unguarded. The independent review and `/security-review` both missed it | T-F.2, before the merge of #64 | Yes | `probe.mjs` in a new sandbox, through `/bin/sh`. It does this now |
+| Two findings in the guard change of #71, which was closed without a merge | #71 | No: not a ticket, so not in the metrics | Not recorded what they were. Replaying real commands from past sessions was added there |
+| The second review of both auth tickets had not run before their merge. It ran later at the human's request, with 0 findings | T-3.1, T-3.2 (before HIGH) | No, though it is close to one | A step that refuses to hand over without a result. `ship-ticket` has it since #28 |
+| `pr-title` failed on Dependabot's first PR (#7). The human asked for a check of that PR | T-0.4 (before HIGH) | No | A test of the title rule with a Dependabot title |
+
+**Found by the factory, after the merge: the product**
+
+| Problem | Came with | Found by | Which check could have caught it |
+|---|---|---|---|
+| A user could set any address as their picture and break their own home page | Epics 3–5 | The session that wrote the Epic 7 scenarios (#48) | A hostile value for each field a user can write through Better Auth. `/security-review` of T-5.3 had 0 findings |
+| A caption with the character U+0000 answered 500, not 400 | T-6.1, T-6.3 | Review of T-9.1, fixed in #77 | A test of the shared text schema against a real PostgreSQL |
+
+**Found by the factory, after the merge: tests and tools**
+
+| Problem | Came with | Found by | Which check could have caught it |
+|---|---|---|---|
+| The guard rejected every new migration (rescue of T-3.1) | T-0.4, T-2.3 | CI of T-3.1 | A guard test with real `drizzle-kit generate` output |
+| A focus test looked too early; `main` was red after #77 | T-4.3 | The agent, minutes after the merge (#79) | Repeating new tests under load |
+| A12.34 read a photo's address too early. **It failed in CI on #112 and passed on the retry, so the run was green** and the PR was merged | T-12.4 | Fixed in #114; who saw it first is not recorded | CI that fails on a flaky test |
+| A6.16 could pass for the wrong reason (same cause) | Epic 6 scenarios | Work on #114 | Breaking the app on purpose for each scenario |
+| A7.15 and A9.17 scanned a dialog while it faded in | Epics 7 and 9 scenarios | Local runs of T-12.2 and T-12.3, fixed in #105 | Repeating new scenarios. Six similar ones are open in T-15.1 |
+| A5.10 and A5.15 also matched a second button (rescue of T-11.6) | Epic 5 scenarios | CI of T-11.6 | Exact names in locators; in `write-acceptance` since #98 |
+| A5.11 did not allow "1,284" | Epic 5 scenarios | The agent, in the Epic 5 report | A scenario with a large count |
+| A helper read a loading picture as `/` | Epic 7 scenarios | T-7.1 | A slow picture in the test of the helper |
+| Scenarios left browser contexts open, up to 71 in one run | Epics 11 and 12 scenarios | T-F.5, part 4 | A check after each test. A fixture closes them since #120 |
+| A test helper dropped a database while connections were closing | Before T-11.2 | A full run in T-11.2 | Repeating the integration tests |
+| `checks` failed on #60 because two tasks used `.next` at once. The run was started again and passed; the fix came four days later (#112) | Before T-F.2 | CI | A rule that a rerun needs a cause. For `main` it exists since #104, for PRs it does not |
+| `pnpm lint` failed on a fresh clone | T-11.3 | Review of T-F.5, part 1 | Lint in CI before anything generates `.next/types` |
+| `pnpm dev` failed without a root env file, although `CLAUDE.md` described that way | T-3.1 | T-9.2 | The documented start commands, run on a fresh clone |
+| Servers of old sessions held port 4000 (rescue of T-10.3) | Earlier sessions | T-10.1, T-10.3 | A check for leftover servers at the end of a session |
+| `implement-ticket` had a command that ran all 494 tests instead of one file | The skill | T-F.5, part 7 | Running every command in a skill once |
+
+**Never done, found in this review**: the 59 scenarios of Epics 1–4 are still only Markdown. T-4.3 and the Epic 4 report promised Playwright specs for them, in a separate session started by the human. No open ticket has this work, and `docs/workflow.md` says that CI runs the scenarios of all shipped tickets. Our own end-to-end tests cover part of the auth flow. A check that each shipped ticket has a tagged spec, or a written reason, would have caught it.
+
+What this says about "rescue 0":
+- One rescue was missing from the metrics. It changes 2 to 3 for Epics 5–12.
+- "Rescue 0" means that nobody had to help. It does not mean that nothing was wrong: Epics 5, 6, 7 and 9 have 0, and each left something in the tables above.
+- Most of these problems are in tests, scenarios and tools. Two reached the product; no user was affected, because nothing is deployed.
+- Most of them were found by later work, not by a check meant to find them.
+
+### What the numbers cannot show
+- **Few tickets before the switch.** 16 against 31. With 3 rescues on each side, one more or less changes the picture. The difference between 0.19 and 0.10 proves nothing.
+- **Different work.** Before: set-up, forms, auth. After: features with caches, uploads and long lists. More major findings per ticket than in Epics 1–4 can mean harder work, a stricter reviewer or weaker code.
+- **Another change at the same time.** The model went from Opus 5.5 to 5.6 with T-7.2, and the instructions were rewritten for it (#51). All 7 blocker and major findings of Epics 5–12 come from tickets on 5.6. The skills also got new rules after most epics.
+- **The agent counts its own mistakes.** It writes the metrics, decides what is a rescue, and its reviewer is the same model in a fresh context. The one missing rescue was a mistake in its own favour.
+- **Corrections in chat.** This review used the repo and GitHub. Help that was given only in a chat and never written down is unknown.
+- **Who merged, before T-F.2.** Until 2026-12-22 the agent used the human's GitHub login, so GitHub cannot tell their merges apart. How often the human read a diff before or after a merge is not recorded.
+- **What HIGH saved.** Nobody measured how long PRs waited for the human or how much time they spent.
+- **Production.** There are no users, so problems that only real use shows are not in any count.
+
+### Proposal: keep HIGH
+
+- **The checks that found serious problems do not depend on the level.** The blocker and all 6 major findings of Epics 5–12 were found by the review and fixed before the merge. Review, scenarios and CI are the same under MEDIUM.
+- **MEDIUM would probably not have stopped the worst case.** #100 and #101 were green on their PRs and red only on `main`. A human who merges a green PR sees the same green PR. A gate on `main` fixes this; an extra click does not.
+- **The human's catch before a merge came from a gate that HIGH keeps.** The hook problem was in a PR on the factory's own rules, which always waits for the human.
+- **The rescues do not point at the level.** Leftover servers, two scenarios that contradicted each other, a red `main`: all three are gaps in the process.
+- **Against it:** under HIGH nobody looked at `main` until the human did, up to two hours after #102 was merged. By then it had been red for about an hour and was green again by luck. A human who merges each PR might have noticed earlier. This is the strongest argument for MEDIUM, and the reason for improvement 1.
+
+Epic 13 does not change under either level: infrastructure, money and production always wait for the human.
+
+**When to go back to MEDIUM:** if the agent again merges on a red `main`, or if a blocker or major problem in the product is found after its merge.
+
+### Three improvements (proposed, not started)
+
+| # | Change | Why | Cost |
+|---|---|---|---|
+| 1 | **A gate on `main` before a merge.** A small script that `ship-ticket` must use to merge. It refuses while the last `CI` run on `main` is red or still running, except for a PR that fixes it | #101 and #102 were merged on a red `main`. Since #104 this is only a sentence in a skill | One script with tests; a merge waits up to 10 minutes for the run before it |
+| 2 | **CI fails on a flaky test.** `failOnFlakyTests` in the Playwright config for CI. The retry stays, because its trace helps to find the cause | On #112 a scenario failed and the run was green. It is the only such run among the 173 green ones with browser tests since the switch, so few PRs would be stopped | One line; needs the owner's approval |
+| 3 | **Playwright specs for Epics 1–4**, through `write-acceptance`. Scenarios that no browser test can check get a written reason | Sign-up, sign-in and route protection are what the agent can break without a scenario noticing. HIGH relies on these scenarios | One session and one PR that the human merges |
+
+### Decision on autonomy
+
+> **DECISION OF THE HUMAN: not made yet**
+>
+> - Level: `keep HIGH` / `back to MEDIUM`
+> - Improvements to do: `1` / `2` / `3` / none
+> - Correct the two mistakes in the record (T-3.1, T-12.1): yes / no
+> - Date and reason:
+
+T-F.4 is done when this block is filled in. Until then the PR stays open and the autonomy line in `CLAUDE.md` stays as it is.
