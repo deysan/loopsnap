@@ -34,8 +34,10 @@ const startDatabase = stack.isExtraWorktree ? 'node ../scripts/e2e-stack.mjs up 
 export default defineConfig({
   globalSetup: './support/global-setup.ts',
   forbidOnly: inCI,
-  // One retry in CI, reported as "flaky" so it is visible, never silent.
+  // One retry in CI. A test that passes only then still fails the run: the retry is there to tell a
+  // flaky test from a broken one and to keep the trace of the failed attempt.
   retries: inCI ? 1 : 0,
+  failOnFlakyTests: inCI,
   // All tests share one feed: with several workers, posts of other tests push a post down while its
   // own test looks at it.
   workers: 1,
