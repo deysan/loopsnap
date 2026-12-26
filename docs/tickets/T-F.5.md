@@ -24,7 +24,7 @@ None: beyond the course.
 
 ## Plan (part 1)
 
-**Goal**: `checks` never fails because of the order in which Turbo starts two tasks.
+**Goal**: `checks` never fails because of the order in which Turbo starts `web#check-types` and `web#build`.
 
 **Cause.** `turbo.json` gives `web#build` and `web#check-types` the same dependencies and no edge between them, so Turbo starts them together. Both use `apps/web/.next`:
 - `next build` first deletes everything in `.next` except `cache`, `dev`, `diagnostics`, `lock` and `trace` (`next/dist/build/index.js`, the `clean` span), so also `.next/types`;
@@ -85,3 +85,37 @@ If the delete falls between these two steps, the write fails with ENOENT. The fa
 Acceptance scenarios: none for this ticket; `e2e/acceptance/` is unchanged.
 
 Verdict: **PASS**
+
+## Review (part 1, round 1)
+
+Scope: `git diff main...HEAD`, part 1 only. The open points of T-F.5 and the empty PR, metrics and close-out fields are not findings.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `apps/web/turbo.json:9`, `docs/tickets/T-F.5.md:28` | **`web#lint` also depends on `.next/types`, and still has no edge to either task.** `apps/web/src/app/(app)/users/[userId]/page.tsx:12` uses the generated global `PageProps<…>`, and the web lint is type-aware. I linted that file with `.next` hidden from TypeScript, in memory. It fails with two `@typescript-eslint/no-unsafe-assignment` errors (lines 17 and 22); with `.next` present it is clean. So lint can fail in two cases: it loads its types before `next typegen` has written them on a fresh checkout, or it loads them while `next build` is cleaning `.next`. The second window still exists after this change; the delete now comes after `tsc`. I found no CI failure from this in the five failed CI runs I looked at, and I did not reproduce it through Turbo. The dependency is older than this branch, and the roadmap point names only the other two tasks, so it does not block. The plan's goal, "`checks` never fails because of the order in which Turbo starts two tasks", is broader than what was fixed. | Narrow the goal to `check-types` and `build`, and record lint as a follow-up. Smallest fix: type the prop in `page.tsx` explicitly (`{ params: Promise<{ userId: string }> }`), so lint needs no generated file. An edge `lint → check-types` is not enough: `check-types` declares no `outputs`, so a cache hit does not restore `.next/types`, and the build could still delete the folder during lint. |
+| 2 | nit | `docs/learning/T-F.5-factory-gaps.md:44` | "Типові помилки" warns only about new tasks that **write** to `.next`. Finding 1 shows that a task that **reads** it needs a place in the graph too. | Say "пише в `.next` або читає з неї". |
+
+**What I checked**
+- **Cause**: confirmed in the installed Next.js 16.5.3. The `clean` step of `next build` keeps only `cache`, `dev`, `diagnostics`, `lock` and `trace`. `next typegen` creates `.next/types` and writes `routes.d.ts` later. The log of the linked job shows the same `ENOENT` and `Failed: web#check-types`.
+- **Fix**: in a dry run of the CI command, `web#build` depends on `web#check-types` and on the three `^build` tasks. `env: ["API_URL"]` and the `outputs` are still inherited. There is no cycle.
+- **`pnpm check-types`**: its dry run does not contain `web#build`.
+- **No weakened check**: `ci.yml`, the `package.json` scripts and the root `turbo.json` are unchanged. ESLint on `next.config.ts` and `src/lib/api-url.ts` still passes with the new package config, and Prettier passes on the changed files.
+- **No permanent test**: acceptable, because it would only repeat the configuration line. I did not rerun the before/after probe; its result agrees with the code and the task graph.
+- **Scope**: only part 1, and `e2e/acceptance/**` is unchanged. Security, data, API contract and frontend items do not apply. There is no course material in the diff.
+
+Verdict: **APPROVE**. Finding 1 can be fixed now or recorded as a follow-up.
+
+### Answers to round 1
+- 1: right, checked by linting the file with and without `.next`. The human limited part 1 to typegen and build, so the goal is narrowed and the lint point is in the roadmap entry of T-F.5.
+- 2: fixed.
+
+## Metrics
+The row in `docs/agent-metrics.md` comes when the whole ticket closes. Part 1:
+- Model: claude-opus-5-6
+- Second review: not needed
+- Started: 2026-12-26
+- Review rounds: 1
+- Findings (blocker / major / minor / nit): 0 / 0 / 1 / 1
+- Acceptance scenarios run: none for this ticket
+- Rescue interventions: 0
+- Learning interventions: 0
