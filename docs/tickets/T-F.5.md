@@ -726,7 +726,7 @@ Metrics of part 8, step 1: model claude-opus-5-6; second review not needed; 1 re
 | Guard hook | blocks an edit of the acceptance scenarios |
 | `probe.mjs` | 11 ok, 2 FAIL: the App's permissions and its installation. Expected, because the key was deliberately not copied there |
 
-- **Not proven on a brand-new sandbox: the identity step of `setup.sh` with a key** (the bot's name for commits, `git push` and `gh` through the App). Without a key the step only prints a message. The next real rebuild of the sandbox will show it: then every line of `probe.mjs` must say `ok` (runbook, step 4).
+- **Not proven on a brand-new sandbox: the identity step of `setup.sh` with a key** (the bot's name for commits, `git push` and `gh` through the App). Without a key the step installs the credential helper and the `gh` wrapper, which cannot work yet, does not set the bot's name, prints a message and goes on. The next real rebuild of the sandbox can show the rest. `probe.mjs` does not check it, so runbook step 4 now names the checks.
 - Harmless: the FFmpeg download first got a 403 for `playwright.download.prss.microsoft.com`, then Playwright used `cdn.playwright.dev`. The runbook says so.
 
 ## Roadmap entry, point by point
@@ -767,3 +767,21 @@ Only text changes: documents, `CLAUDE.md` and one skill.
 | `pnpm lint`, `pnpm check-types`, `pnpm test`, `pnpm build`, `pnpm test:e2e` | not run locally: no code changes; CI runs them on the PR |
 
 Verdict: **PASS**
+
+## Review (closing, round 1)
+
+By the `code-reviewer` subagent, shortened: it also confirmed the point-by-point table, the metrics row and the data of #122 on GitHub.
+
+| # | Severity | File | Finding |
+|---|---|---|---|
+| 1 | minor | this ticket, "Not proven" | An all-`ok` `probe.mjs` would not prove the identity step: it never looks at the bot's name, the `gh` wrapper or a push. The runbook does not name the open point |
+| 2 | minor | this ticket, learning note | "Without a key the step only prints a message" is wrong: it also installs the credential helper and the `gh` wrapper |
+| 3 | nit | `docs/roadmap.md` | The point about the new code owners claims more than `eslint.config.*` |
+| 4 | nit | `docs/progress.md` | #115 is missing in the row |
+
+Verdict: **APPROVE**.
+
+### Answers to round 1
+All four are right and fixed. For finding 1, runbook step 4 now has the two checks.
+
+Metrics of the closing step: model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 2 / 2; rescue 0; learning 0.

@@ -69,7 +69,13 @@ node ~/workspace/loopsnap/scripts/agent/probe.mjs
 
 Every line must say `ok`. If the line about the guard hook fails, stop the agent: the rules may not be enforced. See [Repair the guard hook](#repair-the-guard-hook).
 
-Run it while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
+`probe.mjs` does not check the commit name or a push. After a rebuild, check them too, because the identity step of `setup.sh` is not proven with a key on a brand-new sandbox (T-F.5): `setup.sh` must have printed `commits as loopsnap-agent[bot]`, and this must succeed without creating anything on GitHub:
+
+```bash
+git -C ~/workspace/loopsnap push --dry-run origin HEAD:refs/heads/chore/push-check
+```
+
+Run `probe.mjs` while your own database and dev servers are up, otherwise the lines about them prove little. Run it again after an `sbx` update or a change of its settings. It tries four addresses that must be blocked, so `sbx policy approval ls` may show requests for them: do not approve them.
 
 ## 5. Switch the rule on
 Once, after `.github/CODEOWNERS` is on `main`. Repo → Settings → Rules → Rulesets → `main protection` → Require a pull request before merging → tick **Require review from Code Owners**. Leave "Required approvals" at 0 and the bypass list empty.
