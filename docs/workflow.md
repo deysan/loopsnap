@@ -155,7 +155,7 @@ A PR on a protected path opened from the human's own account cannot be merged: G
 `node scripts/agent/merge-pr.mjs <PR number>` is the only way the agent merges. Its header lists what it checks: the PR's required checks and reviews, the gates of `CLAUDE.md`, and the CI run of the commit that is the head of `main` at that moment. The guard hook refuses the direct ways.
 
 What it does not do:
-- **The hook stops a mistake, not an intention.** It does not see a merge in a script file or `node -e`, `curl` with the App's token, a `gh` alias, a command or address in a variable, text sent into a shell (a pipe or a heredoc), a GraphQL query from a file written earlier, or a command run by another tool than Bash. The ruleset on GitHub asks for the PR's checks and the owner's approval, but not for a green `main`.
+- **The hook stops a mistake, not an intention.** It does not see a merge in a script file or `node -e`, `curl` with the App's token, a `gh` alias, a command or address in a variable, `env -S "…"`, text sent into a shell (a pipe or a heredoc), a GraphQL query from a file written earlier, or a command run by another tool than Bash. The ruleset on GitHub asks for the PR's checks and the owner's approval, but not for a green `main`.
 - **A merge by the human on GitHub** does not go through it.
 - **It sees only gates that leave a trace** in the diff, the title, the branch or the ticket file. When the human asks in chat to wait with a PR, or a decision about the product or money is open, the agent has to remember it.
 - Somebody else can merge in the seconds between its last look at `main` and its own merge. The CI run on `main` afterwards shows the result.

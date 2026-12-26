@@ -475,10 +475,20 @@ describe('humanGates', () => {
     `INSERT INTO "post" VALUES (1) ON CONFLICT DO UPDATE SET "caption" = '';`,
     'MERGE INTO "post" USING "x" ON true WHEN MATCHED THEN DELETE;',
     'CREATE INDEX "i" ON "post" ("id");--> statement-breakpoint\nDROP TABLE "post";',
+    'CREATE INDEX "i" ON "post" ("id")\n--> statement-breakpoint\nDROP TABLE "post"',
+    'ALTER TABLE "post" ADD "a" text\n--> statement-breakpoint\nUPDATE "post" p SET "a" = 1',
+    'ALTER TABLE "post" ADD "a" text, -- note\nDROP COLUMN "b";',
+    'ALTER TABLE "post" ADD "a" text, /* note */ DROP COLUMN "b";',
+    `ALTER TABLE "post" ADD "a" text DEFAULT '\n-- '; DROP TABLE "post";`,
     'DO $$ BEGIN DELETE FROM "post"; END $$;',
   ])('stops the destructive migration `%s`', (sql) => {
     const pr = { ...changed(migration, 'A'), onHead: { [migration]: sql } };
     expect(gates(pr).join()).toMatch(/may lose data/);
+  });
+
+  it('lets a safe migration with a comment in front of a statement through', () => {
+    const sql = '-- Why this index\n-- exists.\nCREATE INDEX "i" ON "post" ("id");\n';
+    expect(gates({ ...changed(migration, 'A'), onHead: { [migration]: sql } })).toEqual([]);
   });
 
   it('lets every migration so far through: none of them loses data', () => {

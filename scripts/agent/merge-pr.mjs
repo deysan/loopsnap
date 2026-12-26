@@ -56,15 +56,20 @@ const SAFE_SQL = [
 ];
 
 /**
- * The first statement of a migration that is not known to be safe.
+ * The first statement of a migration that is not known to be safe. Drizzle ends a statement at its
+ * marker too, with or without a `;`. Comments are allowed only in front of a statement: inside one they
+ * could hide a second action.
  * @param {string} sql
  */
 function unsafeStatement(sql) {
   return sql
-    .replace(/--> statement-breakpoint|^\s*--.*$/gm, '')
-    .split(';')
-    .map((statement) => statement.trim())
-    .find((statement) => statement !== '' && !SAFE_SQL.some((rule) => rule.test(statement)));
+    .split(/--> statement-breakpoint|;/)
+    .map((statement) => statement.replace(/^(\s*--.*(\n|$))+/, '').trim())
+    .find(
+      (statement) =>
+        statement !== '' &&
+        (/--|\/\*/.test(statement) || !SAFE_SQL.some((rule) => rule.test(statement))),
+    );
 }
 
 /**

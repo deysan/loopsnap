@@ -169,3 +169,43 @@ All eight are right and fixed, each with a test that names the reviewer's case.
 8. The diagram has the order of the code.
 
 Checked again after the fixes: scripts 565 tests, lint, the replay of past commands (the same 45 blocked), the review data of #109, #117, #119 and #124 on GitHub.
+
+## Review (round 2)
+
+I reviewed commit `3169034`. I ran `humanGates` on 16 SQL samples and about 45 commands through the hook parser. I also read review data for #124 and #64, read-only, and ran four test files (merge gate, hooks, owners: 358 tests pass). I did not touch any PR or run `merge-pr.mjs`. `e2e/acceptance/**` is unchanged.
+
+**Round 1 findings**
+
+| # | State | Evidence |
+|---|---|---|
+| 1 | closed | `rejectedBy` reads the real reviews. A later comment does not clear a request for changes; an approval or a dismissal does. Open review requests are refused. The fields and states match GitHub's real answers for #124 and #64. |
+| 2 | **not closed** | Every statement I named is refused now, but the new list can be passed in other ways: see finding 1 below. |
+| 3 | closed | An answer with an open part is refused. |
+| 4 | closed | All named forms are blocked, and `bash <<EOF` is documented and tested as a known gap. Rarer forms remain: finding 2. |
+| 5 | closed | The honest `PATCH` and `POST` commands pass, and real merges are blocked. One leftover: finding 3. |
+| 6, 7, 8 | closed | The unknown result has its own message and test, the test reads the whole migrations folder, and the diagram follows the code. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/agent/merge-pr.mjs`, `unsafeStatement` and the last part of `SAFE_SQL` | **Destructive SQL still passes, including cases the round 1 version stopped.** (a) Drizzle's migrator splits a file at `--> statement-breakpoint`, so a statement there needs no `;`. This code deletes the marker and splits only at `;`, so two statements become one and only the first is judged. `CREATE INDEX "i" ON "p" ("id")`, marker, `DROP TABLE "post"` returns no reason. So does `ADD COLUMN`, marker, `UPDATE "post" p SET …`. (b) A comment after the comma hides the second action: `ALTER TABLE "post" ADD "a" text, -- note` followed by `DROP COLUMN "b";` passes, and so does the same with `/* n */`. The old pattern found `DROP TABLE` and `DROP COLUMN` anywhere, so these are regressions. Drizzle's generated files end each statement with `;`; the risk is hand-written migrations. | Split at the marker as well as at `;` (`sql.split(/--> statement-breakpoint\|;/)`). After removing whole-line comments, treat a statement that still contains `--` or `/*` as unsafe. That also covers a `--` line inside a string, which can hide a `DROP TABLE` today. Add these cases to the tests. |
+| 2 | minor | `scripts/hooks/shell.mjs`, `PREFIX_OPTIONS_WITH_VALUE` and `ghApiWrites` | Still allowed and not listed as gaps: `time -f %e gh pr merge 5`, `time -o f gh …`, `sudo -p x gh …`, `sudo -h h gh …`, `sudo -nu agent gh …`, `env -S "gh pr merge 5"`, and `gh api -if x=y repos/o/r/merges` (a field flag inside a group). None is an everyday command. | Add `time: ['-f', '-o']` and sudo's `-p` and `-h`, and accept `f`/`F` in a group as `X` already is. Or add one line to the lists of gaps: "unusual options of a prefix command". |
+| 3 | minor | `scripts/hooks/shell.mjs`, `commands.find(…)` in `mergesPullRequest` | The first `/merge` tail in the whole command is joined to every cut-off address. With two such addresses the result is wrong both ways. `gh api …/pulls/$(cat n)/merge; gh api …/pulls/$(cat n)/merge -X PUT` is **allowed**, although the second call merges. `gh api -X PATCH …/pulls/$(cat n) -f title=x && gh api …/pulls/$(cat n)/merge` is **blocked**, although it only edits and reads. | Look for the tail only between this command and the next `gh` command. Add both commands to the tests. |
+| 4 | nit | `scripts/hooks/shell.mjs`, `RUNS_TEXT` | `flock /tmp/l git commit -m "gh pr merge 5"` is blocked, because every word with a space counts as a command. | For `flock`, read only the word after `-c`. |
+
+Checked and found right:
+- **Write rules of the hook**: no regression in 16 prefix forms. `sudo -s rm`, `env -C /x rm` and `timeout -k 5 60 rm` are seen as writes. `sudo -nu x rm` is missed, but `main` misses it too.
+- **Everyday commands**: `watch -n 60 "gh pr checks 5"`, `timeout 600 gh run watch …` and reading `…/pulls/5/merge` still pass.
+- **Safe list, strict side**: it refuses `ALTER "a" SET DEFAULT` without `COLUMN`, functions, and a leading `/* */` comment. That only sends more PRs to the human, which is the right direction.
+
+Verdict: **CHANGES REQUESTED**. Finding 1 lets a migration that drops a table or column merge without the human, and the fix is small. Findings 2 to 4 can be fixed with it or listed as follow-ups.
+
+CHANGES REQUESTED: 0 blocker, 1 major, 2 minor, 1 nit
+
+### Answers to round 2
+All four are right and fixed, with the reviewer's cases as tests.
+1. A migration is split at Drizzle's marker as well as at `;`, and a comment inside a statement makes it unsafe. Comments are removed only in front of a statement, so a `--` line inside a string hides nothing.
+2. The options of `time` and `sudo` and the grouped field flag are read. `env -S` is in the lists of known ways around.
+3. A cut-off address is joined only with a tail before the next cut-off address.
+4. `flock` reads only the word after `-c`.
