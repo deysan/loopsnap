@@ -184,6 +184,28 @@ describe('assertServersAreOurs', () => {
   });
 });
 
+describe('assertServersAreOurs, when the owner cannot be read', () => {
+  /** @param {string} platform */
+  const check = (platform) => {
+    /** @type {string[]} */
+    const warnings = [];
+    assertServersAreOurs(loadStack(mainCheckout('main')), {
+      platform,
+      foldersOf: () => [],
+      warn: (text) => warnings.push(text),
+    });
+    return warnings;
+  };
+
+  it.each(['win32', 'darwin'])('warns on %s, where it can be the own server', (platform) => {
+    expect(check(platform)).toHaveLength(2);
+  });
+
+  it('stops on Linux, where it is a server of another user', () => {
+    expect(() => check('linux')).toThrow('a process whose folder cannot be read');
+  });
+});
+
 describe('listenerFoldersLsof', () => {
   /** @param {Record<string, string>} folders */
   const lsof = (folders) => (/** @type {string[]} */ args) => {

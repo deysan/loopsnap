@@ -2,8 +2,8 @@
 
 Status: in-progress
 Lane: full, in parts (one PR each)
-Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3)
-PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) (part 3)
+Branch: fix/T-F.5-typegen-race (part 1), fix/T-F.5-lint-and-dev-env (part 2), test/T-F.5-photo-address and fix/T-F.5-story-photo-key (part 3), fix/T-F.5-parallel-worktrees (part 4)
+PR: [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3)
 Learning note: docs/learning/T-F.5-factory-gaps.md (grows with each part)
 
 The ticket stays open until every point of the roadmap entry has a recorded result.
@@ -12,8 +12,8 @@ The ticket stays open until every point of the roadmap entry has a recorded resu
 |---|---|---|
 | 1 | CI race between `next typegen` and `next build` | [#112](https://github.com/deysan/loopsnap/pull/112) |
 | 2 | Lint needs no generated types; Turbo passes every backend variable to `dev` | [#113](https://github.com/deysan/loopsnap/pull/113) |
-| 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), done |
-| 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | todo |
+| 3 | A12.34 waits for the photo's address, and every other single read of it (`test/*` PR, the human merges); then a component test for the `key` on the story photo | [#114](https://github.com/deysan/loopsnap/pull/114), [#115](https://github.com/deysan/loopsnap/pull/115), done |
+| 4 | Two worktrees run the e2e tests at the same time; one Playwright worker locally | this PR |
 | 5 + 6 | One PR after part 4: code owners and a `guards` warning for files that run code; a hook that cannot start blocks (the human approves) | todo |
 | 7 | `CLAUDE.md` and skills: the stale `@repo/trpc` build, stop servers at the end, commands of part 4 (the human approves) | todo |
 | 8 | The points not proven in T-F.2, then close the ticket (needs the human) | todo |
@@ -217,3 +217,125 @@ Verdict: **APPROVE**. Finding 1 can be fixed now or listed as a follow-up.
 Both are right and fixed.
 
 Metrics of part 3 (the component test): model claude-opus-5-6; second review not needed; 1 review round; findings 0 / 0 / 1 / 1; rescue 0; learning 0.
+
+## Plan (part 4)
+
+**Goal**: agents in several git worktrees can run `pnpm test:e2e` at the same time, and the human's setup in the main checkout stays as it is.
+
+**Rules of the human (2026-12-26)**
+- The main checkout keeps its compose project name, database volume and ports 3000 and 4000. Only extra worktrees get their own values.
+- A run never silently uses a server or a database of another worktree: it uses its own or stops with a clear message.
+- Proof with two worktrees at the same time; their containers, volumes and servers are removed afterwards.
+
+**Design.** `scripts/e2e-stack.mjs` computes where the tests find their servers. The Playwright config and `support/urls.ts` read it.
+
+| | Main checkout | Extra worktree (`.git` is a file that points to `…/worktrees/…`) |
+|---|---|---|
+| Ports: web, backend, database | 3000, 4000, from the root env file | 21000, 22000 and 23000 plus a number from the hash of the path |
+| Compose project | `loopsnap`, untouched | `loopsnap-e2e-<folder>-<hash>` |
+| Variables | nothing added | all values of the stack; they win over the shell and a root env file, which hold the values of the main checkout |
+| Database | started by the human, as before | started empty and migrated by every run; `pnpm test:e2e:clean` removes it |
+| Server already on the port | reused if its process runs in this checkout; otherwise the run stops and names the folder | the run stops |
+| After the servers have answered | both ports must belong to this checkout | the same |
+
+`docker-compose.yml` does not change. The owner of a port comes from `/proc` on Linux and `lsof` on macOS. If it cannot be read (Windows, another user's process), the run stops.
+
+| Option for the values | Why (not) |
+|---|---|
+| **Computed from the path** (chosen) | Nothing to store or clean up. Two worktrees can get the same ports, about once in 1000 pairs; then the second one stops, it never shares |
+| Next free port | Changes between runs, so the database would have to move too |
+| A file per worktree, written by hand | Forgotten once, and the tests silently use the main database |
+
+| Option for the owner of a server | Why (not) |
+|---|---|
+| **Folder of the listening process** (chosen) | Also recognises servers of old branches; no application code |
+| A header with the path in development | Test tooling inside the product |
+
+CI mode stops in an extra worktree: the production build has the backend's address built in, so it would talk to port 4000.
+
+**Tasks**
+- [x] `e2e-stack.mjs` with unit tests
+- [x] Playwright config, `urls.ts`, one worker everywhere, `test:e2e:clean`
+- [x] Proof with two worktrees; checks in the main checkout
+- [x] Clean up; architecture, README, learning note
+
+**Acceptance criteria**
+1. In the main checkout, ports, compose project and variables are as before, and `docker-compose.yml` is unchanged.
+2. Two extra worktrees run the full suite at the same time and pass, also when the shell holds the values of the main checkout. The main database does not change.
+3. In the main checkout, a server of another worktree on port 3000 or 4000 stops the run with a message that names the port and the folder; its own running `pnpm dev` is reused.
+4. In an extra worktree, any server on its ports stops the run.
+5. Playwright uses one worker locally.
+6. `pnpm test:e2e:clean` removes the container and the volume of the worktree, and refuses to run in the main checkout.
+
+**Out of scope.** `pnpm dev` and a plain `docker compose` in an extra worktree still use the ports and the database of the main checkout. Separate clones count as main checkouts.
+
+**Risks.** A mistake here could touch the human's database; so `up` and `down` refuse to run in the main checkout. Rollback: revert the PR.
+
+**Deviations from course**: none.
+
+## Review (part 4, round 1)
+
+Scope: commit 0e03760 against `## Plan (part 4)`. I ran no tests, servers or containers because the two e2e runs were active. My evidence is the code, the installed Playwright 1.66.1 source, and read-only looks at `/proc` and `lsof`. I did not reproduce findings 1 and 2 end to end.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/e2e-stack.mjs`, `checkoutOf` | **A server of a removed worktree inside the main checkout counts as the main checkout's own.** If `<main>/.claude/worktrees/b` is removed while its `pnpm dev` backend still runs, Linux reports its folder as `<main>/.claude/worktrees/b/apps/backend (deleted)`. That path no longer exists, so the walk upwards passes the missing `.git` of `b` and stops at the main checkout. The run then silently reuses the old server. I ran the same loop on such a path, with and without the ` (deleted)` suffix, and both returned the main root. The second form covers macOS if `lsof` still prints the old path. A worktree beside the main checkout is not affected. | Return `null` when the folder itself does not exist, so the run stops. Add a unit test: start a server in a worktree inside the main checkout, delete that worktree, expect a stop. |
+| 2 | major | `e2e/playwright.config.ts`, `assertPortsAreOurs` call | **Ownership is checked only before the servers start.** In the main checkout, ports are free at the check. While the backend builds, someone runs `pnpm dev` in an extra worktree, which still uses 4000. Our backend fails with a port conflict, but `nest start --watch` with `node --watch-path` stays alive after a crash. Playwright therefore sees no exit, polls `localhost:4000/api/health`, gets 200 from the other worktree, and tests its code and database. The window is short, but the result is the silent sharing the human ruled out. Two worktrees with the same slot have a similar window, though there the database port conflict usually stops the second run. | Check again after the servers are up, for example in a Playwright `globalSetup`, which runs after `webServer`. Every listener on both ports must then belong to `stack.root`, in both kinds of checkout. |
+| 3 | minor | `scripts/e2e-stack.mjs`, `loadStack` / `up` | **A new worktree at an old path inherits the old database.** The project name depends only on the path. Remove `loopsnap-wt-a` without `test:e2e:clean`, create another branch there, and the run uses the old volume with its rows and migrations. If the old branch had a newer migration, Drizzle can skip an older one that is missing, and the schema is wrong. The learning note mentions the leftover container, not this effect. | Start each run in an extra worktree from an empty database, or store the worktree's identity as a label and stop on a mismatch. At least document it. |
+| 4 | minor | `scripts/e2e-stack.mjs`, `listenerFoldersLsof` | **The macOS branch has no test and no recorded run**, and it decides whether the human's own `pnpm dev` is reused. From reading, the arguments and the `p` / `n` field parsing are right. On this Linux machine `lsof` 4.99.4 returned the correct folder for both backends but did not list either `next-server` process. Linux uses `/proc`, so that does no harm here, and I have no evidence that macOS behaves the same. If it did, the run would stop instead of reusing the server: safe, but it breaks criterion 3. | Unit-test the parsing. Before merge, ask the human to run `pnpm test:e2e` on the Mac once with `pnpm dev` running, and record the result. |
+| 5 | minor | `e2e/playwright.config.ts`, `TEST_WORKER_INDEX` condition | **`playwright test --ui` probably fails in an extra worktree.** UI mode loads tests in a separate loader process, which loads the config again. `TEST_WORKER_INDEX` is set only in workers, so the check runs there and finds the run's own servers. Normal CLI runs load in-process and are not affected. | Set an own marker variable after the first successful check and test for that, or move the check as in finding 2. |
+| 6 | minor | `scripts/e2e-stack.test.mjs` | **The refusal of `up` and `down` in the main checkout has no test.** The plan names it as the protection for the human's database, and `down` runs `down -v`. | Test that both commands fail in a main checkout before any `docker` call. |
+| 7 | minor | `CLAUDE.md`, Commands, `pnpm test:e2e` | **The instructions agents read are now incomplete.** They say the command needs a migrated database and reuses running servers. In an extra worktree it does neither, and `test:e2e:clean` is not mentioned. | Update the line in a PR the human merges, or list it as a follow-up. |
+| 8 | nit | `scripts/e2e-stack.mjs`, `listenerFoldersLinux` | One `try` covers all descriptors of a process. If one closes between `readdirSync` and `readlinkSync`, the rest are skipped and the run can stop with "a process whose folder cannot be read". It fails safe, but would look flaky. | Catch errors per descriptor. |
+
+**Checked and found correct**
+- **`/proc` parsing:** state, hex port and inode columns are right for IPv4 and IPv6. Run against the live ports, the function returned the right folder for all four web and backend servers, and "unknown" for a Docker-owned port.
+- **Several listeners on one port:** on Linux, one foreign or unreadable listener is enough to stop the run.
+- **Main checkout:** ports 3000 and 4000 are unchanged, no variables are added, and `docker-compose.yml` is untouched. The web command is the same as the package's `dev` script.
+- **Extra worktree values:** `-p` and `-f` win over the compose file's `name` and over shell settings. The backend and Drizzle let real variables win over the root env file, so the worktree's database address is used.
+- **Scope:** `e2e/acceptance/**` has no changes against `main`.
+
+**Known limit, no change asked:** ownership means the process's working folder. A server started by hand from the main checkout with a path to another worktree's build would pass as the main checkout's own.
+
+**Verdict: CHANGES REQUESTED.** Findings 1 and 2 each leave a way to silently test another worktree's server. Both fixes are small.
+
+### Answers to round 1
+- 1, 2, 5, 6, 8: right and fixed, 1 and 6 with tests. For 2, `global-setup.ts` checks both ports again after the servers have answered.
+- 3: right. A run in an extra worktree now starts from an empty database.
+- 4: the parsing has tests now. Nobody has run it on macOS yet, so the human is asked to. If it could not read the owner there, the run would stop with a message instead of using the server.
+- 7: planned as part 7 of this ticket, because `CLAUDE.md` needs the human's approval.
+
+## Review (part 4, round 2)
+
+Scope: commit 64d26cc and "Answers to round 1". I ran no tests, servers or Docker commands. I checked the code against the Playwright 1.66.1 source.
+
+**Round 1 findings**
+
+| # | Status |
+|---|---|
+| 1 | Fixed. A folder that no longer exists belongs to nobody. The test deletes the worktree under a running server. |
+| 2 | Fixed. Playwright runs `globalSetup` after the config's `webServer` entries and before the tests. The check covers both ports in both kinds of checkout. |
+| 3 | Fixed in the normal case; see finding 2 below. |
+| 4 | Parsing is tested. The run on macOS is still open and now matters more; see finding 1 below. |
+| 5 | Fixed. The loader and worker processes inherit `E2E_PORTS_CHECKED`. |
+| 6 | Fixed. The test would fail if the guard were removed. |
+| 7 | Accepted as part 7, because `CLAUDE.md` needs the human's approval. |
+| 8 | Fixed. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `e2e/support/global-setup.ts`, `assertServersAreOurs` | **Local e2e runs can no longer pass where the owner cannot be read.** The new check needs a readable folder even for servers the run has just started. Windows has neither `/proc` nor `lsof`, so every local run there now stops after startup, including in the main checkout with free ports. That worked before this commit, and `CLAUDE.md` says the repo must also work on Windows. My round 1 suggestion caused this: I did not consider Windows. macOS has the same exposure: if `lsof` misses `next-server` there, as it did on this Linux machine, the human cannot run the suite at all. | On Windows, when the owner is unknown after startup, print a clear warning and continue. Keep the stop for a known foreign owner, and keep the stop before startup. Alternatively, record the human's decision that local e2e does not support Windows. For macOS, run the suite once **before merge**, both with free ports and with `pnpm dev` running. |
+| 2 | minor | `scripts/e2e-stack.mjs`, `up` | **The result of `down -v` is ignored.** If it fails and `up` then succeeds, the run silently uses the old data, which is what the fix for round 1 finding 3 should prevent. | Throw when its status is not 0, as the `down` command already does. |
+| 3 | nit | `scripts/e2e-stack.mjs`, header comment | The comment says `up` will "start and migrate its database". It now also **deletes** the existing data, which matters to someone who runs it by hand. | Say that it starts from an empty database. |
+
+**Checked, no problem found**
+- **`down -v` and other databases:** it always gets the worktree's own project name, and the main checkout is refused first. It cannot reach the human's volume or another worktree's.
+- **`down -v` and a second run in the same worktree:** once the first run's backend listens, the port check stops the second run before `down`. If both start within the first seconds, the second can wipe the first one's database. That stays inside one worktree, so it does not break the human's rule.
+- **A leaked `E2E_PORTS_CHECKED`:** if it is already set in the shell, only the early check is skipped. `globalSetup` still checks the owner, and in an extra worktree Playwright itself refuses a URL that already answers.
+
+**Verdict: CHANGES REQUESTED.** Both round 1 majors are closed, and I found no remaining way for a normal run to silently use another worktree's server. The open major is the opposite problem: the new check is too strict on Windows, and unproven on macOS.
+
+### Answers to round 2
+All three are right and fixed. Outside Linux, an owner that cannot be read after startup gives a warning. So on macOS free ports always work; only the reuse of a running `pnpm dev` depends on `lsof`, and there the run would stop with a message.

@@ -8,7 +8,8 @@
 //   checkout. Nothing is reused.
 //
 // e2e/playwright.config.ts and e2e/support/urls.ts import this file. As a CLI, in an extra worktree:
-//   node scripts/e2e-stack.mjs up     start and migrate its database (the tests do this themselves)
+//   node scripts/e2e-stack.mjs up     delete its data, start and migrate an empty database (the
+//                                     tests do this themselves)
 //   node scripts/e2e-stack.mjs down   remove its container and its data
 // Only Node built-ins.
 import { spawnSync } from 'node:child_process';
@@ -247,10 +248,24 @@ export async function assertPortsAreFree(stack) {
  * After the servers have answered. Another checkout can take a port between the first check and the
  * start of our server; then its answer would look like ours.
  * @param {Stack} stack
+ * @param {{ foldersOf?: (port: number) => string[], platform?: string, warn?: (text: string) => void }} [system]
  */
-export function assertServersAreOurs(stack) {
+export function assertServersAreOurs(
+  stack,
+  {
+    foldersOf = listenerFolders,
+    platform = process.platform,
+    warn = (text) => process.stderr.write(text),
+  } = {},
+) {
   for (const port of [stack.webPort, stack.apiPort]) {
-    const folders = listenerFolders(port);
+    const folders = foldersOf(port);
+    // Linux always shows the owner of a server this run has started. Elsewhere "unknown" can be our
+    // own server, for example on Windows. The first check has found the port free or ours.
+    if (folders.length === 0 && platform !== 'linux') {
+      warn(`e2e-stack: cannot read which checkout the server on port ${port} belongs to.\n`);
+      continue;
+    }
     if (!allOurs(stack, folders)) throw taken(stack, port, folders);
   }
 }
@@ -269,12 +284,19 @@ function compose({ root, project, env }, args) {
   }).status;
 }
 
+/** @param {Stack} stack */
+function down(stack) {
+  if (compose(stack, ['down', '-v']) !== 0) {
+    throw new Error(`Could not remove the database of this worktree (project ${stack.project}).`);
+  }
+}
+
 /**
  * Starts from an empty database: the data may be from another branch that had the same folder.
  * @param {Stack} stack
  */
 function up(stack) {
-  compose(stack, ['down', '-v']);
+  down(stack);
   if (compose(stack, ['up', '-d', '--wait', '--wait-timeout', '90']) !== 0) {
     throw new Error(
       `The database of this worktree did not start (project ${stack.project}, port ${stack.env.POSTGRES_PORT}).`,
@@ -303,8 +325,7 @@ function main(command) {
     );
   }
   if (command === 'up') up(stack);
-  else if (compose(stack, ['down', '-v']) !== 0)
-    throw new Error(`Could not remove ${stack.project}.`);
+  else down(stack);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
