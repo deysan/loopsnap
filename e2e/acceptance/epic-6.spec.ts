@@ -31,6 +31,7 @@ import {
   uniqueTag,
   uploadImage,
   waitForFeed,
+  postPhotoUrl,
   postPhotoUrls,
   type TestFile,
 } from './helpers/posts.ts';
@@ -332,7 +333,7 @@ test.describe('Epic 6 creating posts', () => {
     for (const url of earlier) {
       const index = await indexOfPost(
         page,
-        async (candidate) => (await storedImageUrl(await postPhoto(candidate))) === url,
+        async (candidate) => (await postPhotoUrl(candidate)) === url,
       );
       if (index >= 0) earlierIndexes.push(index);
     }
@@ -454,7 +455,7 @@ test.describe('Epic 6 creating posts', () => {
     await page.reload();
     await waitForFeed(page);
     for (const post of (await posts(page).all()).slice(0, 20)) {
-      if (before.has(await storedImageUrl(await postPhoto(post)))) continue;
+      if (before.has(await postPhotoUrl(post))) continue;
       const lines = (await post.innerText())
         .split('\n')
         .map((line) => line.trim())

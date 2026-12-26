@@ -299,9 +299,19 @@ export async function waitForFeed(page: Page): Promise<void> {
 export async function postPhotoUrls(page: Page, limit = 20): Promise<string[]> {
   const urls: string[] = [];
   for (const post of (await posts(page).all()).slice(0, limit)) {
-    urls.push(await storedImageUrl(await postPhoto(post)));
+    urls.push(await postPhotoUrl(post));
   }
   return urls;
+}
+
+/**
+ * The stored-image address of one post in the feed. Photos further down load only when the reader
+ * comes near them, and have no address until then, so this scrolls to the photo first.
+ */
+export async function postPhotoUrl(post: Locator): Promise<string> {
+  const image = await postPhoto(post);
+  await image.scrollIntoViewIfNeeded();
+  return storedImageUrl(image);
 }
 
 /** The biggest picture of a post: its photo. */
@@ -324,9 +334,20 @@ export async function postPhoto(post: Locator): Promise<Locator> {
 /**
  * The address of the stored image behind a photo in the page. When the web app serves it through
  * its image optimiser (`/_next/image?url=…`), this is the original address in `url`.
+ *
+ * A picture that has only just appeared has no address yet, which would read as the address of the
+ * site. So this waits for one. It takes the first address there is and never waits for a certain
+ * one: a wrong picture is still reported as wrong.
  */
 export async function storedImageUrl(image: Locator): Promise<string> {
-  const source = await image.evaluate((element) => (element as HTMLImageElement).currentSrc);
+  let source = '';
+  await expect
+    .poll(
+      async () =>
+        (source = await image.evaluate((element) => (element as HTMLImageElement).currentSrc)),
+      { message: 'the picture has an address', timeout: 15_000 },
+    )
+    .not.toBe('');
   const url = new URL(source, WEB_URL);
   const original = url.pathname.endsWith('/_next/image') ? url.searchParams.get('url') : null;
   return original ? new URL(original, WEB_URL).toString() : url.toString();
