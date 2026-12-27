@@ -1,6 +1,6 @@
 # T-F.10 — Driver: polish step, and merge-pr.mjs can be read
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.10-polish-step
 PR: —
@@ -76,7 +76,7 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 
 ### Risks
 - A polish uses one of the three review rounds. After it, a ticket can take at most one CI fix that changes code, and none if the review after the polish asks for changes. Without the polish it can take two.
-- A polish still stops the driver when it leaves uncommitted files (it never throws work away), commits a file with a code owner, or uses up a ticket limit. If the driver itself dies during a polish, nobody knows who changed the ticket, so it stops and asks.
+- A polish still stops the driver when it leaves uncommitted files (it throws no work away, except text of the polish in the ticket file), commits a file with a code owner, or uses up a ticket limit. If the driver itself dies during a polish, nobody knows who changed the ticket, so it stops. A `BLOCKED` after that may come from the polish: `docs/workflow.md` says how to go on.
 - A step could remove the variable on purpose. The guards stop mistakes, not intentions (`docs/workflow.md → The merge gate`).
 - Rollback: revert the PR.
 
@@ -203,13 +203,53 @@ The criteria of round 1 hold; the same tests ran again.
 
 Verdict: **PASS**
 
+## Review (round 3)
+
+Reviewed `dccdcf5..1646cb1` (the later `9f60e81` changes one line of the ticket file). In a temporary clone I repeated the scenarios you named and added about 25 whole-path cases against the new code. I also ran the `run*`, `ticket` and `driver-step` tests with `LOOPSNAP_FACTORY_RUN` set (142 pass). I did not run `prove.mjs`, and did not merge or post anything.
+
+**Findings of round 2**
+
+| # | Result |
+|---|---|
+| 1 | Fixed. **(a)** Without a flag the driver stops with 22 before it starts Claude. With `--retry` it goes to implement, verify, review and ship. **(b)** The added row and the note are both kept. The ticket still ships, because only `Status: in-progress` sends it back; `docs/workflow.md` now says so. **(c)** The human's `BLOCKED` stops the run with 11, with and without `--retry`. |
+| 2 | Fixed. The bold "High risk" attempt does not count, and the ticket stops at 14. |
+| 3 | Fixed. Without `--retry` it stops with 22 and starts no Claude. With `--retry` the polish is skipped and the ticket ships. |
+| 4 | Fixed. The remaining stops are named. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `scripts/factory/run.mjs`, `undoPolish` | **The undo writes to whatever branch the polish left checked out.** Reproduced with a polish that writes `BLOCKED` and leaves another branch, or a detached HEAD, checked out. The undo is committed there, then `repo.push` throws a plain `Error` and the run ends with an unexpected error. The ticket branch still says `BLOCKED`, so the next start and `--retry` both end with 11. It takes two broken instructions at once, nothing ships, and setting the status by hand repairs it. | Call `backToBranch()` at the start of `undoPolish`, and undo on the ticket branch. Add a test. |
+| 2 | minor | `scripts/factory/run.mjs`, `attempt()`: `snapshot(step)` runs before `undoPolish` | **When GitHub does not answer right after a polish that wrote `BLOCKED`, the undo is never done.** `snapshot` asks GitHub and throws, so the run ends with 23. The next start takes the `BLOCKED` of the polish for the human's and ends with 11, also with `--retry`. A driver that dies before the undo leaves the same state. For that case the Risks say it "stops and asks", but for a `BLOCKED` it reports 11 and does not say who may have written it. | Remember in the state that an undo is due, and do it at the next start before `decide()`. At least say in `docs/workflow.md` that a `BLOCKED` after such a stop may come from the polish, and that `Status: in-review` with `--retry` goes on. |
+| 3 | nit | `scripts/factory/run.mjs`, `undoPolish` | The undo puts back the whole ticket file. Text that the polish left uncommitted in it is lost, although the Risks say the driver "never throws work away". It is the polish's own text, and the retry writes it again. | Say "except in the ticket file". |
+
+**Checked and in order**
+- **The human's status after `--retry`**: `in-progress` and `planned` go to implement, `verifying` to verify, `todo` to plan. `shipped` goes on to ship, because the code still has its PASS and APPROVE. An unknown status stops with 20. After the human corrects it, one more `--retry` goes on.
+- **Human edits**: none were lost in any run where the human wrote between two starts.
+- **Driver dies inside the undo**: before the commit, the next start stops with 22 and `--retry` goes on. After the commit, it goes on by itself.
+- **Failed push in `undoPolish`**: exit 23 with the undo committed. The next start goes on to ship.
+- **Loops**: none found. Three failures lead to one `skipped` row, and polish does not start again after it.
+- **Unverified or unreviewed code**: none got through. Code from three failed polishes was verified and reviewed, and a major in that review was fixed before the ticket shipped.
+- **The driver's table**: a change by the polish is undone, and the retry goes on.
+- **Scope**: `e2e/acceptance/**` is unchanged.
+
+Findings 1 and 2 are minor because each needs two faults at once, both stop the run safely, and one edit of the status repairs them. They can be fixed now or become a follow-up.
+
+**Not checked**: a polish by the real `claude`, and the proof runs. I rely on the verification section for those.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
+
+### Answers to round 3
+Findings 1 and 2 are right and stay open as T-F.11: a fix changes code and would need a fourth review. Until then `docs/workflow.md` says how to go on after such a stop. 3 is fixed in the Risks.
+
 ## Metrics
-- Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran / not needed / skipped (why)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Model: claude-opus-5-6
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
+- Started / shipped: 2026-12-28 / 2026-12-28 (PR open)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 2 / 10 / 2
+- Acceptance scenarios run (passed / total): none for this ticket
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
