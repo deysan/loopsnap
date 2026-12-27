@@ -3,18 +3,19 @@
 import { field, MAX_ROUNDS, rounds, section } from './ticket.mjs';
 
 /**
- * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake
- * and an estimate, not a bill: the login's plan pays.
+ * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake,
+ * about three times what such a step would have cost at list prices. It is an estimate, not a bill:
+ * the login's plan pays.
  * @type {Record<string, { mode: 'work' | 'review', skill: string, turns: number, minutes: number, budgetUsd: number }>}
  */
 export const STEPS = {
-  analyze: { mode: 'work', skill: 'analyze-lesson', turns: 40, minutes: 30, budgetUsd: 10 },
-  plan: { mode: 'work', skill: 'plan-ticket', turns: 40, minutes: 30, budgetUsd: 10 },
-  implement: { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 30 },
-  verify: { mode: 'work', skill: 'verify-change', turns: 80, minutes: 60, budgetUsd: 15 },
-  review: { mode: 'review', skill: 'review-change', turns: 40, minutes: 20, budgetUsd: 10 },
-  ship: { mode: 'work', skill: 'ship-ticket', turns: 40, minutes: 20, budgetUsd: 10 },
-  'fix-ci': { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 30 },
+  analyze: { mode: 'work', skill: 'analyze-lesson', turns: 40, minutes: 30, budgetUsd: 5 },
+  plan: { mode: 'work', skill: 'plan-ticket', turns: 40, minutes: 30, budgetUsd: 5 },
+  implement: { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
+  verify: { mode: 'work', skill: 'verify-change', turns: 80, minutes: 60, budgetUsd: 8 },
+  review: { mode: 'review', skill: 'review-change', turns: 40, minutes: 20, budgetUsd: 5 },
+  ship: { mode: 'work', skill: 'ship-ticket', turns: 40, minutes: 20, budgetUsd: 5 },
+  'fix-ci': { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
 };
 
 /** All attempts of all steps of one ticket. */
