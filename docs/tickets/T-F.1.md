@@ -224,6 +224,103 @@ After all fixes, on the last commit of the code.
 
 Verdict: **PASS**
 
+## Pilot report (T-F.3, 2026-12-27)
+
+The driver took T-F.3 from `todo` to an open PR with green CI in 25 minutes: 13 minutes of steps, 11 of CI. Every step took one attempt, and nobody helped. The human approved and merged [#130](https://github.com/deysan/loopsnap/pull/130). So acceptance criterion 1 now holds with a real ticket.
+
+It was an easy case: new files, no app code, no lessons, low risk. It shows that the normal path works, not that the driver recovers from trouble.
+
+### Measured against the limits
+From the driver's table in `T-F.3.md` and the logs in `.factory/T-F.3/`. "Used" is the share of the limit.
+
+| Step | Turns, used | Minutes, used | Output tokens | Cached tokens | Estimate, used |
+|---|---|---|---|---|---|
+| plan | 23 of 40, 58% | 2.9 of 30, 10% | 20,439 | 1,116,737 | $1.84 of $5, 37% |
+| implement | 22 of 120, 18% | 6.4 of 90, 7% | 45,112 | 1,103,588 | $2.06 of $15, 14% |
+| verify | 18 of 80, 23% | 1.5 of 60, 3% | 7,423 | 397,331 | $0.80 of $8, 10% |
+| review | 21 of 40, 53% | 1.0 of 20, 5% | 6,302 | 361,112 | $1.24 of $5, 25% |
+| ship | 19 of 40, 48% | 1.5 of 20, 8% | 8,962 | 588,973 | $0.83 of $5, 17% |
+| **Ticket** | 103 | 13.3 of 300, 4% | 88,238 of 250,000, 35% | 3,567,741 of 30,000,000, 12% | $6.77, no limit for a ticket |
+
+- **The plan's own limits**: during the run the five-hour window went from 37% to 57% and the weekly one from 77% to 79%. Other use of the same account in that time would be included, so this is the most that the ticket can have used.
+- **Refused commands**: three, and none cost an attempt. Two hit the deny rule for `merge-pr.mjs` (gap 2). One was a false alarm of the hook: it read a commit command with an in-place edit as a write to the acceptance scenarios.
+
+**Proposal: do not change the limits yet.** Nothing came near its limit, but this ticket had no full e2e run (8 to 9 minutes), no retry and no second round, and those are what the reserve is for. Turns are the tightest limit: plan and review used more than half. The ticket limits for minutes and cached tokens look far too wide; lower them after the second pilot, with two tickets to go by.
+
+### The review without Bash
+Findings as recorded in the ticket files, all rounds added up.
+
+| Ticket | Commands | Rounds | Blocker / major / minor / nit |
+|---|---|---|---|
+| T-F.2 | yes | 5 | 0 / 4 / 13 / 11 |
+| T-F.5 | yes, but part 4 (3 rounds) ran no tests or servers | 12 | 0 / 4 / 19 / 15 |
+| T-F.6 | yes | 3 | 0 / 3 / 7 / 4 |
+| T-F.7 | could, but reviewed by reading only | 1 | 0 / 0 / 5 / 4 |
+| **T-F.3 (pilot)** | **no** | **1** | **0 / 0 / 3 / 1** |
+
+**Which earlier findings needed a command.** My judgement from the wording of each blocker, major and minor finding; the reviews do not say how a finding was first noticed. Nits are left out, and so is the minor finding of T-F.5 part 7b, whose text was not kept.
+
+| | Major (11) | Minor (43) |
+|---|---|---|
+| Needed a command: the fact is not in the repo, or trying many inputs found it | 1 | 10 |
+| The files are enough | 10; for 6 of them the reviewer also ran a command as proof | 33 |
+
+- The major one: the agent's macOS user would have had no `docker compose` (T-F.2, part 1). That depends on the machine, not on the code.
+- The ten minor ones: five about the machine or a tool (rights of a home folder, an API key helper outside the repo, lint without `.next`, a type check of a changed page, what `lsof` shows), and five spellings that got past the hook's shell parser, or were blocked by mistake, in T-F.6. There the reviewer ran about 80 commands through the parser.
+- For the six majors with a proof, reading could have raised the suspicion, but the proof made it certain. An example is the review field that is always empty in this repo (T-F.6).
+
+**The pilot's review** read the whole diff and named what it could not check. All four findings are right; the ship step reproduced two of them. No false alarm.
+
+**What this does not show**: that a review without Bash is as good. No majors can mean good code or a weak review. T-F.7, the other review by reading only, had none either, but both tickets are simpler than T-F.2, T-F.5 and T-F.6.
+
+**Proposal: keep the review without Bash for ordinary tickets.** The weak spots are parsers, guards and anything that depends on the machine. The driver refuses nearly all such tickets, because they are factory work. For the rest, `verify` can run what the reviewer cannot. Look at this again after the second pilot.
+
+### What the pilot did not test
+| Not tested | What we have instead |
+|---|---|
+| Retries, a killed driver, going on after a stop | tests with a fake `claude` |
+| A red CI and the `fix-ci` step | tests with a fake `gh` |
+| A second round of verify or review | tests with a fake `claude` |
+| Migrations | nothing |
+| Browser tests: the full e2e run in the foreground, the smoke test as a temporary Playwright test | an 11-minute command in the foreground (Verification, round 1) |
+| A high-risk ticket: the stop before the PR, going on after the second review | tests with a fake `claude` |
+| `analyze-lesson` | nothing. The open tickets that have lessons are all in Epics 13 and 14, which the driver refuses, so no pilot can test it properly now |
+| App code, and a merge by `merge-pr.mjs` after a driver run | nothing |
+
+### Two gaps, for the human to decide
+Nothing is changed in the driver yet.
+
+**1. After APPROVE, minor findings cannot be fixed.** The next step is `ship`, which may change only `docs/`. So all four findings of T-F.3 became a ticket of their own (T-F.9), although each is a small change. In a chat session they were usually fixed before the PR.
+
+*Proposal*: one new step, `polish`, between APPROVE and `ship`.
+- It runs at most once per ticket, and only when the approved review has minor findings. Nits alone do not start it.
+- It fixes the small ones. A finding that needs a decision or a larger change stays a follow-up.
+- The code changes, so the driver's fingerprint already forces a new verify and review. By this pilot's numbers these two cost about 2.5 minutes and $2, plus the fix itself.
+- It does not run when the third review round is used up, so a small fix cannot block the ticket.
+
+Not recommended: letting `ship` change code. Then code that nobody reviewed goes into the PR, which the fingerprint is there to prevent.
+
+**2. The deny rule for `merge-pr.mjs` also blocks reading it.** `Bash(*merge-pr.mjs*)` refuses every command that names the file. The plan step only wanted its last lines (`tail`). It was refused twice and lost the rest of those commands too.
+
+*Proposal*: move the protection into the script, then narrow the rule.
+- `merge-pr.mjs` refuses to run when `LOOPSNAP_FACTORY_RUN` is set. The driver already sets it for every step. This does not depend on how the command is written.
+- The rule becomes `Bash(node *merge-pr.mjs*)`, as a second barrier.
+- `prove.mjs` gets a case for each: running is refused with the rule and without it, reading works.
+- The same for `slack.mjs`, which has the same rule.
+
+Until then the Read and Grep tools work: the reviewer searched the file with Grep.
+
+**Also found while writing this report.** The tickets of Epic B (Motion) and Epic P have no lessons, but nothing in the roadmap says so in the words that the driver looks for. It would start `analyze` for them. Adding "beyond course" to the two epic headings in the roadmap fixes that without a change of the driver. Do it before the first Motion ticket.
+
+### Second pilot
+**Proposal**: the follow-up of T-12.3 that now stands under T-15.1: on a phone, the round "Create post" button can cover the "Post" button of a comment. It needs its own roadmap entry first, for example `T-15.7`, light lane.
+- It is small, changes only the web app, and a user can see the bug.
+- It tests what is missing most: app code, a new browser test at phone size, the full e2e run in the foreground, and a merge by `merge-pr.mjs`.
+- It is not high-risk, has no migration and touches no path with a code owner.
+- To test a restart with a real ticket, stop the driver once on purpose during `implement` and start it again.
+
+It still leaves migrations, a high-risk ticket and a real red CI open. A third pilot could be the removal of expired `session` rows (T-15.3): it touches auth, so the driver has to stop for the second review.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
