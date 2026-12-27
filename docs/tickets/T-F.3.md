@@ -1,6 +1,6 @@
 # T-F.3 — Factory dashboard
 
-Status: todo
+Status: planned
 Lane: full
 Branch: chore/T-F.3-factory-dashboard
 PR: —
@@ -14,10 +14,152 @@ Learning note: docs/learning/T-F.3-factory-dashboard.md
 - **Done when**: the page builds from the real `docs/` of the repo with one command and its numbers match the tables by hand check for one epic.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+
+### Goal
+One command, `pnpm factory:dashboard`, turns the records in `docs/` into one page that shows whether the factory is getting better, what is in work now, and what a ticket costs. A broken record stops the command instead of giving a wrong number.
+
+### Which questions the page answers
+The roadmap wants the questions that the human wrote in the epic reports. The reports hold none, so this plan takes those behind the autonomy review (T-F.4, Epic 12 report) and the roadmap's own list. Assumption; the human can correct it in the PR.
+
+| Question | Section of the page |
+|---|---|
+| Does the factory need me less often? | Signals and trend: rescues per epic, learning interventions apart |
+| Is the first result good? | Signals and trend: review rounds, blocker and major findings, CI green on the first run |
+| What is in work, and what comes next? | Now |
+| Where is the project? | Tickets by epic and status; shipped tickets by lane |
+| What does a ticket cost, and which step costs most? | Driver runs, per ticket and per step |
+| Can I trust these numbers? | Notices, and "not recorded" next to every number that has gaps |
+
+### Scope
+- `scripts/factory/dashboard.mjs`, `scripts/factory/dashboard/`, the root script `factory:dashboard`, a line in `.gitignore`, a short section in `docs/workflow.md`.
+
+### Out of scope
+- Publishing the page (T-P.2), a server, a database, calls to GitHub, JavaScript in the page.
+- Changing old records. Before and after a change of autonomy: that was T-F.4.
+- Every other file in `scripts/factory/`, and all other paths with a code owner. `ticket.mjs` is imported, not changed.
+
+### Design
+
+**Files** (all inside what `FACTORY_TICKETS` allows for T-F.3)
+
+| File | Job |
+|---|---|
+| `dashboard.mjs` | Command: read, summarize, write the page, print its path. Exit code 1 with all problems when a record is malformed |
+| `dashboard/read.mjs` | Text to records, with file and line for each problem |
+| `dashboard/summary.mjs` | Records to the numbers of the page; pure functions |
+| `dashboard/page.mjs` | Numbers to HTML; pure function that gets the time as an argument |
+| `dashboard/fixtures/docs/` | A small `docs/` folder: two app epics, one factory ticket, one ticket in work, one driver table |
+| `dashboard/*.test.mjs` | Tests next to each module |
+
+Only Node built-ins, as in the other scripts. `readDocs(docsDir)` gets the folder, so tests and the command use the same path through the code.
+
+```mermaid
+flowchart LR
+  B[progress.md] --> R[read.mjs]
+  M[agent-metrics.md] --> R
+  T[tickets/T-*.md] --> R
+  E[tickets/EPIC-*-report.md] --> R
+  R -- any problem --> X[list file:line, exit 1, old page stays]
+  R -- records --> S[summary.mjs] --> P[page.mjs] --> H[docs/factory/dashboard.html]
+```
+
+**Reading rules.** Line ends are normalized first (`\r\n`). All problems are collected and reported together as `docs/agent-metrics.md:23: "Findings B/M/m/n" is "0/1", expected four numbers like 0/0/2/1`.
+
+| Source | Taken | A problem when |
+|---|---|---|
+| `progress.md` | epic, id, title, status | wrong number of cells, id not like `T-4.3`, id twice, status not in the list at the top of that file (`BLOCKED: …` allowed), no table |
+| `agent-metrics.md` | id, lane, dates, rounds, findings, CI runs, both kinds of interventions | header differs from the expected columns; not 13 cells (split on `|` that is not escaped as `\|`); id wrong, twice or not on the board; a cell breaks its rule below |
+| `T-*.md` | `Status:` (with `field`), latest review verdict (`rounds`), driver table (`readLog`), all from `ticket.mjs` | no valid status; id not on the board; a driver row without 9 cells or with a cell among turns, minutes, tokens and estimate that is not a number; the table's heading after `## Metrics` but no rows read |
+| `EPIC-<n>-report.md` | rounds, findings, rescue and learning counts from `## Agent process` | the section or one of the four numbers is missing |
+
+Any table row under the metrics header counts as a row, also one that does not start with a ticket id: a typo in the id must not hide it.
+
+Rules for the cells of a metrics row (all 53 rows of today fit):
+- Lane starts with `full`, `light` or `you build`; what follows a comma is a remark (`full, in parts`).
+- Started and Shipped start with a real date `YYYY-MM-DD`.
+- Rounds, rescue and learning start with a whole number, then the end or a space (`5 (3 + 2)`).
+- Findings are exactly four numbers.
+- CI starts with a whole number (`1 for each PR`), or is `see PR…` (**not recorded**), or `n/a…` (**no CI yet**). An empty cell is an error.
+
+`readLog` turns a bad cell into `NaN` and an empty one into 0, and does not know line numbers. So `read.mjs` checks the raw cells of the same lines first. It looks for the heading behind the last `## Metrics`, as the driver does, because a plan may quote it.
+
+**Numbers**
+- Per epic: tickets shipped, rescues, learning interventions, rounds, findings by severity, CI green on the first run as "x of y recorded" with the count of not recorded.
+- The epic comes from the ticket id, in the order of the board. Epic F has its own row and is not in the totals of the app, as in T-F.4: these tickets change the rules, not the app.
+- Rates are per shipped ticket with a metrics row. No tickets: a dash, never 0 or `NaN`.
+- An unknown value is never counted as 0 or as green. 31 of the 47 app rows say "see PR" for CI, so the page has to show the gap.
+- Driver runs: every attempt counts, also a failed one, because it used tokens and time. Sums per ticket and per step, with the number of attempts and failed ones. Cost is labelled "estimate at list prices, not a bill"; attempts that the driver lost have cost 0 in the table, so a sum is a lower limit.
+- Now: every ticket whose file exists and is not `shipped`. The next step follows from the status: `todo` and `analyzing` plan (or analyze), `planned` and `in-progress` implement, `verifying` verify, `in-review` review or, after APPROVE, ship; `BLOCKED` and `waiting-for-…` the human. The last row of the driver table stands next to it. It is what the files say, not a live view of a process.
+
+**Notices** (the page is still written; the command prints them too)
+- the sums of an epic differ from its report, with both numbers;
+- the board and the ticket file disagree about `shipped`. Other differences are normal, because the driver moves only the ticket file while it works;
+- a shipped ticket has no metrics row, or a ticket with a row is not shipped.
+
+**Page**: one HTML file, CSS inside, no JavaScript and no request to anything (`Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`). Every text from the files is escaped. Order: Now, Notices, Signals, Trend per epic, Tickets, Driver runs, Volume. "Signals" says for each number which direction is good. "Volume" (tickets, tokens) says that it shows size, not quality. Bars are inline SVG with the number as text beside them, so colour and shape never carry the value alone. Tables have captions and header cells; light and dark follow the system. An empty section says so ("No driver runs recorded yet").
+
+**Command**: root `package.json` → `"factory:dashboard": "node scripts/factory/dashboard.mjs"`. Output `docs/factory/dashboard.html`; `/docs/factory/` goes into `.gitignore`.
+
+No tables, API, env variables or ADR: the page is generated, and removing it costs nothing.
+
+### Tasks
+- [ ] 1. Fixture folder `dashboard/fixtures/docs/`, small enough to add up by hand.
+- [ ] 2. `read.mjs`: board and metrics rows with their problems; tests, one per rule.
+- [ ] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
+- [ ] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
+- [ ] 5. `summary.mjs`: the notices; tests.
+- [ ] 6. `page.mjs`: all sections, empty states, escaping; tests.
+- [ ] 7. `dashboard.mjs`, the root script and the `.gitignore` line; test of the command on the fixtures, good and broken.
+- [ ] 8. Run it on the real `docs/` and fix what the fixtures did not show.
+- [ ] 9. `docs/workflow.md`: how to run the page, what it reads, what stops it.
+
+### Test plan
+Vitest in `scripts/`. All expected numbers are written by hand in the tests, not computed with the code under test. Tests change a copy of the fixture text in memory or in a temporary folder.
+- **Metrics**: a good row; escaped `\|` in Notes; missing cell; extra cell; findings with three numbers; empty CI; CI as words; impossible date; id twice; id not on the board; a row whose id has a typo; changed header; two broken rows give two problems with the right lines; `\r\n` gives the same result.
+- **Board**: unknown status; `BLOCKED: reason`; id twice; no table.
+- **Ticket**: no `Status:`; no driver table; a table quoted in the plan is not read; a word and an empty cell in a number column; a heading without rows.
+- **Report**: both wordings; a missing rescue line.
+- **Summary**: "see PR" and "n/a" are not green and not 0; Epic F is outside the totals; an epic without shipped tickets shows a dash; failed attempts count in tokens and time; next step for every status, `in-review` with and without APPROVE.
+- **Notices**: each of the three kinds, and none for a clean fixture.
+- **Page**: `<script>` and `&` in a title come out escaped; no `http` source, `<script>` or `NaN`; "not recorded" is visible; empty states.
+- **Command**: writes the page and creates the folder; with a broken row exit code 1, `file:line` on stderr, an older page unchanged.
+
+No browser test in the repo: the page is not part of the app. Verification opens the file once in Chromium with a temporary Playwright script, in light and dark, at desktop and phone width.
+
+### Acceptance criteria
+1. `pnpm factory:dashboard` builds `docs/factory/dashboard.html` from the real `docs/` with exit code 0 and prints the path. Git does not see the file.
+2. A malformed metrics row stops the command with exit code 1, names file, line, column and value, and leaves an older page as it was. Several broken rows are all named.
+3. The same holds for a malformed board row, ticket status, driver row or epic report.
+4. The page shows tickets by status and epic, and shipped tickets by lane.
+5. It shows each ticket in work with its status, next step and last driver step.
+6. It shows per epic: rounds, findings by severity, CI green on the first run, rescue and learning interventions as two separate series.
+7. It shows tokens, estimated cost and minutes per ticket and per step from the driver tables, failed attempts included.
+8. A value that was not recorded is shown as such and is in no rate.
+9. **Hand check of Epic 11** against `docs/agent-metrics.md` and its report: 7 tickets shipped (all full), 9 rounds, findings 1 / 1 / 20 / 14, 1 rescue, 0 learning, CI: 1 recorded (T-11.6 with 2 runs, so 0 of 1 green on the first run), 6 not recorded.
+10. The driver rows of this ticket on the page match the table in this file.
+11. No notice about an epic's sums: today all 13 reports agree with the table (checked while planning).
+12. The page loads nothing from outside and has no JavaScript; text from the files is escaped.
+13. Unit tests on fixture files cover the rules above; `pnpm lint`, `check-types`, `test` and `build` pass.
+14. Among the paths with a code owner, only `scripts/factory/dashboard.mjs`, `dashboard.test.mjs` and `dashboard/` change.
+
+There are no acceptance scenarios for Epic F.
+
+### Risks
+- **The page can stop working because of a record nobody looked at.** That is wanted. CI does not run it on the real `docs/`: a PR with only documents skips `checks`, so a broken row would make `main` red one PR later. Follow-up below.
+- **Free text in reports.** A new wording breaks the reading of the four numbers; the error names the file and what was expected.
+- **`ticket.mjs` changes its table.** The reading then stops with an error; the test with a table written by `appendLog` shows it in CI.
+- **Numbers that look better than they are.** The agent writes its own metrics. The page says so once, next to Signals.
+- Rollback: delete the files; nothing depends on them.
+
+### Deviations from course
+None: beyond the course.
+
+### Follow-ups to suggest when shipping
+- `ship-ticket` runs `pnpm factory:dashboard` after it adds the metrics row, so that a broken row is found in the same PR (skill, needs the human's approval).
+- Record the number of CI runs instead of "see PR": without it the first-run rate rests on few tickets (same skill, or the driver, which sees the runs).
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
