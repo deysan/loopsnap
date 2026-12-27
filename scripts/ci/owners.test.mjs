@@ -1,43 +1,28 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { findWarnings } from './guards.mjs';
+import { ownedPaths, parseOwners } from './owners.mjs';
 
-const CODEOWNERS = join(import.meta.dirname, '../../.github/CODEOWNERS');
+const CODEOWNERS = readFileSync(join(import.meta.dirname, '../../.github/CODEOWNERS'), 'utf8');
 
-// A PR that changes a file either waits for its owner, or shows a warning, or neither. CODEOWNERS
-// patterns follow the rules of .gitignore (GitHub excludes only `!`, `[ ]` and `\#`), so git itself
-// decides here which pattern matches, in an empty repository without ignore files of its own.
+// A PR that changes a file either waits for its owner, or shows a warning, or neither.
 describe('who notices a changed file', () => {
-  let repo = '';
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-
-  beforeAll(() => {
-    repo = mkdtempSync(join(tmpdir(), 'owners-'));
-    execFileSync('git', ['init', '-q', repo], { env });
-    const patterns = readFileSync(CODEOWNERS, 'utf8')
-      .split('\n')
-      .filter((line) => line.trim() !== '' && !line.startsWith('#'))
-      .map((line) => {
-        const [pattern, ...owners] = line.split(/\s+/);
-        expect(owners, line).toEqual(['@deysan']);
-        return pattern;
-      });
-    writeFileSync(join(repo, 'patterns'), patterns.join('\n'));
+  it('has the human as the only owner of every pattern', () => {
+    const rules = parseOwners(CODEOWNERS);
+    expect(rules.length).toBeGreaterThan(0);
+    for (const { pattern, owners } of rules) expect(owners, pattern).toEqual(['@deysan']);
   });
 
-  afterAll(() => rmSync(repo, { recursive: true, force: true }));
+  it('picks the owned paths out of a list', () => {
+    const paths = ['README.md', 'CLAUDE.md', 'docs/ü "x".md', 'apps/.claude/a b.md'];
+    expect(ownedPaths(paths, CODEOWNERS)).toEqual(['CLAUDE.md', 'apps/.claude/a b.md']);
+    expect(ownedPaths([], CODEOWNERS)).toEqual([]);
+  });
 
-  const hasOwner = (path) => {
-    const args = ['-c', 'core.excludesFile=patterns', 'check-ignore', '-q', '--no-index', path];
-    const { status } = spawnSync('git', args, { cwd: repo, env });
-    if (status !== 0 && status !== 1) throw new Error(`git check-ignore ended with ${status}`);
-    return status === 0;
-  };
+  const hasOwner = (path) => ownedPaths([path], CODEOWNERS).length > 0;
   const warns = (path) => {
     const manifests = new Map(
       path.endsWith('package.json')

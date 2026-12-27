@@ -82,7 +82,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.10 | Deploy Motion | todo | |
 | Epic F | T-F.2 | Guard protection and agent identity | shipped | [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), [#65](https://github.com/deysan/loopsnap/pull/65) (closing) |
 | Epic F | T-F.5 | Gaps left by T-F.2 (follow-up of T-F.2) | shipped | [#112](https://github.com/deysan/loopsnap/pull/112) (part 1), [#113](https://github.com/deysan/loopsnap/pull/113) (part 2), [#114](https://github.com/deysan/loopsnap/pull/114) and [#115](https://github.com/deysan/loopsnap/pull/115) (part 3), [#116](https://github.com/deysan/loopsnap/pull/116) (part 4), [#117](https://github.com/deysan/loopsnap/pull/117) (parts 5 and 6), [#119](https://github.com/deysan/loopsnap/pull/119) (part 7), [#120](https://github.com/deysan/loopsnap/pull/120) (part 7b), [#121](https://github.com/deysan/loopsnap/pull/121) (part 8, step 1), [#122](https://github.com/deysan/loopsnap/pull/122) (part 8, step 2), [#123](https://github.com/deysan/loopsnap/pull/123) (closing) |
-| Epic F | T-F.6 | Merge gate on `main` and no hidden flaky tests (follow-up of T-F.4) | todo | |
+| Epic F | T-F.6 | Merge gate on `main` and no hidden flaky tests (follow-up of T-F.4) | shipped | [#125](https://github.com/deysan/loopsnap/pull/125) |
 | Epic F | T-F.7 | Playwright specs for the scenarios of Epics 1–4 (follow-up of T-F.4) | todo | |
 | Epic F | T-F.1 | Ticket driver script | todo | |
 | Epic F | T-F.3 | Factory dashboard | todo | |

@@ -1,4 +1,5 @@
-// A small, conservative reader of shell commands for the guard hook: which paths may a command write?
+// A small, conservative reader of shell commands for the guard hook: which paths may a command write,
+// and does it merge a pull request?
 //
 // It is not a shell. It knows enough to follow what agents usually type: quotes, `;`, `&&`, `||`,
 // pipes, newlines, subshells, `$(…)` (also inside double quotes), heredocs, redirects, `cd`, command
@@ -248,6 +249,7 @@ const PREFIXES = new Set([
   'nohup',
   'timeout',
   'stdbuf',
+  'setsid',
   '!',
   'if',
   'then',
@@ -282,23 +284,48 @@ function operands(args) {
 const isWriteCommand = (name) =>
   WRITE_ALL.has(name) || WRITE_LAST.has(name) || name === 'sed' || name === 'perl';
 
+/** Options of the prefixes whose value is the next word. */
+const PREFIX_OPTIONS_WITH_VALUE = {
+  env: ['-u', '--unset', '-C', '--chdir'],
+  sudo: ['--user', '--group', '--chdir', '--prompt', '--host'],
+  time: ['-f', '--format', '-o', '--output'],
+  timeout: ['-s', '--signal', '-k', '--kill-after'],
+  nice: ['-n', '--adjustment'],
+  stdbuf: ['-i', '-o', '-e'],
+  exec: ['-a'],
+};
+
+/** Where the command itself starts, after `sudo`, `env X=1`, `timeout 60`, `do`, ... */
+function commandStart(words) {
+  let k = 0;
+  let prefix = '';
+  while (k < words.length) {
+    const word = words[k];
+    if (PREFIXES.has(word)) {
+      prefix = word;
+    } else if (k > 0 && word.startsWith('-')) {
+      const takesNext =
+        PREFIX_OPTIONS_WITH_VALUE[prefix]?.includes(word) ||
+        (prefix === 'sudo' && /^-[a-zA-Z]*[ugDph]$/.test(word)); // also in a group: `-nu agent`
+      if (takesNext) k += 1;
+    } else if (!/^\w+=/.test(word) && !(k > 0 && /^\d+(\.\d+)?[smhd]?$/.test(word))) {
+      break;
+    }
+    k += 1;
+  }
+  return k;
+}
+
+const commandName = (word) => (word ?? '').split('/').pop() ?? '';
+
 /**
  * What one simple command writes.
  * @param {string[]} words
  * @returns {{ targets: string[], opaque: boolean, cd?: string, gitDir?: string }}
  */
 function analyze(words) {
-  let k = 0;
-  while (
-    k < words.length &&
-    (PREFIXES.has(words[k]) ||
-      /^\w+=/.test(words[k]) ||
-      (k > 0 && words[k].startsWith('-')) ||
-      (k > 0 && /^\d+[smhd]?$/.test(words[k])))
-  ) {
-    k += 1;
-  }
-  const name = (words[k] ?? '').split('/').pop() ?? '';
+  const k = commandStart(words);
+  const name = commandName(words[k]);
   const args = words.slice(k + 1);
 
   if (name === 'cd' || name === 'pushd') return { targets: [], opaque: false, cd: args[0] };
@@ -410,4 +437,89 @@ export function writeTargets(command, cwd) {
   return opaque
     ? [...targets, ...fallback.filter((path) => path !== cwd && path !== base)]
     : targets;
+}
+
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+const RUNS_ITS_ARGUMENTS = new Set(['xargs', 'find', 'watch', 'parallel', 'flock']);
+/** Of these, the ones that also take the whole command as one word. */
+const RUNS_TEXT = new Set(['watch', 'parallel']);
+/** Options of `gh pr` and `gh api` whose value is the next word. */
+const GH_OPTIONS_WITH_VALUE = new Set([
+  ...['-R', '--repo', '-X', '--method', '-f', '--raw-field', '-F', '--field', '-H', '--header'],
+  ...['--hostname', '--input', '-q', '--jq', '-t', '--template', '-p', '--preview', '--cache'],
+]);
+const GRAPHQL_MERGE =
+  /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch)\s*\(/;
+
+/** The words that are neither options nor their values (`-X PUT`, also in a group: `-iX PUT`). */
+function ghOperands(args) {
+  const takesNext = (arg = '') => GH_OPTIONS_WITH_VALUE.has(arg) || /^-[a-z]+[RXfFHqtp]$/.test(arg);
+  return args.filter((arg, i) => !arg.startsWith('-') && !takesNext(args[i - 1]));
+}
+
+/** Whether `gh api` sends something else than a GET: by its method, or by default when it has fields. */
+function ghApiWrites(args) {
+  const method = /^(-[a-z]*X|--method)=?/;
+  const at = args.findIndex((arg) => method.test(arg));
+  if (at !== -1) {
+    const value = args[at].replace(method, '') || (args[at + 1] ?? '');
+    return !/^(GET|HEAD)$/i.test(value);
+  }
+  return args.some((arg) => /^(-[a-z]*[fF]|--(raw-)?field|--input)/.test(arg));
+}
+
+/**
+ * Whether a shell command merges a pull request with `gh`: `gh pr merge`, or `gh api` with the REST or
+ * GraphQL call for it. Only commands count, not text that mentions them (a commit message, a heredoc,
+ * the pattern of `grep`), and reading a PR is no merge.
+ *
+ * Not seen: a merge inside a script file or `node -e`, `curl`, a `gh` alias, a command or address in a
+ * variable, `env -S "…"`, text sent into a shell (`echo … | bash`, `bash <<EOF`), a GraphQL file from an
+ * earlier command, an address with an unquoted `$(gh api …/pulls/$(…))` inside.
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function mergesPullRequest(command) {
+  const commands = parseShell(command);
+  return commands.some(({ words }, index) => {
+    let rest = words.slice(commandStart(words));
+    const runner = commandName(rest[0]);
+    if (RUNS_ITS_ARGUMENTS.has(runner)) {
+      if (RUNS_TEXT.has(runner) && rest.some((w) => w.includes(' ') && mergesPullRequest(w))) {
+        return true;
+      }
+      const text = runner === 'flock' ? rest.findIndex((w) => /^(-c|--command)$/.test(w)) : -1;
+      if (text !== -1) return mergesPullRequest(rest[text + 1] ?? '');
+      const start = rest.findIndex((w, i) => i > 0 && /^(gh|bash|sh|zsh)$/.test(commandName(w)));
+      rest = start === -1 ? [] : rest.slice(start);
+    }
+    const name = commandName(rest[0]);
+    let args = rest.slice(1);
+
+    if (name === 'eval') return mergesPullRequest(args.join(' '));
+    if (SHELLS.has(name)) {
+      const at = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
+      return at !== -1 && mergesPullRequest(args[at + 1] ?? '');
+    }
+    if (name !== 'gh') return false;
+
+    const [group, operand = ''] = ghOperands(args);
+    let target = operand;
+    if (group === 'pr') return target === 'merge';
+    if (group !== 'api') return false;
+    if (target.endsWith('/pulls/')) {
+      // The parser cuts an unquoted `pulls/$(…)/merge -X PUT` in two: put the parts together.
+      const later = commands.slice(index + 1);
+      const nextCut = later.findIndex((other) => other.words.some((w) => w.endsWith('/pulls/')));
+      const own = nextCut === -1 ? later : later.slice(0, nextCut);
+      const tail = own.find((other) => /^\/merge\b/.test(other.words[0] ?? ''));
+      if (!tail) return false;
+      target += `0${tail.words[0]}`;
+      args = [...args, ...tail.words.slice(1)];
+    }
+    const path = target.replace(/[?#].*$/, '').replace(/\/$/, '');
+    // The query can come from a variable, a file or stdin, so the whole command text counts.
+    if (/(^|\/)graphql$/.test(path)) return GRAPHQL_MERGE.test(command);
+    return ghApiWrites(args) && /\/pulls\/.+\/merge$|\/merges$/.test(path);
+  });
 }

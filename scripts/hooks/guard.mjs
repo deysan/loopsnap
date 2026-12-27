@@ -11,6 +11,9 @@
 //    shell commands that write to them.
 // 3. Drizzle migrations that already exist on main: edits with the edit tools, and shell commands that
 //    write to them.
+// 4. Merging a PR directly (`gh pr merge`, `gh api`): scripts/agent/merge-pr.mjs does it, after it has
+//    checked CI on main and the PR. CI cannot enforce this one; `mergesPullRequest` in shell.mjs lists
+//    the ways around it.
 //
 // The shell checks read the command text with a small parser (scripts/hooks/shell.mjs): for each
 // simple command it works out which paths it writes (rm, mv, cp, tee, sed -i, git checkout, find -delete,
@@ -23,7 +26,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expandBraces, writeTargets } from './shell.mjs';
+import { expandBraces, mergesPullRequest, writeTargets } from './shell.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MIGRATIONS_DIR = 'apps/backend/drizzle';
@@ -40,6 +43,8 @@ const MESSAGES = {
     `${path} is or contains acceptance scenarios (holdout). It changes only on a test/<epic>-acceptance branch through the write-acceptance skill, with human approval. If a scenario looks wrong, write that in the ticket file and mark the ticket BLOCKED.`,
   migration: (path) =>
     `${path} is or contains a migration already merged into main. Never edit a merged migration; change the schema and generate a new one.`,
+  merge:
+    'a PR is merged only by `node scripts/agent/merge-pr.mjs <PR number>`, which first checks that CI on main is green. If it refuses, fix the cause or write BLOCKED. For the options of the command itself: `gh help pr merge`.',
 };
 
 export function isEnvFile(path) {
@@ -129,6 +134,7 @@ export function checkToolUse(input, ctx) {
   if (tool === 'Bash') {
     const command = field('command');
     if (touchesEnvFile(command)) return MESSAGES.envShell;
+    if (mergesPullRequest(command)) return MESSAGES.merge;
     const base = shellBase(input.cwd, ctx.root);
     const paths = writeTargets(command, base).map((path) => globBase(toRepoPath(path, ctx.root)));
     const scenario = paths.find((path) => reaches(path, ACCEPTANCE_DIR));

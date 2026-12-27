@@ -7,6 +7,16 @@
 ## Demo
 <screenshots or recording paths, live URL if deployed>
 
+## Try it yourself
+<!-- For the human, at every gate, about 10 minutes. The agent writes 3 to 5 things to try for this epic (docs/workflow.md → Hands-on check at the epic gate) and tries each one itself first. -->
+Start: <command, address, and which user to sign in with>
+
+| # | Do this | You should see | Does it feel right? (the human) |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+| 3 | | | |
+
 ## Deviations from the course
 <the important ones, with links to ADRs>
 

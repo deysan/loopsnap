@@ -74,7 +74,7 @@ Stop and ask the human only for the following. Write `BLOCKED: <reason>` in the 
 3. **Infrastructure**: `terraform apply`, console changes, DNS, production deploys.
 4. **Data loss**: destructive migrations, deleting buckets, databases or user data.
 5. **Product decisions** that the roadmap and ADRs do not cover, or a conflict between the course and the roadmap.
-6. **Epic gates**: at the end of each epic, write `docs/tickets/EPIC-<n>-report.md` and wait for "continue".
+6. **Epic gates**: at the end of each epic, write `docs/tickets/EPIC-<n>-report.md`, with 3 to 5 things for the human to try in the app, and wait for "continue".
 
 ## Conventions
 
@@ -98,6 +98,7 @@ Most of these are enforced by `.claude/settings.json` (deny rules) and `scripts/
 - Never edit a migration that is on `main`: it may already have run somewhere. Generate a new one.
 - In shell commands that also name a protected path, write log paths in full (`> /tmp/x/test.log`), not through a variable: the hook cannot follow variables and blocks the command. If it still blocks a harmless command, split it.
 - Never push to `main`: it changes only through a PR with green `checks`, `guards` and `pr-title`.
+- Merge only with `node scripts/agent/merge-pr.mjs <PR number>`, which refuses while CI on `main` is not green. The hook blocks `gh pr merge` and merges through `gh api`; it does not see every other way, and using one breaks this rule.
 - Never discard uncommitted work (`git reset --hard`, `git restore`, `git checkout -- …`, `git clean`, `git stash drop`): the human codes in the same checkout, and it cannot be undone.
 - Never commit `minimumReleaseAgeExclude`: pin an older version or wait a day.
 

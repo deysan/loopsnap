@@ -119,10 +119,23 @@ See `CLAUDE.md → Autonomy and human gates`. In practice the human:
 - merges acceptance PRs, `· you build` tickets and gated areas after reading the diff and the learning note (under MEDIUM autonomy: every PR);
 - under HIGH autonomy, reads the merged diffs, learning notes and self-check questions at each epic gate;
 - creates accounts, pays and puts secrets in place when a ticket is `BLOCKED` for it;
+- tries the app for about 10 minutes at each epic gate, with the list in the epic report (below);
 - reads each epic report and replies "continue" or gives corrections;
 - approves `terraform apply`, DNS and production deploys.
 
 Everything else is the agent's job, including fixing its own failing CI.
+
+### Hands-on check at the epic gate
+
+At every epic gate the human uses the app for a few minutes, at any autonomy level. Scenarios and CI prove only what somebody wrote down: both gaps in the story viewer (T-10.4, T-12.4) were found by using it, while every check was green.
+
+The agent writes 3 to 5 things to try into the epic report (`Try it yourself` in the template). Each one:
+- is concrete: where to go, what to do, what should happen;
+- comes from what this epic built, and starts from what a user wants, not from a test;
+- looks for what the scenarios do not cover: a slow network, a phone, the back button, two features together, doing it twice. Do not repeat a scenario;
+- was tried by the agent first, so that the human does not meet a plain bug.
+
+An epic without anything to see gets things to try on what it could have broken. The human writes the result next to each line or says it in chat, and the agent records it. A gap becomes a follow-up ticket or a product decision. The gate stays closed until the human has done the check or says that they skip it, and the report records which.
 
 ### Who opens, approves and merges
 
@@ -130,12 +143,22 @@ The agent acts as the GitHub App `loopsnap-agent` from its sandbox ([ADR 0007](a
 
 | PR | Opened by | Approval | Merged by |
 |---|---|---|---|
-| Ordinary ticket | App | none | App, once CI is green (HIGH) |
+| Ordinary ticket | App | none | App, with `scripts/agent/merge-pr.mjs`, once CI is green on the PR and on `main` (HIGH) |
 | `· you build` ticket, infra, destructive migration | App | none required by GitHub; the agent waits because `CLAUDE.md` says so | human |
 | Paths in `.github/CODEOWNERS` (factory rules, acceptance scenarios, configs that rarely change) | App | @deysan, enforced by the ruleset; every new push needs it again | human |
 | `.github/workflows/**` | App, after the human pushed the branch from the agent's patch | @deysan | human |
 
 A PR on a protected path opened from the human's own account cannot be merged: GitHub does not let authors approve their own PRs.
+
+### The merge gate
+
+`node scripts/agent/merge-pr.mjs <PR number>` is the only way the agent merges. Its header lists what it checks: the PR's required checks and reviews, the gates of `CLAUDE.md`, and the CI run of the commit that is the head of `main` at that moment. The guard hook refuses the direct ways.
+
+What it does not do:
+- **The hook stops a mistake, not an intention.** It does not see a merge in a script file or `node -e`, `curl` with the App's token, a `gh` alias, a command or address in a variable, `env -S "…"`, text sent into a shell (a pipe or a heredoc), a GraphQL query from a file written earlier, an address with a second `…/pulls/$(…)` nested in it, or a command run by another tool than Bash. The ruleset on GitHub asks for the PR's checks and the owner's approval, but not for a green `main`.
+- **A merge by the human on GitHub** does not go through it.
+- **It sees only gates that leave a trace** in the diff, the title, the branch or the ticket file. When the human asks in chat to wait with a PR, or a decision about the product or money is open, the agent has to remember it.
+- Somebody else can merge in the seconds between its last look at `main` and its own merge. The CI run on `main` afterwards shows the result.
 
 ### Notify the human in Slack
 
