@@ -427,6 +427,116 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
     expect(t.steps()).toEqual(['plan', 'implement', 'implement']);
   });
 
+  /** A commit of the human from another clone. */
+  const pushFromElsewhere = (t, change) => {
+    const other = join(t.dir, 'other');
+    const branch = git(t.root, 'branch', '--show-current').trim();
+    git(t.dir, 'clone', '-q', '--branch', branch, 'origin.git', 'other');
+    change(other);
+    git(other, 'add', '.');
+    git(other, 'commit', '-q', '-m', 'by the human');
+    git(other, 'push', '-q');
+  };
+
+  it('takes over what the human pushed to the branch, and leaves a finished PR alone', async ({
+    expect,
+  }) => {
+    const t = setup();
+    expect(await t.go('T-F.3')).toBe(10);
+    git(t.root, 'switch', '-q', 'main');
+    git(t.root, 'commit', '-q', '--allow-empty', '-m', 'main moves');
+    git(t.root, 'push', '-q', 'origin', 'main');
+    git(t.root, 'switch', '-q', '-');
+    const head = t.head();
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.head()).toBe(head);
+
+    pushFromElsewhere(t, (other) => writeFileSync(join(other, 'docs/more.md'), 'x\n'));
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(existsSync(join(t.root, 'docs/more.md'))).toBe(true);
+    expect(t.steps()).toHaveLength(5);
+  });
+
+  it('goes on after the human pushed the second review', async ({ expect }) => {
+    const review = { highRisk: true, highRiskReason: 'uploads' };
+    const t = setup([{ do: 'work', step: 'review', review }]);
+    expect(await t.go('T-F.3')).toBe(14);
+    pushFromElsewhere(t, (other) => {
+      const path = join(other, TICKET);
+      const text = readFileSync(path, 'utf8');
+      writeFileSync(path, text.replace(/^(- Second review.*?:).*$/m, '$1 ran (x)'));
+    });
+    expect(await t.go('T-F.3')).toBe(10);
+  });
+
+  it('stops when somebody adds a file between two attempts', async ({ expect }) => {
+    const t = setup([{ do: 'api-error', step: 'implement' }]);
+    t.deps.sleep = async () => writeFileSync(join(t.root, 'mine.txt'), 'mine\n');
+    expect(await t.go('T-F.3')).toBe(22);
+    expect(t.steps()).toEqual(['plan', 'implement']);
+    expect(t.posts.at(-1)).toContain('mine.txt');
+  });
+
+  it('--retry accepts what the human changed in the ticket while a step was open', async ({
+    expect,
+  }) => {
+    const t = setup([{ do: 'usage-limit', step: 'implement' }]);
+    expect(await t.go('T-F.3')).toBe(15);
+    const text = t.ticket().replace(/^(- Second review.*?:).*$/m, '$1 ran (x)');
+    writeFileSync(join(t.root, TICKET), text);
+    git(t.root, 'commit', '-qam', 'by the human');
+    expect(await t.go('T-F.3', '--retry')).toBe(10);
+    expect(t.steps()).toEqual(['plan', 'implement', 'implement', 'verify', 'review', 'ship']);
+  });
+
+  it('does not repeat a step that was committed just before the driver died', async ({
+    expect,
+  }) => {
+    const t = setup([{ do: 'crash', step: 'plan' }]);
+    const statePath = join(t.root, '.factory/T-F.3/state.json');
+    const { commit } = t.deps.repo;
+    let saved = '';
+    t.deps.repo.commit = (paths, message) => {
+      commit(paths, message);
+      if (!message.includes('record the step plan')) return;
+      saved = readFileSync(statePath, 'utf8');
+      throw new Error('killed');
+    };
+    await expect(t.go('T-F.3')).rejects.toThrow('killed');
+    writeFileSync(statePath, saved); // a killed driver writes nothing more
+    t.deps.repo.commit = commit;
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps()).toEqual(['plan', 'plan', 'implement', 'verify', 'review', 'ship']);
+  });
+
+  it('stops at a state file that it cannot read, and keeps it', async ({ expect }) => {
+    const t = setup();
+    mkdirSync(join(t.root, '.factory/T-F.3'), { recursive: true });
+    const statePath = join(t.root, '.factory/T-F.3/state.json');
+    writeFileSync(statePath, '');
+    expect(await t.go('T-F.3')).toBe(22);
+    expect(readFileSync(statePath, 'utf8')).toBe('');
+    expect(t.steps()).toEqual([]);
+  });
+
+  it('does not take a merge of main for a CI fix', async ({ expect }) => {
+    const empty = { do: 'say-done', step: 'fix-ci' };
+    const t = setup([empty, empty], { ci: ['failure'] });
+    const { updateFrom } = t.deps.repo;
+    t.deps.repo.updateFrom = (from) => {
+      // `main` moves before every step.
+      if (from === 'main') {
+        const main = git(t.root, 'rev-parse', 'origin/main').trim();
+        const tree = git(t.root, 'rev-parse', 'origin/main^{tree}').trim();
+        const next = git(t.root, 'commit-tree', tree, '-p', main, '-m', 'main moves').trim();
+        git(t.root, 'push', '-q', 'origin', `${next}:refs/heads/main`);
+      }
+      return updateFrom(from);
+    };
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps().filter((step) => step === 'fix-ci')).toHaveLength(3);
+  });
+
   // Not at the same time as the others: every driver in this process gets the signal.
   it(
     'stops the step when the terminal closes, and goes on later',
@@ -464,7 +574,7 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
     git(root, 'commit', '-qm', 'main moves');
     git(root, 'push', '-q', 'origin', 'main');
     git(root, 'switch', '-q', 'feat/T-1.1-x');
-    expect(deps.repo.updateFromGitHub()).toBeNull();
+    expect(deps.repo.updateFrom('main')).toBe(true);
     expect(existsSync(join(root, 'other.txt'))).toBe(true);
     expect(deps.repo.codeId()).toBe(nested);
   });
@@ -507,10 +617,12 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
     const t = setup();
     mkdirSync(join(t.root, '.factory'));
     const lock = join(t.root, '.factory/lock');
-    writeFileSync(lock, String(process.pid));
+    const start = readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[19];
+    writeFileSync(lock, `${process.pid} ${start}`);
     expect(await t.go('T-F.3')).toBe(22);
     expect(t.steps()).toEqual([]);
-    writeFileSync(lock, '999999999');
+    // Another process has its number now.
+    writeFileSync(lock, `${process.pid} 1`);
     expect(await t.go('T-F.3')).toBe(10);
     expect(existsSync(lock)).toBe(false);
   });

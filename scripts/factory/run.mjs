@@ -2,8 +2,8 @@
 // a fresh context, and this script decides what runs next and whether a step is really finished.
 //
 //   node scripts/factory/run.mjs T-x.y            start, or go on where the last run stopped
-//   node scripts/factory/run.mjs T-x.y --retry    also after all attempts of a step are used up, and with
-//                                                 uncommitted files: they count as the step's own
+//   node scripts/factory/run.mjs T-x.y --retry    also after all attempts of a step are used up. Uncommitted
+//                                                 files and changes in the ticket file are taken as right
 //
 // It never merges. It runs in the agent's sandbox and uses the plan of the human's Claude login.
 // Design: docs/adr/0010-ticket-driver.md. Limits: steps.mjs. Which tickets it refuses: ticket.mjs.
@@ -23,11 +23,11 @@
 //   19  a safety check failed, or the branch changes files that the ticket may not change
 //   20  a status that the driver does not know
 //   21  CI is red after two fixes, or does not finish
-//   22  the checkout is not ready: another run, uncommitted work, a merge conflict
+//   22  the checkout is not ready: another run, uncommitted work, a merge conflict, a broken state file
 //   23  git or GitHub did not answer, or refused; the same command goes on
 //  130  stopped with Ctrl+C or a signal
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -110,11 +110,11 @@ class Stop extends Error {
  * @typedef {LogRow & { reason: string, counts: boolean }} Attempt
  * @typedef {import('./steps.mjs').Snapshot} Snapshot
  * @typedef {{ step: string, runId: string, output: number, cached: number, ms: number }} Running
- * @typedef {{ attempts: Attempt[], running: Running | null, step: string, before: Snapshot | null, problems: string, dirty: Record<string, string>, told: string }} State
+ * @typedef {{ attempts: Attempt[], running: Running | null, step: string, before: Snapshot | null, problems: string, dirty: Record<string, string>, recorded: string, told: string }} State
  *   `attempts`: of the step that is not finished yet, so they are not in the ticket's table;
  *   `running`: the attempt that is going on, for the case that the driver dies; `before`: the ticket
  *   before the first attempt of `step`; `problems`: what `fix-ci` has to fix; `dirty`: the files that
- *   the last attempt left uncommitted; `told`: the last Slack message
+ *   the last attempt left uncommitted; `recorded`: the table that is being committed; `told`: the last Slack message
  *
  * @typedef {object} Deps
  * @property {string} root
@@ -129,33 +129,37 @@ class Stop extends Error {
  * @property {number} [graceMs]
  */
 
+/**
+ * When a process started, or ''. A process id is used again after a restart of the sandbox; together
+ * with this it is unique.
+ * @param {number} pid
+ */
+function startOf(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /** One run at a time in this checkout. @param {string} dir */
 function takeLock(dir) {
   const path = join(dir, 'lock');
   for (const last of [false, true]) {
     try {
-      writeFileSync(path, String(process.pid), { flag: 'wx' });
+      writeFileSync(path, `${process.pid} ${startOf(process.pid)}`, { flag: 'wx' });
       return () => rmSync(path, { force: true });
     } catch (error) {
       if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
-      const pid = Number(readFileSync(path, 'utf8'));
-      if (last || isAlive(pid)) {
+      const [pid = '', start = ''] = readFileSync(path, 'utf8').split(' ');
+      if (last || (start !== '' && startOf(Number(pid)) === start)) {
         throw new Stop('checkout', `another run is going on (process ${pid})`, { quiet: true });
       }
       rmSync(path, { force: true }); // left by a run that was killed
     }
   }
   throw new Error('unreachable');
-}
-
-/** @param {number} pid */
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM';
-  }
 }
 
 /** @param {number} value */
@@ -165,6 +169,7 @@ const oneDecimal = (value) => Math.round(value * 10) / 10;
  * @param {string} id
  * @param {boolean} retry
  * @param {Deps} deps
+ * @returns {Promise<never>} it always ends with a Stop
  */
 async function drive(id, retry, deps) {
   const { root, home, env, command, repo, sleep, log, graceMs } = deps;
@@ -188,13 +193,24 @@ async function drive(id, retry, deps) {
   /** @type {State} */
   let state = {
     ...{ attempts: [], running: null, step: '', before: null },
-    ...{ problems: '', dirty: {}, told: '' },
+    ...{ problems: '', dirty: {}, recorded: '', told: '' },
   };
-  const save = () => writeFileSync(statePath, JSON.stringify(state, null, 2));
+  /** In one move: a driver that is killed here must not leave half a file. */
+  const save = () => {
+    writeFileSync(`${statePath}.new`, JSON.stringify(state, null, 2));
+    renameSync(`${statePath}.new`, statePath);
+  };
   let branch = '';
 
   const loadState = async () => {
-    if (existsSync(statePath)) state = JSON.parse(readFileSync(statePath, 'utf8'));
+    if (existsSync(statePath)) {
+      try {
+        state = JSON.parse(readFileSync(statePath, 'utf8'));
+      } catch {
+        const hint = 'look at the last log next to it and at the branch, then delete it';
+        throw new Stop('checkout', `${statePath} cannot be read: ${hint}`, { quiet: true });
+      }
+    }
     if (state.running) {
       // The driver died. Its step may still be at work, and what it wrote was never checked.
       const { step, runId, output, cached, ms } = state.running;
@@ -219,6 +235,22 @@ async function drive(id, retry, deps) {
     repo.commit(Object.keys(files), `docs(${id}): ${message}`);
   };
 
+  const forgetStep = () => {
+    const nothing = { attempts: [], step: '', before: null, problems: '', dirty: {}, recorded: '' };
+    Object.assign(state, nothing);
+  };
+
+  /** Stops when there are files that the last attempt did not leave like this. @param {boolean} quiet */
+  const checkFiles = (quiet) => {
+    const foreign = Object.entries(repo.dirtyFiles())
+      .filter(([path, hash]) => state.dirty[path] !== hash)
+      .map(([path]) => path);
+    if (foreign.length === 0) return;
+    const hint = state.attempts.length > 0 ? '. If all of it belongs to the step: --retry' : '';
+    const files = foreign.slice(0, 5).join(', ');
+    throw new Stop('checkout', `there is uncommitted work: ${files}${hint}`, { quiet });
+  };
+
   const checkout = () => {
     const branches = repo.ticketBranches(id).filter((name) => !name.startsWith('test/'));
     if (branches.length > 1) {
@@ -226,18 +258,19 @@ async function drive(id, retry, deps) {
     }
     const [existing] = branches;
     const here = existing === repo.branch();
-    // Only files that the last attempt left, unchanged since then, are not somebody else's work.
-    const resumes = here && state.attempts.length > 0;
-    const foreign = Object.entries(repo.dirtyFiles())
-      .filter(([path, hash]) => !resumes || (!retry && state.dirty[path] !== hash))
-      .map(([path]) => path);
-    if (foreign.length > 0) {
-      const hint = resumes ? '. If the last step left them: --retry' : '';
-      const files = foreign.slice(0, 5).join(', ');
-      throw new Stop('checkout', `there is uncommitted work: ${files}${hint}`, { quiet: true });
-    }
+    if (!here) state.dirty = {};
+    else if (retry && state.attempts.length > 0) state.dirty = repo.dirtyFiles();
+    checkFiles(true);
     branch = existing ?? branchName(entry);
     if (!here) repo.switchTo(branch, existing === undefined);
+    const table = JSON.stringify(readLog(ticket()));
+    if (state.recorded === table && repo.dirty().length === 0) {
+      forgetStep(); // the driver died after the commit of a finished step
+    } else if (retry && state.before) {
+      // The human has looked at the ticket, and may have settled the second review in it.
+      Object.assign(state.before, { log: table, secondReview: secondReviewLine(ticket()) });
+    }
+    save();
     if (repo.read(ticketPath) === null) {
       const template = repo.onMain('docs/templates/ticket.md') ?? '';
       record(newTicket(template, entry, branch), 'start the ticket');
@@ -270,6 +303,7 @@ async function drive(id, retry, deps) {
     return {
       ticket: text,
       head: repo.head(),
+      commits: repo.commits(),
       branch: repo.branch(),
       code: repo.codeId(),
       dirty: repo.dirty(),
@@ -357,8 +391,10 @@ async function drive(id, retry, deps) {
     if (readLog(recorded).length !== readLog(text).length + rows.length) {
       throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
     }
+    state.recorded = JSON.stringify(readLog(recorded));
+    save();
     record(recorded, `record the step ${step}`);
-    Object.assign(state, { attempts: [], step: '', before: null, problems: '', dirty: {} });
+    forgetStep();
     save();
     repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
     log(`${id}: ${step} finished: ${row.result}`);
@@ -380,10 +416,10 @@ async function drive(id, retry, deps) {
       throw new Stop('ticket-limit', `the ticket has used ${sums}`);
     }
 
-    repo.fetch();
     if (repo.dirty().length === 0) {
-      const conflict = repo.updateFromGitHub();
-      if (conflict) throw new Stop('checkout', `${conflict} does not merge into the branch`);
+      if (!repo.updateFrom('main')) {
+        throw new Stop('checkout', 'main does not merge into the branch');
+      }
       if (!repo.pushed()) repo.push(branch);
     }
     checkPaths();
@@ -403,7 +439,7 @@ async function drive(id, retry, deps) {
         ? { ...current, log: first.log, secondReview: first.secondReview }
         : first;
     const runId = randomUUID();
-    Object.assign(state, { step, before: first, problems });
+    Object.assign(state, { step, before: first, problems, recorded: '' });
     state.running = { step, runId, output: 0, cached: 0, ms: 0 };
     save();
     const started = deps.now();
@@ -522,7 +558,14 @@ async function drive(id, retry, deps) {
     await loadState();
     checkout();
     for (;;) {
+      checkFiles(false);
       backToBranch();
+      repo.fetch();
+      // The human may have pushed a commit, or a line in the ticket file. `main` is merged only before
+      // a step: a finished PR would lose its approval.
+      if (repo.dirty().length === 0 && !repo.updateFrom('branch')) {
+        throw new Stop('checkout', 'the branch on GitHub does not merge into the local one');
+      }
       const next = decide();
       if ('stop' in next) {
         if (next.stop !== 'rounds') {

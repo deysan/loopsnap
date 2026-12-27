@@ -20,12 +20,19 @@ export class RemoteError extends Error {}
  * @typedef {{ number: number, state: string, headRefOid: string, url: string, title: string }} PullRequest
  */
 
+/** A connection that hangs would hold the driver for ever. */
+const NETWORK_TIMEOUT_MS = 2 * 60_000;
+/** @param {string} file @param {string[]} args */
+const usesNetwork = (file, args) =>
+  file === 'gh' || ['fetch', 'push', 'ls-remote'].includes(args[0] ?? '');
+
 /** @param {string} cwd @returns {Exec} */
 export const execIn = (cwd) => (file, args, input) =>
   execFileSync(file, args, {
     cwd,
     input,
     encoding: 'utf8',
+    timeout: usesNetwork(file, args) ? NETWORK_TIMEOUT_MS : undefined,
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -161,26 +168,26 @@ export function createRepo(root, exec = execIn(root), pauses = [5_000, 20_000]) 
       return hash.slice(0, 12);
     },
 
+    /** Commits of the branch itself, without merges. */
+    commits: () => Number(git('rev-list', '--count', '--no-merges', `${MAIN}..HEAD`)),
+
     /**
-     * Merges what is new on GitHub: commits on the branch itself (its "Update branch" button) and
-     * `main`. Returns the one that does not merge, because somebody has to solve a conflict, or null.
+     * Merges what is new on GitHub: `main`, or the branch itself (the "Update branch" button, a commit
+     * by the human). False when it does not merge and somebody has to solve a conflict.
+     * @param {'main' | 'branch'} from
      */
-    updateFromGitHub() {
-      const own = git(
-        'for-each-ref',
-        '--format=%(refname:short)',
-        `refs/remotes/origin/${branch()}`,
-      );
-      for (const ref of [own.trim(), MAIN].filter(Boolean)) {
-        if (git('rev-list', '--count', `HEAD..${ref}`).trim() === '0') continue;
-        try {
-          git('merge', '--no-edit', '--quiet', ref);
-        } catch {
-          git('merge', '--abort');
-          return ref;
-        }
+    updateFrom(from) {
+      const own = `refs/remotes/origin/${branch()}`;
+      const ref =
+        from === 'main' ? MAIN : git('for-each-ref', '--format=%(refname:short)', own).trim();
+      if (ref === '' || git('rev-list', '--count', `HEAD..${ref}`).trim() === '0') return true;
+      try {
+        git('merge', '--no-edit', '--quiet', ref);
+        return true;
+      } catch {
+        git('merge', '--abort');
+        return false;
       }
-      return null;
     },
 
     /** Commits exactly these files. @param {string[]} paths @param {string} message */

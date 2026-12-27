@@ -173,6 +173,7 @@ export const insertSection = (ticket, text) =>
  * @typedef {object} Snapshot what the driver sees before and after a step
  * @property {string} ticket
  * @property {string} head
+ * @property {number} commits of the branch without merges: the driver merges `main` between attempts
  * @property {string} branch
  * @property {string} code
  * @property {string[]} dirty
@@ -207,10 +208,10 @@ const CHECKS = {
       !note && 'the learning note does not exist',
     ];
   },
-  implement: ({ ticket, code, head }, before) => [
+  implement: ({ ticket, code, commits }, before) => [
     field(ticket, 'Status') !== 'verifying' && 'the status is not "verifying"',
     hasOpenTask(section(ticket, 'Plan')) && 'the plan still has open tasks',
-    head === before.head && 'there is no new commit',
+    commits === before.commits && 'there is no new commit',
     // Later rounds may only reject a finding, which changes no code.
     code === before.code &&
       rounds(ticket, 'Verification').length === 0 &&
@@ -237,7 +238,7 @@ const CHECKS = {
     pr?.state !== 'OPEN' && 'there is no open pull request',
     pr?.state === 'OPEN' && pr.headRefOid !== head && 'the pull request is not on the last commit',
   ],
-  'fix-ci': ({ head }, before) => [head === before.head && 'there is no new commit'],
+  'fix-ci': ({ commits }, before) => [commits === before.commits && 'there is no new commit'],
 };
 
 /**

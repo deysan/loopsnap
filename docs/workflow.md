@@ -170,7 +170,8 @@ What it does not do:
 - **The review has only Read, Grep and Glob** and gets the diff, the commits and the verification results as files. PASS and APPROVE are stored with a fingerprint of the code: after a later change both are done again, also when only white space changed. No step may touch the driver's table or the line "Second review" in the ticket file.
 - **A high-risk ticket** stops before the PR until the second review is recorded in its Metrics.
 - **At most two retries** per step. When they are used up, look at `.factory/<ticket>/` (one log per attempt), then start it with `--retry`. A usage limit costs no retry.
-- **Uncommitted files** are accepted only when the last attempt left them and nobody changed them since; otherwise it stops. `--retry` tells it that all of them belong to the step, so move your own work away first.
+- **Do not work in this checkout while it runs**: it cannot tell your files from those of the step that is at work. Between two attempts it stops at uncommitted files that the last one did not leave.
+- **After a change by hand** in the ticket file while a step is open, or when uncommitted files belong to the step, start it with `--retry`. It takes all of that as right, so move your own work away first. Commits that you push to the branch are merged without it.
 - **It can die at any moment** (a closed terminal, a stopped sandbox). The next start stops what is left of the step and repeats it: a status that was never checked does not count.
 - **A ticket that has used up its tokens or time** (exit code 17) goes on by hand with `run-ticket`.
 - The driver posts the Slack messages itself. A stop for a reason that is not in the table below uses the form of `BLOCKED`.

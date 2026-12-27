@@ -329,6 +329,8 @@ export function processesOf(runId) {
     });
 }
 
+/** How long a process may take to end by itself. */
+const GRACE_MS = 10_000;
 /** @type {NodeJS.Signals[]} */
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
@@ -344,9 +346,9 @@ function signalQuietly(pid, signal) {
 /**
  * Stops what a run left behind and reports it. A process that is just ending gets a moment first.
  * @param {string} runId
- * @param {number} graceMs
+ * @param {number} [graceMs]
  */
-export async function stopLeftovers(runId, graceMs) {
+export async function stopLeftovers(runId, graceMs = GRACE_MS) {
   const deadline = Date.now() + graceMs;
   while (processesOf(runId).length > 0 && Date.now() < deadline) await delay(100);
   const found = processesOf(runId);
@@ -374,7 +376,7 @@ export async function stopLeftovers(runId, graceMs) {
  * @returns {Promise<Outcome & { tools: string[] }>}
  */
 export async function runClaude(input) {
-  const { command, args, cwd, env, runId, minutes, logFile, onEvent, graceMs = 10_000 } = input;
+  const { command, args, cwd, env, runId, minutes, logFile, onEvent, graceMs = GRACE_MS } = input;
   const started = Date.now();
   const monitor = createMonitor(input);
   /** @type {{ kind: string, detail: string } | null} */

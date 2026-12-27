@@ -138,14 +138,17 @@ export const setBoardStatus = (board, id, status) =>
   );
 
 /**
- * Where the driver's table is: its heading as a whole line with the table under it. A plan may quote
- * the heading, or show a table like it, so the last one counts.
+ * Where the driver's table is: behind the Metrics, its heading as a whole line with the table under
+ * it. A plan may quote the heading or show a table like it.
  * @param {string[]} lines
  * @returns {{ first: number, end: number } | null} the first row, and the line after the last one
  */
 function findLog(lines) {
   const [heading, head] = LOG_HEAD.split('\n');
-  const at = lines.findLastIndex((line, i) => line === heading && lines[i + 1] === head);
+  const metrics = lines.lastIndexOf('## Metrics');
+  const at = lines.findLastIndex(
+    (line, i) => i > metrics && line === heading && lines[i + 1] === head,
+  );
   if (at === -1) return null;
   const first = at + 3;
   const length = lines.slice(first).findIndex((line) => !line.startsWith('|'));

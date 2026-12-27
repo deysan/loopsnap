@@ -170,6 +170,11 @@ describe('the ticket file', () => {
     );
     expect(before).toContain(quote);
     expect(readLog(before)).toEqual(rows);
+    // A plan that shows the whole table, before and after the driver has one.
+    const shown = appendLog('', rows);
+    const plan = file.replace('## Plan\n', () => `## Plan\n${shown}`);
+    expect(readLog(plan)).toEqual([]);
+    expect(readLog(appendLog(plan, rows))).toEqual(rows);
     // Added after the table exists, in front of it and behind it.
     for (const text of [before.replace('## Plan\n', () => `## Plan\n${quote}`), before + quote]) {
       const after = appendLog(text, rows);
