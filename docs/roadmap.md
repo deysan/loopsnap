@@ -619,6 +619,10 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Build**: through `write-acceptance`, on a `test/` branch, `epic-<n>.spec.ts` with a `@T-x.y` tag for each test. A scenario that no browser test can check gets a written reason and names what checks it instead. What the scenarios expect does not change; if the app now behaves differently on purpose, ask the human.
 - **Learn**: acceptance scenarios as a regression net for old features.
 - **Done when**: each of the 59 scenarios has a test that passes in CI or a written reason, and the human has merged the PR.
+- **Result** (2026-12-27, #126): 59 = 52 tests + 7 written reasons (`e2e/acceptance/checked-elsewhere.md`). This also closes the open half of T-4.3.
+- **Follow-ups**:
+  - `verify-change` reads `checked-elsewhere.md` and repeats A2.2 and A2.3 by hand when `docker-compose.yml` or the `dev` scripts change (`chore(factory)`, the human merges).
+  - Optional: an acceptance test that names the four auth tables (A3.4), on a `test/` branch.
 
 ### T-F.1 Ticket driver script
 - **When**: after the Epic 3–4 gate, once at least eight tickets have run through `run-ticket` and the epic reports show which steps are reliable.
