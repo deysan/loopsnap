@@ -30,7 +30,7 @@ import { epicOf } from './read.mjs';
  */
 
 /** Its tickets change the rules, not the app, so they are not in the totals of the app (T-F.4). */
-const FACTORY_EPIC = 'F';
+export const FACTORY_EPIC = 'F';
 const SHIPPED = 'shipped';
 const LANES = /** @type {const} */ (['full', 'light', 'you build']);
 

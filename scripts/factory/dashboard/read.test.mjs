@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { appendLog } from '../ticket.mjs';
 import { parseBoard, parseMetrics, parseReport, parseTicket, readDocs } from './read.mjs';
@@ -32,14 +33,15 @@ describe('parseBoard', () => {
   it('reads the rows', () => {
     const { value, problems } = board(BOARD);
     expect(problems).toEqual([]);
-    expect(value).toHaveLength(6);
-    expect(value[0]).toEqual({
+    expect(value.rows).toHaveLength(6);
+    expect(value.ids).toEqual(KNOWN);
+    expect(value.rows[0]).toEqual({
       id: 'T-1.1',
       epic: '1',
       title: 'Login & signup',
       status: 'shipped',
     });
-    expect(value[5].epic).toBe('F');
+    expect(value.rows[5].epic).toBe('F');
   });
 
   it('accepts a blocked ticket with a reason only', () => {
@@ -67,7 +69,7 @@ describe('parseBoard', () => {
 
   it('reports a file without a table', () => {
     const { value, problems } = board(BOARD.split('| Epic |')[0]);
-    expect(value).toBeNull();
+    expect(value).toEqual({ rows: [], ids: null });
     expect(problems).toEqual([expect.stringMatching(/^1: there is no table/)]);
   });
 });
@@ -207,6 +209,39 @@ describe('parseTicket', () => {
     expect(ticket(text).problems).toEqual([expect.stringMatching(/^20: .* has no rows/)]);
   });
 
+  const HEADING = '### Steps run by the driver';
+  const HEAD = '| Step | Result | Code | Model | Turns |';
+  /** Changes the driver's own table, which is behind the one that the plan quotes. */
+  const inLog = (from, to) => {
+    const at = TICKET.lastIndexOf(HEADING);
+    return TICKET.slice(0, at) + change(TICKET.slice(at), from, to);
+  };
+
+  it.each([
+    ['no line under the header', '|---|---|---|---|---|---|---|---|---|\n', '', '22: expected the'],
+    ['a space behind the heading', HEADING, `${HEADING} `, '20: this looks like'],
+    ['a heading of another level', HEADING, '#### Steps run by the driver', '20: this looks like'],
+    ['a heading in other words', HEADING, '### Steps of the driver', '21: this looks like'],
+    ['no heading', `${HEADING}\n`, '', '20: this looks like'],
+    ['a changed header', HEAD, '| Step | Outcome | Code | Model | Turns |', '20: .* has no rows'],
+    [
+      'a second table of the driver',
+      HEADING,
+      `${HEADING}\n${HEAD} Minutes | Output tokens | Cached tokens | Estimate, $ |\n\n${HEADING}`,
+      '20: this looks like',
+    ],
+  ])('reports a table of the driver with %s', (_, from, to, expected) => {
+    const { problems } = ticket(inLog(from, to));
+    expect(problems).toEqual([expect.stringMatching(new RegExp(`^${expected}`))]);
+  });
+
+  it('is fine with other tables and texts behind the Metrics', () => {
+    const other =
+      '- The steps run by the driver took 26 minutes.\n\n| Check | Result |\n|---|---|\n| a | b |\n';
+    expect(ticket(inLog(HEADING, `${other}\n${HEADING}`)).problems).toEqual([]);
+    expect(ticket(`${TICKET}\n## Closing\n${other}`).problems).toEqual([]);
+  });
+
   it('reports a file whose ticket is not on the board', () => {
     expect(ticket(TICKET, 'T-2.2-old').problems).toEqual(['1: T-2.2-old is not on the board']);
   });
@@ -254,5 +289,36 @@ describe('readDocs', () => {
       'T-F.1',
     ]);
     expect(records.reports.map(({ epic }) => epic)).toEqual(['1', '2']);
+  });
+
+  describe('with a malformed board', () => {
+    let folder = '';
+    afterEach(() => rmSync(folder, { recursive: true, force: true }));
+    /** The problems of the fixtures after one change of the board. */
+    const problemsWith = (from, to) => {
+      folder = mkdtempSync(join(tmpdir(), 'dashboard-read-'));
+      cpSync(DOCS, folder, { recursive: true });
+      writeFileSync(join(folder, 'progress.md'), change(BOARD, from, to));
+      return readDocs(folder).problems.map(({ file, line }) => `${file.split('/').at(-1)}:${line}`);
+    };
+
+    // The metrics row, the ticket file and the epic report of these tickets are fine.
+    it.each([
+      ['a missing cell', '| shipped | #12 |', '| #12 |', 'progress.md:8'],
+      ['a wrong id', '| T-1.2 |', '| T1.2 |', 'progress.md:8'],
+      ['an id twice', '| T-1.2 |', '| T-1.1 |', 'progress.md:8'],
+    ])('reports only the row with %s', (_, from, to, expected) => {
+      expect(problemsWith(from, to)).toEqual([expected]);
+    });
+
+    it('still misses a ticket when only a status is wrong', () => {
+      const row = '| Epic 1 | T-1.2 | Form fields | shipped | #12 |\n';
+      const wrong = BOARD.replace(row, '').replace('pipeline | todo', 'pipeline | doing');
+      expect(problemsWith(BOARD, wrong)).toEqual([
+        'progress.md:9',
+        'agent-metrics.md:8',
+        'T-1.2.md:1',
+      ]);
+    });
   });
 });

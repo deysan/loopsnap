@@ -57,7 +57,13 @@ const METRICS_COLUMNS = [
 ];
 /** As `ticket.mjs` writes it. */
 const LOG_HEADING = '### Steps run by the driver';
+/** Nearly the heading: another level, a space or a sign too many. */
+const LIKE_LOG_HEADING = /^\W*steps run by the driver\W*$/i;
+const LOG_CELLS = 9;
 const LOG_NUMBERS = ['Turns', 'Minutes', 'Output tokens', 'Cached tokens', 'Estimate, $'];
+
+/** The line `|---|---|` under a table header. */
+const RULE = /^\|[\s:|-]+$/;
 
 const TICKET_ID = /^T-(\d+|[A-Z])\.\d+$/;
 
@@ -94,7 +100,7 @@ function readTable(text, columns, report) {
     report(head + 1, `the table header changed, expected the columns ${columns.join(' | ')}`);
     return null;
   }
-  if (!/^\|[\s:|-]+$/.test((lines[head + 1] ?? '').trim())) {
+  if (!RULE.test((lines[head + 1] ?? '').trim())) {
     report(head + 2, 'expected the line |---|---| under the table header');
     return null;
   }
@@ -142,26 +148,32 @@ function idCheck(report) {
 /**
  * @param {string} text docs/progress.md
  * @param {Report} report
- * @returns {BoardRow[] | null}
+ * @returns {{ rows: BoardRow[], ids: Set<string> | null }} ids: null when a malformed row may hide one
  */
 export function parseBoard(text, report) {
   const allowed = statusValues(text);
   if (allowed.length === 0) report(1, 'there is no line "Status values:" with the allowed values');
   const checkId = idCheck(report);
-  const rows = readTable(text, BOARD_COLUMNS, report);
-  return (
-    rows?.map(({ line, cells }) => {
-      const [epicName = '', id = '', title = '', status = ''] = cells;
-      const epic = epicOf(id);
-      if (checkId(id, line) && epicName !== `Epic ${epic}`) {
-        report(line, `"Epic" is "${epicName}", but ${id} belongs to Epic ${epic}`);
-      }
-      if (allowed.length > 0 && !isStatus(status, allowed)) {
-        report(line, statusProblem(status, allowed));
-      }
-      return { id, epic, title, status };
-    }) ?? null
-  );
+  let lostRow = false;
+  const table = readTable(text, BOARD_COLUMNS, (line, message) => {
+    lostRow = true;
+    report(line, message);
+  });
+  const rows = (table ?? []).map(({ line, cells }) => {
+    const [epicName = '', id = '', title = '', status = ''] = cells;
+    const epic = epicOf(id);
+    if (checkId(id, line) && epicName !== `Epic ${epic}`) {
+      report(line, `"Epic" is "${epicName}", but ${id} belongs to Epic ${epic}`);
+    }
+    if (allowed.length > 0 && !isStatus(status, allowed)) {
+      report(line, statusProblem(status, allowed));
+    }
+    return { id, epic, title, status };
+  });
+  const ids = new Set(rows.map(({ id }) => id));
+  // An id twice may be a typo that hides another ticket.
+  const complete = !lostRow && ids.size === rows.length && rows.every(({ epic }) => epic !== '');
+  return { rows, ids: complete ? ids : null };
 }
 
 /** "5 (3 + 2)" is 5; "5x" and an empty cell are not numbers. @param {string} cell */
@@ -201,7 +213,7 @@ function ciRunsOf(cell) {
 
 /**
  * @param {string} text docs/agent-metrics.md
- * @param {Set<string> | null} known the ids on the board; null when the board cannot be read
+ * @param {Set<string> | null} known the ids on the board; null when they are not all known
  * @param {Report} report
  * @returns {MetricsRow[]}
  */
@@ -255,12 +267,31 @@ export function parseMetrics(text, known, report) {
  */
 function checkLog(text, report) {
   const lines = text.split('\n');
+  // A plan may quote the table: the driver's own one is behind the Metrics.
+  const metrics = lines.lastIndexOf('## Metrics');
   const heading = lines.lastIndexOf(LOG_HEADING);
-  // A plan may quote the heading: the driver's own table is behind the Metrics.
-  if (heading <= lines.lastIndexOf('## Metrics')) return;
+  const found = heading > metrics;
   const next = lines.findIndex((line, i) => i > heading && /^#{1,3} /.test(line));
   const first = heading + 3;
   const end = next === -1 ? lines.length : next;
+  // `readLog` sees only the last table with the exact heading: another one would be left out.
+  const stray = lines.findIndex(
+    (line, i) =>
+      i > metrics &&
+      !(found && i >= heading && i < end) &&
+      (LIKE_LOG_HEADING.test(line) || (line.includes('|') && cellsOf(line).length === LOG_CELLS)),
+  );
+  if (stray !== -1) {
+    report(
+      stray + 1,
+      `this looks like the table of the driver, expected one table under "${LOG_HEADING}"`,
+    );
+  }
+  if (!found) return;
+  if (!RULE.test(lines[heading + 2] ?? '')) {
+    report(heading + 3, "expected the line |---|---| under the header of the driver's table");
+    return;
+  }
   const count = readLog(text).length;
   if (count === 0) {
     report(heading + 1, `"${LOG_HEADING}" has no rows that can be read`);
@@ -274,8 +305,8 @@ function checkLog(text, report) {
       return;
     }
     const cells = line.split('|').map((cell) => cell.trim());
-    if (cells.length !== 11 || cells[10] !== '') {
-      report(at, `the row of the driver has ${cells.length - 2} cells, expected 9`);
+    if (cells.length !== LOG_CELLS + 2 || cells.at(-1) !== '') {
+      report(at, `the row of the driver has ${cells.length - 2} cells, expected ${LOG_CELLS}`);
       return;
     }
     LOG_NUMBERS.forEach((column, n) => {
@@ -380,8 +411,7 @@ export function readDocs(docsDir) {
   const read = (name) => readFileSync(join(docsDir, name), 'utf8');
 
   const boardText = read('progress.md');
-  const board = parseBoard(boardText, reporter('progress.md'));
-  const known = board && new Set(board.map(({ id }) => id));
+  const { rows: board, ids: known } = parseBoard(boardText, reporter('progress.md'));
   const allowed = statusValues(boardText);
   const metrics = parseMetrics(read('agent-metrics.md'), known, reporter('agent-metrics.md'));
 
@@ -394,7 +424,7 @@ export function readDocs(docsDir) {
     const report = reporter(path);
     const epic = /^EPIC-(.+)-report\.md$/.exec(name)?.[1];
     if (epic !== undefined) {
-      if (board && !board.some((row) => row.epic === epic)) {
+      if (known && !board.some((row) => row.epic === epic)) {
         report(1, `Epic ${epic} is not on the board`);
       }
       const found = parseReport(read(path), epic, report);
@@ -405,5 +435,5 @@ export function readDocs(docsDir) {
       );
     }
   }
-  return { records: { board: board ?? [], metrics, tickets, reports }, problems };
+  return { records: { board, metrics, tickets, reports }, problems };
 }

@@ -1,5 +1,5 @@
 // The dashboard as one HTML file: no JavaScript, and nothing is loaded from anywhere.
-import { findingsText } from './summary.mjs';
+import { FACTORY_EPIC, findingsText } from './summary.mjs';
 
 /**
  * @typedef {import('./summary.mjs').Summary} Summary
@@ -146,7 +146,8 @@ function noticesSection({ notices }) {
     ${
       notices.length === 0
         ? html`<p>
-            None: the board, the metrics table, the ticket files and the epic reports agree.
+            None: the sums of the epics match their reports, and the records agree on which tickets
+            are shipped.
           </p>`
         : html`<ul class="notices">
             ${notices.map((notice) => html`<li>${notice}</li>`)}
@@ -201,9 +202,13 @@ function signalsSection({ app, factory }) {
 function trendSection({ epics }) {
   /** @param {(quality: Quality) => number} sum */
   const series = (sum) => {
-    const rates = epics.map((epic) => rate(sum(epic), epic.tickets));
-    const max = Math.max(0, ...rates.map((value) => value ?? 0));
-    return rates.map((value) => bar(value, max));
+    const rates = epics.map(({ epic, ...quality }) => ({
+      isApp: epic !== FACTORY_EPIC,
+      value: rate(sum(quality), quality.tickets),
+    }));
+    // Epic F would flatten the bars of the app, and a bar cut off at the end would look like a value.
+    const max = Math.max(0, ...rates.map(({ isApp, value }) => (isApp ? (value ?? 0) : 0)));
+    return rates.map(({ isApp, value }) => (isApp ? bar(value, max) : rateText(value)));
   };
   const rescue = series((q) => q.rescue);
   const rounds = series((q) => q.rounds);
@@ -246,7 +251,8 @@ function trendSection({ epics }) {
       }),
     )}
     <p class="note">
-      A dash means that there is nothing to measure yet. "Not recorded" is in no rate.
+      A dash means that there is nothing to measure yet. "Not recorded" is in no rate. The bars
+      compare the epics of the app with each other, so Epic F has none.
     </p>
   </section>`;
 }
