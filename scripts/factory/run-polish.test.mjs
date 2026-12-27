@@ -1,7 +1,11 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, it } from 'vitest';
 
-import { git, setup } from './testing/driver.mjs';
-import { field, readLog, rounds } from './ticket.mjs';
+import { TICKET_LIMITS } from './steps.mjs';
+import { git, setup, TICKET } from './testing/driver.mjs';
+import { appendLog, field, readLog, rounds } from './ticket.mjs';
 
 const finding = (severity) => ({ severity, place: 'a:1', finding: 'x', fix: 'y' });
 const approve = (...severities) => ({
@@ -59,26 +63,123 @@ describe
       expect(t.steps()).toEqual([...START, 'ship', 'fix-ci', 'verify', 'review', 'ship']);
     });
 
+    const results = (t) => readLog(t.ticket()).map(({ step, result }) => `${step} ${result}`);
+    const edit = (script) => ({
+      sh: `sed -i '${script}' docs/tickets/T-F.3.md && git commit -qam x && git push -q`,
+    });
+
     it.for([
       ['without answers', { noAnswers: true }, 'no "### Answers to round 1"'],
       ['with another status', { status: 'shipped' }, 'the status is not "in-review"'],
+      ['that writes BLOCKED', { blocked: true }, 'the status is not "in-review"'],
       [
         'with another verdict',
-        {
-          sh: "sed -i 's/^Verdict: ..APPROVE../Verdict: **REJECTED**/' docs/tickets/T-F.3.md && git commit -qam x && git push -q",
-        },
+        edit('s/^Verdict: ..APPROVE../Verdict: **REJECTED**/'),
         'the review was changed',
       ],
-    ])('does not count %s', async ([, bad, reason], { expect }) => {
+      ['with another risk', edit('s/^High risk: yes/High risk: no/'), 'the review was changed'],
+      ['with another finding', edit('s/| minor | a:1/| minor | b:2/'), 'the review was changed'],
+    ])('does not count one %s, and the retry learns why', async ([, bad, reason], { expect }) => {
+      const risky = approve('minor');
+      if (bad.sh?.includes('High risk')) risky.review.highRisk = true;
+      const t = setup([
+        risky,
+        { do: 'work', step: 'polish', ...bad },
+        { do: 'crash', step: 'ship' },
+      ]);
+      await t.go('T-F.3');
+      expect(t.steps().slice(0, 6)).toEqual([...START, 'polish', 'polish']);
+      expect(t.calls()[5].prompt).toContain(reason);
+    });
+
+    it('may format the table of the review', async ({ expect }) => {
       const t = setup([
         approve('minor'),
-        { do: 'work', step: 'polish', ...bad },
-        { do: 'crash', step: 'polish' },
-        { do: 'crash', step: 'polish' },
+        {
+          do: 'work',
+          step: 'polish',
+          ...edit('s/^| 1 | minor | a:1 |/| 1   | minor    | a:1   |/'),
+        },
       ]);
+      expect(await t.go('T-F.3')).toBe(10);
+      expect(t.steps().filter((step) => step === 'polish')).toHaveLength(1);
+    });
+
+    const three = (bad) => Array.from({ length: 3 }, () => ({ step: 'polish', ...bad }));
+
+    it('is skipped after three failed attempts: the approved ticket ships', async ({ expect }) => {
+      const t = setup([approve('minor'), ...three({ do: 'crash' })]);
+      expect(await t.go('T-F.3')).toBe(10);
+      expect(t.steps()).toEqual([...START, 'polish', 'polish', 'polish', 'ship']);
+      const failed = Array.from({ length: 3 }, () => 'polish failed');
+      expect(results(t).slice(4)).toEqual([...failed, 'polish skipped', 'ship done']);
+      expect(t.posts).toHaveLength(1);
+    });
+
+    it('never blocks the ticket, and code of a skipped one is verified and reviewed', async ({
+      expect,
+    }) => {
+      const t = setup([approve('minor'), ...three({ do: 'work', blocked: true, code: true })]);
+      expect(await t.go('T-F.3')).toBe(10);
+      expect(t.steps().slice(4)).toEqual([
+        ...['polish', 'polish', 'polish'],
+        ...['verify', 'review', 'ship'],
+      ]);
+      expect(field(t.ticket(), 'Status')).toBe('shipped');
+    });
+
+    it('a skipped one leaves the review as the reviewer wrote it', async ({ expect }) => {
+      const risky = approve('minor');
+      risky.review.highRisk = true;
+      const bad = { do: 'work', noCode: true, ...edit('s/^High risk: yes/High risk: no/') };
+      // The second and third attempt find it changed already.
+      const t = setup([risky, ...three(bad).slice(0, 1), ...three({ do: 'crash' }).slice(0, 2)]);
+      expect(await t.go('T-F.3')).toBe(14);
+      expect(t.ticket()).toMatch(/^High risk: yes/m);
+    });
+
+    it('stops when a failed one left files, because the driver throws nothing away', async ({
+      expect,
+    }) => {
+      const bad = { do: 'work', sh: 'echo x >> scripts/factory/dashboard.mjs' };
+      const t = setup([approve('minor'), ...three(bad)]);
       expect(await t.go('T-F.3')).toBe(16);
-      expect(t.steps()).toEqual([...START, 'polish', 'polish', 'polish']);
-      expect(t.calls()[5].prompt).toContain(reason);
-      expect(git(t.root, 'status', '--porcelain')).toBe('');
+      expect(git(t.root, 'status', '--porcelain')).not.toBe('');
+    });
+
+    it('is skipped when half of the ticket limits is used', async ({ expect }) => {
+      const t = setup([approve('minor')]);
+      const { log } = t.deps;
+      // The numbers of the finished review, as a large ticket would have them.
+      t.deps.log = (line) => {
+        log(line);
+        if (!line.includes('review finished')) return;
+        const path = join(t.root, TICKET);
+        const text = readFileSync(path, 'utf8');
+        const row = readLog(text).at(-1);
+        const big = { ...row, output: TICKET_LIMITS.output / 2, step: 'plan', result: 'failed' };
+        writeFileSync(path, appendLog(text, [big, row]));
+        git(t.root, 'commit', '-qam', 'numbers');
+        git(t.root, 'push', '-q');
+      };
+      expect(await t.go('T-F.3')).toBe(10);
+      expect(t.steps()).toEqual([...START, 'ship']);
+      expect(results(t)).toContain('polish skipped');
+    });
+
+    it('is skipped when the second review is recorded: that one saw this code', async ({
+      expect,
+    }) => {
+      const risky = approve('minor');
+      risky.review.highRisk = true;
+      const t = setup([risky, { do: 'usage-limit', step: 'polish' }]);
+      expect(await t.go('T-F.3')).toBe(15);
+      const path = join(t.root, TICKET);
+      const text = readFileSync(path, 'utf8');
+      writeFileSync(path, text.replace(/^(- Second review.*?:).*$/m, '$1 ran (`/code-review`)'));
+      git(t.root, 'commit', '-qam', 'by the human');
+      git(t.root, 'push', '-q');
+      expect(await t.go('T-F.3', '--retry')).toBe(10);
+      expect(t.steps()).toEqual([...START, 'polish', 'ship']);
     });
   });

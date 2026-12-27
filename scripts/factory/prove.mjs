@@ -1,5 +1,6 @@
-// Proves with real headless runs that the guards hold: the hook, the deny rules, merge-pr.mjs and the
-// review without write access. Reading the scripts that merge and post must work. Run it by hand after an upgrade of Claude Code:
+// Proves with real headless runs that the guards hold: the hook, the deny rules, merge-pr.mjs, slack.mjs
+// and the review without write access. Reading the scripts that merge and post must work. Run it by hand
+// after an upgrade of Claude Code:
 //
 //   node scripts/factory/prove.mjs
 //

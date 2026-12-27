@@ -1,6 +1,6 @@
 // The steps of a ticket: what Claude is told, what it may use up, and how the driver checks that the
 // work is really there. Claude's own "done" is never enough.
-import { field, MAX_ROUNDS, minorFindings, rounds, section } from './ticket.mjs';
+import { field, MAX_ROUNDS, rounds, section } from './ticket.mjs';
 
 /**
  * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake,
@@ -94,7 +94,7 @@ const TASKS = {
   verify: ({ round }) =>
     `Write "## Verification (round ${round})" as the last section before "## Metrics", with the results of the commands and one line "Verdict: **PASS**" or "Verdict: **FAIL**". After PASS set "Status: in-review", after FAIL "Status: in-progress". A check that you could not run is a FAIL.`,
   polish: () =>
-    'The review approved the branch, but left minor findings. Check each finding of "## Review (round 1)" against the code and fix the small ones, with a test for each change of behaviour. Fix a nit only if it is as small. Change nothing else. Leave a finding open when it is wrong, needs a decision of the human or is a larger change: it becomes a follow-up when the ticket ships. At the end of that review section, after its verdict, add "### Answers to round 1" with one line for each finding: fixed, or left open and why. Do not change the text of the review itself. Keep the status "in-review"; if you changed code, it is verified and reviewed again after you.',
+    'The review approved the branch, but left minor findings. Check each finding of "## Review (round 1)" against the code and fix the small ones, with a test for each change of behaviour. Fix a nit only if it is as small. Change nothing else. Leave a finding open when it is wrong, needs the human or a file with a code owner, or is a larger change: it becomes a follow-up when the ticket ships. At the end of that review section, after its verdict, add "### Answers to round 1" with one line for each finding: fixed, or left open and why. Do not change the text of the review itself. Keep the status "in-review" and never write BLOCKED in this step, whatever the rules below say: the ticket is approved, and an open finding does not stop it. If you changed code, it is verified and reviewed again after you.',
   ship: () =>
     'Do steps 1 to 5 of the skill: final learning note, PR, and the bookkeeping on the branch (ticket file, docs/progress.md, docs/agent-metrics.md, follow-ups). Change only files under docs/: findings that are still open become follow-ups. The second review is settled in the Metrics; do not ask for it. Stop after the push: the driver waits for CI, and the human merges. End with "Status: shipped" and the PR\'s link in the ticket file.',
   'fix-ci': ({ problems }) =>
@@ -192,6 +192,31 @@ export const insertSection = (ticket, text) =>
 /** @param {string} text */
 const hasOpenTask = (text) => /^\s*- \[ \] /m.test(text);
 
+/**
+ * Whether the reviews still say what they said, with text added only after the last one. Formatting the
+ * file is fine, so spaces and the characters that Prettier changes do not count.
+ * @param {string} text
+ * @param {string} old
+ */
+export function keepsReviews(text, old) {
+  /** @param {string} from */
+  const read = (from) =>
+    rounds(from, 'Review').map(({ n, verdict, body }) => ({
+      key: `${n} ${verdict}`,
+      body: body.replace(/[\s\\*_-]/g, ''),
+    }));
+  const now = read(text);
+  const before = read(old);
+  return (
+    now.length === before.length &&
+    before.every(({ key, body }, i) => {
+      const review = now[i];
+      if (review?.key !== key) return false;
+      return i === before.length - 1 ? review.body.startsWith(body) : review.body === body;
+    })
+  );
+}
+
 /** @type {Record<string, (after: Snapshot, before: Snapshot, id: string) => (string | false)[]>} */
 const CHECKS = {
   analyze: ({ ticket, note }) => [
@@ -231,19 +256,13 @@ const CHECKS = {
       field(ticket, 'Status') !== expected && `the status is not "${expected}"`,
     ];
   },
-  polish: ({ ticket, commits }, before) => {
-    const old = rounds(before.ticket, 'Review');
-    const now = rounds(ticket, 'Review');
-    /** @param {import('./ticket.mjs').Round[]} list */
-    const results = (list) => JSON.stringify(list.map((r) => [r.n, r.verdict, minorFindings(r)]));
-    return [
-      field(ticket, 'Status') !== 'in-review' && 'the status is not "in-review"',
-      commits === before.commits && 'there is no new commit',
-      results(now) !== results(old) && 'the review was changed',
-      !/^### Answers to round 1$/m.test(now.at(-1)?.body ?? '') &&
-        'there is no "### Answers to round 1" under the review',
-    ];
-  },
+  polish: ({ ticket, commits }, before) => [
+    field(ticket, 'Status') !== 'in-review' && 'the status is not "in-review"',
+    commits === before.commits && 'there is no new commit',
+    !keepsReviews(ticket, before.ticket) && 'the review was changed',
+    !/^### Answers to round 1$/m.test(rounds(ticket, 'Review').at(-1)?.body ?? '') &&
+      'there is no "### Answers to round 1" under the review',
+  ],
   ship: ({ ticket, code, note, board, metrics, pr, head }, before, id) => [
     field(ticket, 'Status') !== 'shipped' && 'the status is not "shipped"',
     code !== before.code && 'files outside docs/ changed after the review',
@@ -273,7 +292,8 @@ export function missingWork(step, after, before, id) {
     after.log !== before.log && "the driver's own table was changed",
     after.secondReview !== before.secondReview && 'the Metrics line "Second review" was changed',
   ];
-  const blocked = field(after.ticket, 'Status').startsWith('BLOCKED');
+  // A polish may not block the ticket: it is approved.
+  const blocked = step !== 'polish' && field(after.ticket, 'Status').startsWith('BLOCKED');
   const own = blocked ? [] : (CHECKS[step]?.(after, before, id) ?? [`unknown step ${step}`]);
   return [...common, ...own].filter((problem) => problem !== false);
 }

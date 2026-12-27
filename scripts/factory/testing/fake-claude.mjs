@@ -83,8 +83,10 @@ function work() {
     ticket = ticket.replace('## Metrics', () => `${text}\n\n## Metrics`);
   };
 
-  if (behaviour.blocked) status('BLOCKED: needs a secret');
-  else if (step === 'analyze') {
+  if (behaviour.blocked) {
+    status('BLOCKED: needs a secret');
+    if (behaviour.code) write('scripts/factory/dashboard.mjs', `// blocked ${Date.now()}\n`);
+  } else if (step === 'analyze') {
     ticket = ticket.replace('## Course findings', '## Course findings\nA lesson.');
     status('analyzing');
     write(note, 'draft');
@@ -121,7 +123,8 @@ function work() {
   }
   writeFileSync(path, ticket);
   git('add', '--', ...files);
-  git('commit', '-q', '-m', step);
+  // A repeated step may find its work done.
+  git('commit', '-q', '--allow-empty', '-m', step);
   git('push', '-q', '-u', 'origin', 'HEAD');
 }
 

@@ -134,6 +134,10 @@ export const minorFindings = ({ body }) =>
 /** The Metrics line about the second review. @param {string} text */
 export const secondReviewLine = (text) => /^- Second review.*$/m.exec(text)?.[0] ?? '';
 
+/** Whether the second review ran or was skipped by the human; "not needed" is neither. @param {string} text */
+export const hasOwnSecondReview = (text) =>
+  hasSecondReview(text) && !/\bnot needed\b/.test(secondReviewLine(text));
+
 /** @param {string} text @param {string} name */
 export const field = (text, name) =>
   new RegExp(`^${name}:[ \\t]*(.*)$`, 'm').exec(text.split(/^## /m, 1)[0] ?? '')?.[1]?.trim() ?? '';
@@ -306,7 +310,7 @@ export function nextStep({ text, entry, code, paths }) {
         !log.some((row) => row.step === 'polish' && row.result !== 'failed');
       if (polish) return { step: 'polish' };
       const risky = isHighRisk(paths) || saysHighRisk(text);
-      if (risky && (!hasSecondReview(text) || /^- Second review.*\bnot needed\b/m.test(text))) {
+      if (risky && !hasOwnSecondReview(text)) {
         return {
           stop: 'second-review',
           reason:

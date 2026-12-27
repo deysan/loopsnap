@@ -40,6 +40,7 @@ import { driverHash, safetyProblems } from './preflight.mjs';
 import { createRepo, RemoteError } from './repo.mjs';
 import {
   insertSection,
+  keepsReviews,
   missingWork,
   promptFor,
   REVIEW_SCHEMA,
@@ -52,6 +53,7 @@ import {
   branchName,
   field,
   forbiddenPaths,
+  hasOwnSecondReview,
   isHighRisk,
   newTicket,
   nextStep,
@@ -380,6 +382,25 @@ async function drive(id, retry, deps) {
   };
 
   /**
+   * Writes the ticket with the row of a step that is over, and the attempts before it.
+   * @param {string} step @param {string} text @param {LogRow} row
+   */
+  const recordStep = (step, text, row) => {
+    const rows = [...state.attempts, row];
+    const recorded = appendLog(text, rows);
+    // Every later decision reads this table.
+    if (readLog(recorded).length !== readLog(text).length + rows.length) {
+      throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
+    }
+    state.recorded = recorded;
+    save();
+    record(recorded, `record the step ${step}`);
+    forgetStep();
+    save();
+    repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
+  };
+
+  /**
    * Writes the result of a finished step into the ticket.
    * @param {string} step @param {Attempt} row @param {string} oldCode @param {{ verdict: string, text: string } | null} review
    */
@@ -399,19 +420,42 @@ async function drive(id, retry, deps) {
     } else if (['fix-ci', 'polish'].includes(step) && row.code !== oldCode) {
       text = setField(text, 'Status', 'verifying'); // the PASS and the APPROVE were for other code
     }
-    const rows = [...state.attempts, row];
-    const recorded = appendLog(text, rows);
-    // Every later decision reads this table.
-    if (readLog(recorded).length !== readLog(text).length + rows.length) {
-      throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
-    }
-    state.recorded = recorded;
-    save();
-    record(recorded, `record the step ${step}`);
-    forgetStep();
-    save();
-    repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
+    recordStep(step, text, row);
     log(`${id}: ${step} finished: ${row.result}`);
+  };
+
+  /**
+   * The polish is optional: when it cannot finish or should not start, the approved ticket goes on
+   * without it, and the open findings become follow-ups. Code that a failed one changed is verified
+   * and reviewed as always.
+   * @param {number} failed how many attempts counted
+   * @returns {boolean} false: go on as with every other step
+   */
+  const skipPolish = (failed) => {
+    const { output, cached, minutes } = used();
+    const { output: maxOutput, cached: maxCached, minutes: maxMinutes } = TICKET_LIMITS;
+    // After it come a verification and a review.
+    const large = output >= maxOutput / 2 || cached >= maxCached / 2 || minutes >= maxMinutes / 2;
+    const reason =
+      (failed >= MAX_ATTEMPTS && `it failed ${failed} times`) ||
+      (large && 'the ticket has used half of its limits') ||
+      (hasOwnSecondReview(ticket()) && 'the second review is recorded, and it saw this code');
+    if (!reason) return false;
+    const text = ticket();
+    const before = (state.step === 'polish' && state.before) || null;
+    // These need a look of the human, as after any other step.
+    if (repo.dirty().length > 0) return false;
+    if (before && JSON.stringify(readLog(text)) !== before.log) return false;
+    if (before && secondReviewLine(text) !== before.secondReview) return false;
+    const kept = !before || keepsReviews(text, before.ticket);
+    const approved = kept
+      ? text
+      : before.ticket.replace(/^- Second review.*$/m, () => before.secondReview);
+    const nothing = { turns: 0, minutes: 0, output: 0, cached: 0, cost: 0 };
+    const row = { step: 'polish', result: 'skipped', code: '', model: MODEL, ...nothing };
+    recordStep('polish', setField(approved, 'Status', 'in-review'), row);
+    log(`${id}: polish skipped: ${reason}`);
+    return true;
   };
 
   /** @param {string} step @param {string} problems */
@@ -419,6 +463,7 @@ async function drive(id, retry, deps) {
     const limits = STEPS[step];
     if (!limits) throw new Error(`unknown step ${step}`);
     const counted = state.attempts.filter((a) => a.step === step && a.counts);
+    if (step === 'polish' && skipPolish(counted.length)) return;
     if (counted.length >= MAX_ATTEMPTS) {
       const reason = `${step} failed ${counted.length} times, last: ${counted.at(-1)?.reason}`;
       throw new Stop('retries', `${reason}\nAfter a look at it: --retry`);
@@ -559,6 +604,8 @@ async function drive(id, retry, deps) {
     const from = (text) => nextStep({ text, entry, code, paths });
     const next = from(ticket());
     const open = state.attempts.at(-1)?.step;
+    // A polish may not stop the ticket, whatever it wrote: it is approved.
+    if (open === 'polish') return { step: open };
     if (!open || ('stop' in next && ['blocked', 'human-code'].includes(next.stop))) return next;
     // An attempt to ship may have changed the code, or `main` did. Then its PASS and APPROVE are gone.
     const ownTable = JSON.stringify(readLog(ticket())) === state.before?.log;
