@@ -52,6 +52,9 @@ async function submitRefused(
   const submits = recordSubmits(page);
   await submit(page).click();
   await check();
+  // From the second submit on, the error is there before the click. The focus is not: it moves from
+  // the button to the first wrong field only when this submit has been refused.
+  await expect(page.locator(':focus')).toHaveAttribute('aria-invalid', 'true');
   expect(submits, 'the form is not submitted').toHaveLength(0);
   expect(page.url()).toBe(address);
 }

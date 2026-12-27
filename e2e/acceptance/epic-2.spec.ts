@@ -51,7 +51,7 @@ test('A2.6 the backend refuses to start with a missing or broken setting @T-2.2'
       [{ ...good, DATABASE_URL: 'not-a-url' }, /DATABASE_URL.*(invalid|must)/i],
     ] as const) {
       backend.start(settings);
-      expect(await backend.ended(), 'it ends with an error').not.toBe(0);
+      expect(await backend.ended(), 'it ends with an error').toBeGreaterThan(0);
       expect(await answers(backend.port), 'nothing listens on its port').toBe(false);
       const lines = backend.output.split('\n');
       expect(

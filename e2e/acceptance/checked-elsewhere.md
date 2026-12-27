@@ -2,7 +2,9 @@
 
 Epics 1–4 have 59 scenarios. 52 have a test in `epic-1.spec.ts` to `epic-4.spec.ts`. The 7 below have none: they are about commands, containers and CI itself, and running them inside the suite would stop or empty the database and the servers that the other tests use.
 
-"By hand" means that no automated check covers it. `verify-change` runs it when a ticket touches that part.
+"By hand only" means that no automated check covers it and that no step of our workflow repeats it. Whoever changes `docker-compose.yml` or the `dev` scripts has to run it again.
+
+The introduction of `epic-2.md` already leaves A2.1, A2.2, A2.8 and A2.9 outside Playwright. A2.3 is a new addition to that list.
 
 | Scenario | Why no test here | What checks it |
 |---|---|---|

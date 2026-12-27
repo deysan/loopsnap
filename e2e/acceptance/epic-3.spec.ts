@@ -53,7 +53,7 @@ test('A3.3 the backend refuses to start without an auth secret @T-3.1', async ()
     for (const name of ['BETTER_AUTH_SECRET', 'UI_URL']) {
       const others = Object.fromEntries(Object.entries(good).filter(([key]) => key !== name));
       backend.start(others);
-      expect(await backend.ended(), 'it ends with an error').not.toBe(0);
+      expect(await backend.ended(), 'it ends with an error').toBeGreaterThan(0);
       expect(await answers(backend.port), 'nothing listens on its port').toBe(false);
       expect(backend.output).toMatch(new RegExp(`${name}.*(required|missing)`, 'i'));
       for (const value of Object.values(others)) expect(backend.output).not.toContain(value);

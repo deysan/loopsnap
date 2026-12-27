@@ -230,8 +230,9 @@ test('A4.9 a made-up cookie does not make the user signed in @T-4.2', async ({ p
     .addCookies([{ name: SESSION_COOKIE, value: `made-up-${Date.now()}`, url: WEB_URL }]);
 
   await page.goto('/');
-  // The page may load or not; either way it is finished when one of these is there.
-  await expect(signIn(page).or(page.getByRole('main')).first()).toBeVisible();
+  // The page may load. Today it does not: since the home page asks the backend who the user is, it
+  // sends this visitor to /login. Either way it is finished when one of these buttons is there.
+  await expect(signIn(page).or(signOut(page))).toBeVisible();
 
   expect(await currentSession(page)).toBeNull();
   await expect(page.locator('body')).not.toContainText(email);
@@ -278,7 +279,7 @@ test('A4.12 wrong credentials show one message above the form @T-4.3', async ({
 
   // A fresh page, so that the message cannot be the one from before.
   await openLogin(page);
-  await submitLogin(page, freshEmail(), 'anything8');
+  await submitLogin(page, freshEmail(), 'anything');
   await expect(alert).toHaveText(wrongPassword);
   await expect(page).toHaveURL('/login');
 

@@ -43,11 +43,16 @@ export class OwnBackend {
 
   readonly #root: string;
   #process: ChildProcess | undefined;
+  /** Settles when the process has ended and all its output is read. */
+  #closed: Promise<unknown> = Promise.resolve();
+  /** For a worker that ends before the test could clean up. */
+  readonly #kill = () => this.#process?.kill('SIGKILL');
 
   private constructor(root: string, port: number) {
     this.#root = root;
     this.port = port;
     this.url = `http://localhost:${port}`;
+    process.once('exit', this.#kill);
   }
 
   static async create(): Promise<OwnBackend> {
@@ -70,6 +75,9 @@ export class OwnBackend {
       DATABASE_URL: database.url(database.port),
       BETTER_AUTH_SECRET: 'acceptance-secret-0123456789-abcdefghij',
       UI_URL: WEB_URL,
+      // Every backend deletes expired stories once an hour, with their photos. This one must look for
+      // them in the real folder (the default one; a developer may have set another).
+      UPLOAD_DIR: join(ROOT, 'uploads'),
       ...changes,
     };
   }
@@ -83,6 +91,8 @@ export class OwnBackend {
       env: { NO_COLOR: '1', PORT: String(this.port), ...settings },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const child = this.#process;
+    this.#closed = new Promise((resolve) => child.once('close', resolve));
     const keep = (chunk: Buffer) => {
       this.output += chunk.toString();
     };
@@ -115,19 +125,20 @@ export class OwnBackend {
       if (Date.now() > end) throw new Error(`the backend still runs:\n${this.output}`);
       await delay(50);
     }
+    await this.#closed;
     return child.exitCode;
   }
 
   async stop(): Promise<void> {
     const child = this.#process;
     if (!child || !this.isRunning) return;
-    const ended = new Promise((resolve) => child.once('exit', resolve));
     child.kill('SIGKILL');
-    await ended;
+    await this.#closed;
   }
 
   async remove(): Promise<void> {
     await this.stop();
+    process.off('exit', this.#kill);
     rmSync(this.#root, { recursive: true, force: true });
   }
 }
