@@ -70,10 +70,10 @@ flowchart LR
 
 | Source | Taken | A problem when |
 |---|---|---|
-| `progress.md` | epic, id, title, status | wrong number of cells, id not like `T-4.3`, id twice, status not in the list at the top of that file (`BLOCKED: …` allowed), no table |
+| `progress.md` | epic, id, title, status | wrong number of cells, id not like `T-4.3`, id twice, status not in the list at the top of that file (`BLOCKED: …` allowed), the epic cell does not fit the id, no table |
 | `agent-metrics.md` | id, lane, dates, rounds, findings, CI runs, both kinds of interventions | header differs from the expected columns; not 13 cells (split on `|` that is not escaped as `\|`); id wrong, twice or not on the board; a cell breaks its rule below |
 | `T-*.md` | `Status:` (with `field`), latest review verdict (`rounds`), driver table (`readLog`), all from `ticket.mjs` | no valid status; id not on the board; a driver row without 9 cells or with a cell among turns, minutes, tokens and estimate that is not a number; the table's heading after `## Metrics` but no rows read |
-| `EPIC-<n>-report.md` | rounds, findings, rescue and learning counts from `## Agent process` | the section or one of the four numbers is missing |
+| `EPIC-<n>-report.md` | rounds, findings, rescue and learning counts from `## Agent process` | the section or one of the four numbers is missing; the epic is not on the board |
 
 Any table row under the metrics header counts as a row, also one that does not start with a ticket id: a typo in the id must not hide it.
 
@@ -82,7 +82,7 @@ Rules for the cells of a metrics row (all 53 rows of today fit):
 - Started and Shipped start with a real date `YYYY-MM-DD`.
 - Rounds, rescue and learning start with a whole number, then the end or a space (`5 (3 + 2)`).
 - Findings are exactly four numbers.
-- CI starts with a whole number (`1 for each PR`), or is `see PR…` (**not recorded**), or `n/a…` (**no CI yet**). An empty cell is an error.
+- CI starts with a whole number from 1 (`1 for each PR`), or is `see PR…` (**not recorded**), or `n/a…` (**no CI yet**). An empty cell is an error.
 
 `readLog` turns a bad cell into `NaN` and an empty one into 0, and does not know line numbers. So `read.mjs` checks the raw cells of the same lines first. It looks for the heading behind the last `## Metrics`, as the driver does, because a plan may quote it.
 
@@ -107,8 +107,8 @@ No tables, API, env variables or ADR: the page is generated, and removing it cos
 
 ### Tasks
 - [x] 1. Fixture folder `dashboard/fixtures/docs/`, small enough to add up by hand.
-- [ ] 2. `read.mjs`: board and metrics rows with their problems; tests, one per rule.
-- [ ] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
+- [x] 2. `read.mjs`: board and metrics rows with their problems; tests, one per rule.
+- [x] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
 - [ ] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
 - [ ] 5. `summary.mjs`: the notices; tests.
 - [ ] 6. `page.mjs`: all sections, empty states, escaping; tests.
