@@ -10,7 +10,8 @@ description: Implement a planned ticket on its own branch with small commits, te
 1. Read `## Plan` in `docs/tickets/<id>.md`, plus `## Verification` and `## Review` if you are here to fix findings.
 2. `git switch main && git pull`, then create or switch to `feat/<id>-<slug>` (or `fix/…`, `infra/…`).
 3. When you are here to fix findings, check each one against the code first. If a finding is wrong, leave the code as it is and write why under the review table. A blocker or major you reject goes back to the reviewer in the next round; you cannot close it yourself.
-4. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. In an extra worktree only `pnpm install` (`.claude/skills/verify-change/SKILL.md → Extra worktree`). When you need `pnpm dev`, follow `→ Servers` in the same file. Set `Status: in-progress`.
+4. When you are here to fix a red CI run of the PR, add 1 to "CI runs to green" in the ticket's row of `docs/agent-metrics.md` and in its Metrics, in the same commit as the fix. No row yet: `ship-ticket` writes it.
+5. Make sure the local stack runs: `docker compose up -d`, `pnpm install`. In an extra worktree only `pnpm install` (`.claude/skills/verify-change/SKILL.md → Extra worktree`). When you need `pnpm dev`, follow `→ Servers` in the same file. Set `Status: in-progress`.
 
 ## While coding
 
