@@ -51,3 +51,6 @@ Thumbs.db
 
 # State and logs of the ticket driver (scripts/factory/run.mjs)
 /.factory/
+
+# Page of the factory dashboard (scripts/factory/dashboard.mjs)
+/docs/factory/
