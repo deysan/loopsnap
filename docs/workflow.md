@@ -233,6 +233,15 @@ Interventions are counted in two kinds, because they mean opposite things:
 
 Manual console steps for infra are neither: list them in Notes.
 
+### The dashboard
+
+`pnpm factory:dashboard` writes `docs/factory/dashboard.html` (git-ignored) from the records in `docs/`: the board, `agent-metrics.md`, the ticket files with the driver's tables, and the epic reports. Open the file in a browser. It shows what is in work, whether the quality gets better, and what a ticket and a step cost.
+
+- **A malformed record stops it** with exit code 1. Every problem is named as `file:line`, and an older page stays as it was. Fix the record, not the parser.
+- **A notice does not stop it**: two records disagree, for example an epic report and the metrics table. The page shows both numbers.
+- **"Not recorded" is in no rate.** In the metrics table, write the number of CI runs instead of `see PR` when you know it.
+- Epic F is never part of the app's numbers: its tickets change the rules, not the app.
+
 ## Evolving the factory
 
 The factory is a product too, built in stages and changed only on evidence:

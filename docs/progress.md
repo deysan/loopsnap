@@ -86,7 +86,8 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic F | T-F.7 | Playwright specs for the scenarios of Epics 1–4 (follow-up of T-F.4) | shipped | [#126](https://github.com/deysan/loopsnap/pull/126) |
 | Epic F | T-F.1 | Ticket driver script | shipped | [#129](https://github.com/deysan/loopsnap/pull/129); the pilot with T-F.3 waits for the human's yes |
 | Epic F | T-F.8 | Hook timeout and type check of `scripts/` (follow-up of T-F.1) | todo | |
-| Epic F | T-F.3 | Factory dashboard | todo | |
+| Epic F | T-F.3 | Factory dashboard | shipped | [#130](https://github.com/deysan/loopsnap/pull/130) |
+| Epic F | T-F.9 | Dashboard: open review findings (follow-up of T-F.3) | todo | |
 | Epic F | T-F.4 | Autonomy review | shipped | [#124](https://github.com/deysan/loopsnap/pull/124) |
 | Epic P | T-P.1 | README and architecture | todo | |
 | Epic P | T-P.2 | Agentic development case study | todo | |
