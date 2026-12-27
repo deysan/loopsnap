@@ -35,7 +35,9 @@ Go through the numbered criteria in `## Plan`. For each one write: `✅ / ❌ �
 
 Check `e2e/acceptance/epic-<n>.md` for scenarios whose `Tickets:` line names this ticket or an earlier one.
 - If the epic has a `.spec.ts`, take the results from check 6: it runs the scenarios tagged with this ticket and every shipped ticket (add `--project acceptance` to run only those). If no scenario of this ticket appears in the output although it has some, that is a FAIL, not a pass.
-- If there is only Markdown (epics 1–4), walk each scenario in a real browser and record what you saw, with a screenshot.
+- A scenario without a test is listed in `e2e/acceptance/checked-elsewhere.md` with the reason and what checks it (today 7 of epics 1–4). Most are covered by CI. Two are by hand only, so repeat both when the branch changes `docker-compose.yml` or how `pnpm dev` starts the apps (a `dev` script in any `package.json`, the `dev` task in `turbo.json`):
+  - **A2.2** (data survives a restart, a reset empties the database): only in the throwaway compose project of check 5, because the scenario runs `down -v`.
+  - **A2.3** (`pnpm dev` starts and stops both apps): follow Servers below. If the ports are taken by a server that is not yours, leave it, and record A2.3 as not run: that is not a pass.
 - Write one row per scenario: `id — ✅ / ❌ — evidence`. A failing scenario is a FAIL even if every acceptance criterion in the plan passes: the plan may be wrong, the scenario was approved by the human.
 - Confirm that `git diff main...HEAD -- e2e/acceptance` is empty. If not, FAIL.
 
