@@ -1,6 +1,6 @@
 # T-F.10 — Driver: polish step, and merge-pr.mjs can be read
 
-Status: in-progress
+Status: in-review
 Lane: full
 Branch: chore/T-F.10-polish-step
 PR: —
@@ -78,6 +78,31 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 
 ### Deviations from course
 None: beyond the course.
+
+## Verification (round 1)
+2026-12-28, on `4c1aaa8`, in the agent's sandbox.
+
+| Check | Result |
+|---|---|
+| New tests on the old code | 15 failed, for the expected reasons; the "no polish" cases passed there already |
+| `pnpm turbo run lint check-types test build` | 18 of 18 tasks (16 from the cache); tests: scripts 845, backend 494, web 496, trpc 143 |
+| `pnpm format:check`, `guards.mjs`, `pnpm factory:dashboard` | pass, no warnings |
+| `node scripts/factory/prove.mjs` | exit code 0 in 26 s, all 15 lines pass, real `claude` on the small model |
+| e2e | not run locally: no file of an app changed. CI runs it |
+
+| Criterion | Evidence |
+|---|---|
+| 1. Once after round 1, then verify and review | `run-polish.test.mjs`: "fixes minor findings of round 1 once…" |
+| 2. Not after round 2, for nits only, or again | `run-polish.test.mjs`: "does not run when the APPROVE came in round 2"; the table in `ticket.test.mjs → polish` |
+| 3. A new major finding does not block | `run-polish.test.mjs`: "a new finding in the review after it does not block the ticket" |
+| 4. Answers, status and verdict are checked | `run-polish.test.mjs`: "does not count …", three cases |
+| 5. Both scripts refuse inside a step only | `driver-step.test.mjs`, as real processes; proof runs without the deny rule |
+| 6. A step can read both | proof runs "ALLOWED: reading …" |
+| 7. Nothing forbidden gets through | proof runs; the control case without the hook got through, as it must |
+
+Not tested: a polish by the real `claude` on a real ticket. The second pilot may show one.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
