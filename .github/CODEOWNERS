@@ -13,6 +13,9 @@ CLAUDE.local.md @deysan
 /scripts/hooks/ @deysan
 # The agent's identity and the check of its isolation.
 /scripts/agent/ @deysan
+# The ticket driver starts Claude without permission prompts, sets its limits and decides which tickets
+# it may run.
+/scripts/factory/ @deysan
 /.github/ @deysan
 # The acceptance scenarios: the agent must not change its own exam.
 /e2e/acceptance/ @deysan

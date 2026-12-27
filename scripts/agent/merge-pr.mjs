@@ -33,7 +33,7 @@ export const WAIT_LIMIT_MS = 30 * 60 * 1000;
 const POLL_MS = 30 * 1000;
 
 /** Tickets about cloud and production: epics 13, 14 and 16, and "Deploy Motion". */
-const INFRA_TICKET = /^T-(13|14|16)\.|^T-B\.10$/;
+export const INFRA_TICKET = /^T-(13|14|16)\.|^T-B\.10$/;
 const INFRA_PATH =
   /(^|\/)(infra|terraform|\.ebextensions|\.platform)\/|\.(tf|tfvars|hcl)$|(^|\/)(Dockerfile[^/]*|[^/]*\.Dockerfile|(docker-)?compose[^/]*\.ya?ml|vercel\.json|buildspec[^/]*\.ya?ml|Procfile)$/i;
 /** A table, column or type in SQL. */
@@ -153,6 +153,14 @@ export function rejectedBy(reviews) {
 /** The ticket ids in a text. @param {string} text */
 const ticketIds = (text) => [...new Set(text.match(/\bT-(?:\d+|[A-Z])\.\d+\b/g) ?? [])];
 
+/** Whether the ticket's Metrics say what became of the second review. @param {string} ticket */
+export function hasSecondReview(ticket) {
+  // The template's own text ("ran / not needed / skipped (why)") is not an answer.
+  const answer = /^- Second review.*?:[ \t]*(.*)$/m.exec(ticket)?.[1] ?? '';
+  const open = /^ran \/|\bnot (run|yet)\b|\brequested\b|\bpending\b/i.test(answer);
+  return !open && /\b(ran|skipped) \(|\bnot needed\b/.test(answer);
+}
+
 /** @param {string} id @param {string} roadmap */
 function isYouBuild(id, roadmap) {
   const heading = roadmap.split('\n').find((line) => line.startsWith(`### ${id} `));
@@ -214,10 +222,7 @@ export function humanGates({ title, branch, changes, readMain, readHead }) {
       reasons.push(`${id} has no ticket file`);
       continue;
     }
-    // The template's own text ("ran / not needed / skipped (why)") is not an answer.
-    const second = /^- Second review.*?:[ \t]*(.*)$/m.exec(ticket)?.[1] ?? '';
-    const open = /^ran \/|\bnot (run|yet)\b|\brequested\b|\bpending\b/i.test(second);
-    if (open || !/\b(ran|skipped) \(|\bnot needed\b/.test(second)) {
+    if (!hasSecondReview(ticket)) {
       reasons.push(`${id} has no recorded result of the second review`);
     }
   }

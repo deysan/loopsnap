@@ -37,6 +37,7 @@ Scripts are in the `package.json` files. This is what they do not tell you:
 - `pnpm --filter web ui:add <component>` pulls source from shadcn's live registry: review the diff, then run `pnpm format`.
 - The agent works in a Docker sandbox: `scripts/agent/setup.sh` prepares it (tools, identity, database, all tests), `node scripts/agent/probe.mjs` checks its isolation. If the human made no root env file there, load the example values before `pnpm dev`, `db:migrate` or `pnpm test:e2e`: `set -a; . ./.env.example; set +a`.
 - `node scripts/ci/guards.mjs` runs the CI `guards` rules against `origin/main`.
+- `node scripts/factory/run.mjs T-x.y` runs one ticket up to the open PR, each step in a headless Claude process (`docs/workflow.md → The ticket driver`). Only the human starts it: it uses their plan's limits. After an upgrade of Claude Code run `node scripts/factory/prove.mjs` first.
 
 ## How work is done
 
@@ -63,7 +64,7 @@ Autonomy: **HIGH** (since the Epic 3–4 gate, 2026-12-20). The agent plans, cod
 These always wait for the human's merge (`waiting-for-human-merge`):
 - acceptance scenarios and `· you build` tickets;
 - infra, production and destructive migrations;
-- the factory's own rules: `CLAUDE.md`, `.claude/`, `scripts/hooks/`, `scripts/ci/`, `scripts/agent/`, `.github/`, and the other paths in `.github/CODEOWNERS` (such as the ESLint, Vitest and Playwright configs). CI runs the guards from the PR's own copy, so such a PR could weaken the checks that judge it. GitHub enforces this for the paths in `.github/CODEOWNERS`: the PR stays blocked until @deysan approves, and a new push drops the approval.
+- the factory's own rules: `CLAUDE.md`, `.claude/`, `scripts/hooks/`, `scripts/ci/`, `scripts/agent/`, `scripts/factory/`, `.github/`, and the other paths in `.github/CODEOWNERS` (such as the ESLint, Vitest and Playwright configs). CI runs the guards from the PR's own copy, so such a PR could weaken the checks that judge it. GitHub enforces this for the paths in `.github/CODEOWNERS`: the PR stays blocked until @deysan approves, and a new push drops the approval.
 
 The agent has its own GitHub identity, the App `loopsnap-agent`. The App opens every agent PR, because the human cannot approve a PR from their own account. It cannot push changes to `.github/workflows/`: the human pushes that branch from the agent's patch, then the App opens the PR.
 

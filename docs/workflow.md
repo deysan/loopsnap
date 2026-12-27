@@ -160,6 +160,22 @@ What it does not do:
 - **It sees only gates that leave a trace** in the diff, the title, the branch or the ticket file. When the human asks in chat to wait with a PR, or a decision about the product or money is open, the agent has to remember it.
 - Somebody else can merge in the seconds between its last look at `main` and its own merge. The CI run on `main` afterwards shows the result.
 
+### The ticket driver
+
+`node scripts/factory/run.mjs T-x.y` does what `run-ticket` does, without a chat: each step is a headless Claude process with a fresh context, and code decides what comes next ([ADR 0010](adr/0010-ticket-driver.md)). It goes from `todo` to the open PR with green CI, and never merges. The header of the script has the exit codes. The same command goes on after a stop.
+
+- **It refuses** `· you build` and infrastructure tickets, and factory tickets that are not in the list in `scripts/factory/ticket.mjs`. It stops when a branch changes a path with a code owner that is not in that list. Only a PR that the human approves can extend it.
+- **A step is finished** when the ticket file, git and the PR show it, not when Claude says so. A step that lost background work does not count, whatever it wrote.
+- **No background work in a step.** Long commands run in the foreground (up to 30 minutes), and nobody starts `pnpm dev`: the smoke test is a temporary Playwright test (`verify-change → Extra worktree`).
+- **The review has only Read, Grep and Glob** and gets the diff, the commits and the verification results as files. PASS and APPROVE are stored with a fingerprint of the code: after a later change both are done again, also when only white space changed. No step may touch the driver's table or the line "Second review" in the ticket file.
+- **A high-risk ticket** stops before the PR until the second review is recorded in its Metrics.
+- **At most two retries** per step. When they are used up, look at `.factory/<ticket>/` (one log per attempt), then start it with `--retry`. A usage limit costs no retry.
+- **Do not work in this checkout while it runs**: it cannot tell your files from those of the step that is at work. Between two attempts it stops at uncommitted files that the last one did not leave.
+- **After a change by hand** in the ticket file while a step is open, or when uncommitted files belong to the step, start it with `--retry`. It takes all of that as right, so move your own work away first. Commits that you push to the branch are merged without it.
+- **It can die at any moment** (a closed terminal, a stopped sandbox). The next start stops what is left of the step and repeats it: a status that was never checked does not count.
+- **A ticket that has used up its tokens or time** (exit code 17) goes on by hand with `run-ticket`.
+- The driver posts the Slack messages itself. A stop for a reason that is not in the table below uses the form of `BLOCKED`.
+
 ### Notify the human in Slack
 
 Slack channel `#loopsnap` (id `C0CTKNC4H42`) is for things that wait on the human. The GitHub app posts PR events there; CI runs go to a separate, muted `#loopsnap-ci`. On top of that, the agent posts **one** message when work stops for the human, through its own Slack app:
@@ -175,8 +191,8 @@ Keep the quotes around `'MSG'`, so that the shell does not touch the text. Write
 
 | When | Posted by | Message |
 |---|---|---|
-| PR waits for the human's merge (`waiting-for-human-merge`) | `ship-ticket`, `write-acceptance` | `:eyes: <id> waits for your merge: <PR title>` · PR link · learning note path (or "scenarios to approve") · one line on what to look at |
-| Ticket set to `BLOCKED` | the skill that writes `BLOCKED` (see `CLAUDE.md → Autonomy and human gates`) | `:no_entry: <id> BLOCKED: <what the human must do>` · ticket file path |
+| PR waits for the human's merge (`waiting-for-human-merge`) | `ship-ticket`, `write-acceptance`, the ticket driver | `:eyes: <id> waits for your merge: <PR title>` · PR link · learning note path (or "scenarios to approve") · one line on what to look at |
+| Ticket set to `BLOCKED`, or the ticket driver stops | the ticket driver, or the skill that writes `BLOCKED` (see `CLAUDE.md → Autonomy and human gates`) | `:no_entry: <id> BLOCKED: <what the human must do>` · ticket file path |
 | `· you build` ticket stops at `waiting-for-human-code` | `implement-ticket` (pilot mode) | `:hammer: <id> waits for your code` · the `TODO(human)` files |
 | Epic report written | `run-ticket` (after shipping) | `:checkered_flag: Epic <n> done, report ready: reply "continue" in Claude` · report path |
 
@@ -223,5 +239,5 @@ The factory is a product too, built in stages and changed only on evidence:
 1. **By hand** (first 2–3 tickets): run each skill separately ("analyze T-0.2", then "plan T-0.2", …) and read every output to see where the agent actually goes wrong.
 2. **Chained**: `run-ticket` end to end, autonomy MEDIUM.
 3. **Hardened**: after each epic the retro turns repeated failures into guards, CI checks or skill edits (one PR, type `chore(factory)`).
-4. **Automated**: T-F.1, a driver script that runs each step headless in a fresh context with budgets and retries.
+4. **Automated**: T-F.1, a driver script that runs each step headless in a fresh context with budgets and retries. Built; its first real ticket (the pilot) needs the human's yes.
 5. **Autonomous**: HIGH autonomy for ticket PRs since the Epic 3–4 gate (2026-12-20, after 2 rescues in 11 tickets and none since Epic 3); T-F.4 reviews it against the metrics.
