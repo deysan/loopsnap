@@ -396,7 +396,7 @@ async function drive(id, retry, deps) {
       else if (!isHighRisk(repo.changedPaths()) && !saysHighRisk(text)) {
         text = text.replace(/^(- Second review.*?:)[ \t]*$/m, '$1 not needed');
       }
-    } else if (step === 'fix-ci' && row.code !== oldCode) {
+    } else if (['fix-ci', 'polish'].includes(step) && row.code !== oldCode) {
       text = setField(text, 'Status', 'verifying'); // the PASS and the APPROVE were for other code
     }
     const rows = [...state.attempts, row];

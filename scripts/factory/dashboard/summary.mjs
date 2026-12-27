@@ -73,7 +73,7 @@ export function nextStep({ status, verdict }) {
     case 'verifying':
       return 'verify';
     case 'in-review':
-      return verdict === 'APPROVE' ? 'ship' : 'review';
+      return verdict === 'APPROVE' ? 'polish or ship' : 'review';
     default:
       return 'not known';
   }

@@ -126,7 +126,7 @@ describe('now', () => {
     ['verifying', '', 'verify'],
     ['in-review', '', 'review'],
     ['in-review', 'CHANGES REQUESTED', 'review'],
-    ['in-review', 'APPROVE', 'ship'],
+    ['in-review', 'APPROVE', 'polish or ship'],
     ['waiting-for-human-code', '', 'the human'],
     ['waiting-for-human-merge', 'APPROVE', 'the human'],
     ['BLOCKED: no key', '', 'the human'],

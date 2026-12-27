@@ -1,6 +1,6 @@
 // The steps of a ticket: what Claude is told, what it may use up, and how the driver checks that the
 // work is really there. Claude's own "done" is never enough.
-import { field, MAX_ROUNDS, rounds, section } from './ticket.mjs';
+import { field, MAX_ROUNDS, minorFindings, rounds, section } from './ticket.mjs';
 
 /**
  * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake,
@@ -14,6 +14,7 @@ export const STEPS = {
   implement: { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
   verify: { mode: 'work', skill: 'verify-change', turns: 80, minutes: 60, budgetUsd: 8 },
   review: { mode: 'review', skill: 'review-change', turns: 40, minutes: 20, budgetUsd: 5 },
+  polish: { mode: 'work', skill: 'implement-ticket', turns: 60, minutes: 45, budgetUsd: 8 },
   ship: { mode: 'work', skill: 'ship-ticket', turns: 40, minutes: 20, budgetUsd: 5 },
   'fix-ci': { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
 };
@@ -92,6 +93,8 @@ const TASKS = {
     'Do the open tasks of the plan, or fix the findings of the latest verification or review. Tick each finished task. End with "Status: verifying".',
   verify: ({ round }) =>
     `Write "## Verification (round ${round})" as the last section before "## Metrics", with the results of the commands and one line "Verdict: **PASS**" or "Verdict: **FAIL**". After PASS set "Status: in-review", after FAIL "Status: in-progress". A check that you could not run is a FAIL.`,
+  polish: () =>
+    'The review approved the branch, but left minor findings. Check each finding of "## Review (round 1)" against the code and fix the small ones, with a test for each change of behaviour. Fix a nit only if it is as small. Change nothing else. Leave a finding open when it is wrong, needs a decision of the human or is a larger change: it becomes a follow-up when the ticket ships. At the end of that review section, after its verdict, add "### Answers to round 1" with one line for each finding: fixed, or left open and why. Do not change the text of the review itself. Keep the status "in-review"; if you changed code, it is verified and reviewed again after you.',
   ship: () =>
     'Do steps 1 to 5 of the skill: final learning note, PR, and the bookkeeping on the branch (ticket file, docs/progress.md, docs/agent-metrics.md, follow-ups). Change only files under docs/: findings that are still open become follow-ups. The second review is settled in the Metrics; do not ask for it. Stop after the push: the driver waits for CI, and the human merges. End with "Status: shipped" and the PR\'s link in the ticket file.',
   'fix-ci': ({ problems }) =>
@@ -226,6 +229,19 @@ const CHECKS = {
       now.length !== old.length + 1 && 'there is not exactly one new Verification round',
       !['PASS', 'FAIL'].includes(verdict) && 'the new round has no verdict PASS or FAIL',
       field(ticket, 'Status') !== expected && `the status is not "${expected}"`,
+    ];
+  },
+  polish: ({ ticket, commits }, before) => {
+    const old = rounds(before.ticket, 'Review');
+    const now = rounds(ticket, 'Review');
+    /** @param {import('./ticket.mjs').Round[]} list */
+    const results = (list) => JSON.stringify(list.map((r) => [r.n, r.verdict, minorFindings(r)]));
+    return [
+      field(ticket, 'Status') !== 'in-review' && 'the status is not "in-review"',
+      commits === before.commits && 'there is no new commit',
+      results(now) !== results(old) && 'the review was changed',
+      !/^### Answers to round 1$/m.test(now.at(-1)?.body ?? '') &&
+        'there is no "### Answers to round 1" under the review',
     ];
   },
   ship: ({ ticket, code, note, board, metrics, pr, head }, before, id) => [
