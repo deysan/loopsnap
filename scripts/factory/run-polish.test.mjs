@@ -5,7 +5,7 @@ import { describe, it } from 'vitest';
 
 import { TICKET_LIMITS } from './steps.mjs';
 import { git, setup, TICKET } from './testing/driver.mjs';
-import { appendLog, field, readLog, rounds } from './ticket.mjs';
+import { appendLog, field, readLog, rounds, setField } from './ticket.mjs';
 
 const finding = (severity) => ({ severity, place: 'a:1', finding: 'x', fix: 'y' });
 const approve = (...severities) => ({
@@ -78,6 +78,11 @@ describe
         'the review was changed',
       ],
       ['with another risk', edit('s/^High risk: yes/High risk: no/'), 'the review was changed'],
+      [
+        'that hides the risk',
+        edit('s/^High risk: yes/**High risk: yes**/'),
+        'the review was changed',
+      ],
       ['with another finding', edit('s/| minor | a:1/| minor | b:2/'), 'the review was changed'],
     ])('does not count one %s, and the retry learns why', async ([, bad, reason], { expect }) => {
       const risky = approve('minor');
@@ -181,5 +186,71 @@ describe
       git(t.root, 'push', '-q');
       expect(await t.go('T-F.3', '--retry')).toBe(10);
       expect(t.steps()).toEqual([...START, 'polish', 'ship']);
+    });
+
+    /** A polish that the usage limit stopped, on a high-risk ticket; then the human changes the ticket. */
+    const stopped = async (change, more = []) => {
+      const risky = approve('minor');
+      risky.review.highRisk = true;
+      const t = setup([risky, { do: 'usage-limit', step: 'polish' }, ...more]);
+      const code = await t.go('T-F.3');
+      const path = join(t.root, TICKET);
+      writeFileSync(path, change(readFileSync(path, 'utf8')));
+      git(t.root, 'commit', '-qam', 'by the human');
+      git(t.root, 'push', '-q');
+      return { t, code };
+    };
+    const ran = (text) =>
+      text.replace(/^(- Second review.*?:).*$/m, '$1 ran (`/code-review`, 1 major)');
+
+    it.for([
+      ['the status', (text) => setField(text, 'Status', 'in-progress')],
+      ['the second review', ran],
+      ['the review', (text) => text.replace('| minor | a:1', '| major | a:1')],
+    ])('asks before it takes over a change of %s', async ([, change], { expect }) => {
+      const { t, code } = await stopped(change);
+      expect(code).toBe(15);
+      expect(await t.go('T-F.3')).toBe(22);
+      expect(t.lines.at(-1)).toContain('--retry');
+      expect(t.steps()).toEqual([...START, 'polish']); // no Claude was started
+    });
+
+    it('goes back to implement when the human says so', async ({ expect }) => {
+      const { t } = await stopped((text) => setField(ran(text), 'Status', 'in-progress'));
+      expect(await t.go('T-F.3', '--retry')).toBe(10);
+      const again = ['implement', 'verify', 'review'];
+      expect(t.steps()).toEqual([...START, 'polish', ...again, 'ship']);
+    });
+
+    it.for([[], ['--retry']])('respects a BLOCKED of the human (%j)', async (flags, { expect }) => {
+      const { t } = await stopped((text) => setField(text, 'Status', 'BLOCKED: human says wait'));
+      expect(await t.go('T-F.3', ...flags)).toBe(11);
+      expect(t.steps()).toEqual([...START, 'polish']);
+    });
+
+    it('keeps what the human wrote when it is skipped later', async ({ expect }) => {
+      const row = '| 9 | major | c:3 | by the human | z |';
+      const { t } = await stopped(
+        (text) =>
+          text
+            .replace(/^\| 1 \| minor.*$/m, (line) => `${line}\n${row}`)
+            .replace('## Metrics', '## A note\nby the human\n\n## Metrics'),
+        three({ do: 'work', blocked: true }),
+      );
+      expect(await t.go('T-F.3', '--retry')).toBe(14);
+      expect(results(t)).toContain('polish skipped');
+      expect(t.ticket()).toContain(row);
+      expect(t.ticket()).toContain('## A note\nby the human');
+      expect(field(t.ticket(), 'Status')).toBe('in-review');
+    });
+
+    it('undoes what a failed one wrote before the run ends', async ({ expect }) => {
+      const bad = { do: 'work', step: 'polish', blocked: true };
+      const t = setup([approve('minor'), bad, { do: 'usage-limit', step: 'polish' }]);
+      expect(await t.go('T-F.3')).toBe(15);
+      expect(field(t.ticket(), 'Status')).toBe('in-review');
+      expect(git(t.root, 'status', '--porcelain')).toBe('');
+      expect(git(t.root, 'log', '@{u}..', '--oneline')).toBe('');
+      expect(await t.go('T-F.3')).toBe(10);
     });
   });

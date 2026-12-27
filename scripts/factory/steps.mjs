@@ -1,6 +1,15 @@
 // The steps of a ticket: what Claude is told, what it may use up, and how the driver checks that the
 // work is really there. Claude's own "done" is never enough.
-import { field, MAX_ROUNDS, rounds, section } from './ticket.mjs';
+import {
+  field,
+  MAX_ROUNDS,
+  minorFindings,
+  readLog,
+  rounds,
+  saysHighRisk,
+  secondReviewLine,
+  section,
+} from './ticket.mjs';
 
 /**
  * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake,
@@ -201,20 +210,39 @@ const hasOpenTask = (text) => /^\s*- \[ \] /m.test(text);
 export function keepsReviews(text, old) {
   /** @param {string} from */
   const read = (from) =>
-    rounds(from, 'Review').map(({ n, verdict, body }) => ({
-      key: `${n} ${verdict}`,
-      body: body.replace(/[\s\\*_-]/g, ''),
+    rounds(from, 'Review').map((review) => ({
+      key: `${review.n} ${review.verdict} ${minorFindings(review)}`,
+      body: review.body.replace(/[\s\\*_-]/g, ''),
     }));
   const now = read(text);
   const before = read(old);
   return (
     now.length === before.length &&
+    // Read by code, so exactly.
+    saysHighRisk(text) === saysHighRisk(old) &&
     before.every(({ key, body }, i) => {
       const review = now[i];
       if (review?.key !== key) return false;
       return i === before.length - 1 ? review.body.startsWith(body) : review.body === body;
     })
   );
+}
+
+/**
+ * What changed in the parts of the ticket that decide how it goes on. A polish may change none of them.
+ * @param {string} text
+ * @param {string} old
+ * @returns {string[]}
+ */
+export function decidingChanges(text, old) {
+  /** @param {string} from */
+  const table = (from) => JSON.stringify(readLog(from));
+  return [
+    field(text, 'Status') !== field(old, 'Status') && 'the status',
+    !keepsReviews(text, old) && 'a review',
+    secondReviewLine(text) !== secondReviewLine(old) && 'the line "Second review"',
+    table(text) !== table(old) && "the driver's table",
+  ].filter((change) => change !== false);
 }
 
 /** @type {Record<string, (after: Snapshot, before: Snapshot, id: string) => (string | false)[]>} */

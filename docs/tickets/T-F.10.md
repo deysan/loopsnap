@@ -42,7 +42,9 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 
 **3. After it.** Changed code sets the status to `verifying`, as after a CI fix, so verify and review run again. If it changed no code, `ship` is next.
 
-**After review round 1: the polish is optional.** The driver records it as `skipped` and goes on when it failed three times, when half of a ticket limit is used, or when the second review is already recorded. It puts the review and the status back as they were at the APPROVE; code that a failed polish changed is verified and reviewed. A polish cannot write `BLOCKED`.
+**After review round 1: the polish is optional.** The driver records it as `skipped` and goes on when it failed three times, when half of a ticket limit is used, or when the second review is already recorded. Code that a failed polish changed is verified and reviewed.
+
+**After review round 2: whose change is it?** Right after a failed attempt the driver undoes what the polish wrote into the status, the reviews, the line "Second review" or its own table. So a polish cannot write `BLOCKED`, and every later difference is the human's: the driver stops before it starts anything and asks for `--retry`, and then follows the ticket as it is. It never overwrites it.
 
 **4. Limits**: 60 turns, 45 minutes, $8 per attempt: half of `implement`.
 
@@ -74,7 +76,7 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 
 ### Risks
 - A polish uses one of the three review rounds. After it, a ticket can take at most one CI fix that changes code, and none if the review after the polish asks for changes. Without the polish it can take two.
-- A failed polish that leaves uncommitted files still stops the driver: it never throws work away.
+- A polish still stops the driver when it leaves uncommitted files (it never throws work away), commits a file with a code owner, or uses up a ticket limit. If the driver itself dies during a polish, nobody knows who changed the ticket, so it stops and asks.
 - A step could remove the variable on purpose. The guards stop mistakes, not intentions (`docs/workflow.md → The merge gate`).
 - Rollback: revert the PR.
 
@@ -145,6 +147,59 @@ All seven are right and fixed. 1: the prompt says so, and the driver does not co
 | `node scripts/factory/prove.mjs` | exit code 0, all 15 lines pass |
 
 The criteria of round 1 hold; the same tests ran again. New: a polish that writes `BLOCKED`, fails three times, meets a large ticket or a recorded second review does not stop the ticket (`run-polish.test.mjs`).
+
+Verdict: **PASS**
+
+## Review (round 2)
+
+Reviewed `d275e1c..b6f1ec5`, and the documents at `c7a12d8`. In a temporary clone I repeated my scenarios from round 1 and added 12 whole-path runs aimed at the new code. I also ran the `run-polish`, `ticket` and `driver-step` tests with `LOOPSNAP_FACTORY_RUN` set (81 pass). I did not run `prove.mjs`, and did not merge or post anything.
+
+**Findings of round 1**
+
+| # | Result |
+|---|---|
+| 1 | Fixed. A polish that writes `BLOCKED` three times is skipped. Its code is verified and reviewed, and the ticket ships. The way it was fixed causes finding 1 below. |
+| 2 | Fixed. Three failed attempts lead to `polish skipped`, then `ship`. |
+| 3 | Fixed. Half of a limit is a sensible threshold: past sessions used 40–120k of the 250k output tokens. |
+| 4 | Fixed for the cases I named. Finding 2 is a remaining gap. |
+| 5 | Fixed with `--retry` only, see finding 3. |
+| 6, 7 | Fixed. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/factory/run.mjs`: `skipPolish` (the `approved` text and `setField(…, 'in-review')`), `decide()` (`open === 'polish'`) | **What the human wrote while a polish was open is ignored or deleted, and the ticket ships.** The driver assumes that every change since the first attempt came from the polish. Each run below: APPROVE with one minor finding, usage limit during polish, a commit by the human, `--retry`. **(a)** High-risk ticket: the human records a second review with one major, adds the finding and sets `Status: in-progress`. The skip sets `in-review` again and the ticket ships (exit 10), with the major open. **(b)** The human adds the major as a row in the findings table and a note elsewhere in the file. `keepsReviews` is false, so the whole old ticket text comes back: both the row and the note are gone, and the ticket ships (exit 10). **(c)** The human sets `Status: BLOCKED: human says wait`. The driver runs polish again, skips it and ships (exit 10). On `d275e1c`, (c) stopped with 11 and `in-progress` stopped with 16, so this is new. `docs/workflow.md` promises that `--retry` "takes all of that as right". | Undo the polish's changes when its attempt fails, not when it is skipped. Right after a failed attempt, put back only the status and the review sections, and commit that. Every later difference is then the human's: `decide()` can believe the status again, and `skipPolish` no longer has to change the text. If a recorded second review comes with a status other than `in-review`, follow that status. Add (a), (b) and (c) as tests. |
+| 2 | minor | `scripts/factory/steps.mjs`, `keepsReviews` | **Formatting can still remove the high-risk mark.** The comparison ignores `*`, `_`, `-` and spaces, but `saysHighRisk` needs a line that starts with `High risk: yes`. A polish that turns it into `**High risk: yes**` counts as done. Reproduced: "Second review: not needed" is written after round 2, exit 10 instead of 14. Unlikely, but it is the gate that finding 4 of round 1 was about. | Also require that `saysHighRisk` and `minorFindings` give the same answer before and after. |
+| 3 | minor | `scripts/factory/run.mjs`, `skipPolish` (`secondReviewLine(text) !== before.secondReview`) | **Without `--retry`, a recorded second review does not skip an open polish.** The line differs from the one before the step, so `skipPolish` returns false. Polish then runs three more times, each failing with 'the Metrics line "Second review" was changed', and stops with 16. These attempts can commit code. After `--retry` the skip gives the reason "it saw this code", but the code is newer than the second review. Reproduced: it then ships (exit 10). | Compare the line before the attempt starts. If it changed while no step was running, take it as the human's and skip, or stop at once and ask for `--retry` without starting Claude. In the skip, claim "it saw this code" only when the code is still the approved one; otherwise ask for a new second review. |
+| 4 | minor | `docs/workflow.md:171` | **"Only files that it left uncommitted stop the ticket" is not true.** I also saw a stop when a polish commits a file with a code owner (exit 19, also with `--retry`), when it changes the driver's table (16), and when it uses up the ticket limit itself (17). These stops are reasonable, but the human reads this text to understand a stop. | Name them: uncommitted files, a changed driver's table, a file with a code owner, a used-up ticket limit. Update the Risks in the ticket file too. |
+
+**Checked and in order**
+- **Endless loops**: none found. A skip writes the row `polish skipped`, and `nextStep` never starts polish after such a row.
+- **Unverified code**: a skip does not let any through. Its row holds no PASS or APPROVE, so changed code goes to verify and review. A major in that review is fixed and the ticket ships in round 3.
+- **Driver dies during a skip**: tried before the write, after the write and after the commit. Each time the next start ends with one `skipped` row, a clean tree and `ship`.
+- **Failed push in `recordStep`**: exit 23 with the row already committed. The next start pushes it and goes on to `ship`.
+- **Other steps**: moving the code from `finishStep` to `recordStep` changes nothing for them.
+- **Two failed verifications after a polish**: a ticket with one earlier failure still blocks after two more. That is the design in the plan, not a new finding.
+- **Scope**: `e2e/acceptance/**` is unchanged.
+
+**Not checked**: a polish by the real `claude`, and the proof runs. I rely on the verification section for those.
+
+Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 3 / 0.
+
+### Answers to round 2
+All four are right and fixed. 1 and 3: `undoPolish` and `checkPolish` in `run.mjs`; a status that the human set with `--retry` is followed. (b) is kept in full, but a finding added to the table does not send the ticket back by itself: `Status: in-progress` does, and `docs/workflow.md` says so. 2: `keepsReviews` also compares what code reads, the risk and the number of minor findings. 4: text. The new tests failed on the code of round 2 (9 of them) and pass now.
+
+## Verification (round 3)
+2026-12-28, on `dccdcf5`, with `main` after #133 merged in.
+
+| Check | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build` | 18 of 18 tasks (16 from the cache); tests: scripts 864, backend 494, web 496, trpc 143 |
+| `pnpm format:check`, `guards.mjs` | pass, no warnings |
+| `node scripts/factory/prove.mjs` | exit code 0, all 15 lines pass |
+
+The criteria of round 1 hold; the same tests ran again.
 
 Verdict: **PASS**
 
