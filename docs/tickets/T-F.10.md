@@ -3,7 +3,7 @@
 Status: shipped
 Lane: full
 Branch: chore/T-F.10-polish-step
-PR: —
+PR: [#134](https://github.com/deysan/loopsnap/pull/134)
 Learning note: docs/learning/T-F.10-polish-step.md
 
 ## Roadmap entry

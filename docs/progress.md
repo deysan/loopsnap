@@ -89,7 +89,8 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic F | T-F.8 | Hook timeout and type check of `scripts/` (follow-up of T-F.1) | todo | |
 | Epic F | T-F.3 | Factory dashboard | shipped | [#130](https://github.com/deysan/loopsnap/pull/130) |
 | Epic F | T-F.9 | Dashboard: open review findings (follow-up of T-F.3) | shipped | [#132](https://github.com/deysan/loopsnap/pull/132) |
-| Epic F | T-F.10 | Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1) | todo | |
+| Epic F | T-F.10 | Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1) | shipped | [#134](https://github.com/deysan/loopsnap/pull/134) |
+| Epic F | T-F.11 | Driver: undo a polish also after a broken end (follow-up of T-F.10) | todo | |
 | Epic F | T-F.4 | Autonomy review | shipped | [#124](https://github.com/deysan/loopsnap/pull/124) |
 | Epic P | T-P.1 | README and architecture | todo | |
 | Epic P | T-P.2 | Agentic development case study | todo | |
