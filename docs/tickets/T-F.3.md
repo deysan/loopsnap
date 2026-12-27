@@ -1,9 +1,9 @@
 # T-F.3 — Factory dashboard
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.3-factory-dashboard
-PR: —
+PR: [#130](https://github.com/deysan/loopsnap/pull/130)
 Learning note: docs/learning/T-F.3-factory-dashboard.md
 
 ## Roadmap entry
@@ -228,16 +228,22 @@ High risk: no — A local, read-only report script that writes one git-ignored H
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 1.
 
+### Findings when shipping
+The ship step changes only `docs/`, so all four stay open and go to T-F.9. Each one is right:
+- 1: reproduced on a copy of the real `docs/`. Without the `|---|` line the `plan` attempt is missing (3 attempts and $4.10 instead of 4 and $5.94); with a space after the heading the page says "No driver runs recorded yet". Exit code 0 both times.
+- 2 and 4: visible in the committed screenshot.
+- 3: reproduced. A typo in the id of T-11.1 on the board gives three errors, two of them about correct files.
+
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-27 / 2026-12-27 (PR open)
+- Review rounds: 1
+- Findings (blocker / major / minor / nit): 0 / 0 / 3 / 1, all open: T-F.9
+- Acceptance scenarios run (passed / total): none for this ticket
+- CI runs until green: see the PR
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |

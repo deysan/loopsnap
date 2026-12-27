@@ -645,6 +645,18 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Commercial bar**: the parser fails loudly on a malformed metrics row (names the file and line) instead of skipping it; unit tests on fixture files.
 - **Done when**: the page builds from the real `docs/` of the repo with one command and its numbers match the tables by hand check for one epic.
 
+### T-F.9 Dashboard: open review findings (follow-up of T-F.3)
+- **When**: before the dashboard's numbers are used in an epic report or in T-P.2.
+- **Build**:
+  - `checkLog` in `scripts/factory/dashboard/read.mjs` reports a driver table without its `|---|` line, and a heading or header row that is nearly the driver's. Today the first attempt, or the whole table, silently drops out of the sums.
+  - The trend bars take their maximum from the app's epics only, so that Epic F does not flatten them.
+  - A malformed board row gives one problem, without "not on the board" for the correct files of that ticket.
+  - The text for "no notices" says only what was checked: the epic sums, and which tickets are shipped.
+  - `ship-ticket` runs `pnpm factory:dashboard` after it adds the metrics row, so that a malformed row is found in the same PR.
+  - The number of CI runs is recorded instead of "see PR" (by the skill, or by the driver, which sees the runs).
+- **Learn**: why a check that looks at the rows must also look at the frame of the table; a scale that hides the trend.
+- **Done when**: each of the first four has a test that fails on the old code, and the next shipped ticket has a number in the CI column. The PR changes owned paths, so the human merges it.
+
 ### T-F.4 Autonomy review
 - **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.
