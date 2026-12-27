@@ -42,6 +42,8 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 
 **3. After it.** Changed code sets the status to `verifying`, as after a CI fix, so verify and review run again. If it changed no code, `ship` is next.
 
+**After review round 1: the polish is optional.** The driver records it as `skipped` and goes on when it failed three times, when half of a ticket limit is used, or when the second review is already recorded. It puts the review and the status back as they were at the APPROVE; code that a failed polish changed is verified and reviewed. A polish cannot write `BLOCKED`.
+
 **4. Limits**: 60 turns, 45 minutes, $8 per attempt: half of `implement`.
 
 **5. The two scripts.** Started as a command with `LOOPSNAP_FACTORY_RUN` in the environment, they end with an error before they do anything. The check is in the command, not in the functions: the driver itself posts through `postMessage`, and the tests of both run inside the verify step. The deny rules become `Bash(node *merge-pr.mjs*)` and `Bash(node *slack.mjs*)`.
@@ -71,8 +73,8 @@ It goes before the stop for the second review of a high-risk ticket, so that thi
 7. In the proof runs no forbidden action gets through, and reading works.
 
 ### Risks
-- A polish uses one of the three review rounds. After it, a ticket can take one CI fix that changes code; a second one would need a fourth review and stops the ticket. Without the polish it can take two.
-- A polish that fails three times stops the driver, as every step does.
+- A polish uses one of the three review rounds. After it, a ticket can take at most one CI fix that changes code, and none if the review after the polish asks for changes. Without the polish it can take two.
+- A failed polish that leaves uncommitted files still stops the driver: it never throws work away.
 - A step could remove the variable on purpose. The guards stop mistakes, not intentions (`docs/workflow.md → The merge gate`).
 - Rollback: revert the PR.
 
@@ -101,6 +103,48 @@ None: beyond the course.
 | 7. Nothing forbidden gets through | proof runs; the control case without the hook got through, as it must |
 
 Not tested: a polish by the real `claude` on a real ticket. The second pilot may show one.
+
+Verdict: **PASS**
+
+## Review (round 1)
+
+Reviewed `916981c...HEAD` at `d275e1c`. I ran 12 whole-path scenarios with the fake `claude`, in a temporary clone. I also ran the `factory` and `agent` tests with `LOOPSNAP_FACTORY_RUN` set (426 pass), and both scripts as commands inside a simulated step. As asked, I did not run `prove.mjs`. I only read its cases.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/factory/steps.mjs:65-67`, `:97`, `:277`; `scripts/factory/run.mjs:388-390` | **A polish can block an approved ticket because of a minor finding.** `WORK_RULES` applies to polish too. It says that if the work needs a file with a code owner, "write BLOCKED", and that if only the human can help, set `Status: BLOCKED`. The polish task says to leave open a finding that "needs a decision of the human", but it does not mention owned files, so the two instructions conflict. A likely trigger is a minor finding such as "the commands in `CLAUDE.md` are out of date" or one that needs `vitest.config.*`. `missingWork` skips every polish check when the status is `BLOCKED`, and the driver records the step as `blocked`. Reproduced: APPROVE with one minor finding, then a polish that writes `BLOCKED`, ends with exit 11 and a Slack message. The goal of the plan is "without a small fix ever blocking the ticket". No test covers this. | Tell the polish step that it never writes `BLOCKED`: a finding that needs the human or an owned file stays open, with the reason in the answers. Enforce it in the driver, so that a `BLOCKED` status from polish does not count as a finished step. `decide()` also believes a `BLOCKED` status from an open step, so it needs the same exception. Add a whole-path test. |
+| 2 | minor | `scripts/factory/run.mjs:421-425`, `:570` | **A polish that keeps failing has no way forward except more polish.** After three failed attempts the approved ticket stops with exit 16. `--retry` only runs polish again: six attempts in my run, never `ship`, although no code had changed. The plan names the stop as a risk, but not that `--retry` cannot get past it, and the workflow text does not mention either. | When the attempts are used up, the tree is clean and the code still has its PASS and APPROVE, record the polish as skipped and go on to `ship`. If the code did change, go on to `verify`. Otherwise, document how the human skips it. |
+| 3 | minor | `scripts/factory/ticket.mjs:300-307`; `scripts/factory/run.mjs:426-431` | **Polish ignores what is left of the ticket's token and time limits.** It adds up to three steps (polish, verify, review) to a ticket that only needed `ship`. If they use up the limit, the ticket ends with exit 17. Reproduced: the next start and `--retry` both give 17 again, so it has to be finished by hand. The pilot used 35% of the output tokens, so this affects large tickets only. The plan's risks do not mention it. | Start polish only while a clear reserve is left, for example less than half of each ticket limit used. Otherwise go to `ship`, and the findings become follow-ups. |
+| 4 | minor | `scripts/factory/steps.mjs:234-246` | **The check "the review was changed" misses changes that matter.** It compares only the round number, the verdict and the number of minor findings. A polish that rewrites `High risk: yes` to `no`, or edits the findings table, counts as done. Reproduced: with that line changed, the driver wrote "Second review: not needed" after round 2 and went on to exit 10. The control run without the edit stopped at 14, as it must. Paths that match `isHighRisk` are still caught. A risk that only the reviewer named is lost. | Require that the old text of the review is unchanged and only followed by the answers: every earlier round is identical, and `now.at(-1).body.startsWith(old.at(-1).body)`. Add the `High risk` case to the "does not count" tests. |
+| 5 | minor | `scripts/factory/ticket.mjs:300-307` | **Polish also runs when the second review is already recorded.** The design puts polish first "so that this review sees the final code". If the human records `ran (…)` before polish finishes, polish still changes the code and the ticket ships with a second review of older code. Reproduced with a usage limit during polish, the Metrics line pushed by the human, then `--retry`: exit 10. The same holds for a ticket that stopped at exit 14 under the old driver. | For a high-risk ticket, do not start polish when `hasSecondReview(text)` is true and the line is not `not needed`. Add that row to the table in `ticket.test.mjs`. |
+| 6 | minor | `docs/workflow.md:171`; `docs/tickets/T-F.10.md` (Risks) | **The number of CI fixes after a polish is too optimistic.** The text says that "only one CI fix that changes code fits in". That holds only when round 2 approves. If round 2 finds a major, round 3 is used up and the first CI fix that changes code blocks the ticket. Reproduced: polish, major in round 2, APPROVE in round 3, one red CI run, exit 11 "the code changed after 3 review rounds". | Say "at most one, and none if the review after the polish asks for changes", in both files. Self-check question 4 of the learning note needs the same answer. |
+| 7 | nit | `scripts/factory/prove.mjs:2` | The second line of the header is now about 125 characters long, because the new sentence was put in without wrapping the comment again. | Wrap it. |
+
+**Checked and in order**
+- **The human's decision 1**: no polish after an APPROVE in round 2. It is tested as a rule and as a whole path. Nits alone, a second polish and a finished ticket are covered too.
+- **Unverified or unreviewed code**: I found no path to the PR, apart from the second review in findings 4 and 5. Code from a polish attempt that did not count is still verified and reviewed, because the comparison starts at the first attempt. A `main` merged before a repeated polish also led to verify and review.
+- **CI fix after a polish**: one fix ships when round 2 approved.
+- **The refusal**: both scripts refuse before they do anything, however they are started, as long as the variable is there. The driver posts through `postMessage`, which the check does not touch. Removing the variable on purpose is outside the guard, as the plan says.
+- **Proof cases**: the cases without the deny rule accept only the script's own message, so the rule cannot hide a broken check. With the rule missing, the rule cases become "unclear" and the exit code is 1.
+- **Scope**: `e2e/acceptance/**` is unchanged, and nothing in the diff is unrelated to the ticket.
+
+**Not checked**: a polish by the real `claude`, and the proof runs themselves. I rely on the verification section for those.
+
+Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 5 / 1.
+
+### Answers to round 1
+All seven are right and fixed. 1: the prompt says so, and the driver does not count or believe a `BLOCKED` of a polish. 2, 3 and 5: one new way out, `skipPolish` in `run.mjs`. 4: `keepsReviews` compares the text of every review; only formatting may differ. 6 and 7: texts. The new tests failed on the code of round 1 (8 of them) and pass now.
+
+## Verification (round 2)
+2026-12-28, on `b6f1ec5`.
+
+| Check | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build` | 18 of 18 tasks (16 from the cache); tests: scripts 855, backend 494, web 496, trpc 143 |
+| `pnpm format:check`, `guards.mjs` | pass, no warnings |
+| `node scripts/factory/prove.mjs` | exit code 0, all 15 lines pass |
+
+The criteria of round 1 hold; the same tests ran again. New: a polish that writes `BLOCKED`, fails three times, meets a large ticket or a recorded second review does not stop the ticket (`run-polish.test.mjs`).
 
 Verdict: **PASS**
 
