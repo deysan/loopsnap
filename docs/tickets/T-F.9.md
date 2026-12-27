@@ -1,6 +1,6 @@
 # T-F.9 — Dashboard: open review findings
 
-Status: in-progress
+Status: in-review
 Lane: full
 Branch: chore/T-F.9-dashboard-findings
 PR: —
@@ -78,6 +78,38 @@ The dashboard says something wrong in no case that the review of T-F.3 found, an
 
 ### Deviations from course
 None: beyond the course.
+
+## Verification (round 1)
+
+### Commands
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build` | pass, 18 of 18 tasks (16 from the cache: no app code changed); tests: scripts 820, backend 494, web 496, trpc 143 |
+| `pnpm format:check`, `node scripts/ci/guards.mjs` | pass, no violations, no warnings |
+| Migrations, `pnpm test:e2e` | not needed: no schema, app or user flow changed; Epic F has no acceptance scenarios |
+| Scan of the diff | no secrets, disabled checks or new `any`; `e2e/acceptance` is unchanged |
+
+### Damaged copies of the real `docs/`
+| Damage | Old code | New code |
+|---|---|---|
+| `T-F.3.md` without the `\|---\|` line | exit 0, page written | exit 1, `T-F.3.md:250` |
+| A space behind the driver's heading | exit 0, page written | exit 1, `T-F.3.md:248` |
+| A typo in the id of T-11.1 on the board | three errors | one error, `progress.md:45` |
+
+### Acceptance criteria
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | table above; `read.test.mjs`: "reports a table of the driver with …" (7 cases) |
+| 2 | ✅ | `page.test.mjs`: "compares the bars of the app only with each other"; the real page in Chromium |
+| 3 | ✅ | table above; `read.test.mjs`: "reports only the row with …" (3 cases) |
+| 4 | ✅ | `page.test.mjs`: "claims only what was compared when there are no notices" |
+| 5 | ✅ | before the fixes, 14 tests failed on the old code, at least one for each point. The case "a changed header" passed there already |
+| 6 | ✅ | `ship-ticket`, step 5 |
+| 7 | ✅ in the skills; the row itself comes with the ship step | `ship-ticket`, steps 5 and 6; `implement-ticket`, "Before coding", 4 |
+| 8 | ✅ | `pnpm factory:dashboard`: exit 0, no notices |
+| 9 | ✅ | in `scripts/factory/` only `dashboard/` changed |
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
