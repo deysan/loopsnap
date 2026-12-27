@@ -66,6 +66,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 15 | T-15.4 | Observability | todo | |
 | Epic 15 | T-15.5 | Docker images | todo | |
 | Epic 15 | T-15.6 | Drizzle 1.0 upgrade | todo | |
+| Epic 15 | T-15.7 | "Create post" button covers "Post" on a phone (follow-up of T-12.3) | todo | |
 | Epic 16 | T-16.1 | Terraform foundation | todo | |
 | Epic 16 | T-16.2 | GitHub Actions deploy with OIDC | todo | |
 | Epic 16 | T-16.3 | Environments and rollback | todo | |
@@ -88,6 +89,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic F | T-F.8 | Hook timeout and type check of `scripts/` (follow-up of T-F.1) | todo | |
 | Epic F | T-F.3 | Factory dashboard | shipped | [#130](https://github.com/deysan/loopsnap/pull/130) |
 | Epic F | T-F.9 | Dashboard: open review findings (follow-up of T-F.3) | shipped | [#132](https://github.com/deysan/loopsnap/pull/132) |
+| Epic F | T-F.10 | Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1) | todo | |
 | Epic F | T-F.4 | Autonomy review | shipped | [#124](https://github.com/deysan/loopsnap/pull/124) |
 | Epic P | T-P.1 | README and architecture | todo | |
 | Epic P | T-P.2 | Agentic development case study | todo | |
