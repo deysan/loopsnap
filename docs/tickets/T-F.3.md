@@ -1,6 +1,6 @@
 # T-F.3 — Factory dashboard
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: chore/T-F.3-factory-dashboard
 PR: —
@@ -164,11 +164,52 @@ None: beyond the course.
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+`origin/main` has no commits that this branch lacks.
+
+### Commands
+| Command | Result |
+|---|---|
+| `pnpm lint` | pass, 8 of 8 tasks (all from the Turbo cache, same inputs) |
+| `pnpm check-types` | pass, 5 of 5 tasks (from the cache) |
+| `pnpm test` | pass: scripts 806 (run now), backend 494, web 496, trpc 143 (these three from the cache) |
+| `pnpm build` | pass, 4 of 4 tasks (from the cache) |
+| `pnpm format:check` | pass |
+| `node scripts/ci/guards.mjs` | pass, 1 warning: `package.json` got the script `factory:dashboard`; the PR body must say so |
+| Migrations | not needed: no schema or migration changed |
+| `pnpm test:e2e` | not needed: no app UI, auth, uploads or user flow changed; Epic F has no acceptance scenarios |
+| Scan of the diff | no secrets, disabled checks or new `any`; `e2e/acceptance` is unchanged |
+
+### Acceptance criteria
+"Own count" is a separate throwaway Python script that adds up the Markdown tables without the code under test. "Broken copies" are copies of the real `docs/` with one edit each, run through the command.
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | `pnpm factory:dashboard`: exit 0, path printed; `git check-ignore` names `/docs/factory/`, `git status` clean |
+| 2 | ✅ | Broken copies: two bad rows gave `agent-metrics.md:46` and `:52` with column and value; an id typo gave `:47`, a missing cell `:48`. Exit 1 each time, older page unchanged |
+| 3 | ✅ | Broken copies: `progress.md:45`, `T-11.1.md:3` (status), `T-F.3.md:188` (a word, an empty cell), `EPIC-11-report.md:46`. Exit 1, older page unchanged |
+| 4 | ✅ | 85 tickets, 53 shipped, as on the board; lanes 40 full / 8 light / 5 you build, equal to the own count |
+| 5 | ✅ | T-F.3: `verifying`, next step `verify`, last step `implement: done (6.4 min)` |
+| 6 | ✅ | All 14 epics with metrics rows equal the own count; rescue and learning are separate columns |
+| 7 | ✅ | Per ticket and per step on the page; failed attempts are covered by the tests in `summary.test.mjs` (the real table has none yet) |
+| 8 | ✅ | App CI: 11 of 13 recorded, 31 not recorded, 3 before there was CI, equal to the own count; epics without tickets show a dash |
+| 9 | ✅ | Epic 11: 7 shipped (all full), 9 rounds, 1 / 1 / 20 / 14, 1 rescue, 0 learning, CI 0 of 1 with 6 not recorded; same in the table and in the report |
+| 10 | ✅ | 2 attempts, 9.3 min, 65,551 output and 2,220,325 cached tokens, $3.90: the sums of the two rows below |
+| 11 | ✅ | "Notices: None", with 13 reports read |
+| 12 | ✅ | Chromium: 1 request (the file), 0 scripts, empty console; no URL in the source; escaping is covered by `page.test.mjs` |
+| 13 | ✅ | The commands above; a copy of the metrics table with `\r\n` also builds |
+| 14 | ✅ | Owned paths in the diff: only `scripts/factory/dashboard.mjs`, `dashboard.test.mjs` and `dashboard/` |
+
+### Page in the browser
+Opened with a temporary Playwright script outside the repo at 1440 and 390 px, light and dark. The page itself never scrolls sideways; on a phone the wide tables scroll inside their own box.
+- `docs/tickets/assets/T-F.3-desktop-light.png`
+- `docs/tickets/assets/T-F.3-mobile-dark.png`
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
