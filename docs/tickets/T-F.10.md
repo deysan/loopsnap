@@ -191,7 +191,7 @@ Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 
 All four are right and fixed. 1 and 3: `undoPolish` and `checkPolish` in `run.mjs`; a status that the human set with `--retry` is followed. (b) is kept in full, but a finding added to the table does not send the ticket back by itself: `Status: in-progress` does, and `docs/workflow.md` says so. 2: `keepsReviews` also compares what code reads, the risk and the number of minor findings. 4: text. The new tests failed on the code of round 2 (9 of them) and pass now.
 
 ## Verification (round 3)
-2026-12-28, on `dccdcf5`, with `main` after #133 merged in.
+2026-12-28, on `1646cb1` (the fix is in that commit, together with this file), with `main` after #133 merged in.
 
 | Check | Result |
 |---|---|
