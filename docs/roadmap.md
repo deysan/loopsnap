@@ -630,6 +630,14 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Learn**: why the orchestrator should be code (a state machine) and the work inside each step an LLM; context isolation between steps; idempotent steps; budgets and stop conditions.
 - **Done when**: one ticket runs from `todo` to `waiting-for-human-merge` through the script with no chat session, and re-running the script on a finished ticket does nothing.
 
+### T-F.8 Hook timeout and type check of `scripts/` (follow-up of T-F.1)
+- **When**: after the pilot of the driver.
+- **Build**:
+  - By the docs, a hook that runs into its time limit does not block the tool call. Set `"onFailure": "block"` for the guard hook, and prove it with a hook that hangs.
+  - `scripts/` has JSDoc types that nothing checks. A run of `tsc --checkJs` by hand in T-F.1 found a real bug (a missing default) that no test saw. Add a `check-types` task and fix what it reports in the older scripts.
+- **Learn**: fail open vs fail closed; types as a check of code paths that tests replace.
+- **Done when**: a hanging hook blocks, and CI fails on a type error in `scripts/`. The PR changes owned paths, so the human merges it.
+
 ### T-F.3 Factory dashboard
 - **When**: with T-F.1 or right after it, so the per-step tokens, cost and time it records are on the page. Before that, the human writes down in the Epic reports which questions about the factory they actually ask; the dashboard answers those.
 - **Build**: `scripts/factory/dashboard.mjs` reads `docs/progress.md`, `docs/agent-metrics.md`, the ticket files (`Status:`, Metrics) and the epic reports, and writes one static page `docs/factory/dashboard.html` (git-ignored, or published with the case study). No server and no database. Shows: tickets by status and epic; the current ticket and step; review rounds and findings by severity; CI runs to green; rescue vs learning interventions per epic (trend); lanes; tokens, cost and wall time per ticket and per step (from T-F.1 data). Command `pnpm factory:dashboard`.
