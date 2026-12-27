@@ -252,3 +252,4 @@ The ship step changes only `docs/`, so all four stay open and go to T-F.9. Each 
 | implement | done | 3c143d86aa67 | claude-opus-5-6 | 22 | 6.4 | 45112 | 1103588 | 2.06 |
 | verify | PASS | 3c143d86aa67 | claude-opus-5-6 | 18 | 1.5 | 7423 | 397331 | 0.8 |
 | review | APPROVE | 3c143d86aa67 | claude-opus-5-6 | 21 | 1 | 6302 | 361112 | 1.24 |
+| ship | done | 3c143d86aa67 | claude-opus-5-6 | 19 | 1.5 | 8962 | 588973 | 0.83 |
