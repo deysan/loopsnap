@@ -1,6 +1,6 @@
 # T-F.3 — Factory dashboard
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: chore/T-F.3-factory-dashboard
 PR: —
@@ -106,7 +106,7 @@ Rules for the cells of a metrics row (all 53 rows of today fit):
 No tables, API, env variables or ADR: the page is generated, and removing it costs nothing.
 
 ### Tasks
-- [ ] 1. Fixture folder `dashboard/fixtures/docs/`, small enough to add up by hand.
+- [x] 1. Fixture folder `dashboard/fixtures/docs/`, small enough to add up by hand.
 - [ ] 2. `read.mjs`: board and metrics rows with their problems; tests, one per rule.
 - [ ] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
 - [ ] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
