@@ -1,9 +1,9 @@
 # T-F.9 — Dashboard: open review findings
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.9-dashboard-findings
-PR: —
+PR: [#132](https://github.com/deysan/loopsnap/pull/132)
 Learning note: docs/learning/T-F.9-dashboard-findings.md
 
 ## Roadmap entry
@@ -160,13 +160,50 @@ The acceptance criteria hold as in round 1.
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Reviewed commit `ddbb3e0` against the four findings of round 1. I ran the dashboard on the real `docs/` (exit 0, no notices) and the same ten variants of a driver table as in round 1. I did not repeat the tests, lint or format check.
+
+**Findings of round 1**
+
+| # | Severity | State | Evidence |
+|---|---|---|---|
+| 1 | major | closed | `ship-ticket` step 5 now writes 1 plus the red runs the branch already has, and a higher number stays. A second ship after `fix-ci` keeps the `2`. A red run before the row exists is counted. "No row yet: `ship-ticket` writes it" in `implement-ticket` is now correct. |
+| 2 | minor | closed | `docs/workflow.md:230` names the red run that needed no commit: it is named in the PR, and the next commit adds it, if there is one. Without a next commit the row stays one too low, which is a stated choice. |
+| 3 | minor | closed | A second `## Metrics` behind the table and a moved table each gave 0 runs and no problem in round 1. Both now give one problem with its line. The new test covers both cases. |
+| 4 | nit | closed | `summary.mjs` gives a notice for a shipped ticket without a file, with a test. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | `.claude/skills/ship-ticket/SKILL.md:30` | Step 5 counts all red runs of the branch, but `docs/workflow.md:230` counts only up to the first green one. If the run of step 3 is green and a later push is red, the skill gives 2 and the definition gives 1. The number is then too high, never too good. | Drop "up to and including the first green one" from the definition, or leave it. |
+| 2 | nit | `scripts/factory/dashboard/read.mjs:278` | `isQuote` takes the nearest line above that starts with `## `, also inside a code block. By reading the code: a plan that quotes `## Metrics` together with the driver's heading would stop the command, although the file is right. The error is loud and names the line, and no ticket file does this today. | Leave it until it happens, or skip fenced blocks. |
+
+**Checked, no finding**
+- **Scope:** the driver files and `e2e/acceptance/**` are still unchanged on the branch.
+- **Quoted table:** a driver heading directly in `## Plan` is still allowed, and every real ticket file passes.
+- **Learning note:** it describes the new rule and why the first version was wrong.
+
+Neither nit needs a change before shipping. The PR changes `.claude/` and `scripts/factory/`, so it waits for the human's merge.
+
+High risk: no.
+
+Verdict: **APPROVE**
+
+APPROVE: 0 blocker, 0 major, 0 minor, 2 nit
+
+### Answers to round 2
+1. Right and fixed in the definition (one sentence, not reviewed again).
+2. Right and left as it is: the error is loud, and no file does this.
+
 ## Metrics
-- Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran / not needed / skipped (why)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Model: claude-opus-5-6
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
+- Started / shipped: 2026-12-28 / 2026-12-28 (PR open)
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 1 / 2 / 3
+- Acceptance scenarios run (passed / total): none for this ticket
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0

@@ -241,7 +241,7 @@ The ship step changes only `docs/`, so all four stay open and go to T-F.9. Each 
 - Review rounds: 1
 - Findings (blocker / major / minor / nit): 0 / 0 / 3 / 1, all open: T-F.9
 - Acceptance scenarios run (passed / total): none for this ticket
-- CI runs until green: see the PR
+- CI runs until green: 1
 - Rescue interventions (count, reasons): 0
 - Learning interventions (count, what): 0
 
