@@ -41,6 +41,8 @@ describe('who notices a changed file', () => {
     'scripts/acceptance-grep.mjs',
     'scripts/e2e-stack.mjs',
     'scripts/prepare.mjs',
+    'scripts/factory/run.mjs',
+    'scripts/factory/dashboard.mjs',
     'lefthook.yml',
     'lefthook-local.yml',
     '.config/lefthook.toml',

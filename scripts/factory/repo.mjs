@@ -1,0 +1,190 @@
+// What the ticket driver asks git and GitHub. It reads, commits and pushes; there is no merge here.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { OWNER, REPO } from '../agent/github-app.mjs';
+import { checkProblems } from '../agent/merge-pr.mjs';
+import { isDocsOnly } from '../ci/docs-only.mjs';
+import { parseNameStatus } from '../ci/guards.mjs';
+import { ownedPaths } from '../ci/owners.mjs';
+
+const MAIN = 'origin/main';
+
+/**
+ * @typedef {(file: string, args: string[], input?: string) => string} Exec
+ * @typedef {{ number: number, state: string, headRefOid: string, url: string, title: string }} PullRequest
+ */
+
+/** @param {string} cwd @returns {Exec} */
+export const execIn = (cwd) => (file, args, input) =>
+  execFileSync(file, args, {
+    cwd,
+    input,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+/**
+ * @param {string} root
+ * @param {Exec} [exec]
+ */
+export function createRepo(root, exec = execIn(root)) {
+  /** @param {string[]} args */
+  const git = (...args) => exec('git', args);
+  /** @param {string[]} args */
+  const gh = (...args) => JSON.parse(exec('gh', args));
+
+  const branch = () => git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  const head = () => git('rev-parse', 'HEAD').trim();
+
+  /** Files that are not committed, with both names of a rename. */
+  const dirty = () => {
+    const parts = git('status', '--porcelain', '-z', '--untracked-files=all').split('\0');
+    /** @type {string[]} */
+    const paths = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      const entry = parts[i] ?? '';
+      if (entry === '') continue;
+      paths.push(entry.slice(3));
+      if (/^(.R|.C|R|C)/.test(entry)) paths.push(parts[(i += 1)] ?? '');
+    }
+    return paths;
+  };
+
+  const changes = () => parseNameStatus(git('diff', '--name-status', '-z', '-M', `${MAIN}...HEAD`));
+
+  /** Everything that the branch changes, committed or not. */
+  const changedPaths = () => [
+    ...new Set([
+      ...changes().flatMap(({ path, oldPath }) => (oldPath ? [oldPath, path] : [path])),
+      ...dirty(),
+    ]),
+  ];
+
+  /** A file on `main`, or null. @param {string} path */
+  const onMain = (path) => {
+    const found = git('ls-tree', '--full-tree', '--name-only', MAIN, '--', path).trim();
+    return found === '' ? null : git('show', `${MAIN}:${path}`);
+  };
+
+  return {
+    branch,
+    head,
+    dirty,
+    changedPaths,
+    onMain,
+    fetch: () => git('fetch', '--quiet', '--prune', 'origin'),
+
+    /** @param {string} path */
+    read: (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null),
+
+    /** Branches of a ticket, local or on GitHub, without the remote's name. @param {string} id */
+    ticketBranches(id) {
+      const refs = git('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin');
+      const names = refs
+        .split('\n')
+        .map((ref) => ref.replace(/^refs\/(heads|remotes\/origin)\//, ''))
+        .filter((name) => name.split('/')[1]?.startsWith(`${id}-`));
+      return [...new Set(names)];
+    },
+
+    /** Checks out a branch of the ticket, or starts it from `main`. @param {string} name */
+    switchTo(name, isNew = false) {
+      git('switch', '--quiet', ...(isNew ? ['--no-track', '--create', name, MAIN] : [name]));
+    },
+
+    /** GitHub has the last commit of the branch. */
+    pushed() {
+      const remote = git('ls-remote', 'origin', `refs/heads/${branch()}`).split('\t')[0];
+      return remote === head();
+    },
+
+    /** Changed paths that have a code owner on `main`. */
+    ownedChanges() {
+      const codeowners = onMain('.github/CODEOWNERS');
+      if (codeowners === null) throw new Error('there is no .github/CODEOWNERS on main');
+      return ownedPaths(changedPaths(), codeowners);
+    },
+
+    /**
+     * A fingerprint of the branch's changes without documentation. It stays the same when `main` is
+     * merged into the branch, and changes with every other change of the code.
+     */
+    codeId() {
+      const base = git('merge-base', MAIN, 'HEAD').trim();
+      const range = ['--no-renames', base, 'HEAD', '--', '.', ':(exclude)docs'];
+      const patch = exec('git', ['patch-id', '--stable'], git('diff', ...range)).split(' ')[0];
+      // patch-id does not see the content of binary files.
+      const binaries = git('diff', '--numstat', '-z', ...range)
+        .split('\0')
+        .filter((line) => line.startsWith('-\t-\t'))
+        .map((line) => git('ls-tree', 'HEAD', '--', line.slice(4)));
+      const hash = createHash('sha256')
+        .update([patch, ...binaries].join('\n'))
+        .digest('hex');
+      return hash.slice(0, 12);
+    },
+
+    /** Merges `main` into the branch if it moved; false when somebody has to solve a conflict. */
+    updateFromMain() {
+      if (git('rev-list', '--count', `HEAD..${MAIN}`).trim() === '0') return true;
+      try {
+        git('merge', '--no-edit', '--quiet', MAIN);
+        return true;
+      } catch {
+        git('merge', '--abort');
+        return false;
+      }
+    },
+
+    /** Commits exactly these files. @param {string[]} paths @param {string} message */
+    commit(paths, message) {
+      git('add', '--', ...paths);
+      git('commit', '--quiet', '-m', message, '--', ...paths);
+    },
+
+    push() {
+      git('push', '--quiet', '--set-upstream', 'origin', branch());
+    },
+
+    /** What the reviewer gets, because it cannot run git. */
+    reviewInput: () => ({
+      commits: git('log', '--reverse', '--format=%h %s%n%b', `${MAIN}..HEAD`),
+      stat: git('diff', '--stat=200', `${MAIN}...HEAD`),
+      diff: git('diff', `${MAIN}...HEAD`, '--', '.', ':(exclude)pnpm-lock.yaml'),
+    }),
+
+    /** The newest PR of the current branch. @returns {PullRequest | null} */
+    pullRequest() {
+      const fields = 'number,state,headRefOid,url,title';
+      const where = ['--repo', `${OWNER}/${REPO}`, '--head', branch(), '--state', 'all'];
+      /** @type {PullRequest[]} */
+      const found = gh('pr', 'list', ...where, '--json', fields);
+      return found.sort((a, b) => b.number - a.number)[0] ?? null;
+    },
+
+    /**
+     * The checks that the ruleset of `main` requires, for the last commit.
+     * @returns {{ state: 'green' | 'running' | 'red', problems: string[] }}
+     */
+    ciState() {
+      const api = `repos/${OWNER}/${REPO}`;
+      const required = gh('api', `${api}/rules/branches/main`).flatMap((/** @type {any} */ rule) =>
+        rule.type === 'required_status_checks' ? rule.parameters.required_status_checks : [],
+      );
+      const runs = gh('api', `${api}/commits/${head()}/check-runs?filter=latest&per_page=100`);
+      const problems = checkProblems(required, runs.check_runs, isDocsOnly(changes()));
+      if (problems.length === 0) return { state: 'green', problems };
+      // A check that has not started yet looks like a missing one, so the caller's time limit decides.
+      const failed = problems.filter((problem) => !/ is missing$| has not finished$/.test(problem));
+      return failed.length > 0
+        ? { state: 'red', problems: failed }
+        : { state: 'running', problems };
+    },
+  };
+}
+
+/** @typedef {ReturnType<typeof createRepo>} Repo */
