@@ -450,7 +450,10 @@ export async function runClaude(input) {
   child.stdout.destroy();
   child.stderr.destroy();
   for (const signal of SIGNALS) process.off(signal, onSignal);
-  log?.end(`${JSON.stringify({ type: 'driver', code, stderr, stopped, leftovers })}\n`);
+  if (log) {
+    const last = JSON.stringify({ type: 'driver', code, stderr, stopped, leftovers });
+    await new Promise((resolve) => log.end(`${last}\n`, () => resolve(null))); // whoever reads it needs all of it
+  }
 
   const { result, model, turns, resetsAt, tools } = monitor.state;
   return {

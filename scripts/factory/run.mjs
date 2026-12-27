@@ -114,7 +114,7 @@ class Stop extends Error {
  *   `attempts`: of the step that is not finished yet, so they are not in the ticket's table;
  *   `running`: the attempt that is going on, for the case that the driver dies; `before`: the ticket
  *   before the first attempt of `step`; `problems`: what `fix-ci` has to fix; `dirty`: the files that
- *   the last attempt left uncommitted; `recorded`: the table that is being committed; `told`: the last Slack message
+ *   the last attempt left uncommitted; `recorded`: the ticket file that is being committed; `told`: the last Slack message
  *
  * @typedef {object} Deps
  * @property {string} root
@@ -251,6 +251,13 @@ async function drive(id, retry, deps) {
     throw new Stop('checkout', `there is uncommitted work: ${files}${hint}`, { quiet });
   };
 
+  /** Takes over what the human pushed: a commit, or a line in the ticket file. */
+  const mergeOwnBranch = () => {
+    if (repo.dirty().length === 0 && !repo.updateFrom('branch')) {
+      throw new Stop('checkout', 'the branch on GitHub does not merge into the local one');
+    }
+  };
+
   const checkout = () => {
     const branches = repo.ticketBranches(id).filter((name) => !name.startsWith('test/'));
     if (branches.length > 1) {
@@ -258,14 +265,21 @@ async function drive(id, retry, deps) {
     }
     const [existing] = branches;
     const here = existing === repo.branch();
+    if (here && state.recorded !== '' && state.recorded === repo.read(ticketPath)) {
+      // The driver died between writing the ticket and its commit, or right after it.
+      if (repo.dirty().join() === ticketPath)
+        repo.commit([ticketPath], `docs(${id}): record a step`);
+    }
     if (!here) state.dirty = {};
     else if (retry && state.attempts.length > 0) state.dirty = repo.dirtyFiles();
     checkFiles(true);
     branch = existing ?? branchName(entry);
     if (!here) repo.switchTo(branch, existing === undefined);
+    mergeOwnBranch();
     const table = JSON.stringify(readLog(ticket()));
-    if (state.recorded === table && repo.dirty().length === 0) {
-      forgetStep(); // the driver died after the commit of a finished step
+    const isRecorded = state.recorded !== '' && JSON.stringify(readLog(state.recorded)) === table;
+    if (isRecorded && repo.dirty().length === 0) {
+      forgetStep(); // the step was finished
     } else if (retry && state.before) {
       // The human has looked at the ticket, and may have settled the second review in it.
       Object.assign(state.before, { log: table, secondReview: secondReviewLine(ticket()) });
@@ -391,7 +405,7 @@ async function drive(id, retry, deps) {
     if (readLog(recorded).length !== readLog(text).length + rows.length) {
       throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
     }
-    state.recorded = JSON.stringify(readLog(recorded));
+    state.recorded = recorded;
     save();
     record(recorded, `record the step ${step}`);
     forgetStep();
@@ -549,6 +563,10 @@ async function drive(id, retry, deps) {
     // An attempt to ship may have changed the code, or `main` did. Then its PASS and APPROVE are gone.
     const ownTable = JSON.stringify(readLog(ticket())) === state.before?.log;
     if (open === 'ship' && ownTable) return from(setField(ticket(), 'Status', 'in-review'));
+    // CI may be green by now without a fix: a broken runner, or `main` was the cause.
+    if (open === 'fix-ci' && ownTable && repo.dirty().length === 0) {
+      return from(setField(ticket(), 'Status', 'shipped'));
+    }
     return { step: open };
   };
 
@@ -561,11 +579,8 @@ async function drive(id, retry, deps) {
       checkFiles(false);
       backToBranch();
       repo.fetch();
-      // The human may have pushed a commit, or a line in the ticket file. `main` is merged only before
-      // a step: a finished PR would lose its approval.
-      if (repo.dirty().length === 0 && !repo.updateFrom('branch')) {
-        throw new Stop('checkout', 'the branch on GitHub does not merge into the local one');
-      }
+      // `main` is merged only before a step: a finished PR would lose its approval.
+      mergeOwnBranch();
       const next = decide();
       if ('stop' in next) {
         if (next.stop !== 'rounds') {
@@ -581,6 +596,7 @@ async function drive(id, retry, deps) {
         next.step === 'finish'
           ? await finish()
           : { step: next.step, problems: next.step === state.step ? state.problems : '' };
+      checkFiles(false); // the wait for CI can be long
       await attempt(step, problems);
     }
   } catch (caught) {
