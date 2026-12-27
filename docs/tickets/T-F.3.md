@@ -109,8 +109,8 @@ No tables, API, env variables or ADR: the page is generated, and removing it cos
 - [x] 1. Fixture folder `dashboard/fixtures/docs/`, small enough to add up by hand.
 - [x] 2. `read.mjs`: board and metrics rows with their problems; tests, one per rule.
 - [x] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
-- [ ] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
-- [ ] 5. `summary.mjs`: the notices; tests.
+- [x] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
+- [x] 5. `summary.mjs`: the notices; tests.
 - [ ] 6. `page.mjs`: all sections, empty states, escaping; tests.
 - [ ] 7. `dashboard.mjs`, the root script and the `.gitignore` line; test of the command on the fixtures, good and broken.
 - [ ] 8. Run it on the real `docs/` and fix what the fixtures did not show.
