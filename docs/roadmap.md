@@ -458,7 +458,6 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 ### T-15.1 Test pyramid
 - Fill gaps: service unit tests, router integration tests (Testcontainers Postgres), Playwright for every main flow (auth, post, like, comment, story, follow, save, edit profile). Coverage threshold in CI for `apps/backend` services.
 - **Follow-up of T-12.2** (`write-acceptance`, the human merges it): A6.20, A10.13, A10.20, A11.22, A11.29 and A11.34 scan a dialog with axe while it may still fade in (100 ms), so they can fail on the contrast of half-faded colours. They should wait with `expectAnimationsOver`, as A9.17 and A7.15 do with [#105](https://github.com/deysan/loopsnap/pull/105).
-- **Follow-up of T-12.3**: on a phone the round "Create post" button can cover the "Post" button of a comment, depending on the scroll position.
 
 ### T-15.2 Security pass
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
@@ -484,6 +483,12 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 ### T-15.6 Drizzle 1.0 upgrade · beyond course
 - When Drizzle 1.0 is stable (`npm view drizzle-orm dist-tags`), upgrade with the official guide: new relations API (relational queries v2), migration folder conversion, tests green before and after. If 1.0 is still not stable, record that and move the ticket to the next epic.
 
+### T-15.7 "Create post" button covers "Post" on a phone · light · follow-up of T-12.3 · beyond course
+- **When**: after T-F.10. It is the second pilot of the ticket driver; the human starts it.
+- **Why**: on a phone the round "Create post" button is fixed at the bottom right and can cover the "Post" button of a comment, depending on the scroll position. A tap then opens the wrong thing.
+- **Build**: at phone width the user can always reach and tap "Post" while writing a comment, at any scroll position. "Create post" stays easy to reach, and nothing changes on a desktop. The same for every other control that the button can cover on the pages that have it.
+- **Done when**: a browser test at phone size writes a comment, brings "Post" to the place where it was covered, and taps it; the test fails on the old code. The acceptance scenarios pass unchanged.
+
 **Epic 15 gate**: report with test counts, coverage, security checklist and Lighthouse.
 
 ---
@@ -508,7 +513,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ---
 
-## Epic B — Bonus: Motion (AI-animated photos)
+## Epic B — Bonus: Motion (AI-animated photos) · beyond course
 
 Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 needs Epic 16.
 
@@ -657,6 +662,14 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Learn**: why a check that looks at the rows must also look at the frame of the table; a scale that hides the trend.
 - **Done when**: each of the first four has a test that fails on the old code, and the next shipped ticket has a number in the CI column. The PR changes owned paths, so the human merges it.
 
+### T-F.10 Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1)
+- **When**: before the second pilot (T-15.7). Decided by the human on 2026-12-28 after the pilot report (`docs/tickets/T-F.1.md → Pilot report`).
+- **Build**:
+  - A step `polish` between APPROVE and `ship` fixes the minor findings of the review. At most once per ticket, only when there are minor findings (nits alone do not start it), and only when the APPROVE came in review round 1: after round 2 the new review would be round 3, and one new finding there would block the ticket because of a small fix. A finding that needs a decision or a larger change stays a follow-up. Changed code is verified and reviewed again.
+  - `merge-pr.mjs` and `slack.mjs` refuse to run inside a step of the driver (`LOOPSNAP_FACTORY_RUN` is set). The driver's deny rules block only running them, so a step can read them. `prove.mjs` covers running, with the rule and without it, and reading.
+- **Learn**: a budget of rounds, and why an optional step must not use up the last one; a check inside the tool vs a rule about the command that starts it.
+- **Done when**: tests show the step after round 1 and none after round 2, and new proof runs pass. The PR changes owned paths, so the human merges it.
+
 ### T-F.4 Autonomy review
 - **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.
@@ -664,7 +677,7 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 
 ---
 
-## Epic P — Portfolio packaging
+## Epic P — Portfolio packaging · beyond course
 
 ### T-P.1 README and architecture
 - README: what it is, live demo link, screenshots and a Motion GIF, one-command local start, architecture diagram (Mermaid), tech stack, testing and CI/CD overview.
