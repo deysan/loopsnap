@@ -30,7 +30,7 @@ import { epicOf } from './read.mjs';
  */
 
 /** Its tickets change the rules, not the app, so they are not in the totals of the app (T-F.4). */
-const FACTORY_EPIC = 'F';
+export const FACTORY_EPIC = 'F';
 const SHIPPED = 'shipped';
 const LANES = /** @type {const} */ (['full', 'light', 'you build']);
 
@@ -134,6 +134,9 @@ function findNotices({ board, metrics, tickets, reports }, epics) {
     // Other differences are normal: while the driver works, it moves only the ticket file.
     if (file && (file.status === SHIPPED) !== (status === SHIPPED)) {
       notices.push(`${id} is "${status}" on the board and "${file.status}" in its ticket file.`);
+    }
+    if (!file && status === SHIPPED) {
+      notices.push(`${id} is shipped on the board but has no ticket file.`);
     }
     if (status === SHIPPED && !measured.has(id)) {
       notices.push(`${id} is shipped but has no metrics row, so no rate counts it.`);

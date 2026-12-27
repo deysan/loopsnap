@@ -227,6 +227,8 @@ Write an ADR (`docs/templates/adr.md`) when the choice is hard to reverse or aff
 
 `ship-ticket` appends one row per ticket to `docs/agent-metrics.md`: lane, model, whether a second review ran, dates, review rounds, findings by severity, CI runs until green, interventions, lines changed. This data backs the claims in the README and CV, so keep it honest.
 
+**CI runs until green** is 1 for the green run before the merge, plus every red run of the `CI` workflow on the PR. A run that a newer push cancelled does not count. The row is written before the green run, so it holds 1 for that run plus the red ones so far. Every later red run adds 1, in the commit that fixes it. A red run that needed no commit (a broken runner) is named in the PR, and the next commit adds it, if there is one. So no commit is needed after the green run: it would start CI again and drop the owner's approval.
+
 Interventions are counted in two kinds, because they mean opposite things:
 - **Rescue**: the factory could not continue without the human (a wrong plan fixed by hand, a bug the agent could not find, a question the docs should have answered, a guard the agent tried to get around). These measure the factory; the retro tries to remove their causes.
 - **Learning**: the human chose to do it to learn (`· you build` code, asking for explanations, experiments). These measure the learning plan, not a factory failure.
@@ -239,7 +241,7 @@ Manual console steps for infra are neither: list them in Notes.
 
 - **A malformed record stops it** with exit code 1. Every problem is named as `file:line`, and an older page stays as it was. Fix the record, not the parser.
 - **A notice does not stop it**: two records disagree, for example an epic report and the metrics table. The page shows both numbers.
-- **"Not recorded" is in no rate.** In the metrics table, write the number of CI runs instead of `see PR` when you know it.
+- **"Not recorded" is in no rate.** Older rows say `see PR` instead of the number of CI runs; a new row always has the number.
 - Epic F is never part of the app's numbers: its tickets change the rules, not the app.
 
 ## Evolving the factory

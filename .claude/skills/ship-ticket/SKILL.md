@@ -27,10 +27,11 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
 5. **Close the loop on the branch** (one commit, `docs(<id>): close ticket`):
    - ticket file: `Status: shipped`, PR link, Metrics section filled;
    - `docs/progress.md`: status `shipped` and the PR link;
-   - `docs/agent-metrics.md`: one row (see `docs/workflow.md → Metrics`), with rescue and learning interventions counted apart;
+   - `docs/agent-metrics.md`: one row (see `docs/workflow.md → Metrics`), with rescue and learning interventions counted apart. "CI runs to green" is 1 plus the red `CI` runs that the branch already has (`gh run list --workflow CI --branch <branch> --json conclusion`; cancelled ones do not count). The 1 is the green run still to come. This step can run again after a fix: a higher number that is already there stays. Never write "see PR";
+   - after the row, run `pnpm factory:dashboard`. If it names a malformed record, fix the record before you commit, not the parser;
    - follow-up tickets: add them to `docs/roadmap.md` under the right epic, marked "follow-up of <id>".
    The board says `shipped` once this PR is merged; until then the PR itself shows the state.
-6. **Wait for CI**. If it fails, fix on the branch (small commits), and if the fix is more than trivial, run `verify-change` again and update the metrics row (CI runs to green).
+6. **Wait for CI**. If it fails, fix on the branch (small commits), and if the fix is more than trivial, run `verify-change` again. Every red run adds 1 to "CI runs to green", in the metrics row and in the ticket file, in the same commit as the fix.
 7. **Merge** when CI is green:
    - Autonomy HIGH (`CLAUDE.md → Autonomy and human gates`), not a `· you build` ticket and no gated area (that section lists them): `node scripts/agent/merge-pr.mjs <PR number>` as a background command, because it waits up to 30 minutes for a running CI on `main`. Then switch to `main` and pull. The ticket waits for nobody, so post no Slack message for it.
      - The script merges only on a green `main`; its header lists what it checks. The hook refuses `gh pr merge` and merges through `gh api`: do not look for another way.

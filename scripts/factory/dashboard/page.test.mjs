@@ -83,6 +83,24 @@ describe('renderPage', () => {
     expect(row(page(), 'Quality of each epic', 'Epic 3')).toEqual(['0', ...Array(9).fill('–')]);
   });
 
+  it('compares the bars of the app only with each other', () => {
+    /** The widths of the bars in the row of an epic. */
+    const bars = (html, epic) => {
+      const trend = html.split('<h2>Trend per epic</h2>')[1].split('</section>')[0];
+      const cells = trend.split('<tr>').find((part) => part.includes(`>Epic ${epic}</th>`));
+      return [...cells.matchAll(/width="(\d+)" height="10" class="fill"/g)].map(([, w]) => w);
+    };
+    const metrics = records.metrics.map((line) =>
+      line.id === 'T-F.1' ? { ...line, rounds: 90, findings: [90, 90, 0, 0], rescue: 90 } : line,
+    );
+    const html = page({ metrics });
+    // Rescues, rounds, blocker and major, learning: 0.5, 1.5, 0.5, 0 against 0, 3, 1, 2 in Epic 2.
+    expect(bars(html, '1')).toEqual(['100', '50', '50', '0']);
+    expect(bars(html, '2')).toEqual(['0', '100', '100', '100']);
+    expect(bars(html, 'F')).toEqual([]);
+    expect(row(html, 'Quality of each epic', 'Epic F')?.[2]).toBe('90.00');
+  });
+
   it('shows tickets by status and by lane', () => {
     expect(row(page(), 'Tickets by epic', 'Epic 2')).toEqual(['1', '1', '2']);
     expect(row(page(), 'Shipped tickets by lane', 'full')).toEqual(['1', '1', '2']);
@@ -128,9 +146,22 @@ describe('renderPage', () => {
     const html = page({ board: [], metrics: [], tickets: [], reports: [] });
     expect(html).toContain('No ticket is in work.');
     expect(html).toContain('No driver runs recorded yet.');
-    expect(html).toContain('None: the board');
+    expect(html).toContain('None: the sums');
     expect(row(html, 'Signals for', 'Review rounds per ticket')?.slice(0, 2)).toEqual(['–', '–']);
     expect(html).not.toMatch(/NaN|undefined|null|Infinity/);
+  });
+
+  it('claims only what was compared when there are no notices', () => {
+    // The fixtures have a ticket that is "todo" on the board and "verifying" in its file: allowed.
+    const notices = page().split('<h2>Notices</h2>')[1].split('</section>')[0];
+    expect(notices.replaceAll(/\s+/g, ' ')).toContain(
+      'None: the sums of the epics match their reports, and the records agree on which tickets are shipped.',
+    );
+  });
+
+  it('says that a shipped ticket has no file', () => {
+    const html = page({ tickets: records.tickets.filter(({ id }) => id !== 'T-1.2') });
+    expect(html).toContain('<li>T-1.2 is shipped on the board but has no ticket file.</li>');
   });
 
   it('shows the notices, and tickets without a metrics row next to the numbers', () => {
