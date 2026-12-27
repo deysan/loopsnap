@@ -412,7 +412,8 @@ test('A4.16 focus after a failed submit @T-4.3', async ({ page, request }) => {
 test('A4.17 the user can sign out @T-4.3', async ({ page, request }) => {
   const { email } = await registerUser(request);
   await signInAs(page, email);
-  const cookie = `${SESSION_COOKIE}=${(await sessionCookieOf(page))?.value}`;
+  const cookies = await page.context().cookies(WEB_URL);
+  const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
   expect((await get('/api/me', { cookie })).status, 'the session works before').toBe(200);
 
   await signOut(page).click();

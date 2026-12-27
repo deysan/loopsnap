@@ -69,11 +69,10 @@ export const getSession = (cookie?: string, base?: string): Promise<Answer> =>
 export const sessionLine = ({ setCookies }: Answer): string | undefined =>
   setCookies.find((line) => line.startsWith(`${SESSION_COOKIE}=`));
 
-/** The session cookie of an answer, as a browser would send it back. */
+/** Every cookie of an answer with a session, as a browser would send them back. */
 export function sessionCookie(answer: Answer): string {
-  const [cookie] = (sessionLine(answer) ?? '').split(';');
-  expect(cookie, 'the answer sets a session cookie').toMatch(/=.+/);
-  return cookie ?? '';
+  expect(sessionLine(answer), 'the answer sets a session cookie').toMatch(/^[^=]+=[^;]+/);
+  return answer.setCookies.map((line) => line.split(';')[0]).join('; ');
 }
 
 /** Signs up a fresh user. */
