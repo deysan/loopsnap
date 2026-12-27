@@ -1,6 +1,6 @@
 // The whole path of a ticket in a temporary git repository: real git, the real guard hook and the
 // repo's own CODEOWNERS; a fake `claude`, a fake `gh` and no waiting.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 import { settingsProblem } from './preflight.mjs';
 import { createRepo, execIn } from './repo.mjs';
 import { run } from './run.mjs';
-import { field, readLog, rounds } from './ticket.mjs';
+import { field, readLog, rounds, setField } from './ticket.mjs';
 
 const PROJECT = join(import.meta.dirname, '../..');
 const FAKE = join(import.meta.dirname, 'testing/fake-claude.mjs');
@@ -88,7 +88,7 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
   afterAll(() => rmSync(base, { recursive: true, force: true }));
 
   /** A fresh repository, and a driver whose `claude` follows `queue`. */
-  function setup(queue = [], { ci = [] } = {}) {
+  function setup(queue = [], { ci = [], down = () => false } = {}) {
     const dir = mkdtempSync(join(base, 'case-'));
     const root = join(dir, 'repo');
     git(dir, 'clone', '-q', '--bare', join(base, 'origin.git'), 'origin.git');
@@ -115,8 +115,10 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
       return { total_count: 2, check_runs: runs };
     };
     const real = execIn(root);
-    const exec = (file, args, input) =>
-      file === 'gh' ? JSON.stringify(gh(args)) : real(file, args, input);
+    const exec = (file, args, input) => {
+      if (down(file, args)) throw new Error('HTTP 502');
+      return file === 'gh' ? JSON.stringify(gh(args)) : real(file, args, input);
+    };
 
     // Plain lists: Vitest clears the calls of every `vi.fn` when another concurrent test starts.
     const lines = [];
@@ -127,7 +129,7 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
       home: dir,
       env: gitEnv,
       command: [process.execPath, FAKE, dir],
-      repo: createRepo(root, exec),
+      repo: createRepo(root, exec, [0, 0]),
       sleep: async (ms) => sleeps.push(ms),
       now: Date.now,
       log: (line) => lines.push(line),
@@ -325,6 +327,155 @@ describe.runIf(process.platform === 'linux').concurrent('run', { timeout: 60_000
     t.deps.env = { ...t.deps.env, ANTHROPIC_API_KEY: 'k' };
     expect(await t.go('T-F.3')).toBe(19);
     expect(t.steps()).toEqual([]);
+  });
+
+  it('does not believe a step that says the ticket waits for the merge', async ({ expect }) => {
+    const sh = `sed -i 's/^Status:.*/Status: waiting-for-human-merge/' ${TICKET} && git commit -qam x && git push -q`;
+    const t = setup([{ do: 'work', step: 'implement', sh }]);
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps()).toEqual(['plan', 'implement', 'implement', 'verify', 'review', 'ship']);
+  });
+
+  it('verifies and reviews again when the ship step changed code', async ({ expect }) => {
+    const sh = 'echo x >> scripts/factory/dashboard.mjs && git commit -qam x && git push -q';
+    const t = setup([{ do: 'work', step: 'ship', sh }]);
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps().slice(4)).toEqual(['ship', 'verify', 'review', 'ship']);
+  });
+
+  it.for([
+    [
+      'the line about the second review',
+      `sed -i 's/^- Second review.*/- Second review: ran (x)/' ${TICKET}`,
+    ],
+    ["the driver's table", `sed -i 's/^| plan | done/| review | APPROVE/' ${TICKET}`],
+  ])('a step that changes %s never counts', async ([, change], { expect }) => {
+    const bad = { do: 'work', sh: `${change} && git commit -qam x && git push -q` };
+    const t = setup([{ ...bad, step: 'verify' }]);
+    expect(await t.go('T-F.3')).toBe(16);
+    expect(t.steps()).toEqual(['plan', 'implement', 'verify', 'verify', 'verify']);
+  });
+
+  it('goes back to its branch when a step left another one', async ({ expect }) => {
+    const t = setup([{ do: 'work', step: 'implement', sh: 'git switch -qc other' }]);
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(git(t.root, 'branch', '--show-current').trim()).toBe('chore/T-F.3-factory-dashboard');
+    expect(git(t.root, 'ls-remote', 'origin', 'other')).toBe('');
+  });
+
+  it('survives one failed call, and says so when GitHub stays away', async ({ expect }) => {
+    let failures = 1;
+    const down = (file) => file === 'gh' && failures-- > 0;
+    const t = setup([], { down });
+    expect(await t.go('T-F.3')).toBe(10);
+    failures = 3;
+    expect(await t.go('T-F.3')).toBe(23);
+    expect(t.posts.at(-1)).toContain('BLOCKED: HTTP 502');
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps()).toHaveLength(5);
+  });
+
+  it('does not repeat a step whose last push failed', async ({ expect }) => {
+    let t;
+    // The driver's own push after the plan: the table is committed by then.
+    const down = (file, args) =>
+      file === 'git' && args[0] === 'push' && !t.fixed && readLog(t.ticket()).length === 1;
+    t = setup([], { down });
+    expect(await t.go('T-F.3')).toBe(23);
+    t.fixed = true;
+    expect(await t.go('T-F.3')).toBe(10);
+    expect(t.steps()).toEqual(['plan', 'implement', 'verify', 'review', 'ship']);
+  });
+
+  it('after a driver that died: stops its step, and does not believe its status', async ({
+    expect,
+  }) => {
+    const t = setup([{ do: 'usage-limit', step: 'implement' }]);
+    expect(await t.go('T-F.3')).toBe(15);
+    const statePath = join(t.root, '.factory/T-F.3/state.json');
+    const state = JSON.parse(readFileSync(statePath, 'utf8'));
+    const running = { step: 'implement', runId: `dead-${t.dir}`, output: 7, cached: 8, ms: 60_000 };
+    writeFileSync(statePath, JSON.stringify({ ...state, attempts: [], running }));
+    writeFileSync(join(t.root, TICKET), setField(t.ticket(), 'Status', 'verifying'));
+    git(t.root, 'commit', '-qam', 'not checked');
+    const env = { ...process.env, LOOPSNAP_FACTORY_RUN: running.runId };
+    const step = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { env });
+    const ended = new Promise((done) => step.once('exit', (_, signal) => done(signal)));
+
+    // What it left uncommitted could be the human's.
+    writeFileSync(join(t.root, 'scripts/factory/dashboard.mjs'), 'half\n');
+    expect(await t.go('T-F.3')).toBe(22);
+    expect(await ended).toBe('SIGTERM');
+    expect(t.lines.at(-1)).toContain('--retry');
+    expect(await t.go('T-F.3', '--retry')).toBe(10);
+    expect(t.steps()).toEqual(['plan', 'implement', 'implement', 'verify', 'review', 'ship']);
+    expect(readLog(t.ticket())[1]).toMatchObject({ step: 'implement', output: 7, minutes: 1 });
+  });
+
+  it('takes files of the last attempt, but not files that came later', async ({ expect }) => {
+    const sh = 'echo half > notes.txt';
+    const limit = { do: 'usage-limit', step: 'implement' };
+    const t = setup([{ do: 'work', step: 'implement', sh }, limit]);
+    expect(await t.go('T-F.3')).toBe(15);
+    writeFileSync(join(t.root, 'mine.txt'), 'mine\n');
+    expect(await t.go('T-F.3')).toBe(22);
+    expect(t.lines.at(-1)).toContain('mine.txt');
+    expect(t.lines.at(-1)).not.toContain('notes.txt');
+    rmSync(join(t.root, 'mine.txt'));
+    writeFileSync(join(t.root, 'notes.txt'), 'the human went on\n');
+    expect(await t.go('T-F.3')).toBe(22);
+    expect(t.steps()).toEqual(['plan', 'implement', 'implement']);
+  });
+
+  // Not at the same time as the others: every driver in this process gets the signal.
+  it(
+    'stops the step when the terminal closes, and goes on later',
+    { concurrent: false },
+    async ({ expect }) => {
+      const t = setup([{ do: 'ignore-sigterm', step: 'plan' }]);
+      const going = t.go('T-F.3');
+      await expect.poll(() => t.steps().length, { timeout: 10_000 }).toBe(1);
+      process.emit('SIGHUP', 'SIGHUP');
+      process.emit('SIGINT', 'SIGINT');
+      expect(await going).toBe(130);
+      expect(await t.go('T-F.3')).toBe(10);
+      expect(t.steps().slice(0, 3)).toEqual(['plan', 'plan', 'implement']);
+    },
+  );
+
+  it('the fingerprint sees a change of white space, and not a merge of main', async ({
+    expect,
+  }) => {
+    const { root, deps } = setup();
+    git(root, 'switch', '-qc', 'feat/T-1.1-x');
+    const commit = (text) => {
+      writeFileSync(join(root, 'a.yml'), text);
+      git(root, 'add', 'a.yml');
+      git(root, 'commit', '-qm', 'x');
+      return deps.repo.codeId();
+    };
+    const nested = commit('a:\n  b: 1\n');
+    expect(commit('a:\nb: 1\n')).not.toBe(nested);
+    expect(commit('a:\n  b: 1\n')).toBe(nested);
+
+    git(root, 'switch', '-q', 'main');
+    writeFileSync(join(root, 'other.txt'), 'x\n');
+    git(root, 'add', 'other.txt');
+    git(root, 'commit', '-qm', 'main moves');
+    git(root, 'push', '-q', 'origin', 'main');
+    git(root, 'switch', '-q', 'feat/T-1.1-x');
+    expect(deps.repo.updateFromGitHub()).toBeNull();
+    expect(existsSync(join(root, 'other.txt'))).toBe(true);
+    expect(deps.repo.codeId()).toBe(nested);
+  });
+
+  it('pushes only the branch of the ticket', ({ expect }) => {
+    const { root, deps, main } = setup();
+    const before = main();
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'x');
+    expect(() => deps.repo.push('main')).toThrow('is not main');
+    expect(() => deps.repo.push('feat/T-1.1-x')).toThrow('main is not feat/T-1.1-x');
+    expect(main()).toBe(before);
   });
 
   it.for([

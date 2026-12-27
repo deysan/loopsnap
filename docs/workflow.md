@@ -167,9 +167,12 @@ What it does not do:
 - **It refuses** `· you build` and infrastructure tickets, and factory tickets that are not in the list in `scripts/factory/ticket.mjs`. It stops when a branch changes a path with a code owner that is not in that list. Only a PR that the human approves can extend it.
 - **A step is finished** when the ticket file, git and the PR show it, not when Claude says so. A step that lost background work does not count, whatever it wrote.
 - **No background work in a step.** Long commands run in the foreground (up to 30 minutes), and nobody starts `pnpm dev`: the smoke test is a temporary Playwright test (`verify-change → Extra worktree`).
-- **The review has only Read, Grep and Glob** and gets the diff, the commits and the verification results as files. PASS and APPROVE are stored with a fingerprint of the code: after a later change both are done again.
+- **The review has only Read, Grep and Glob** and gets the diff, the commits and the verification results as files. PASS and APPROVE are stored with a fingerprint of the code: after a later change both are done again, also when only white space changed. No step may touch the driver's table or the line "Second review" in the ticket file.
 - **A high-risk ticket** stops before the PR until the second review is recorded in its Metrics.
 - **At most two retries** per step. When they are used up, look at `.factory/<ticket>/` (one log per attempt), then start it with `--retry`. A usage limit costs no retry.
+- **Uncommitted files** are accepted only when the last attempt left them and nobody changed them since; otherwise it stops. `--retry` tells it that all of them belong to the step, so move your own work away first.
+- **It can die at any moment** (a closed terminal, a stopped sandbox). The next start stops what is left of the step and repeats it: a status that was never checked does not count.
+- **A ticket that has used up its tokens or time** (exit code 17) goes on by hand with `run-ticket`.
 - The driver posts the Slack messages itself. A stop for a reason that is not in the table below uses the form of `BLOCKED`.
 
 ### Notify the human in Slack

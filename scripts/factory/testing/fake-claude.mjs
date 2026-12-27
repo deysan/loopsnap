@@ -3,6 +3,7 @@
 //
 // Its first argument is a folder with `queue.json`, a list of behaviours. Each run takes the first one:
 //   { "do": "<behaviour>", "step": "<only for this step>", ... }; without one it works as it should.
+//   "sh": a shell command that it runs at the end of its work.
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -144,12 +145,13 @@ switch (behaviour.do) {
     if (step === 'review') result({ structured_output: { ...REVIEW, ...behaviour.review } });
     else {
       work();
+      if (behaviour.sh) execFileSync('bash', ['-c', behaviour.sh], { stdio: 'pipe' });
       result();
     }
     break;
   case 'say-done':
     bash();
-    result();
+    result(behaviour.noUsage ? { modelUsage: undefined } : {});
     break;
   case 'hang':
     hang();

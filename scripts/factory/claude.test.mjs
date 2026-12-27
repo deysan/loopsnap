@@ -127,6 +127,7 @@ describe.concurrent('runClaude', () => {
 
   it.each([
     [{ do: 'crash' }, 'failed', 'without a result'],
+    [{ do: 'say-done', noUsage: true }, 'failed', 'no token numbers'],
     [{ do: 'max-turns' }, 'step-limit', 'error_max_turns'],
     [{ do: 'api-error' }, 'api-error', '529'],
     [{ do: 'usage-limit' }, 'usage-limit', 'session limit'],

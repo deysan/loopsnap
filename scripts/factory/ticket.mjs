@@ -13,6 +13,8 @@ const FACTORY_TICKETS = {
 };
 
 export const MAX_ROUNDS = 3;
+/** PASS or FAIL: three failures, one more after each review and each CI fix. A brake against a loop. */
+const MAX_VERIFICATIONS = 8;
 
 /** Changes that need a second review whatever the reviewer says (docs/workflow.md → Review severity). */
 const HIGH_RISK_PATH = /(^|[/(])(auth|uploads?|storage)([/.)-]|$)|^apps\/backend\/drizzle\//i;
@@ -113,6 +115,13 @@ export function rounds(text, kind) {
     });
 }
 
+/** One of the reviews called the ticket high-risk; a later "no" does not take that back. @param {string} text */
+export const saysHighRisk = (text) =>
+  rounds(text, 'Review').some(({ body }) => /^High risk: yes/m.test(body));
+
+/** The Metrics line about the second review. @param {string} text */
+export const secondReviewLine = (text) => /^- Second review.*$/m.exec(text)?.[0] ?? '';
+
 /** @param {string} text @param {string} name */
 export const field = (text, name) =>
   new RegExp(`^${name}:[ \\t]*(.*)$`, 'm').exec(text.split(/^## /m, 1)[0] ?? '')?.[1]?.trim() ?? '';
@@ -128,39 +137,42 @@ export const setBoardStatus = (board, id, status) =>
     (_, start) => `${start} ${status.replaceAll('|', '/')} |`,
   );
 
+/**
+ * Where the driver's table is: its heading as a whole line with the table under it. A plan may quote
+ * the heading, or show a table like it, so the last one counts.
+ * @param {string[]} lines
+ * @returns {{ first: number, end: number } | null} the first row, and the line after the last one
+ */
+function findLog(lines) {
+  const [heading, head] = LOG_HEAD.split('\n');
+  const at = lines.findLastIndex((line, i) => line === heading && lines[i + 1] === head);
+  if (at === -1) return null;
+  const first = at + 3;
+  const length = lines.slice(first).findIndex((line) => !line.startsWith('|'));
+  return { first, end: length === -1 ? lines.length : first + length };
+}
+
 /** @param {string} text the whole ticket @returns {LogRow[]} */
 export function readLog(text) {
-  const table = text.split(LOG_HEADING)[1] ?? '';
-  return table
-    .split('\n')
-    .slice(3)
-    .filter((line) => line.startsWith('| '))
-    .map((line) => {
-      const cells = line.split('|').map((cell) => cell.trim());
-      const [
-        ,
-        step = '',
-        result = '',
-        code = '',
-        model = '',
-        turns,
-        minutes,
-        output,
-        cached,
-        cost,
-      ] = cells;
-      return {
-        step,
-        result,
-        code,
-        model,
-        turns: Number(turns),
-        minutes: Number(minutes),
-        output: Number(output),
-        cached: Number(cached),
-        cost: Number(cost),
-      };
-    });
+  const lines = text.split('\n');
+  const log = findLog(lines);
+  if (!log) return [];
+  return lines.slice(log.first, log.end).map((line) => {
+    const cells = line.split('|').map((cell) => cell.trim());
+    const [, step = '', result = '', code = '', model = '', turns, minutes, output, cached, cost] =
+      cells;
+    return {
+      step,
+      result,
+      code,
+      model,
+      turns: Number(turns),
+      minutes: Number(minutes),
+      output: Number(output),
+      cached: Number(cached),
+      cost: Number(cost),
+    };
+  });
 }
 
 /** @param {string} text @param {LogRow[]} rows */
@@ -170,13 +182,10 @@ export function appendLog(text, rows) {
       `| ${r.step} | ${r.result} | ${r.code} | ${r.model} | ${r.turns} | ${r.minutes} | ${r.output} | ${r.cached} | ${r.cost} |`,
   );
   if (lines.length === 0) return text;
-  if (!text.includes(LOG_HEADING)) return `${text.trimEnd()}\n\n${LOG_HEAD}\n${lines.join('\n')}\n`;
-  const [before = '', after = ''] = text.split(LOG_HEADING);
-  const old = after.split('\n');
-  const end = old.findLastIndex((line) => line.startsWith('|')) + 1;
-  return [before, LOG_HEADING, [...old.slice(0, end), ...lines, ...old.slice(end)].join('\n')].join(
-    '',
-  );
+  const old = text.split('\n');
+  const log = findLog(old);
+  if (!log) return `${text.trimEnd()}\n\n${LOG_HEAD}\n${lines.join('\n')}\n`;
+  return old.toSpliced(log.end, 0, ...lines).join('\n');
 }
 
 /**
@@ -225,10 +234,14 @@ export function nextStep({ text, entry, code, paths }) {
   const status = field(text, 'Status');
   if (status.startsWith('BLOCKED')) return { stop: 'blocked', reason: status };
   if (status.startsWith('waiting-for-human-code')) return { stop: 'human-code', reason: status };
-  if (status.startsWith('waiting-for-human-merge')) return { stop: 'human-merge', reason: status };
 
   const reviews = rounds(text, 'Review');
-  const failedChecks = rounds(text, 'Verification').filter(({ verdict }) => verdict !== 'PASS');
+  const checks = rounds(text, 'Verification');
+  const failedChecks = checks.filter(({ verdict }) => verdict !== 'PASS');
+  const verify =
+    checks.length >= MAX_VERIFICATIONS
+      ? { stop: 'rounds', reason: `${checks.length} verification rounds did not settle the ticket` }
+      : { step: 'verify' };
   const log = readLog(text);
   /** @param {string} step @param {string} result */
   const holds = (step, result) => {
@@ -254,17 +267,19 @@ export function nextStep({ text, entry, code, paths }) {
       }
       return { step: 'implement' };
     case 'verifying':
-      return { step: 'verify' };
+      return verify;
+    // A step can write each of these, so all of them need the same proof.
     case 'in-review':
+    case 'waiting-for-human-merge':
     case 'shipped': {
       // PASS and APPROVE count only for the code they were given for.
-      if (!holds('verify', 'PASS')) return { step: 'verify' };
+      if (!holds('verify', 'PASS')) return verify;
       if (!holds('review', 'APPROVE')) {
         return reviews.length >= MAX_ROUNDS
           ? { stop: 'rounds', reason: `the code changed after ${reviews.length} review rounds` }
           : { step: 'review' };
       }
-      const risky = isHighRisk(paths) || /^High risk: yes/m.test(reviews.at(-1)?.body ?? '');
+      const risky = isHighRisk(paths) || saysHighRisk(text);
       if (risky && (!hasSecondReview(text) || /^- Second review.*\bnot needed\b/m.test(text))) {
         return {
           stop: 'second-review',
@@ -272,7 +287,7 @@ export function nextStep({ text, entry, code, paths }) {
             'high-risk ticket: run /security-review or /code-review on the branch and record it in the Metrics line "Second review" as `ran (…)` or `skipped (<reason>)`',
         };
       }
-      return { step: status === 'shipped' ? 'finish' : 'ship' };
+      return { step: status === 'in-review' ? 'ship' : 'finish' };
     }
     default:
       return { stop: 'unknown-status', reason: `the ticket has the status "${status}"` };

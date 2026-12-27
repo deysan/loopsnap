@@ -62,7 +62,7 @@ You run without a chat: nobody can answer a question. These rules win over the s
 - Do not run "pnpm dev". For a smoke test in the browser write a temporary Playwright test, as verify-change → "Extra worktree" says, run it and delete it.
 - Do not merge, and do not post to Slack: the driver posts.
 - Files with a code owner (.github/CODEOWNERS) are not yours to change, except those that the ticket names as its own output. If the work needs one, write BLOCKED.
-- Leave the table "Steps run by the driver" in the ticket file alone.
+- Leave the table "Steps run by the driver" and the Metrics line "Second review" in the ticket file alone.
 - If only the human can help, set "Status: BLOCKED: <what the human must do>" in the ticket file and in docs/progress.md, commit, push and stop.
 - At the end everything is committed (files staged by name) and pushed, and the working tree is clean.`;
 
@@ -141,7 +141,11 @@ export function reviewSection(answer, round) {
     };
   }
   /** @param {string} text */
-  const cell = (text) => text.replaceAll('|', '\\|').replaceAll(/\s*\n\s*/g, ' ');
+  const cell = (text) =>
+    text
+      .replaceAll('|', '\\|')
+      .replaceAll('<!--', '&lt;!--') // would hide the rest of the section
+      .replaceAll(/\s*\n\s*/g, ' ');
   const rows = findings.map(
     (f, i) =>
       `| ${i + 1} | ${f.severity} | ${cell(f.place)} | ${cell(f.finding)} | ${cell(f.fix)} |`,
@@ -174,6 +178,7 @@ export const insertSection = (ticket, text) =>
  * @property {string[]} dirty
  * @property {boolean} pushed
  * @property {string} log the driver's own rows
+ * @property {string} secondReview the Metrics line about it, which only the driver and the human write
  * @property {boolean} note the learning note exists
  * @property {string} board docs/progress.md
  * @property {string} metrics docs/agent-metrics.md
@@ -249,6 +254,7 @@ export function missingWork(step, after, before, id) {
     after.dirty.length > 0 && `not committed: ${after.dirty.slice(0, 10).join(', ')}`,
     !after.pushed && 'the last commit is not pushed',
     after.log !== before.log && "the driver's own table was changed",
+    after.secondReview !== before.secondReview && 'the Metrics line "Second review" was changed',
   ];
   const blocked = field(after.ticket, 'Status').startsWith('BLOCKED');
   const own = blocked ? [] : (CHECKS[step]?.(after, before, id) ?? [`unknown step ${step}`]);

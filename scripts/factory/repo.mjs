@@ -12,6 +12,9 @@ import { ownedPaths } from '../ci/owners.mjs';
 
 const MAIN = 'origin/main';
 
+/** git or GitHub did not answer, or refused, also after some time. */
+export class RemoteError extends Error {}
+
 /**
  * @typedef {(file: string, args: string[], input?: string) => string} Exec
  * @typedef {{ number: number, state: string, headRefOid: string, url: string, title: string }} PullRequest
@@ -30,12 +33,32 @@ export const execIn = (cwd) => (file, args, input) =>
 /**
  * @param {string} root
  * @param {Exec} [exec]
+ * @param {number[]} [pauses] ms before each new try of a call over the network
  */
-export function createRepo(root, exec = execIn(root)) {
+export function createRepo(root, exec = execIn(root), pauses = [5_000, 20_000]) {
   /** @param {string[]} args */
   const git = (...args) => exec('git', args);
+
+  /**
+   * A call over the network. One failed answer must not end a run of hours.
+   * @template T @param {() => T} call @returns {T}
+   */
+  const remote = (call) => {
+    for (let i = 0; ; i += 1) {
+      try {
+        return call();
+      } catch (error) {
+        const pause = pauses[i];
+        if (pause === undefined) {
+          const { stderr, message } = /** @type {Error & { stderr?: string }} */ (error);
+          throw new RemoteError((stderr || message).trim().slice(0, 300), { cause: error });
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
+      }
+    }
+  };
   /** @param {string[]} args */
-  const gh = (...args) => JSON.parse(exec('gh', args));
+  const gh = (...args) => remote(() => JSON.parse(exec('gh', args)));
 
   const branch = () => git('rev-parse', '--abbrev-ref', 'HEAD').trim();
   const head = () => git('rev-parse', 'HEAD').trim();
@@ -76,7 +99,17 @@ export function createRepo(root, exec = execIn(root)) {
     dirty,
     changedPaths,
     onMain,
-    fetch: () => git('fetch', '--quiet', '--prune', 'origin'),
+    fetch: () => remote(() => git('fetch', '--quiet', '--prune', 'origin')),
+
+    /** The files that are not committed, each with a hash of its content. @returns {Record<string, string>} */
+    dirtyFiles() {
+      const entries = dirty().map((path) => {
+        const full = join(root, path);
+        const content = existsSync(full) ? readFileSync(full) : 'deleted';
+        return [path, createHash('sha256').update(content).digest('hex')];
+      });
+      return Object.fromEntries(entries);
+    },
 
     /** @param {string} path */
     read: (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null),
@@ -98,8 +131,8 @@ export function createRepo(root, exec = execIn(root)) {
 
     /** GitHub has the last commit of the branch. */
     pushed() {
-      const remote = git('ls-remote', 'origin', `refs/heads/${branch()}`).split('\t')[0];
-      return remote === head();
+      const ref = `refs/heads/${branch()}`;
+      return remote(() => git('ls-remote', 'origin', ref)).split('\t')[0] === head();
     },
 
     /** Changed paths that have a code owner on `main`. */
@@ -111,12 +144,12 @@ export function createRepo(root, exec = execIn(root)) {
 
     /**
      * A fingerprint of the branch's changes without documentation. It stays the same when `main` is
-     * merged into the branch, and changes with every other change of the code.
+     * merged into the branch, and changes with every other change of the code, also of white space.
      */
     codeId() {
       const base = git('merge-base', MAIN, 'HEAD').trim();
       const range = ['--no-renames', base, 'HEAD', '--', '.', ':(exclude)docs'];
-      const patch = exec('git', ['patch-id', '--stable'], git('diff', ...range)).split(' ')[0];
+      const patch = exec('git', ['patch-id', '--verbatim'], git('diff', ...range)).split(' ')[0];
       // patch-id does not see the content of binary files.
       const binaries = git('diff', '--numstat', '-z', ...range)
         .split('\0')
@@ -128,16 +161,26 @@ export function createRepo(root, exec = execIn(root)) {
       return hash.slice(0, 12);
     },
 
-    /** Merges `main` into the branch if it moved; false when somebody has to solve a conflict. */
-    updateFromMain() {
-      if (git('rev-list', '--count', `HEAD..${MAIN}`).trim() === '0') return true;
-      try {
-        git('merge', '--no-edit', '--quiet', MAIN);
-        return true;
-      } catch {
-        git('merge', '--abort');
-        return false;
+    /**
+     * Merges what is new on GitHub: commits on the branch itself (its "Update branch" button) and
+     * `main`. Returns the one that does not merge, because somebody has to solve a conflict, or null.
+     */
+    updateFromGitHub() {
+      const own = git(
+        'for-each-ref',
+        '--format=%(refname:short)',
+        `refs/remotes/origin/${branch()}`,
+      );
+      for (const ref of [own.trim(), MAIN].filter(Boolean)) {
+        if (git('rev-list', '--count', `HEAD..${ref}`).trim() === '0') continue;
+        try {
+          git('merge', '--no-edit', '--quiet', ref);
+        } catch {
+          git('merge', '--abort');
+          return ref;
+        }
       }
+      return null;
     },
 
     /** Commits exactly these files. @param {string[]} paths @param {string} message */
@@ -146,8 +189,10 @@ export function createRepo(root, exec = execIn(root)) {
       git('commit', '--quiet', '-m', message, '--', ...paths);
     },
 
-    push() {
-      git('push', '--quiet', '--set-upstream', 'origin', branch());
+    /** @param {string} name the branch that has to be checked out */
+    push(name) {
+      if (name === 'main' || branch() !== name) throw new Error(`${branch()} is not ${name}`);
+      remote(() => git('push', '--quiet', '--set-upstream', 'origin', name));
     },
 
     /** What the reviewer gets, because it cannot run git. */

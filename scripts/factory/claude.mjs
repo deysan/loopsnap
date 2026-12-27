@@ -85,7 +85,7 @@ const EXTRA_SETTINGS = {
 };
 
 /** Flags that decide which settings load. The check before a step uses the same ones. */
-export const settingsFlags = (settings = EXTRA_SETTINGS) => [
+export const settingsFlags = (/** @type {Record<string, unknown>} */ settings = EXTRA_SETTINGS) => [
   '--setting-sources',
   'user,project',
   '--settings',
@@ -104,7 +104,7 @@ export const REVIEW_TOOLS = 'Read,Grep,Glob';
  * @param {number} input.turns
  * @param {number} input.budgetUsd
  * @param {object} [input.schema] for a checked JSON answer
- * @param {object} [input.settings]
+ * @param {Record<string, unknown>} [input.settings]
  */
 export function claudeArgs({ prompt, model, mode, turns, budgetUsd, schema, settings }) {
   return [
@@ -302,6 +302,8 @@ export function judge({ monitor, stopped, code, stderr, leftovers }) {
     const detail = `${result.subtype}, exit code ${code}: ${said.slice(0, 300)}`;
     return { kind: api ? 'api-error' : 'failed', detail };
   }
+  // The ticket's limits count on it.
+  if (!result.modelUsage) return { kind: 'failed', detail: 'the result has no token numbers' };
   return { kind: 'ok', detail: '' };
 }
 
@@ -327,6 +329,9 @@ export function processesOf(runId) {
     });
 }
 
+/** @type {NodeJS.Signals[]} */
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
 /** @param {number} pid @param {NodeJS.Signals} signal */
 function signalQuietly(pid, signal) {
   try {
@@ -341,7 +346,7 @@ function signalQuietly(pid, signal) {
  * @param {string} runId
  * @param {number} graceMs
  */
-async function stopLeftovers(runId, graceMs) {
+export async function stopLeftovers(runId, graceMs) {
   const deadline = Date.now() + graceMs;
   while (processesOf(runId).length > 0 && Date.now() < deadline) await delay(100);
   const found = processesOf(runId);
@@ -364,7 +369,7 @@ async function stopLeftovers(runId, graceMs) {
  * @param {number} input.cachedLeft
  * @param {boolean} [input.guarded]
  * @param {string} [input.logFile]
- * @param {(event: any) => void} [input.onEvent]
+ * @param {(event: any, usage: Outcome['usage']) => void} [input.onEvent]
  * @param {number} [input.graceMs]
  * @returns {Promise<Outcome & { tools: string[] }>}
  */
@@ -400,13 +405,13 @@ export async function runClaude(input) {
     () => stop({ kind: 'step-limit', detail: `it ran longer than ${minutes} minutes` }),
     minutes * 60_000,
   );
-  // Ctrl+C in the terminal reaches only the driver, because the step has its own group.
+  // Ctrl+C or a closed terminal reaches only the driver, because the step has its own group. The
+  // handlers stay until the cleanup is done, so a second Ctrl+C does not leave the step behind.
   /** @param {NodeJS.Signals} signal */
   const onSignal = (signal) => {
     stop({ kind: 'interrupted', detail: `the driver got ${signal}` });
   };
-  process.once('SIGINT', onSignal);
-  process.once('SIGTERM', onSignal);
+  for (const signal of SIGNALS) process.on(signal, onSignal);
 
   child.stderr.setEncoding('utf8').on('data', (/** @type {string} */ chunk) => {
     stderr = (stderr + chunk).slice(-20_000);
@@ -422,7 +427,7 @@ export async function runClaude(input) {
     if (event.type !== 'stream_event') log?.write(`${line}\n`);
     const reason = monitor.onEvent(event);
     if (reason) stop(reason);
-    onEvent?.(event);
+    onEvent?.(event, monitor.usage);
   });
 
   // Listen now: the stream may be closed before the process has ended.
@@ -442,8 +447,7 @@ export async function runClaude(input) {
   const leftovers = await stopLeftovers(runId, graceMs);
   child.stdout.destroy();
   child.stderr.destroy();
-  process.off('SIGINT', onSignal);
-  process.off('SIGTERM', onSignal);
+  for (const signal of SIGNALS) process.off(signal, onSignal);
   log?.end(`${JSON.stringify({ type: 'driver', code, stderr, stopped, leftovers })}\n`);
 
   const { result, model, turns, resetsAt, tools } = monitor.state;

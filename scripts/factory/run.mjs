@@ -2,7 +2,8 @@
 // a fresh context, and this script decides what runs next and whether a step is really finished.
 //
 //   node scripts/factory/run.mjs T-x.y            start, or go on where the last run stopped
-//   node scripts/factory/run.mjs T-x.y --retry    also after all attempts of a step are used up
+//   node scripts/factory/run.mjs T-x.y --retry    also after all attempts of a step are used up, and with
+//                                                 uncommitted files: they count as the step's own
 //
 // It never merges. It runs in the agent's sandbox and uses the plan of the human's Claude login.
 // Design: docs/adr/0010-ticket-driver.md. Limits: steps.mjs. Which tickets it refuses: ticket.mjs.
@@ -17,15 +18,16 @@
 //   14  a high-risk ticket without its second review
 //   15  the plan's usage limit; run the same command after the reset
 //   16  all attempts of a step are used up
-//   17  the ticket has used up its tokens or its time
+//   17  the ticket has used up its tokens or its time; go on by hand with the run-ticket skill
 //   18  the driver may not run this ticket
 //   19  a safety check failed, or the branch changes files that the ticket may not change
 //   20  a status that the driver does not know
 //   21  CI is red after two fixes, or does not finish
 //   22  the checkout is not ready: another run, uncommitted work, a merge conflict
+//   23  git or GitHub did not answer, or refused; the same command goes on
 //  130  stopped with Ctrl+C or a signal
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -33,9 +35,9 @@ import { fileURLToPath } from 'node:url';
 
 import { IDENTITY_DIR } from '../agent/github-app.mjs';
 import { postMessage } from '../agent/slack.mjs';
-import { claudeArgs, runClaude } from './claude.mjs';
+import { claudeArgs, runClaude, stopLeftovers } from './claude.mjs';
 import { driverHash, safetyProblems } from './preflight.mjs';
-import { createRepo } from './repo.mjs';
+import { createRepo, RemoteError } from './repo.mjs';
 import {
   insertSection,
   missingWork,
@@ -57,6 +59,8 @@ import {
   refusal,
   roadmapEntry,
   rounds,
+  saysHighRisk,
+  secondReviewLine,
   setBoardStatus,
   setField,
 } from './ticket.mjs';
@@ -76,6 +80,7 @@ const EXIT = {
   'unknown-status': 20,
   ci: 21,
   checkout: 22,
+  remote: 23,
   interrupted: 130,
 };
 
@@ -104,9 +109,12 @@ class Stop extends Error {
  * @typedef {import('./ticket.mjs').LogRow} LogRow
  * @typedef {LogRow & { reason: string, counts: boolean }} Attempt
  * @typedef {import('./steps.mjs').Snapshot} Snapshot
- * @typedef {{ attempts: Attempt[], before: Snapshot | null, told: string }} State
- *   `attempts`: of the step that is not finished yet, so they are not in the ticket's table; `before`:
- *   the ticket before the first of them; `told`: the last Slack message
+ * @typedef {{ step: string, runId: string, output: number, cached: number, ms: number }} Running
+ * @typedef {{ attempts: Attempt[], running: Running | null, step: string, before: Snapshot | null, problems: string, dirty: Record<string, string>, told: string }} State
+ *   `attempts`: of the step that is not finished yet, so they are not in the ticket's table;
+ *   `running`: the attempt that is going on, for the case that the driver dies; `before`: the ticket
+ *   before the first attempt of `step`; `problems`: what `fix-ci` has to fix; `dirty`: the files that
+ *   the last attempt left uncommitted; `told`: the last Slack message
  *
  * @typedef {object} Deps
  * @property {string} root
@@ -178,17 +186,29 @@ async function drive(id, retry, deps) {
 
   mkdirSync(workDir, { recursive: true });
   /** @type {State} */
-  let state = { attempts: [], before: null, told: '' };
-  try {
-    state = JSON.parse(readFileSync(statePath, 'utf8'));
-  } catch {
-    // The first run of this ticket.
-  }
+  let state = {
+    ...{ attempts: [], running: null, step: '', before: null },
+    ...{ problems: '', dirty: {}, told: '' },
+  };
   const save = () => writeFileSync(statePath, JSON.stringify(state, null, 2));
-  if (retry) {
-    for (const attempt of state.attempts) attempt.counts = false;
+  let branch = '';
+
+  const loadState = async () => {
+    if (existsSync(statePath)) state = JSON.parse(readFileSync(statePath, 'utf8'));
+    if (state.running) {
+      // The driver died. Its step may still be at work, and what it wrote was never checked.
+      const { step, runId, output, cached, ms } = state.running;
+      await stopLeftovers(runId, graceMs);
+      const reason = 'the driver ended before it could check the step';
+      const numbers = { turns: 0, minutes: oneDecimal(ms / 60_000), output, cached, cost: 0 };
+      const row = { step, result: 'failed', code: '', model: MODEL, ...numbers };
+      state.attempts.push({ ...row, reason, counts: false });
+      state.running = null;
+      state.dirty = {};
+    }
+    if (retry) for (const attempt of state.attempts) attempt.counts = false;
     save();
-  }
+  };
 
   /** The ticket file, which must exist from here on. */
   const ticket = () => repo.read(ticketPath) ?? '';
@@ -197,7 +217,6 @@ async function drive(id, retry, deps) {
     const files = { [ticketPath]: text, ...more };
     for (const [path, content] of Object.entries(files)) writeFileSync(join(root, path), content);
     repo.commit(Object.keys(files), `docs(${id}): ${message}`);
-    repo.push();
   };
 
   const checkout = () => {
@@ -207,16 +226,33 @@ async function drive(id, retry, deps) {
     }
     const [existing] = branches;
     const here = existing === repo.branch();
-    if (repo.dirty().length > 0 && !(here && state.attempts.length > 0)) {
-      const files = repo.dirty().slice(0, 5).join(', ');
-      throw new Stop('checkout', `there is uncommitted work: ${files}`, { quiet: true });
+    // Only files that the last attempt left, unchanged since then, are not somebody else's work.
+    const resumes = here && state.attempts.length > 0;
+    const foreign = Object.entries(repo.dirtyFiles())
+      .filter(([path, hash]) => !resumes || (!retry && state.dirty[path] !== hash))
+      .map(([path]) => path);
+    if (foreign.length > 0) {
+      const hint = resumes ? '. If the last step left them: --retry' : '';
+      const files = foreign.slice(0, 5).join(', ');
+      throw new Stop('checkout', `there is uncommitted work: ${files}${hint}`, { quiet: true });
     }
-    const name = existing ?? branchName(entry);
-    if (!here) repo.switchTo(name, existing === undefined);
+    branch = existing ?? branchName(entry);
+    if (!here) repo.switchTo(branch, existing === undefined);
     if (repo.read(ticketPath) === null) {
       const template = repo.onMain('docs/templates/ticket.md') ?? '';
-      record(newTicket(template, entry, name), 'start the ticket');
+      record(newTicket(template, entry, branch), 'start the ticket');
+      repo.push(branch);
     }
+  };
+
+  /** A step may have left another branch checked out. */
+  const backToBranch = () => {
+    if (repo.branch() === branch) return;
+    if (repo.dirty().length > 0) {
+      const where = `${repo.branch()} is checked out instead of ${branch}`;
+      throw new Stop('checkout', `${where}, with uncommitted files`);
+    }
+    repo.switchTo(branch);
   };
 
   /** Stops the run when the branch changes a file that only the human may change. */
@@ -239,6 +275,7 @@ async function drive(id, retry, deps) {
       dirty: repo.dirty(),
       pushed: repo.pushed(),
       log: JSON.stringify(readLog(text)),
+      secondReview: secondReviewLine(text),
       note: repo.read(note) !== null,
       board: repo.read(BOARD) ?? '',
       metrics: repo.read('docs/agent-metrics.md') ?? '',
@@ -251,7 +288,7 @@ async function drive(id, retry, deps) {
     const pr = repo.pullRequest();
     if (pr?.state === 'MERGED') throw new Stop('finished', `${pr.url} is merged`, { quiet: true });
     if (pr?.state !== 'OPEN') return { step: 'ship', problems: '' };
-    if (!repo.pushed()) repo.push();
+    if (!repo.pushed()) repo.push(branch);
     const deadline = deps.now() + CI_LIMIT_MS;
     let ci = repo.ciState();
     while (ci.state === 'running') {
@@ -267,7 +304,8 @@ async function drive(id, retry, deps) {
       throw new Stop('human-merge', `${pr.url} is green and waits for the human`, { message });
     }
     const problems = ci.problems.join(', ');
-    if (readLog(ticket()).filter(({ step }) => step === 'fix-ci').length >= MAX_CI_FIXES) {
+    const fixes = readLog(ticket()).filter((r) => r.step === 'fix-ci' && r.result === 'done');
+    if (fixes.length >= MAX_CI_FIXES) {
       throw new Stop('ci', `CI on ${pr.url} is still red after ${MAX_CI_FIXES} fixes: ${problems}`);
     }
     return { step: 'fix-ci', problems };
@@ -307,16 +345,22 @@ async function drive(id, retry, deps) {
       row.result = review.verdict;
       text = insertSection(text, review.text);
       if (review.verdict !== 'APPROVE') text = setField(text, 'Status', 'in-progress');
-      else if (!isHighRisk(repo.changedPaths()) && /^High risk: no/m.test(review.text)) {
+      else if (!isHighRisk(repo.changedPaths()) && !saysHighRisk(text)) {
         text = text.replace(/^(- Second review.*?:)[ \t]*$/m, '$1 not needed');
       }
     } else if (step === 'fix-ci' && row.code !== oldCode) {
       text = setField(text, 'Status', 'verifying'); // the PASS and the APPROVE were for other code
     }
-    record(appendLog(text, [...state.attempts, row]), `record the step ${step}`);
-    state.attempts = [];
-    state.before = null;
+    const rows = [...state.attempts, row];
+    const recorded = appendLog(text, rows);
+    // Every later decision reads this table.
+    if (readLog(recorded).length !== readLog(text).length + rows.length) {
+      throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
+    }
+    record(recorded, `record the step ${step}`);
+    Object.assign(state, { attempts: [], step: '', before: null, problems: '', dirty: {} });
     save();
+    repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
     log(`${id}: ${step} finished: ${row.result}`);
   };
 
@@ -338,8 +382,9 @@ async function drive(id, retry, deps) {
 
     repo.fetch();
     if (repo.dirty().length === 0) {
-      if (!repo.updateFromMain()) throw new Stop('checkout', 'main does not merge into the branch');
-      if (!repo.pushed()) repo.push();
+      const conflict = repo.updateFromGitHub();
+      if (conflict) throw new Stop('checkout', `${conflict} does not merge into the branch`);
+      if (!repo.pushed()) repo.push(branch);
     }
     checkPaths();
     if (driverHash(root) !== startHash) {
@@ -350,10 +395,18 @@ async function drive(id, retry, deps) {
 
     const current = snapshot(step);
     // A retry may find that an earlier attempt did the work, so it is measured from the first one. A
-    // verification or a review always has to be a new one.
-    const before = step === 'verify' || step === 'review' ? current : (state.before ?? current);
-    state.before = before;
+    // verification or a review always has to be a new one, but what no step may touch still has to be
+    // as it was before the first.
+    const first = (state.step === step && state.before) || current;
+    const before =
+      step === 'verify' || step === 'review'
+        ? { ...current, log: first.log, secondReview: first.secondReview }
+        : first;
+    const runId = randomUUID();
+    Object.assign(state, { step, before: first, problems });
+    state.running = { step, runId, output: 0, cached: 0, ms: 0 };
     save();
+    const started = deps.now();
     const isReview = limits.mode === 'review';
     const round = rounds(before.ticket, isReview ? 'Review' : 'Verification').length + 1;
     const n = readLog(before.ticket).length + state.attempts.length + 1;
@@ -377,12 +430,18 @@ async function drive(id, retry, deps) {
       }),
       cwd: root,
       env,
-      runId: randomUUID(),
+      runId,
       minutes: Math.min(limits.minutes, minutesLeft),
       outputLeft: TICKET_LIMITS.output - output,
       cachedLeft: TICKET_LIMITS.cached - cached,
       logFile: join(workDir, `${String(n).padStart(2, '0')}-${step}.jsonl`),
       graceMs,
+      onEvent({ type }, usage) {
+        if (type !== 'assistant' && type !== 'user') return;
+        const { output, cached } = usage;
+        state.running = { step, runId, output, cached, ms: deps.now() - started };
+        save();
+      },
     });
 
     /** @type {Attempt} */
@@ -396,9 +455,14 @@ async function drive(id, retry, deps) {
       output: outcome.usage.output,
       cached: outcome.usage.cached,
       cost: Math.round(outcome.usage.cost * 100) / 100,
-      reason: outcome.detail,
-      counts: !['usage-limit', 'interrupted', 'ticket-limit'].includes(outcome.kind),
+      reason: outcome.detail || 'the driver could not check the step',
+      counts: false,
     };
+    // Saved before the checks: they ask GitHub, which may not answer.
+    const earlier = state.attempts;
+    Object.assign(state, { running: null, attempts: [...earlier, row], told: '' });
+    state.dirty = repo.dirtyFiles();
+    save();
     const after = snapshot(step);
     row.code = after.code;
     /** @type {{ verdict: string, text: string } | null} */
@@ -414,11 +478,11 @@ async function drive(id, retry, deps) {
     }
     if (outcome.kind !== 'ok' || missing.length > 0) {
       row.reason = missing.join('; ');
-      state.attempts.push(row);
-      save();
+      row.counts = !['usage-limit', 'interrupted', 'ticket-limit'].includes(outcome.kind);
       log(`${id}: ${step} did not finish: ${row.reason}`);
+    } else {
+      state.attempts = earlier;
     }
-    state.told = '';
     save();
 
     // Whatever else happened: a forbidden change ends the run, it is not repaired by a retry.
@@ -434,13 +498,32 @@ async function drive(id, retry, deps) {
     if (missing.length === 0) finishStep(step, row, before.code, review);
   };
 
+  /**
+   * What comes next. A step can write a status and still not count, so an open step goes first,
+   * whatever the ticket says. Only a step that asks for the human is believed.
+   */
+  const decide = () => {
+    const code = repo.codeId();
+    const paths = repo.changedPaths();
+    /** @param {string} text */
+    const from = (text) => nextStep({ text, entry, code, paths });
+    const next = from(ticket());
+    const open = state.attempts.at(-1)?.step;
+    if (!open || ('stop' in next && ['blocked', 'human-code'].includes(next.stop))) return next;
+    // An attempt to ship may have changed the code, or `main` did. Then its PASS and APPROVE are gone.
+    const ownTable = JSON.stringify(readLog(ticket())) === state.before?.log;
+    if (open === 'ship' && ownTable) return from(setField(ticket(), 'Status', 'in-review'));
+    return { step: open };
+  };
+
   const startHash = driverHash(root);
   const releaseLock = takeLock(join(root, '.factory'));
   try {
+    await loadState();
     checkout();
     for (;;) {
-      const code = repo.codeId();
-      const next = nextStep({ text: ticket(), entry, code, paths: repo.changedPaths() });
+      backToBranch();
+      const next = decide();
       if ('stop' in next) {
         if (next.stop !== 'rounds') {
           throw new Stop(/** @type {keyof typeof EXIT} */ (next.stop), next.reason);
@@ -448,22 +531,27 @@ async function drive(id, retry, deps) {
         const status = `BLOCKED: ${next.reason}`;
         const board = setBoardStatus(repo.read(BOARD) ?? '', id, status);
         record(setField(ticket(), 'Status', status), 'blocked', { [BOARD]: board });
+        repo.push(branch);
         throw new Stop('blocked', status);
       }
-      // The status in the ticket may be ahead: a step can write it and still not count.
-      const open = state.attempts.at(-1)?.step ?? 'fix-ci';
-      const wanted = open === 'fix-ci' ? next.step : open;
       const { step, problems } =
-        wanted === 'finish' ? await finish() : { step: wanted, problems: '' };
+        next.step === 'finish'
+          ? await finish()
+          : { step: next.step, problems: next.step === state.step ? state.problems : '' };
       await attempt(step, problems);
     }
-  } catch (error) {
-    if (error instanceof Stop && !error.quiet) {
-      const reason = error.message.replace(/^BLOCKED: /, '');
+  } catch (caught) {
+    const isRemote = caught instanceof RemoteError;
+    const error = isRemote ? new Stop('remote', caught.message) : caught;
+    if (!(error instanceof Stop && error.quiet)) {
+      const text = error instanceof Error ? error.message : String(error);
+      const reason = text.replace(/^BLOCKED: /, '').slice(0, 300);
       const message =
-        error.slack ?? `:no_entry: ${id} BLOCKED: ${reason.slice(0, 300)}\n${ticketPath}`;
-      // Once per state: a second run that finds the same state says nothing.
-      if (state.told !== message) {
+        (error instanceof Stop && error.slack) ||
+        `:no_entry: ${id} BLOCKED: ${reason}\n${ticketPath}`;
+      // Once per state: a second run that finds the same state says nothing. A failed call says
+      // nothing about the state.
+      if (state.told !== message || isRemote) {
         try {
           await deps.post(message);
           state.told = message;
@@ -493,6 +581,10 @@ export async function run(argv, deps) {
   try {
     return await drive(id, flag === '--retry', deps);
   } catch (error) {
+    if (error instanceof RemoteError) {
+      deps.log(`${id}: remote: ${error.message}`);
+      return EXIT.remote;
+    }
     if (!(error instanceof Stop)) throw error;
     deps.log(`${id}: ${error.code}: ${error.message}`);
     return EXIT[error.code];
@@ -501,6 +593,8 @@ export async function run(argv, deps) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const root = resolve(import.meta.dirname, '../..');
+  // A closed terminal takes the output away. The driver still has to stop its step.
+  process.stdout.on('error', () => {});
   process.exitCode = await run(process.argv.slice(2), {
     root,
     home: homedir(),

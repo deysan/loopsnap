@@ -159,6 +159,24 @@ describe('the ticket file', () => {
     expect(twice).toContain('A later text');
     expect(readLog(file)).toEqual([]);
   });
+
+  it('finds its own table when the ticket quotes the heading', () => {
+    const row = { step: 'verify', result: 'PASS', code: 'c1', model: 'm', turns: 2 };
+    const rows = [{ ...row, minutes: 1.5, output: 10, cached: 20, cost: 0.25 }];
+    const quote = 'Parse the table `### Steps run by the driver`.\n### Steps run by the driver\n';
+    const before = appendLog(
+      file.replace('## Plan\n', () => `## Plan\n${quote}`),
+      rows,
+    );
+    expect(before).toContain(quote);
+    expect(readLog(before)).toEqual(rows);
+    // Added after the table exists, in front of it and behind it.
+    for (const text of [before.replace('## Plan\n', () => `## Plan\n${quote}`), before + quote]) {
+      const after = appendLog(text, rows);
+      expect(readLog(after)).toEqual([...rows, ...rows]);
+      expect(after.split(quote)).toHaveLength(3);
+    }
+  });
 });
 
 describe('nextStep', () => {
@@ -190,6 +208,8 @@ describe('nextStep', () => {
     ['in-review', { log: [verified] }, 'review'],
     ['in-review', { log: [verified, approved] }, 'ship'],
     ['shipped', { log: [verified, approved] }, 'finish'],
+    ['waiting-for-human-merge', { log: [verified, approved] }, 'finish'],
+    ['waiting-for-human-merge', {}, 'verify'],
   ])('%s %j → %s', (status, more, step) => {
     expect(next(status, more)).toEqual({ step });
   });
@@ -208,7 +228,6 @@ describe('nextStep', () => {
   it.each([
     ['BLOCKED: a secret', 'blocked'],
     ['waiting-for-human-code', 'human-code'],
-    ['waiting-for-human-merge', 'human-merge'],
     ['superseded', 'unknown-status'],
     ['', 'unknown-status'],
   ])('stops at "%s"', (status, stop) => {
@@ -220,6 +239,8 @@ describe('nextStep', () => {
     expect(next('in-progress', { sections: failed })).toMatchObject({ stop: 'rounds' });
     const open = [1, 2, 3].map((n) => review(n, 'CHANGES REQUESTED')).join('');
     expect(next('in-progress', { sections: open })).toMatchObject({ stop: 'rounds' });
+    const passed = Array.from({ length: 8 }, (_, i) => check(i + 1, 'PASS')).join('');
+    expect(next('in-review', { sections: passed })).toMatchObject({ stop: 'rounds' });
     expect(next('in-progress', { sections: review(1, 'CHANGES REQUESTED') })).toEqual({
       step: 'implement',
     });
@@ -231,12 +252,19 @@ describe('nextStep', () => {
     expect(next('in-review', { log, paths })).toMatchObject({ stop: 'second-review' });
     const sections = review(1, 'APPROVE', 'High risk: yes — uploads\n');
     expect(next('in-review', { log, sections })).toMatchObject({ stop: 'second-review' });
+    const later = `${sections}${review(2, 'APPROVE', 'High risk: no — x\n')}`;
+    expect(next('in-review', { log, sections: later })).toMatchObject({ stop: 'second-review' });
   });
 });
 
 describe('reviewSection', () => {
   const answer = { verdict: 'APPROVE', summary: 'ok', highRisk: false, highRiskReason: 'no' };
-  const finding = { severity: 'major', place: 'a.ts:1', finding: 'a | b\n## Metrics', fix: 'x' };
+  const finding = {
+    severity: 'major',
+    place: 'a.ts:1',
+    finding: 'a | b <!--\n## Metrics',
+    fix: 'x',
+  };
 
   it('refuses a verdict that does not fit the findings', () => {
     expect(reviewSection({ ...answer, findings: [finding] }, 1)).toHaveProperty('problem');
@@ -252,6 +280,6 @@ describe('reviewSection', () => {
     const { text } = reviewSection({ ...answer, summary, verdict, findings: [finding] }, 2);
     expect(rounds(text, 'Review')).toMatchObject([{ n: 2, verdict }]);
     expect(text.match(/^## /gm)).toHaveLength(1);
-    expect(text).toContain('a \\| b ## Metrics');
+    expect(text).toContain('a \\| b &lt;!-- ## Metrics');
   });
 });

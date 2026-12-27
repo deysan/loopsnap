@@ -39,5 +39,5 @@ A and E. The driver also checks for lost background work after each step, in cas
 - The rules exist once. `scripts/factory/prove.mjs` shows with real runs that they hold in headless mode; it has to be run again after an upgrade of Claude Code.
 - The reviewer cannot run a command. It gets the diff, the commits and the verification results; the pilot compares its findings with earlier reviews.
 - The driver runs without permission prompts and decides its own limits, so `scripts/factory/` has a code owner. The hook still stops mistakes, not intentions.
-- The driver relies on fields of the event stream. When one disappears, a step fails instead of passing: no result, no hook run or no JSON answer all count as "not finished".
+- The driver relies on fields of the event stream. No result, no token numbers, no hook run or no JSON answer: the step does not count. One check would go blind without a word: lost background work is read from the `task_*` events, so if they get another name, only the search for leftover processes and the switched-off background work remain. That is a reason to run `prove.mjs` and the pilot checks after an upgrade.
 - Revisit when `--bare` becomes the default of `-p` (announced in the docs; it skips hooks and the login), when a step needs a server in the background, or when tickets should run at the same time.
