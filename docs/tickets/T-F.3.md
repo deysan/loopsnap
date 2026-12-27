@@ -1,6 +1,6 @@
 # T-F.3 — Factory dashboard
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: chore/T-F.3-factory-dashboard
 PR: —
@@ -111,10 +111,10 @@ No tables, API, env variables or ADR: the page is generated, and removing it cos
 - [x] 3. `read.mjs`: ticket files, driver tables and epic reports (both wordings of the findings line); tests.
 - [x] 4. `summary.mjs`: per epic, signals, lanes, now, driver runs; tests against sums written by hand.
 - [x] 5. `summary.mjs`: the notices; tests.
-- [ ] 6. `page.mjs`: all sections, empty states, escaping; tests.
-- [ ] 7. `dashboard.mjs`, the root script and the `.gitignore` line; test of the command on the fixtures, good and broken.
-- [ ] 8. Run it on the real `docs/` and fix what the fixtures did not show.
-- [ ] 9. `docs/workflow.md`: how to run the page, what it reads, what stops it.
+- [x] 6. `page.mjs`: all sections, empty states, escaping; tests.
+- [x] 7. `dashboard.mjs`, the root script and the `.gitignore` line; test of the command on the fixtures, good and broken.
+- [x] 8. Run it on the real `docs/` and fix what the fixtures did not show.
+- [x] 9. `docs/workflow.md`: how to run the page, what it reads, what stops it.
 
 ### Test plan
 Vitest in `scripts/`. All expected numbers are written by hand in the tests, not computed with the code under test. Tests change a copy of the fixture text in memory or in a temporary folder.
