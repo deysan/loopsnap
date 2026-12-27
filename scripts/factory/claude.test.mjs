@@ -39,7 +39,10 @@ describe('claudeArgs', () => {
     const args = claudeArgs({ ...input, mode });
     const settings = JSON.parse(valueOf(args, '--settings'));
     expect(settings.disableAllHooks).toBe(false);
-    expect(settings.permissions.deny).toEqual(['Bash(*merge-pr.mjs*)', 'Bash(*slack.mjs*)']);
+    expect(settings.permissions.deny).toEqual([
+      'Bash(node *merge-pr.mjs*)',
+      'Bash(node *slack.mjs*)',
+    ]);
     expect(valueOf(args, '--setting-sources')).toBe('user,project');
     expect(args).toContain('--strict-mcp-config');
     expect(args).not.toContain('--bare');

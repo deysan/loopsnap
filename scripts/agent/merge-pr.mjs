@@ -11,6 +11,8 @@
 //    for a running one, for up to 30 minutes, so start the script as a background command.
 // Then it merges exactly the commit it checked. An error or an unknown answer also means "refuse".
 //
+// Inside a step of the ticket driver it refuses everything: the human merges the driver's PRs.
+//
 // `--fixes-red-main` is for the PR that repairs a `main` whose run has failed. It lifts only rule 3, and
 // writes the reason to the PR as a comment.
 //
@@ -24,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { isDocsOnly } from '../ci/docs-only.mjs';
 import { parseNameStatus } from '../ci/guards.mjs';
 import { ownedPaths } from '../ci/owners.mjs';
+import { refuseInDriverStep } from './driver-step.mjs';
 import { OWNER, REPO } from './github-app.mjs';
 
 const REPO_PATH = `repos/${OWNER}/${REPO}`;
@@ -395,6 +398,7 @@ function describe(error) {
 }
 
 async function main() {
+  refuseInDriverStep('merge-pr.mjs');
   /** @param {string} file */
   const command = (file) => (/** @type {string[]} */ args) =>
     execFileSync(file, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: 'pipe' });

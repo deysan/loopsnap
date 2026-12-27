@@ -5,6 +5,8 @@
 //   :eyes: T-x.y waits for your merge: ...
 //   MSG
 //
+// Inside a step of the ticket driver the command refuses: the driver posts by itself.
+//
 // The webhook URL is a secret: whoever has it can post to the channel. It is read from
 // ~/.config/loopsnap-agent/slack-webhook and never printed, so errors carry no `cause`: the errors
 // of `fetch` and `URL` can contain the address.
@@ -12,6 +14,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { refuseInDriverStep } from './driver-step.mjs';
 import { IDENTITY_DIR } from './github-app.mjs';
 
 /** No dots, `%`, `?` or `@`: nothing that could lead to another host or path. */
@@ -85,6 +88,7 @@ export async function postMessage({ dir, message, fetch = globalThis.fetch }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   try {
+    refuseInDriverStep('slack.mjs');
     await postMessage({ dir: IDENTITY_DIR, message: readFileSync(0, 'utf8') });
     process.stdout.write('posted to Slack\n');
   } catch (error) {

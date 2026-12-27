@@ -12,8 +12,7 @@ import { createWriteStream, readdirSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
-/** Every process of a run has this variable, so that the driver finds what a run left behind. */
-export const RUN_ID_VARIABLE = 'LOOPSNAP_FACTORY_RUN';
+import { RUN_ID_VARIABLE } from '../agent/driver-step.mjs';
 
 /** Tools that .claude/settings.json sends through the guard hook. */
 const GUARDED_TOOLS = new Set(['Bash', 'Read', 'Grep', 'Edit', 'Write']);
@@ -77,11 +76,12 @@ export function stepEnvironment(env, runId) {
 
 /**
  * The settings on top of the project's: the driver merges nothing and posts to Slack itself.
- * `disableAllHooks` here wins over the same key in every settings file.
+ * The scripts refuse inside a step by themselves; these rules say so before they start. Reading them is
+ * fine. `disableAllHooks` here wins over the same key in every settings file.
  */
 const EXTRA_SETTINGS = {
   disableAllHooks: false,
-  permissions: { deny: ['Bash(*merge-pr.mjs*)', 'Bash(*slack.mjs*)'] },
+  permissions: { deny: ['Bash(node *merge-pr.mjs*)', 'Bash(node *slack.mjs*)'] },
 };
 
 /** Flags that decide which settings load. The check before a step uses the same ones. */
