@@ -27,7 +27,7 @@ Nothing is pushed to `main` directly (branch protection), so everything the tick
 5. **Close the loop on the branch** (one commit, `docs(<id>): close ticket`):
    - ticket file: `Status: shipped`, PR link, Metrics section filled;
    - `docs/progress.md`: status `shipped` and the PR link;
-   - `docs/agent-metrics.md`: one row (see `docs/workflow.md → Metrics`), with rescue and learning interventions counted apart. "CI runs to green" is `1`, although CI has not run yet: the PR is merged only when CI is green, and whoever fixes a red run raises the number (step 6). Never write "see PR";
+   - `docs/agent-metrics.md`: one row (see `docs/workflow.md → Metrics`), with rescue and learning interventions counted apart. "CI runs to green" is 1 plus the red `CI` runs that the branch already has (`gh run list --workflow CI --branch <branch> --json conclusion`; cancelled ones do not count). The 1 is the green run still to come. This step can run again after a fix: a higher number that is already there stays. Never write "see PR";
    - after the row, run `pnpm factory:dashboard`. If it names a malformed record, fix the record before you commit, not the parser;
    - follow-up tickets: add them to `docs/roadmap.md` under the right epic, marked "follow-up of <id>".
    The board says `shipped` once this PR is merged; until then the PR itself shows the state.

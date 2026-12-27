@@ -135,6 +135,9 @@ function findNotices({ board, metrics, tickets, reports }, epics) {
     if (file && (file.status === SHIPPED) !== (status === SHIPPED)) {
       notices.push(`${id} is "${status}" on the board and "${file.status}" in its ticket file.`);
     }
+    if (!file && status === SHIPPED) {
+      notices.push(`${id} is shipped on the board but has no ticket file.`);
+    }
     if (status === SHIPPED && !measured.has(id)) {
       notices.push(`${id} is shipped but has no metrics row, so no rate counts it.`);
     }

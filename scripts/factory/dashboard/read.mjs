@@ -274,17 +274,19 @@ function checkLog(text, report) {
   const next = lines.findIndex((line, i) => i > heading && /^#{1,3} /.test(line));
   const first = heading + 3;
   const end = next === -1 ? lines.length : next;
+  /** Only the plan may quote the table. Elsewhere it was moved, or a second `## Metrics` is behind it. @param {number} i */
+  const isQuote = (i) => lines.slice(0, i).findLast((line) => line.startsWith('## ')) === '## Plan';
   // `readLog` sees only the last table with the exact heading: another one would be left out.
   const stray = lines.findIndex(
     (line, i) =>
-      i > metrics &&
       !(found && i >= heading && i < end) &&
-      (LIKE_LOG_HEADING.test(line) || (line.includes('|') && cellsOf(line).length === LOG_CELLS)),
+      ((LIKE_LOG_HEADING.test(line) && (i > metrics || !isQuote(i))) ||
+        (i > metrics && line.includes('|') && cellsOf(line).length === LOG_CELLS)),
   );
   if (stray !== -1) {
     report(
       stray + 1,
-      `this looks like the table of the driver, expected one table under "${LOG_HEADING}"`,
+      `this looks like the table of the driver, expected one table under "${LOG_HEADING}" behind the last "## Metrics"`,
     );
   }
   if (!found) return;

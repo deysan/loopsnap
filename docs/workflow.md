@@ -227,7 +227,7 @@ Write an ADR (`docs/templates/adr.md`) when the choice is hard to reverse or aff
 
 `ship-ticket` appends one row per ticket to `docs/agent-metrics.md`: lane, model, whether a second review ran, dates, review rounds, findings by severity, CI runs until green, interventions, lines changed. This data backs the claims in the README and CV, so keep it honest.
 
-**CI runs until green** counts the finished runs of the `CI` workflow on the PR, up to and including the first green one. A run that a newer push cancelled does not count. The row starts with `1`, because it is written before CI has run and a PR is merged only when CI is green. Every red run adds 1, in the commit that fixes it. So no commit is needed after the green run: it would start CI again and drop the owner's approval.
+**CI runs until green** counts the finished runs of the `CI` workflow on the PR, up to and including the first green one. A run that a newer push cancelled does not count. The row is written before the green run, so it holds 1 for that run plus the red ones so far. Every later red run adds 1, in the commit that fixes it. A red run that needed no commit (a broken runner) is named in the PR, and the next commit adds it, if there is one. So no commit is needed after the green run: it would start CI again and drop the owner's approval.
 
 Interventions are counted in two kinds, because they mean opposite things:
 - **Rescue**: the factory could not continue without the human (a wrong plan fixed by hand, a bug the agent could not find, a question the docs should have answered, a guard the agent tried to get around). These measure the factory; the retro tries to remove their causes.

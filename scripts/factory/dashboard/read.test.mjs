@@ -235,6 +235,18 @@ describe('parseTicket', () => {
     expect(problems).toEqual([expect.stringMatching(new RegExp(`^${expected}`))]);
   });
 
+  it('reports a table of the driver that is in front of the Metrics', () => {
+    const [before, metrics] = [
+      TICKET.slice(0, TICKET.lastIndexOf('## Metrics')),
+      TICKET.slice(TICKET.lastIndexOf('## Metrics')),
+    ];
+    const second = `${TICKET}\n## Metrics\n- Model: model-b\n`;
+    expect(ticket(second).problems).toEqual([expect.stringMatching(/^20: this looks like/)]);
+    const log = metrics.slice(metrics.indexOf(HEADING));
+    const moved = `${before}Verdict: **APPROVE**\n\n${log}\n## Metrics\n- Model: model-b\n`;
+    expect(ticket(moved).problems).toEqual([expect.stringMatching(/^19: this looks like/)]);
+  });
+
   it('is fine with other tables and texts behind the Metrics', () => {
     const other =
       '- The steps run by the driver took 26 minutes.\n\n| Check | Result |\n|---|---|\n| a | b |\n';

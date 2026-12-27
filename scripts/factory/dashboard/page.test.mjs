@@ -159,6 +159,11 @@ describe('renderPage', () => {
     );
   });
 
+  it('says that a shipped ticket has no file', () => {
+    const html = page({ tickets: records.tickets.filter(({ id }) => id !== 'T-1.2') });
+    expect(html).toContain('<li>T-1.2 is shipped on the board but has no ticket file.</li>');
+  });
+
   it('shows the notices, and tickets without a metrics row next to the numbers', () => {
     const html = page({ metrics: records.metrics.filter(({ id }) => id !== 'T-1.2') });
     expect(html).toContain(
