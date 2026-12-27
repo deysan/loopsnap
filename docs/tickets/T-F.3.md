@@ -211,9 +211,26 @@ Opened with a temporary Playwright script outside the repo at 1440 and 390 px, l
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: Read: the plan, the verification, the whole diff, ticket.mjs, the parts of run.mjs that write the driver's table, CODEOWNERS, the real board and metrics table, the "Agent process" lines of the epic reports, and the desktop screenshot. Checked by reading: - The parsing rules match the plan, and the summary keeps Epic F and unrecorded CI values out of the app's rates. - Epic 11 on the screenshot matches the metrics table and its report: 7 tickets, 9 rounds, 1/1/20/14, 1 rescue, 0 learning, CI 0 of 1 with 6 not recorded. - File texts are escaped by the `html` tag; the page has a strict CSP and no script. - An older page stays when a record is malformed, because nothing is written before all problems are collected. - Among the owned paths, only the dashboard files change. `e2e/acceptance/**` is unchanged, and the `package.json` script is the one that the plan names. - The tests use expected numbers written by hand and cover the rules in the test plan. There are no blocker or major findings. The three minor ones are a silent gap in the driver-table check, trend bars flattened by Epic F, and misleading follow-on errors after a broken board row. Not checked, because I could not run commands: the tests, lint, type check, build and guards (taken from the verification), the command on the real or broken docs, the page in a browser, and the mobile dark screenshot, which I did not open. I found the failure cases by reading the code and did not reproduce them. The page on the screenshot was built before the verify step was recorded, so I did not see the current three driver rows on a page.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | scripts/factory/dashboard/read.mjs:257 | `checkLog` never checks the two lines under the driver's heading. `first = heading + 3` (like `findLog` in ticket.mjs) assumes a `\|---\|` line. If that line is lost, for example in a merge or a manual edit, the first attempt is taken for the separator: its tokens, minutes and cost disappear from every sum, and the command exits 0. `readTable` does check this line for the board and the metrics table. A second silent case: a heading that differs by one character, such as a trailing space, is not found by `lastIndexOf`, so line 260 returns early and the ticket shows no driver runs. Both contradict the header comment of this file ("never a value that was left out") and acceptance criterion 3. | Report a problem when `lines[heading + 2]` is not a separator line. Also report a line behind the last `## Metrics` that looks like the driver's heading or its `\| Step \| Result \|` header when no exact heading is found. Add a test for each. |
+| 2 | minor | scripts/factory/dashboard/page.mjs:206 | The bars of the trend table are scaled to the maximum over all epics, Epic F included. On the real data Epic F has 4.50 blocker and major findings per ticket and 4.33 rounds, while the app epics have at most 1.00 and 1.80. In the committed screenshot the app's bars for these two signals are therefore short stubs (0.17, 0.25 and 0.29 are nearly the same sliver), so the trend that the section exists for is hard to see. It also lets Epic F influence how the app is shown, although the page says that it is never part of the app's numbers. | Take the maximum over the app epics only. Show Epic F without a bar or in its own small table, or clamp its bar at 100. Add a test that a large Epic F value does not change the bar width of an app epic. |
+| 3 | minor | scripts/factory/dashboard/read.mjs:384 | `known` holds only the board rows that parsed. When a board row has a missing cell or a typo in its id, the real ticket is absent from the set. The command then also reports "T-1.2 is not on the board" for the correct row in agent-metrics.md and for line 1 of the correct ticket file (and "Epic N is not on the board" if it was the only row of its epic). docs/workflow.md tells the reader to fix the records that are named, so two of the three messages point at records that are fine. The tests miss it, because the command test breaks only a status on the board. | Skip the "not on the board" checks when the board itself had a row problem (pass `known = null`, as is already done for an unreadable board), and add a readDocs test with a malformed board row that expects exactly one problem. |
+| 4 | nit | scripts/factory/dashboard/page.mjs:149 | With no notices the page says that the board and the ticket files "agree". The committed screenshot shows this while T-F.3 is `verifying` in its file and `todo` on the board (the Tickets table has only `shipped` and `todo`). The code allows that difference on purpose, so the sentence is not true. | Say what was checked, for example: "None: the epic sums match the reports, and the records agree on which tickets are shipped." |
+
+High risk: no — A local, read-only report script that writes one git-ignored HTML file. It touches no auth, authorization, uploads, migrations, infrastructure or Motion cost control. The PR still waits for the human's merge, because `scripts/factory/` has a code owner.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 1.
+
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
@@ -228,3 +245,4 @@ Verdict: **PASS**
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 23 | 2.9 | 20439 | 1116737 | 1.84 |
 | implement | done | 3c143d86aa67 | claude-opus-5-6 | 22 | 6.4 | 45112 | 1103588 | 2.06 |
 | verify | PASS | 3c143d86aa67 | claude-opus-5-6 | 18 | 1.5 | 7423 | 397331 | 0.8 |
+| review | APPROVE | 3c143d86aa67 | claude-opus-5-6 | 21 | 1 | 6302 | 361112 | 1.24 |
