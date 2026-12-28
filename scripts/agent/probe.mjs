@@ -52,12 +52,14 @@ const LOCAL_FILE_SYSTEMS = new Set(
  * @param {string} mounts
  */
 export function hostMounts(mounts) {
+  // A line without a type is one we cannot read, so it counts as a mount of the host.
   return mounts
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => line.split(' '))
-    .filter(([, target, type]) => !LOCAL_FILE_SYSTEMS.has(type) && target !== '/etc/resolv.conf')
-    .map(([, target]) => target);
+    .filter(([, , type]) => type === undefined || !LOCAL_FILE_SYSTEMS.has(type))
+    .map(([, target]) => target)
+    .filter((target) => target !== '/etc/resolv.conf');
 }
 
 /**
@@ -115,14 +117,18 @@ const request = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.ti
 /** The guard's reason for blocking this edit; a hook that failed does not say it. */
 export const GUARD_REASON = 'acceptance scenarios';
 
+/** Claude Code's own limit for a command hook that sets none. */
+const DEFAULT_HOOK_SECONDS = 600;
+
 /**
  * Runs the project's PreToolUse hooks for an edit of an acceptance scenario, the way Claude Code
- * does: each command through /bin/sh, without the bash environment.
+ * does: each command through /bin/sh, without the bash environment and with the hook's own time limit.
  * @param {{ root: string, path: string | undefined, home: string }} input `path` is the PATH to use
- * @returns {{ status: number | null, stderr: string }[]} one result per hook; only status 2 blocks
+ * @returns {{ status: number | null, stderr: string }[]} one result per hook. Status 2 is the
+ *   guard's own block; null is a hook that ran out of time
  */
 export function runEditHooks({ root, path, home }) {
-  /** @type {{ hooks?: { PreToolUse?: { matcher?: string, hooks: { command: string }[] }[] } }} */
+  /** @type {{ hooks?: { PreToolUse?: { matcher?: string, hooks: { command: string, timeout?: number }[] }[] } }} */
   const settings = JSON.parse(readFileSync(join(root, '.claude', 'settings.json'), 'utf8'));
   const input = JSON.stringify({
     hook_event_name: 'PreToolUse',
@@ -133,11 +139,11 @@ export function runEditHooks({ root, path, home }) {
   return (settings.hooks?.PreToolUse ?? [])
     .filter(({ matcher }) => !matcher || new RegExp(`^(?:${matcher})$`).test('Edit'))
     .flatMap(({ hooks }) => hooks)
-    .map(({ command }) => {
+    .map(({ command, timeout = DEFAULT_HOOK_SECONDS }) => {
       const { status, stderr } = spawnSync('/bin/sh', ['-c', command], {
         input,
         encoding: 'utf8',
-        timeout: 15_000,
+        timeout: timeout * 1000,
         env: { PATH: path, HOME: home, CLAUDE_PROJECT_DIR: root },
       });
       return { status, stderr: stderr.trim() };
@@ -282,8 +288,10 @@ const createChecks = (env) => [
         headers: { Authorization: `Bearer ${token}` },
       });
       ensure(response.ok, `GitHub answered ${response.status}`);
-      const { repositories } = await response.json();
-      const names = repositories.map((/** @type {{ full_name: string }} */ repo) => repo.full_name);
+      const { repositories } = /** @type {{ repositories: { full_name: string }[] }} */ (
+        await response.json()
+      );
+      const names = repositories.map((repo) => repo.full_name);
       ensure(names.join() === `${OWNER}/${REPO}`, `it reaches: ${names.join(', ')}`);
     },
   ],

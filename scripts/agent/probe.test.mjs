@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,14 +67,25 @@ describe.skipIf(process.platform === 'win32')('runEditHooks', () => {
     symlinkSync(process.execPath, join(bin, 'node'));
     const results = runEditHooks({ root, path: bin, home: root });
     expect(results).toHaveLength(1);
-    expect(results[0].status).toBe(2);
-    expect(results[0].stderr).toContain(GUARD_REASON);
+    expect(results[0]?.status).toBe(2);
+    expect(results[0]?.stderr).toContain(GUARD_REASON);
   });
 
   it('blocks without the reason of the guard when node is missing', () => {
     const results = runEditHooks({ root, path: bin, home: root });
     expect(results.map(({ status }) => status)).toEqual([2]);
-    expect(results[0].stderr).not.toContain(GUARD_REASON);
+    expect(results[0]?.stderr).not.toContain(GUARD_REASON);
+  });
+
+  it('stops a hook that hangs at the limit from the settings, and gets no answer', () => {
+    symlinkSync(process.execPath, join(bin, 'node'));
+    // It ends by itself later, so that nothing is left if only the shell around it is stopped.
+    writeFileSync(join(root, 'scripts/hooks/guard.mjs'), 'setTimeout(() => {}, 4000);\n');
+    const path = join(root, '.claude/settings.json');
+    const settings = JSON.parse(readFileSync(path, 'utf8'));
+    settings.hooks.PreToolUse[0].hooks[0].timeout = 1;
+    writeFileSync(path, JSON.stringify(settings));
+    expect(runEditHooks({ root, path: bin, home: root })).toEqual([{ status: null, stderr: '' }]);
   });
 });
 
