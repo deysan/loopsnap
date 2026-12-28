@@ -66,7 +66,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 15 | T-15.4 | Observability | todo | |
 | Epic 15 | T-15.5 | Docker images | todo | |
 | Epic 15 | T-15.6 | Drizzle 1.0 upgrade | todo | |
-| Epic 15 | T-15.7 | "Create post" button covers "Post" on a phone (follow-up of T-12.3) | todo | |
+| Epic 15 | T-15.7 | "Create post" button covers "Post" on a phone (follow-up of T-12.3) | planned | |
 | Epic 16 | T-16.1 | Terraform foundation | todo | |
 | Epic 16 | T-16.2 | GitHub Actions deploy with OIDC | todo | |
 | Epic 16 | T-16.3 | Environments and rollback | todo | |
