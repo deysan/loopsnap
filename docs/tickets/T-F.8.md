@@ -1,6 +1,6 @@
 # T-F.8 — Hook timeout and type check of `scripts/`
 
-Status: in-progress
+Status: in-review
 Lane: full
 Branch: chore/T-F.8-hook-timeout
 PR: —
@@ -48,12 +48,12 @@ The guard cannot be passed by being slow, and a type error in the factory's own 
 **3. Types.** The strict base config of the repo with `checkJs`. Fix the cause: name the shape, handle the missing value. No `any`, no `@ts-ignore`, no `@ts-expect-error`. A cast only where the type cannot be known to the compiler (parsed JSON, a fake in a test).
 
 ### Tasks
-- [ ] 1. `tsconfig.json`, `check-types`, `@types/node`
-- [ ] 2. Types of the scripts
-- [ ] 3. Types of the tests
-- [ ] 4. The hook's settings, a test for them, `probe.mjs`
-- [ ] 5. The proof cases; run all of `prove.mjs`
-- [ ] 6. Docs and learning note
+- [x] 1. `tsconfig.json`, `check-types`, `@types/node`
+- [x] 2. Types of the scripts
+- [x] 3. Types of the tests
+- [x] 4. The hook's settings, a test for them, `probe.mjs`
+- [x] 5. The proof cases; run all of `prove.mjs`
+- [x] 6. Docs and learning note
 
 ### Test plan
 - Settings: every `PreToolUse` command hook has `onFailure: "block"` and a timeout of at most 30 seconds.
@@ -80,3 +80,40 @@ The guard cannot be passed by being slow, and a type error in the factory's own 
 
 ### Deviations from course
 None: beyond the course.
+
+## Verification (round 1)
+2026-12-28, in the agent's sandbox, Claude Code 2.1.358.
+
+| Check | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build` (the command of CI) | exit 0, 19 of 19 tasks, 14 from the cache; the tests and types of `scripts/` ran |
+| `pnpm format:check`, `guards.mjs` | pass; one `runs-code` warning for the new script in `scripts/package.json` |
+| `node scripts/factory/prove.mjs` on `3405e8b` | exit 0 in 31 s, all 17 lines pass, real `claude` on the small model |
+| e2e | not run locally: no file of an app changed. CI runs it |
+
+| Criterion | Evidence |
+|---|---|
+| 1. A hanging guard blocks | proof run "onFailure: a command while the hook hangs": `timed out; blocking because onFailure is "block"`, no file written |
+| 2. Without `onFailure` it gets through | proof run "CONTROL: the same command and hanging hook without onFailure": the file was written |
+| 3. A short timeout with a reason | 10 s; Plan → Facts and Design 1, runbook → The guard hook; `guard.test.mjs`: "blocks also when it hangs, and does not hang for long" |
+| 4. All proof cases pass | `prove.mjs`, see above |
+| 5. Every file is checked | `tsc --listFilesOnly` names 50 files of `scripts/`, `git ls-files` too |
+| 6. CI fails on a type error | a file with `hook.timeout * 1000` for an optional `timeout`: ESLint passes, the CI command ends with exit 2, `Failed: @repo/scripts#check-types`, TS18048. The file is removed |
+| 7. No escape | the added lines have no `any` type, `@ts-` comment or `eslint-disable`. One old `any` is gone |
+| 8. Minimum version in the docs | runbook → The guard hook, `CLAUDE.md` → Commands |
+
+The minimum version was also tried, with the official 2.1.294 and 2.1.295 in throwaway clones and the settings of this branch:
+
+| Version | The guard hangs | The guard refuses by itself |
+|---|---|---|
+| 2.1.294 | **the command ran** after 10 s, no message about the unknown field | blocked |
+| 2.1.295 | blocked, `timed out; blocking because onFailure is "block"` | blocked |
+
+Not tested: Claude Code on the Mac, in an editor extension or in the desktop app.
+
+What the type check found: no error that a user of the scripts had met. It made several silent gaps explicit, for example a missing name in the example env file now stops `e2e-stack.mjs` with that name. Seven older `any` in `claude.mjs`, `repo.mjs` and `steps.mjs` stay: they describe JSON from other programs, and replacing them is a change of its own (follow-up).
+
+Verdict: **PASS**
+
+## Metrics
+- Model: claude-opus-5-6
