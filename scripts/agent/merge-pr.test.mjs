@@ -16,6 +16,29 @@ const MAIN = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
 const ACTIONS = 15368;
 
+/**
+ * @typedef {import('./merge-pr.mjs').Run} Run
+ * @typedef {import('./merge-pr.mjs').CheckRun} CheckRun
+ * @typedef {{ user: { login: string }, state: string }} Review
+ * @typedef {Record<string, string | null>} Files text by path; null: the file is not there
+ * @typedef {object} World
+ * @property {{ state: string, isDraft: boolean, baseRefName: string, headRefName: string, headRefOid: string, title: string, reviewRequests: { login: string }[] }} pr
+ * @property {Review[]} reviews
+ * @property {string} main
+ * @property {Run[]} runs
+ * @property {string[]} required
+ * @property {CheckRun[]} checks
+ * @property {string} diff
+ * @property {Files} files
+ * @property {Files} headFiles what the PR itself changes in `files`
+ * @property {(world: World, clock: number) => void} onSleep
+ * @property {boolean} commentFails
+ * @property {boolean} mergeFails
+ * @property {boolean} mergedAnyway
+ * @property {boolean} lookFails
+ */
+
+/** @param {string | null} conclusion @param {Partial<Run>} [extra] @returns {Run} */
 const run = (conclusion, extra = {}) => ({
   head_sha: MAIN,
   head_branch: 'main',
@@ -25,6 +48,7 @@ const run = (conclusion, extra = {}) => ({
   html_url: 'https://github.test/run',
   ...extra,
 });
+/** @param {string} name @param {string | null} conclusion @param {Partial<CheckRun>} [extra] @returns {CheckRun} */
 const check = (name, conclusion, extra = {}) => ({
   name,
   status: conclusion ? 'completed' : 'in_progress',
@@ -38,8 +62,10 @@ const greenChecks = () => ['checks', 'guards', 'pr-title'].map((name) => check(n
 /**
  * A fake GitHub and git. Every field of `world` can be changed by a test, also while the script waits
  * (`onSleep`).
+ * @param {Partial<World>} [changes]
  */
 function fakeWorld(changes = {}) {
+  /** @type {World} */
   const world = {
     pr: {
       state: 'OPEN',
@@ -62,7 +88,6 @@ function fakeWorld(changes = {}) {
       'docs/roadmap.md': ROADMAP,
       'docs/tickets/T-12.4.md': TICKET,
     },
-    /** What the PR itself changes in `files`. */
     headFiles: {},
     onSleep: () => {},
     commentFails: false,
@@ -71,13 +96,16 @@ function fakeWorld(changes = {}) {
     lookFails: false,
     ...changes,
   };
+  /** @type {string[]} */
   const log = [];
+  /** @type {string[][]} */
   const writes = [];
   let clock = 0;
   let merged = false;
 
+  /** @param {string[]} args */
   const gh = (args) => {
-    const [group, name] = args;
+    const [group, name = ''] = args;
     if (group === 'pr' && name === 'view') {
       if (writes.length > 0 && world.lookFails) throw new Error('no network');
       const state = merged ? 'MERGED' : world.pr.state;
@@ -114,21 +142,31 @@ function fakeWorld(changes = {}) {
     }
     throw new Error(`unexpected: gh ${args.join(' ')}`);
   };
+  /** @param {string[]} args */
   const git = (args) => {
     if (args[0] === 'fetch') return '';
     if (args[0] === 'diff') {
       expect(args.at(-1)).toBe(`${world.main}...${world.pr.headRefOid}`);
       return world.diff;
     }
-    /** The files of a commit: `main`, or the PR's head with its own changes. */
+    /**
+     * The files of a commit: `main`, or the PR's head with its own changes.
+     * @param {string} commit
+     * @returns {Files}
+     */
     const filesAt = (commit) => {
       expect([world.main, world.pr.headRefOid]).toContain(commit);
       return commit === world.main ? world.files : { ...world.files, ...world.headFiles };
     };
-    if (args[0] === 'ls-tree') return args.at(-1) in filesAt(args.at(-3)) ? args.at(-1) : '';
+    if (args[0] === 'ls-tree') {
+      const path = args.at(-1) ?? '';
+      return path in filesAt(args.at(-3) ?? '') ? path : '';
+    }
     if (args[0] === 'show') {
-      const [commit, path] = args[1].split(':');
-      return filesAt(commit)[path];
+      const [commit = '', path = ''] = (args[1] ?? '').split(':');
+      const text = filesAt(commit)[path];
+      if (typeof text !== 'string') throw new Error(`git show: no ${path} in ${commit}`);
+      return text;
     }
     throw new Error(`unexpected: git ${args.join(' ')}`);
   };
@@ -136,8 +174,8 @@ function fakeWorld(changes = {}) {
     gh,
     git,
     now: () => clock,
-    log: (line) => log.push(line),
-    sleep: async (ms) => {
+    log: (/** @type {string} */ line) => void log.push(line),
+    sleep: async (/** @type {number} */ ms) => {
       clock += ms;
       world.onSleep(world, clock);
     },
@@ -146,17 +184,23 @@ function fakeWorld(changes = {}) {
     world,
     writes,
     log,
-    merge: (...options) => mergePr(['7', ...options], tools),
+    merge: (/** @type {string[]} */ ...options) => mergePr(['7', ...options], tools),
     waited: () => clock,
   };
 }
 
+/** @param {string} sha */
 const mergeCall = (sha) => [
   ...['pr', 'merge', '7', '--repo', 'deysan/loopsnap', '--squash', '--delete-branch'],
   ...['--match-head-commit', sha],
 ];
 
-/** The PR must be refused with this message, and nothing may be written to GitHub. */
+/**
+ * The PR must be refused with this message, and nothing may be written to GitHub.
+ * @param {ReturnType<typeof fakeWorld>} fake
+ * @param {string | RegExp} message
+ * @param {string[]} options
+ */
 async function expectRefusal(fake, message, ...options) {
   await expect(fake.merge(...options)).rejects.toThrow(message);
   expect(fake.writes).toEqual([]);
@@ -185,6 +229,7 @@ describe('CI on main', () => {
   });
 
   it('waits for a running one and merges when it is green', async () => {
+    /** @type {World['onSleep']} */
     const onSleep = (world, clock) => {
       if (clock >= 120_000) world.runs = [run('success')];
     };
@@ -195,6 +240,7 @@ describe('CI on main', () => {
   });
 
   it('waits for a running one and refuses when it fails', async () => {
+    /** @type {World['onSleep']} */
     const onSleep = (world) => {
       world.runs = [run('failure')];
     };
@@ -212,6 +258,7 @@ describe('CI on main', () => {
 
   it('looks at the new head when main moves during the wait', async () => {
     const next = 'e'.repeat(40);
+    /** @type {World['onSleep']} */
     const onSleep = (world) => {
       world.main = next;
       world.runs = [run('success'), run('failure', { head_sha: next })];
@@ -236,6 +283,7 @@ describe('the PR itself', () => {
     await expectRefusal(fake, message);
   });
 
+  /** @param {string} state */
   const review = (state, login = 'deysan') => ({ user: { login }, state });
   it.each([
     ['one', [review('CHANGES_REQUESTED')]],
@@ -257,6 +305,7 @@ describe('the PR itself', () => {
     await expect(fake.merge()).rejects.toThrow(/was sent, but its result is UNKNOWN/);
   });
 
+  /** @param {string} name @param {CheckRun[]} runs */
   const replace = (name, ...runs) => [...greenChecks().filter((c) => c.name !== name), ...runs];
   it.each([
     ['red', replace('checks', check('checks', 'failure')), /"checks" ended with "failure"/],
@@ -300,6 +349,7 @@ describe('the PR itself', () => {
 
   it('checks a commit that was pushed during the wait, and merges that one', async () => {
     const pushed = 'f'.repeat(40);
+    /** @type {(checks: CheckRun[]) => World['onSleep']} */
     const push = (checks) => (world) => {
       world.pr.headRefOid = pushed;
       world.checks = checks;
@@ -339,8 +389,8 @@ describe('--fixes-red-main', () => {
     const fake = fakeWorld({ runs: [run('failure')] });
     await fake.merge(...flag);
     const [comment, merge] = fake.writes;
-    expect(comment.slice(0, 3)).toEqual(['pr', 'comment', '7']);
-    expect(comment.at(-1)).toContain('the seed test is split');
+    expect(comment?.slice(0, 3)).toEqual(['pr', 'comment', '7']);
+    expect(comment?.at(-1)).toContain('the seed test is split');
     expect(merge).toEqual(mergeCall(HEAD));
     expect(fake.log.join('\n')).toMatch(/EXCEPTION.*the seed test is split/);
   });
@@ -368,6 +418,7 @@ describe('--fixes-red-main', () => {
   });
 
   it('still waits for a running main, and writes no comment when it turns green', async () => {
+    /** @type {World['onSleep']} */
     const onSleep = (world) => {
       world.runs = [run('success')];
     };
@@ -392,8 +443,13 @@ describe('--fixes-red-main', () => {
 
 describe('humanGates', () => {
   const { files } = fakeWorld().world;
-  /** The gates of a PR for T-12.4 that changes one page, with some things replaced. */
+  /**
+   * The gates of a PR for T-12.4 that changes one page, with some things replaced.
+   * @typedef {{ onMain?: Files, onHead?: Files, title?: string, branch?: string, changes?: import('../ci/guards.mjs').Change[] }} Replaced
+   * @param {Replaced} [replaced]
+   */
   function gates({ onMain = {}, onHead = {}, ...pr } = {}) {
+    /** @type {(own: Files) => (path: string) => string | null} */
     const read = (own) => (path) => ({ ...files, ...own })[path] ?? null;
     return humanGates({
       title: 'feat(stories): x (T-12.4)',
@@ -404,6 +460,7 @@ describe('humanGates', () => {
       ...pr,
     });
   }
+  /** @param {string} path */
   const changed = (path, status = 'M') => ({ changes: [{ status, path }] });
 
   it('lets an ordinary ticket PR through', () => {

@@ -230,11 +230,16 @@ export function findViolations({ changes, headRef, workspaceYaml, journal, track
  */
 export function changedCommands({ base, head }) {
   try {
-    const [before, after] = [base, head].map((text) => {
+    /** @param {string | null} text */
+    const commands = (text) => {
       const { scripts = {}, packageManager } = text === null ? {} : JSON.parse(text);
-      const fields = Object.entries(scripts).map(([name, script]) => [`scripts.${name}`, script]);
-      return new Map([...fields, ['packageManager', packageManager]]);
-    });
+      /** @type {Map<string, unknown>} */
+      const fields = new Map();
+      for (const [name, script] of Object.entries(scripts)) fields.set(`scripts.${name}`, script);
+      return fields.set('packageManager', packageManager);
+    };
+    const before = commands(base);
+    const after = commands(head);
     const names = new Set([...before.keys(), ...after.keys()]);
     return [...names].filter((name) => before.get(name) !== after.get(name));
   } catch {

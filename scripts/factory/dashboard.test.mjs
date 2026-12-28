@@ -12,6 +12,7 @@ describe('the dashboard command', () => {
   let docs = '';
   let page = '';
   const run = () => spawnSync(process.execPath, [SCRIPT, docs], { encoding: 'utf8' });
+  /** @param {string} name @param {string} from @param {string} to */
   const edit = (name, from, to) => {
     const path = join(docs, name);
     const text = readFileSync(path, 'utf8');

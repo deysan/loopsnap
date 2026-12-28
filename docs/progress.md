@@ -86,7 +86,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic F | T-F.6 | Merge gate on `main` and no hidden flaky tests (follow-up of T-F.4) | shipped | [#125](https://github.com/deysan/loopsnap/pull/125) |
 | Epic F | T-F.7 | Playwright specs for the scenarios of Epics 1–4 (follow-up of T-F.4) | shipped | [#126](https://github.com/deysan/loopsnap/pull/126) |
 | Epic F | T-F.1 | Ticket driver script | shipped | [#129](https://github.com/deysan/loopsnap/pull/129), [#131](https://github.com/deysan/loopsnap/pull/131) (pilot report), [#136](https://github.com/deysan/loopsnap/pull/136) (second pilot report) |
-| Epic F | T-F.8 | Hook timeout and type check of `scripts/` (follow-up of T-F.1) | todo | |
+| Epic F | T-F.8 | Hook timeout and type check of `scripts/` (follow-up of T-F.1) | shipped | [#137](https://github.com/deysan/loopsnap/pull/137) |
 | Epic F | T-F.3 | Factory dashboard | shipped | [#130](https://github.com/deysan/loopsnap/pull/130) |
 | Epic F | T-F.9 | Dashboard: open review findings (follow-up of T-F.3) | shipped | [#132](https://github.com/deysan/loopsnap/pull/132) |
 | Epic F | T-F.10 | Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1) | shipped | [#134](https://github.com/deysan/loopsnap/pull/134) |

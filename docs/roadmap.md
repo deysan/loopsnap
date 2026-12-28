@@ -643,6 +643,9 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
   - `scripts/` has JSDoc types that nothing checks. A run of `tsc --checkJs` by hand in T-F.1 found a real bug (a missing default) that no test saw. Add a `check-types` task and fix what it reports in the older scripts.
 - **Learn**: fail open vs fail closed; types as a check of code paths that tests replace.
 - **Done when**: a hanging hook blocks, and CI fails on a type error in `scripts/`. The PR changes owned paths, so the human merges it.
+- **Follow-ups**:
+  - `preflight.mjs` and `probe.mjs` compare the version of Claude Code with 2.1.295 and fail with a pointer to the runbook. Today only the docs name it, and an older version ignores `onFailure` without a message.
+  - Replace the seven older `any` in `scripts/factory/claude.mjs`, `repo.mjs` and `steps.mjs` with types of the events and answers that they read.
 
 ### T-F.3 Factory dashboard
 - **When**: with T-F.1 or right after it, so the per-step tokens, cost and time it records are on the page. Before that, the human writes down in the Epic reports which questions about the factory they actually ask; the dashboard answers those.

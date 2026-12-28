@@ -8,19 +8,25 @@ import { summarize } from './summary.mjs';
 
 const { records } = readDocs(join(import.meta.dirname, 'fixtures/docs'));
 const NOW = new Date('2026-01-11T09:30:00Z');
+/** @param {Partial<import('./read.mjs').Records>} [changes] */
 const page = (changes = {}) => renderPage(summarize({ ...records, ...changes }), NOW);
 
-/** The cells of the row that starts with a name, in the table with a caption. */
+/**
+ * The cells of the row that starts with a name, in the table with a caption.
+ * @param {string} html
+ * @param {string} caption
+ * @param {string} name
+ */
 function row(html, caption, name) {
   const table = html
     .split('<table>')
     .slice(1)
-    .find((part) => part.split('</caption>')[0].includes(caption));
+    .find((part) => part.split('</caption>')[0]?.includes(caption));
   const cells = table
     ?.split('<tr>')
     .map((part) =>
       [...part.matchAll(/<(th|td)[^>]*>([^]*?)<\/\1>/g)].map((cell) =>
-        cell[2]
+        (cell[2] ?? '')
           .replaceAll(/<[^>]*>/g, ' ')
           .replaceAll(/\s+/g, ' ')
           .trim(),
@@ -54,6 +60,7 @@ describe('renderPage', () => {
   });
 
   it('shows the signals of the app apart from those of Epic F', () => {
+    /** @param {string} name */
     const signal = (name) => row(page(), 'Signals for', name)?.slice(0, 2);
     expect(signal('Rescue interventions per ticket')).toEqual(['0.33 (1 in 3)', '1.00 (1 in 1)']);
     expect(signal('Review rounds per ticket')).toEqual(['2.00 (6 in 3)', '2.00 (2 in 1)']);
@@ -84,15 +91,21 @@ describe('renderPage', () => {
   });
 
   it('compares the bars of the app only with each other', () => {
-    /** The widths of the bars in the row of an epic. */
+    /**
+     * The widths of the bars in the row of an epic.
+     * @param {string} html
+     * @param {string} epic
+     */
     const bars = (html, epic) => {
-      const trend = html.split('<h2>Trend per epic</h2>')[1].split('</section>')[0];
-      const cells = trend.split('<tr>').find((part) => part.includes(`>Epic ${epic}</th>`));
+      const trend = html.split('<h2>Trend per epic</h2>')[1]?.split('</section>')[0];
+      const cells = trend?.split('<tr>').find((part) => part.includes(`>Epic ${epic}</th>`));
+      if (cells === undefined) throw new Error(`no row for Epic ${epic}`);
       return [...cells.matchAll(/width="(\d+)" height="10" class="fill"/g)].map(([, w]) => w);
     };
-    const metrics = records.metrics.map((line) =>
-      line.id === 'T-F.1' ? { ...line, rounds: 90, findings: [90, 90, 0, 0], rescue: 90 } : line,
-    );
+    /** @param {import('./read.mjs').MetricsRow} line @returns {import('./read.mjs').MetricsRow} */
+    const extreme = (line) =>
+      line.id === 'T-F.1' ? { ...line, rounds: 90, findings: [90, 90, 0, 0], rescue: 90 } : line;
+    const metrics = records.metrics.map(extreme);
     const html = page({ metrics });
     // Rescues, rounds, blocker and major, learning: 0.5, 1.5, 0.5, 0 against 0, 3, 1, 2 in Epic 2.
     expect(bars(html, '1')).toEqual(['100', '50', '50', '0']);
@@ -153,8 +166,8 @@ describe('renderPage', () => {
 
   it('claims only what was compared when there are no notices', () => {
     // The fixtures have a ticket that is "todo" on the board and "verifying" in its file: allowed.
-    const notices = page().split('<h2>Notices</h2>')[1].split('</section>')[0];
-    expect(notices.replaceAll(/\s+/g, ' ')).toContain(
+    const notices = page().split('<h2>Notices</h2>')[1]?.split('</section>')[0];
+    expect(notices?.replaceAll(/\s+/g, ' ')).toContain(
       'None: the sums of the epics match their reports, and the records agree on which tickets are shipped.',
     );
   });

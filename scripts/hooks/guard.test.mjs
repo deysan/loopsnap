@@ -11,7 +11,11 @@ import { checkToolUse, gitContext, looksLikeWrite } from './guard.mjs';
 const ROOT = '/repo';
 const MERGED = new Set(['apps/backend/drizzle', 'apps/backend/drizzle/0000_init.sql']);
 
-/** Runs the pure check with a fake repo: `MERGED` paths exist on main. */
+/**
+ * Runs the pure check with a fake repo: `MERGED` paths exist on main.
+ * @param {string} tool
+ * @param {Record<string, unknown>} toolInput
+ */
 function check(tool, toolInput, branch = 'feat/x', cwd = ROOT) {
   return checkToolUse(
     { tool_name: tool, tool_input: toolInput, cwd },
@@ -19,6 +23,7 @@ function check(tool, toolInput, branch = 'feat/x', cwd = ROOT) {
   );
 }
 
+/** @param {string} command @param {string} [branch] @param {string} [cwd] */
 const bash = (command, branch, cwd) => check('Bash', { command }, branch, cwd);
 
 describe('review round 1 cases', () => {
@@ -434,14 +439,19 @@ describe('the hook process', () => {
   const script = join(dirname(fileURLToPath(import.meta.url)), 'guard.mjs');
   let repo = '';
 
-  /** Runs the hook like Claude Code does: JSON on stdin, project folder in the environment. */
+  /**
+   * Runs the hook like Claude Code does: JSON on stdin, project folder in the environment.
+   * @param {string} stdin
+   */
   function runHook(stdin, scriptPath = script) {
     const env = { ...process.env, CLAUDE_PROJECT_DIR: repo };
     return spawnSync(process.execPath, [scriptPath], { input: stdin, env, encoding: 'utf8' });
   }
 
+  /** @param {string} tool_name @param {Record<string, unknown>} tool_input */
   const json = (tool_name, tool_input) => JSON.stringify({ tool_name, tool_input, cwd: repo });
 
+  /** @param {string[]} args */
   const git = (...args) =>
     execFileSync('git', args, {
       cwd: repo,
@@ -496,7 +506,11 @@ describe('the hook process', () => {
     const { command } = settings.hooks.PreToolUse[0].hooks[0];
     const normal = () => json('Bash', { command: 'git status' });
 
-    /** Runs the command through /bin/sh, with only `nodeTarget` (if any) on the PATH. */
+    /**
+     * Runs the command through /bin/sh, with only `nodeTarget` (if any) on the PATH.
+     * @param {string} input
+     * @param {string} [nodeTarget]
+     */
     function runCommand(input, nodeTarget) {
       const bin = mkdtempSync(join(tmpdir(), 'guard-path-'));
       if (nodeTarget) symlinkSync(nodeTarget, join(bin, 'node'));
@@ -505,6 +519,20 @@ describe('the hook process', () => {
       rmSync(bin, { recursive: true, force: true });
       return result;
     }
+
+    it('blocks also when it hangs, and does not hang for long', () => {
+      /** @type {{ hooks: { onFailure?: string, timeout?: number }[] }[]} */
+      const groups = settings.hooks.PreToolUse;
+      const hooks = groups.flatMap((group) => group.hooks);
+      expect(hooks.length).toBeGreaterThan(0);
+      for (const { onFailure, timeout } of hooks) {
+        // Without it, Claude Code lets the call through after the timeout. prove.mjs shows both.
+        expect(onFailure).toBe('block');
+        // The guard needs at most 0.6 seconds on a busy machine; the default is 600.
+        expect(timeout).toBeGreaterThanOrEqual(5);
+        expect(timeout).toBeLessThanOrEqual(30);
+      }
+    });
 
     it('lets a normal call through and blocks a forbidden one when node works', () => {
       expect(runCommand(normal(), process.execPath).status).toBe(0);

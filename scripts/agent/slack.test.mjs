@@ -20,7 +20,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** The error of a failed post, checked to not contain the webhook anywhere, `cause` included. */
+/**
+ * The error of a failed post, checked to not contain the webhook anywhere, `cause` included.
+ * @param {typeof globalThis.fetch} fetch
+ */
 async function failure(fetch, message = 'hello') {
   const error = await postMessage({ dir, message, fetch }).then(
     () => undefined,
@@ -79,9 +82,12 @@ describe('postMessage', () => {
   });
 
   it('escapes control characters, so a title cannot notify the whole channel', async () => {
+    /** @type {import('vitest').Mock<typeof globalThis.fetch>} */
     const fetch = vi.fn(async () => new Response('ok'));
     await postMessage({ dir, message: '<!channel> a & b', fetch });
-    expect(JSON.parse(fetch.mock.calls[0][1].body).text).toBe('&lt;!channel&gt; a &amp; b');
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).text).toBe(
+      '&lt;!channel&gt; a &amp; b',
+    );
   });
 
   it('refuses an empty message', async () => {
@@ -109,7 +115,11 @@ describe('postMessage', () => {
 
   it('says that Slack did not answer in time', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
-    const fetch = async (_url, { signal }) => signal.throwIfAborted();
+    /** @type {typeof globalThis.fetch} */
+    const fetch = async (_url, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response('the signal was not aborted');
+    };
     try {
       expect(await failure(fetch)).toBe('Slack did not answer in time');
     } finally {

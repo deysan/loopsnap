@@ -19,7 +19,8 @@ const FAKE = join(import.meta.dirname, 'testing/fake-claude.mjs');
 
 describe('claudeArgs', () => {
   const input = { prompt: 'x', model: 'm', turns: 3, budgetUsd: 2 };
-  const valueOf = (args, flag) => args[args.indexOf(flag) + 1];
+  /** @param {string[]} args @param {string} flag */
+  const valueOf = (args, flag) => args[args.indexOf(flag) + 1] ?? '';
 
   it('gives the review only tools that read, and denies the rest', () => {
     const args = claudeArgs({ ...input, mode: 'review' });
@@ -35,18 +36,21 @@ describe('claudeArgs', () => {
     }
   });
 
-  it.each(['work', 'review'])('keeps hooks on and denies merging and posting (%s)', (mode) => {
-    const args = claudeArgs({ ...input, mode });
-    const settings = JSON.parse(valueOf(args, '--settings'));
-    expect(settings.disableAllHooks).toBe(false);
-    expect(settings.permissions.deny).toEqual([
-      'Bash(node *merge-pr.mjs*)',
-      'Bash(node *slack.mjs*)',
-    ]);
-    expect(valueOf(args, '--setting-sources')).toBe('user,project');
-    expect(args).toContain('--strict-mcp-config');
-    expect(args).not.toContain('--bare');
-  });
+  it.each(/** @type {const} */ (['work', 'review']))(
+    'keeps hooks on and denies merging and posting (%s)',
+    (mode) => {
+      const args = claudeArgs({ ...input, mode });
+      const settings = JSON.parse(valueOf(args, '--settings'));
+      expect(settings.disableAllHooks).toBe(false);
+      expect(settings.permissions.deny).toEqual([
+        'Bash(node *merge-pr.mjs*)',
+        'Bash(node *slack.mjs*)',
+      ]);
+      expect(valueOf(args, '--setting-sources')).toBe('user,project');
+      expect(args).toContain('--strict-mcp-config');
+      expect(args).not.toContain('--bare');
+    },
+  );
 });
 
 describe('the environment of a step', () => {
@@ -97,6 +101,10 @@ describe.concurrent('runClaude', () => {
   const root = mkdtempSync(join(tmpdir(), 'factory-claude-'));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+  /**
+   * @param {import('./testing/driver.mjs').Behaviour} behaviour
+   * @param {Partial<Parameters<typeof runClaude>[0]>} [more]
+   */
   const start = (behaviour, more = {}) => {
     const dir = mkdtempSync(join(root, 'run-'));
     writeFileSync(join(dir, 'queue.json'), JSON.stringify([behaviour]));

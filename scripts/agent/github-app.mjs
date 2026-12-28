@@ -79,7 +79,7 @@ export function createAppClient({ clientId, privateKey, now, fetch }) {
       throw new Error(`${step} failed: no answer from GitHub`, { cause });
     });
     if (!response.ok) throw new Error(`${step} failed: GitHub answered ${response.status}`);
-    return await response.json();
+    return /** @type {Record<string, unknown>} */ (await response.json());
   };
 }
 

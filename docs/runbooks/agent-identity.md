@@ -136,8 +136,27 @@ To revoke it, for example after a leak: <https://api.slack.com/apps> → the app
 
 Do not add allow rules for this: the rules are not the cause. If only one host is refused and the others work, it is not the login; `sbx policy log loopsnap` on the **Mac** shows the reason.
 
+## The guard hook
+**It needs Claude Code 2.1.295 or later, on the Mac too**: the hook is in the repo's settings, so it also runs when you start Claude Code there. Check it where you use it, and update an older one:
+
+```bash
+claude --version
+claude update
+```
+
+An editor extension or the desktop app may bring a version of its own, which this command does not show; check it there.
+
+`.claude/settings.json` sets two fields for the hook, and an older version knows only the first:
+
+| Field | What it does |
+|---|---|
+| `"timeout": 10` | Claude Code stops the hook after 10 seconds. The default is 600, so a hook that hangs would hold every tool call for ten minutes. The guard needs about 0.03 seconds, and at most 0.6 on a machine with far too much work (measured 2026-12-28), so a healthy one does not reach the limit |
+| `"onFailure": "block"` | A hook that was stopped, did not start or ended in an unexpected way blocks the call. Without it, the call **goes through** after the timeout |
+
+Tried on 2026-12-28 with a guard that hangs: 2.1.294 ignores `onFailure` without a message and runs the command after 10 seconds; 2.1.295 and 2.1.358 block it. What the guard refuses by itself is blocked in all three. `scripts/factory/prove.mjs` repeats the test for the installed version.
+
 ## Repair the guard hook
-**What you see**: every Read, Edit, Write, Grep and Bash of Claude Code is blocked, on the Mac or in the sandbox, with a text such as `node: not found` instead of `Blocked by scripts/hooks/guard.mjs: …`. The hook itself cannot run, and then it blocks everything on purpose. The agent cannot repair this, because its own tools are blocked too.
+**What you see**: every Read, Edit, Write, Grep and Bash of Claude Code is blocked, on the Mac or in the sandbox, with a text such as `node: not found` or `timed out; blocking because onFailure is "block"` instead of `Blocked by scripts/hooks/guard.mjs: …`. One single `timed out` on a very busy machine is no fault: the call can be repeated. The hook itself cannot run, and then it blocks everything on purpose. The agent cannot repair this, because its own tools are blocked too.
 
 In your own terminal (**Mac**, or **sandbox** through `sbx exec -it loopsnap bash`), in the repo:
 
@@ -153,11 +172,11 @@ In your own terminal (**Mac**, or **sandbox** through `sbx exec -it loopsnap bas
    | Both work here, but not in Claude Code (**Mac**) | Claude Code was started without your shell's PATH, for example from the Dock. Quit it, then run `nvm use` and `claude` in this terminal |
    | No `node` (**Mac**) | `nvm install`, `nvm use`, then start `claude` from the same terminal |
    | No `node`, or it works here but not in Claude Code (**sandbox**) | `scripts/agent/setup.sh --skip-tests` makes the link `/usr/local/bin/node` again |
-   | The second command shows an error or an exit code other than 0 | The guard is broken. `git log -3 -- scripts/hooks` shows the last changes; go back to a commit where it works, or fix the file by hand |
+   | The second command shows an error, an exit code other than 0, or does not end | The guard is broken. `git log -3 -- scripts/hooks` shows the last changes; go back to a commit where it works, or fix the file by hand |
 
 3. Start Claude Code again and ask for something harmless, such as `git status`. In the sandbox, run `probe.mjs` too.
 
-Do not remove `|| exit 2` from `.claude/settings.json` to get going: without it, a broken hook lets everything through and nobody notices.
+Do not remove `|| exit 2` or `onFailure` from `.claude/settings.json` to get going: without them, a broken hook lets everything through and nobody notices.
 
 ## Undo
 Untick the rule from step 5, uninstall the App (GitHub → Settings → Applications), delete the Slack app (step 6), remove the sandbox with `sbx rm loopsnap`.

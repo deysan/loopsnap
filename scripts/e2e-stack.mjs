@@ -86,9 +86,13 @@ export function loadStack(root = ROOT) {
   const apiUrl = `http://localhost:${apiPort}`;
 
   const example = parseEnv(readFileSync(join(root, '.env.example'), 'utf8'));
-  const { POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, BETTER_AUTH_SECRET } =
-    /** @type {Record<string, string>} */ (example);
-  const databaseUrl = new URL(DATABASE_URL);
+  /** @param {string} name */
+  const valueOf = (name) => {
+    const value = example[name];
+    if (value === undefined) throw new Error(`.env.example has no ${name}`);
+    return value;
+  };
+  const databaseUrl = new URL(valueOf('DATABASE_URL'));
   databaseUrl.port = String(dbPort);
 
   const name = basename(root)
@@ -105,13 +109,13 @@ export function loadStack(root = ROOT) {
     apiUrl,
     project: `loopsnap-e2e-${name}-${hash.toString('hex').slice(0, 8)}`,
     env: {
-      POSTGRES_USER,
-      POSTGRES_PASSWORD,
-      POSTGRES_DB,
+      POSTGRES_USER: valueOf('POSTGRES_USER'),
+      POSTGRES_PASSWORD: valueOf('POSTGRES_PASSWORD'),
+      POSTGRES_DB: valueOf('POSTGRES_DB'),
       POSTGRES_PORT: String(dbPort),
       DATABASE_URL: databaseUrl.href,
       PORT: String(apiPort),
-      BETTER_AUTH_SECRET,
+      BETTER_AUTH_SECRET: valueOf('BETTER_AUTH_SECRET'),
       BETTER_AUTH_URL: apiUrl,
       UI_URL: webUrl,
       API_URL: apiUrl,
@@ -159,7 +163,7 @@ function listenerFoldersLinux(port) {
     .filter((file) => existsSync(file))
     .flatMap((file) => readFileSync(file, 'utf8').trim().split('\n').slice(1))
     .map((line) => line.trim().split(/\s+/))
-    .filter((f) => f[3] === LISTEN && parseInt(f[1].split(':')[1], 16) === port)
+    .filter((f) => f[3] === LISTEN && parseInt(f[1]?.split(':')[1] ?? '', 16) === port)
     .map((f) => `socket:[${f[9]}]`);
   /** @type {Map<string, string[]>} */
   const folders = new Map(inodes.map((inode) => [inode, []]));
@@ -193,7 +197,8 @@ export function listenerFoldersLsof(
       .map((line) => line.slice(1));
   const pids = lsof([`-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], 'p');
   const folders = pids.map((pid) => lsof(['-a', '-p', pid, '-d', 'cwd', '-Fn'], 'n')[0]);
-  return folders.every(Boolean) ? folders : [];
+  const known = folders.flatMap((folder) => (folder ? [folder] : []));
+  return known.length === folders.length ? known : [];
 }
 
 /**

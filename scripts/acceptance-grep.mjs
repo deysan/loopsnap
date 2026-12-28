@@ -37,8 +37,7 @@ export function shippedTicketIds(progressMarkdown) {
   return progressMarkdown
     .split(/\r?\n/)
     .map((line) => ROW.exec(line))
-    .filter((match) => match !== null && match[2] === 'shipped')
-    .map((match) => /** @type {RegExpExecArray} */ (match)[1]);
+    .flatMap((match) => (match?.[1] !== undefined && match[2] === 'shipped' ? [match[1]] : []));
 }
 
 /** @param {string} text */

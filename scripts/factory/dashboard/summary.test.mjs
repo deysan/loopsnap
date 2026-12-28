@@ -8,11 +8,15 @@ import { nextStep, summarize } from './summary.mjs';
 // Every expected number here is added up by hand from fixtures/docs.
 const { records } = readDocs(join(import.meta.dirname, 'fixtures/docs'));
 const summary = summarize(records);
-/** The records with some rows of one kind changed. */
-const edit = (kind, id, change) => ({
-  ...records,
-  [kind]: records[kind].map((row) => (row.id === id ? { ...row, ...change } : row)),
-});
+/**
+ * The rows with one of them changed.
+ * @template {{ id: string }} T
+ * @param {T[]} rows
+ * @param {string} id
+ * @param {Partial<T>} change
+ */
+const edit = (rows, id, change) => rows.map((row) => (row.id === id ? { ...row, ...change } : row));
+/** @param {Pick<import('./summary.mjs').Summary, 'epics'>} summary @param {string} name */
 const epic = ({ epics }, name) => epics.find((row) => row.epic === name);
 
 describe('quality', () => {
@@ -74,7 +78,10 @@ describe('quality', () => {
   });
 
   it('does not count the row of a ticket that is not shipped', () => {
-    const { epics } = summarize(edit('board', 'T-1.1', { status: 'in-review' }));
+    const { epics } = summarize({
+      ...records,
+      board: edit(records.board, 'T-1.1', { status: 'in-review' }),
+    });
     expect(epic({ epics }, '1')).toMatchObject({ shipped: 1, tickets: 1, rounds: 1, rescue: 0 });
   });
 });
@@ -92,7 +99,10 @@ describe('tickets', () => {
   });
 
   it('puts all blocked tickets under one status', () => {
-    const { statuses } = summarize(edit('board', 'T-3.1', { status: 'BLOCKED: no account' }));
+    const { statuses } = summarize({
+      ...records,
+      board: edit(records.board, 'T-3.1', { status: 'BLOCKED: no account' }),
+    });
     expect(statuses).toEqual(['shipped', 'todo', 'BLOCKED']);
   });
 
@@ -174,7 +184,10 @@ describe('notices', () => {
   });
 
   it('shows both numbers when a report and the table differ', () => {
-    const { notices } = summarize(edit('metrics', 'T-1.1', { findings: [0, 2, 3, 2], rescue: 0 }));
+    const { notices } = summarize({
+      ...records,
+      metrics: edit(records.metrics, 'T-1.1', { findings: [0, 2, 3, 2], rescue: 0 }),
+    });
     expect(notices).toEqual([
       'Epic 1: findings are 0 / 2 / 4 / 2 in the metrics table and 0 / 1 / 4 / 2 in the epic report.',
       'Epic 1: rescue interventions are 0 in the metrics table and 1 in the epic report.',
@@ -182,10 +195,13 @@ describe('notices', () => {
   });
 
   it('shows a ticket that only the board or only its file calls shipped', () => {
-    expect(summarize(edit('tickets', 'T-F.1', { status: 'in-review' })).notices).toEqual([
+    /** @param {string} id @param {string} status */
+    const notices = (id, status) =>
+      summarize({ ...records, tickets: edit(records.tickets, id, { status }) }).notices;
+    expect(notices('T-F.1', 'in-review')).toEqual([
       'T-F.1 is "shipped" on the board and "in-review" in its ticket file.',
     ]);
-    expect(summarize(edit('tickets', 'T-2.2', { status: 'shipped' })).notices).toEqual([
+    expect(notices('T-2.2', 'shipped')).toEqual([
       'T-2.2 is "todo" on the board and "shipped" in its ticket file.',
     ]);
   });
@@ -195,10 +211,9 @@ describe('notices', () => {
     expect(summarize(without).notices).toEqual([
       'T-F.1 is shipped but has no metrics row, so no rate counts it.',
     ]);
-    const early = {
-      ...records,
-      metrics: [...records.metrics, { ...records.metrics[3], id: 'T-3.1' }],
-    };
+    const [row] = records.metrics.slice(3);
+    if (row === undefined) throw new Error('the fixtures have fewer than four metrics rows');
+    const early = { ...records, metrics: [...records.metrics, { ...row, id: 'T-3.1' }] };
     expect(summarize(early).notices).toEqual([
       'T-3.1 has a metrics row but is not shipped on the board: it is not counted.',
     ]);

@@ -1,7 +1,8 @@
 // Claude Code PreToolUse hook: turns the most important workflow rules into code.
 // Wired in .claude/settings.json (matcher: Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Bash).
 // The command there ends with `|| exit 2`: only 2 blocks, so without it a hook that cannot start (no
-// `node` on the PATH) would let everything through.
+// `node` on the PATH) would let everything through. `"onFailure": "block"` does the same for a hook that
+// runs into its `timeout`, from Claude Code 2.1.295 on (docs/runbooks/agent-identity.md → The guard hook).
 // CI enforces the same rules on every PR, including commits made outside Claude Code: scripts/ci/guards.mjs.
 //
 // Blocks (exit code 2, the message goes back to the agent):
@@ -35,24 +36,26 @@ const ACCEPTANCE_DIR = 'e2e/acceptance';
 const MESSAGES = {
   envShell:
     "commands that read or write .env files are not allowed. Secrets are the human's job; use .env.example for variable names.",
-  envFile: (path) =>
+  envFile: (/** @type {string} */ path) =>
     `${path} is a secrets file. Ask the human to edit it; never read or write secret values.`,
-  envGlob: (glob) =>
+  envGlob: (/** @type {string} */ glob) =>
     `the Grep glob ${glob} targets .env files. Secrets are the human's job; use .env.example for variable names.`,
-  acceptance: (path) =>
+  acceptance: (/** @type {string} */ path) =>
     `${path} is or contains acceptance scenarios (holdout). It changes only on a test/<epic>-acceptance branch through the write-acceptance skill, with human approval. If a scenario looks wrong, write that in the ticket file and mark the ticket BLOCKED.`,
-  migration: (path) =>
+  migration: (/** @type {string} */ path) =>
     `${path} is or contains a migration already merged into main. Never edit a merged migration; change the schema and generate a new one.`,
   merge:
     'a PR is merged only by `node scripts/agent/merge-pr.mjs <PR number>`, which first checks that CI on main is green. If it refuses, fix the cause or write BLOCKED. For the options of the command itself: `gh help pr merge`.',
 };
 
+/** @param {string} path */
 export function isEnvFile(path) {
   // Lower-cased: on a case-insensitive file system (macOS default) `.ENV` opens the same file.
   const name = basename(path).toLowerCase();
   return /^\.env(\..+)?$/.test(name) && name !== '.env.example';
 }
 
+/** @param {string} text */
 export function touchesEnvFile(text) {
   const withoutExamples = text.replaceAll('.env.example', '');
   return /(^|[^\w.])\.env(\.[\w-]+)*(?![\w-])/i.test(withoutExamples);
@@ -60,7 +63,10 @@ export function touchesEnvFile(text) {
 
 const ENV_SAMPLES = ['.env', '.env.local', '.env.development', '.env.production', '.env.test'];
 
-/** A basename glob (`*`, `?`, `[...]`) as a case-insensitive regular expression. */
+/**
+ * A basename glob (`*`, `?`, `[...]`) as a case-insensitive regular expression.
+ * @param {string} glob
+ */
 function basenameGlobToRegExp(glob) {
   const source = glob
     .replace(/[.+^$()|\\]/g, '\\$&')
@@ -69,7 +75,10 @@ function basenameGlobToRegExp(glob) {
   return new RegExp(`^${source}$`, 'i');
 }
 
-/** Whether a Grep glob such as `.env*`, `*.{env,ts}` or `**\/.env.local` can match an env file. */
+/**
+ * Whether a Grep glob such as `.env*`, `*.{env,ts}` or `**\/.env.local` can match an env file.
+ * @param {string} glob
+ */
 export function globTargetsEnv(glob) {
   return expandBraces(glob)
     .map((alternative) => alternative.split('/').pop() ?? '')
@@ -84,7 +93,10 @@ export function globTargetsEnv(glob) {
     });
 }
 
-/** Whether a shell command may write files (see `scripts/hooks/shell.mjs`). */
+/**
+ * Whether a shell command may write files (see `scripts/hooks/shell.mjs`).
+ * @param {string} command
+ */
 export function looksLikeWrite(command) {
   return writeTargets(command, '/').length > 0;
 }
@@ -92,18 +104,27 @@ export function looksLikeWrite(command) {
 /**
  * Converts a path from a tool input to a path relative to the repo root, with forward slashes.
  * Relative paths are resolved against `base`.
+ * @param {string} rawPath
+ * @param {string} root
  */
 export function toRepoPath(rawPath, root, base = root) {
   const absolute = isAbsolute(rawPath) ? rawPath : resolve(base, rawPath);
   return relative(root, absolute).split('\\').join('/');
 }
 
-/** Whether a repo path is the folder `dir`, inside it, or one of its parents (writing there can reach it). */
+/**
+ * Whether a repo path is the folder `dir`, inside it, or one of its parents (writing there can reach it).
+ * @param {string} path
+ * @param {string} dir
+ */
 function reaches(path, dir) {
   return path === dir || path.startsWith(`${dir}/`) || path === '' || dir.startsWith(`${path}/`);
 }
 
-/** The longest leading part of a path without glob characters (`e2e/*` → `e2e`, `*` → ``). */
+/**
+ * The longest leading part of a path without glob characters (`e2e/*` → `e2e`, `*` → ``).
+ * @param {string} path
+ */
 function globBase(path) {
   const index = path.search(/[*?[]/);
   if (index === -1) return path;
@@ -111,7 +132,11 @@ function globBase(path) {
   return slash === -1 ? '' : path.slice(0, slash);
 }
 
-/** The shell's working folder when it is inside the repo, else the repo root. */
+/**
+ * The shell's working folder when it is inside the repo, else the repo root.
+ * @param {string | undefined} cwd
+ * @param {string} root
+ */
 function shellBase(cwd, root) {
   if (typeof cwd !== 'string' || !cwd) return root;
   const inside = relative(root, cwd);
@@ -129,7 +154,11 @@ function shellBase(cwd, root) {
 export function checkToolUse(input, ctx) {
   const tool = input.tool_name;
   const toolInput = input.tool_input ?? {};
-  const field = (name) => (typeof toolInput[name] === 'string' ? toolInput[name] : '');
+  /** @param {string} name */
+  const field = (name) => {
+    const value = toolInput[name];
+    return typeof value === 'string' ? value : '';
+  };
 
   if (tool === 'Bash') {
     const command = field('command');
@@ -158,7 +187,7 @@ export function checkToolUse(input, ctx) {
     return null;
   }
 
-  if (!EDIT_TOOLS.has(tool)) return null;
+  if (tool === undefined || !EDIT_TOOLS.has(tool)) return null;
 
   const rawPath = field('file_path') || field('notebook_path');
   if (!rawPath) return null;
@@ -172,6 +201,7 @@ export function checkToolUse(input, ctx) {
   return null;
 }
 
+/** @param {string[]} args @param {string} cwd */
 function git(args, cwd) {
   try {
     return execFileSync('git', args, {
@@ -184,13 +214,16 @@ function git(args, cwd) {
   }
 }
 
-/** A context backed by the real repository. */
+/**
+ * A context backed by the real repository.
+ * @param {string} root
+ */
 export function gitContext(root) {
   return {
     root,
     branch: () => git(['rev-parse', '--abbrev-ref', 'HEAD'], root) ?? '',
     // A clone or worktree may have only origin/main, or a stale local main: a path on either counts.
-    onMain: (path) =>
+    onMain: (/** @type {string} */ path) =>
       ['main', 'origin/main'].some(
         (ref) => git(['cat-file', '-e', `${ref}:${path}`], root) !== null,
       ),

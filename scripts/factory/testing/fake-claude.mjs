@@ -24,9 +24,11 @@ const id = /T-\w+\.\d+/.exec(prompt)?.[0] ?? '';
 appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ step, args, prompt })}\n`);
 
 const queuePath = join(dir, 'queue.json');
+/** @type {import('./driver.mjs').Behaviour[]} */
 const queue = existsSync(queuePath) ? JSON.parse(readFileSync(queuePath, 'utf8')) : [];
-const index = queue.findIndex((/** @type {any} */ b) => !b.step || b.step === step);
-const [behaviour = { do: 'work' }] = index === -1 ? [] : queue.splice(index, 1);
+const index = queue.findIndex((b) => !b.step || b.step === step);
+/** @type {import('./driver.mjs').Behaviour} */
+const behaviour = (index === -1 ? undefined : queue.splice(index, 1)[0]) ?? { do: 'work' };
 writeFileSync(queuePath, JSON.stringify(queue));
 
 /** @param {object} event */
