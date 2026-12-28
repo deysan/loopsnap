@@ -1,6 +1,6 @@
 # T-B.1 — Spike: provider comparison and ADR
 
-Status: BLOCKED: the human approves the plan, then creates a fal.ai account with $5 prepaid credit, stores the key in the sandbox and allows the hosts (see "What you have to do")
+Status: BLOCKED: the human approves the plan, buys $5 of prepaid credit at fal.ai, creates one key, stores it in the sandbox and allows the hosts (see "What you have to do")
 Lane: full
 Branch: feat/T-B.1-provider-spike
 PR: —
@@ -77,7 +77,8 @@ The script stops at **$4.50**. That leaves room for one repeat, or two of H3. Mo
    - before each request it asks fal for the price, for free, and stops when that is higher than planned or unknown;
    - it writes the highest price to the ledger **before** it sends, and keeps it counted after a failure;
    - a lost answer stops everything until a person has looked; the request is never sent again;
-   - it stops after the first clip until the dashboard amount is entered, and when the dashboard shows more than the ledger;
+   - after the first finished clip of **each** model it stops until the dashboard amount is entered, so every price is seen alone. It also stops when the dashboard shows more than was counted;
+   - the address of a paid file is stored before the download, so a blocked host or a crash does not lose it;
    - it stops after two failures in a row, on a damaged or missing ledger, and while another run is at work;
    - length, size, sound and model are fixed in the code; at most three repeats and three portraits;
    - fal is told not to repeat a request and not to switch to another model.
@@ -98,7 +99,34 @@ In `~/motion-spike/photos`, cut to 720 × 1280, all metadata removed: the cat ph
 One generated face tests movement and quality, but not how a provider treats photos of real people. The ADR says so.
 
 ### Hosts
-Allowed: `fal.ai`, `ai.google.dev`, `commons.wikimedia.org`, `upload.wikimedia.org`. Needed for the paid part: `queue.fal.run` (requests), `api.fal.ai` (prices), `v3.fal.media` and `v3b.fal.media` (download). `rest.fal.ai` is no longer needed: photos travel inside the request, so no copy is uploaded first. Optional, for the ADR: `aistudio.google.com`.
+Allowed: `fal.ai`, `ai.google.dev`, `commons.wikimedia.org`, `upload.wikimedia.org`. Needed for the paid part: `queue.fal.run` (requests), `api.fal.ai` (prices), `v3.fal.media` and `v3b.fal.media` (download). `rest.fal.ai` is no longer needed: photos travel inside the request, so no copy is uploaded first. For the ADR, not for the clips: `aistudio.google.com`.
+
+### What you have to do
+The list of models is final: it was checked on the pages of fal on 2026-12-28.
+
+1. **Approve the plan.**
+2. At <https://fal.ai>: a personal account, no team, no subscription.
+3. Buy **$5** of credit; tax may come on top. If you see an automatic top-up, leave it off. Do not buy more: this amount is the only hard limit.
+4. Dashboard → Keys: one key, name `loopsnap-spike`, preset **API**, expiry **7 days**, and under "Allowed models" exactly these four:
+   - `minimax/h3-max-turbo/image-to-video`
+   - `google/gemini-omni-flash/v1.2/image-to-video`
+   - `fal-ai/kling-video/v3/standard/image-to-video`
+   - `fal-ai/flux/schnell`
+5. **Mac**: allow the hosts for this sandbox.
+   ```bash
+   sbx policy allow network --sandbox loopsnap queue.fal.run:443,api.fal.ai:443,v3.fal.media:443,v3b.fal.media:443,aistudio.google.com:443
+   ```
+6. **Sandbox**, in its own shell (`sbx exec -it loopsnap bash`), not in Claude Code: store the key. The command asks for it and does not show it.
+   ```bash
+   FILE=~/.config/loopsnap-agent/fal-key
+   read -rsp 'fal key: ' KEY && (umask 077 && printf '%s\n' "$KEY" > "$FILE") && chmod 600 "$FILE"; unset KEY
+   ```
+   The agent runs as the same user and could open the file. What protects you is the $5, the four models and the 7 days.
+7. Say "approved, continue".
+
+During the paid part you are needed **three times**: after the first clip of each model I ask for the amount spent on your fal dashboard, because the key cannot see it.
+
+Afterwards: delete the key at fal, `rm ~/.config/loopsnap-agent/fal-key` in the sandbox, and remove each paid host on the Mac with `sbx policy rm network --sandbox loopsnap --resource <host>`.
 
 ### Scope
 - In: the four candidates, the spike script, measurements, the ADR, the learning note, corrected facts in `docs/roadmap.md` and `docs/stack.md`.
@@ -134,6 +162,7 @@ Acceptance scenarios: none. `epic-b.md` says that the user sees nothing of T-B.1
 ### Risks
 - **A model refuses photos inside the request.** fal's [docs](https://fal.ai/docs/documentation/model-apis/fal-cdn) say that models accept them, but recommend them only for small files; ours are 30 to 160 KB. If one refuses, I stop and ask.
 - **Prices change before the run**: the estimate before each request notices it.
+- **A partner refuses the generated person**: that is a result, not a failure of the spike. It stays counted.
 - **Formats**: Omni makes only 16:9 and 9:16. Motion must handle square and 4:5 photos; the ADR says how each model treats them, T-B.5 solves it.
 - **Five photos are few**: the result is a reasoned choice, not a benchmark.
 - Rollback: nothing in the app changes; delete the key.
@@ -143,9 +172,39 @@ High risk: yes — the script spends real money, so its limits get a second revi
 ### Deviations from course
 None: beyond the course. Deviation from the roadmap, chosen by the human: Omni Flash runs through fal, not directly. So Google's own speed, refusals and API are not tried.
 
+## Second review of the spending limits (before the paid part)
+By the `code-reviewer` subagent in a fresh context, on 2026-12-28, for `scripts/spike/motion/` only. The whole ticket still gets its normal verification and review after task 9.
+
+| Round | Commit | Verdict | Findings (blocker / major / minor / nit) |
+|---|---|---|---|
+| 1 | `39a9d3e` | CHANGES REQUESTED | 0 / 5 / 5 / 1, all fixed in `8bce217` |
+| 2 | `8bce217` | CHANGES REQUESTED | 0 / 1 / 5 / 0, fixed in `b3ef309` |
+| 3 | `b3ef309` | **APPROVE** | 0 / 0 / 3 / 2, open |
+
+In all rounds: no way to pass $4.50 by the script's own count, to send a request twice or uncounted, or to leak the key. The major findings were a first-clip stop that could be skipped (rounds 1 and 2), a paid result that could be lost, one stuck request that blocked the others, a weak price check for Omni, and missing tests.
+
+Open from round 3. The code stays as it was approved; the rules below cover them.
+
+| # | Severity | Finding |
+|---|---|---|
+| 1 | minor | `checked` while a request is open, or an early `--final`, can block the script for good. No money is lost |
+| 2 | minor | A refused clip leaves room in which an overcharge of the next clip could hide. fal would have to bill far above its own estimate |
+| 3 | minor | The check for a late dashboard compares totals, so it can miss one late clip when clips are sent in an unusual order |
+| 4 | nit | Four safeguards can be removed without a failing test: the read-back in `reserve`, the order in `resume`, the `fileUrl` condition in `attach`, the host condition in `requestUrls` |
+| 5 | nit | `attach 1` without an id gives a misleading message |
+
+Rules for the paid part:
+1. The portrait first, then `run all --spend`, so each model is checked early.
+2. `checked` only when the script asks for it, never while a request is open.
+3. `--final` only when the dashboard clearly shows the last clip.
+4. After a refused clip, look at the price of the next clip itself, not only at the total.
+5. At an overrun, stop and look. Never edit or recreate the ledger to get past it.
+
+Not proven: how fal really behaves. Prices, headers and addresses come from its documentation; the first portrait ($0.003) is the test.
+
 ## Metrics
 - Model: Claude Opus 5.6
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): spending limits reviewed by the `code-reviewer` subagent, APPROVE in round 3. The one that the human runs before the PR is still to do
 - Started / shipped: 2026-12-28 /
 - Review rounds:
 - Findings (blocker / major / minor / nit):
