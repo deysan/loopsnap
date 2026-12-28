@@ -321,6 +321,87 @@ Until then the Read and Grep tools work: the reviewer searched the file with Gre
 
 It still leaves migrations, a high-risk ticket and a real red CI open. A third pilot could be the removal of expired `session` rows (T-15.3): it touches auth, so the driver has to stop for the second review.
 
+## Second pilot report (T-15.7, 2026-12-28)
+
+The driver took T-15.7 from `todo` to an open PR with green CI in 37 minutes: 25 minutes of steps, 11 of CI. Every step took one attempt, and nobody helped. The human tried the result in the browser and on a phone, and [#135](https://github.com/deysan/loopsnap/pull/135) was merged with `merge-pr.mjs`.
+
+It was again an easy case: a light ticket, a small change, low risk. **The restart is still not proven with a real ticket**: the planned stop with Ctrl+C during `implement` was not done.
+
+### Measured against the limits
+From the driver's table in `T-15.7.md` and the logs in `.factory/T-15.7/`. "Used" is the share of the limit.
+
+| Step | Turns, used | Minutes, used | Output tokens | Cached tokens | Estimate, used |
+|---|---|---|---|---|---|
+| plan | 27 of 40, 68% | 4.3 of 30, 14% | 16,423 | 1,057,202 | $1.43 of $5, 29% |
+| implement | 18 of 120, 15% | 7.5 of 90, 8% | 14,365 | 738,997 | $1.06 of $15, 7% |
+| verify | 24 of 80, 30% | 11.1 of 60, 19% | 11,411 | 648,177 | $0.84 of $8, 11% |
+| review | 17 of 40, 43% | 0.6 of 20, 3% | 3,771 | 119,384 | $0.55 of $5, 11% |
+| ship | 11 of 40, 28% | 1.1 of 20, 6% | 5,252 | 430,424 | $0.64 of $5, 13% |
+| **Ticket** | 97 | 24.6 of 300, 8% | 51,222 of 250,000, 20% | 2,994,184 of 30,000,000, 10% | $4.52, no limit for a ticket |
+
+### Both pilots side by side
+
+| | T-F.3 | T-15.7 |
+|---|---|---|
+| Kind of ticket | factory page, new files | web app, light lane |
+| Attempts per step | 1 | 1 |
+| Verify and review rounds | 1 and 1 | 1 and 1 |
+| Start to green CI | 25 min | 37 min |
+| Minutes of steps | 13.3 | 24.6 |
+| Longest step | implement, 6.4 min | verify, 11.1 min |
+| Turns | 103 | 97 |
+| Output tokens | 88,238 | 51,222 |
+| Cached tokens | 3,567,741 | 2,994,184 |
+| Estimate | $6.77 | $4.52 |
+| Highest share of a step's limit | 58%, turns of plan | 68%, turns of plan |
+| Five-hour window of the plan | 37% to 57% | 9% to 21% |
+| Weekly window of the plan | 77% to 79% | 83% to 84% |
+| Review findings (blocker / major / minor / nit) | 0 / 0 / 3 / 1 | 0 / 0 / 0 / 1 |
+| Refused commands | 3 | 3 |
+
+- **The windows** include any other use of the account in that time, so they are the most that the ticket can have used.
+- **Refused commands in T-15.7**: all three were false alarms of the hook, and none cost an attempt. Two only had the name of an env file in a search or a file filter; one copied a test to `e2e/tests` through a variable, which the hook cannot follow. The deny rule for `merge-pr.mjs` refused nothing.
+- **Why verify took longer**: T-15.7 had the full e2e run, T-F.3 had none.
+
+### Change the limits now?
+**Proposal: no.** Nothing came near its limit, and both tickets were easy. The reserve is for retries, second rounds and larger tickets, and none of these has been measured yet.
+
+The first report wanted to lower the ticket limits for minutes and cached tokens after this pilot. I now propose to wait for a ticket with a second round or a restart:
+- They are far too wide for a run like these two: 8% and 10% used. But two runs without trouble do not show how much a run with trouble needs.
+- Waiting risks little. The limits of each step and the plan's five-hour window come first: T-F.3 used up to 20 points of that window with 12% of the cached tokens, so a ticket would most likely empty the window long before it reaches 30 million.
+- For the same reason the limit for cached tokens protects almost nothing today. If the next measurements agree, 15 million and 180 minutes are a starting point.
+
+**Watch the turns of `plan`.** It is the tightest limit in both pilots (58%, 68%), and T-15.7 was a light ticket. A large ticket in the full lane could reach 40 and lose an attempt. If that happens, raise it to 60 first.
+
+### The review without Bash, again
+One nit in 17 turns and 33 seconds, and it is right: no committed test checks the tab order on a desktop. The review named what it could not check. The human's try-out reported no fault either. This says little about the review, because the change was small.
+
+**Proposal: keep it for ordinary tickets**, as in the first report. Look again after the first ticket in which the review, or somebody after it, finds a major.
+
+### What the second pilot added
+| Now shown with a real ticket | How |
+|---|---|
+| A change in the app's code | T-15.7 changed three files of the web app |
+| New browser tests, also at phone size | six; five of them fail on the old code |
+| The full e2e run in the foreground | 246 of 246, in two shards that partly ran at the same time. The longest single command took 8.6 minutes. The whole run as one command was not tried |
+| A smoke test as a temporary Playwright test | in `verify`, removed afterwards |
+| A merge by `merge-pr.mjs` after a driver run | #135: it found `main` green and merged the commit that it had checked |
+
+### Still untested with a real ticket
+| Not tested | What we have instead |
+|---|---|
+| **A restart: Ctrl+C, a killed driver, going on after a stop** | tests with a fake `claude` |
+| Retries of a step, and a stop at the plan's usage limit | tests with a fake `claude` |
+| The `polish` step (T-F.10): it needs a minor finding, and this review had only a nit | tests with a fake `claude` |
+| A second round of verify or review | tests with a fake `claude` |
+| A red CI and the `fix-ci` step | tests with a fake `gh` |
+| A high-risk ticket: the stop before the PR, going on after the second review | tests with a fake `claude` |
+| Migrations | nothing |
+| `analyze-lesson` | nothing; the open tickets with lessons are in epics that the driver refuses |
+| A larger ticket in the full lane with app code | nothing |
+
+**Proposal for the restart**: on the next ordinary ticket that the driver runs, press Ctrl+C once during `implement` and start the same command again. It needs no ticket of its own.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
