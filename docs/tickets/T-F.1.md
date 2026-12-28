@@ -367,7 +367,7 @@ From the driver's table in `T-15.7.md` and the logs in `.factory/T-15.7/`. "Used
 **Proposal: no.** Nothing came near its limit, and both tickets were easy. The reserve is for retries, second rounds and larger tickets, and none of these has been measured yet.
 
 The first report wanted to lower the ticket limits for minutes and cached tokens after this pilot. I now propose to wait for a ticket with a second round or a restart:
-- They are far too wide for a run like these two: 8% and 10% used. But two runs without trouble do not show how much a run with trouble needs.
+- They are far too wide for runs like these two: 8% and 10% used. But two runs without trouble do not show how much a run with trouble needs.
 - Waiting risks little. The limits of each step and the plan's five-hour window come first: T-F.3 used up to 20 points of that window with 12% of the cached tokens, so a ticket would most likely empty the window long before it reaches 30 million.
 - For the same reason the limit for cached tokens protects almost nothing today. If the next measurements agree, 15 million and 180 minutes are a starting point.
 
