@@ -121,6 +121,21 @@ To revoke it, for example after a leak: <https://api.slack.com/apps> → the app
 - After a change of `scripts/agent/github-app.mjs`, run `setup.sh --skip-tests` again: `git` and `gh` use a copy in `~/.local/share/loopsnap-agent`.
 - Commits that were not pushed are lost when the sandbox is removed.
 
+## The sandbox has no network
+**What you see**: every host is refused with `Blocked by network policy`, also GitHub, which worked before. The cause is the Docker login of `sbx`: it has lapsed. It happened three times up to 2026-12-28.
+
+1. **Mac**: sign in again:
+   ```bash
+   sbx login
+   ```
+2. **Sandbox**: check it. Both lines must show `200`:
+   ```bash
+   curl -sS -o /dev/null -w '%{http_code}\n' https://github.com
+   curl -sS -o /dev/null -w '%{http_code}\n' https://api.github.com
+   ```
+
+Do not add allow rules for this: the rules are not the cause. If only one host is refused and the others work, it is not the login; `sbx policy log loopsnap` on the **Mac** shows the reason.
+
 ## Repair the guard hook
 **What you see**: every Read, Edit, Write, Grep and Bash of Claude Code is blocked, on the Mac or in the sandbox, with a text such as `node: not found` instead of `Blocked by scripts/hooks/guard.mjs: …`. The hook itself cannot run, and then it blocks everything on purpose. The agent cannot repair this, because its own tools are blocked too.
 
