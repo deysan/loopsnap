@@ -4,7 +4,7 @@
 //   … init                                                creates the ledger, once
 //   … run portrait|<photo>:<model>|all [--repeat] --spend sends paid requests, one after the other
 //   … resume                                              fetches the result of a request that was sent
-//   … checked <dollars>                                   what the fal dashboard shows as spent
+//   … checked <dollars> [--final]                         what the fal dashboard shows as spent
 //   … attach <request> <id>                               gives a lost answer the id from the fal dashboard
 //   … acknowledge <request>                               goes on after a lost answer or two failures
 //
@@ -180,7 +180,7 @@ function showPlan(context) {
 export async function main(args, context) {
   const flags = args.filter((arg) => arg.startsWith('--'));
   const [command = 'plan', value, falId, ...rest] = args.filter((arg) => !arg.startsWith('--'));
-  const wrong = flags.find((flag) => !['--spend', '--repeat'].includes(flag));
+  const wrong = flags.find((flag) => !['--spend', '--repeat', '--final'].includes(flag));
   const extra = wrong ?? rest[0] ?? (command === 'attach' ? undefined : falId);
   if (extra !== undefined) throw new Error(`unknown argument ${extra}`);
   const path = ledgerPath(context);
@@ -193,13 +193,23 @@ export async function main(args, context) {
     if (command === 'checked') {
       if (!/^\d+(\.\d+)?$/.test(value ?? ''))
         throw new Error('checked needs dollars, such as 0.16');
-      const { spent, counted } = recordDashboard(path, usd(Number(value)));
+      const final = flags.includes('--final');
+      const { spent, counted, overrun } = recordDashboard(path, usd(Number(value)), { final });
       context.log(`dashboard ${formatUsd(spent)}, ledger ${formatUsd(counted)}`);
+      if (overrun) throw new Error('fal took more than was counted: nothing more is sent');
       return;
     }
     if (command === 'attach') {
-      const entry = readLedger(path).entries.find(({ id }) => id === Number(value));
-      if (entry?.state !== 'reserved') throw new Error(`request ${value} is not waiting for an id`);
+      const { entries } = readLedger(path);
+      const entry = entries.find(({ id }) => id === Number(value));
+      // Also when it has an id already: that one may be a typo.
+      const isOpen = entry?.state === 'reserved' || entry?.state === 'submitted';
+      if (!entry || !isOpen || entry.fileUrl) {
+        throw new Error(`request ${value} is not waiting for an id`);
+      }
+      if (entries.some(({ requestId }) => requestId === falId)) {
+        throw new Error('a request in the ledger has this id already');
+      }
       update(path, entry.id, { state: 'submitted', ...requestUrls(modelOf(entry), falId ?? '') });
       context.log(`request ${entry.id} has its id: "resume" fetches the result`);
       return;

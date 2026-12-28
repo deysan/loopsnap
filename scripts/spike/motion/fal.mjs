@@ -99,7 +99,20 @@ function reasonOf(body) {
  * @param {Fetch} fetch
  */
 export async function checkHosts(fetch) {
-  await Promise.all([QUEUE, ...FILE_HOSTS].map((url) => call(fetch, url, { method: 'GET' })));
+  const check = async (/** @type {string} */ url) => {
+    let response;
+    let text;
+    try {
+      // Any answer of the host will do, a redirect too.
+      const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      response = await fetch(url, { redirect: 'manual', signal });
+      text = await response.text();
+    } catch {
+      throw new Error(`no answer from ${new URL(url).host}`);
+    }
+    checkSandbox(response.status, text, url);
+  };
+  await Promise.all([QUEUE, ...FILE_HOSTS].map(check));
 }
 
 /**
@@ -144,16 +157,26 @@ function queueUrl(url) {
 }
 
 /**
- * The addresses of a request. fal sends them too, but an odd one must neither get the key nor lose the
- * request, so they are built the way the documentation says: only the owner and the app.
+ * The addresses of a request. Those from the answer count only when they are in the queue and belong to
+ * this request: an odd one must neither get the key nor lose the request. Otherwise they are built the
+ * way the documentation says, from the owner and the app.
  * @param {import('./models.mjs').Model} model
  * @param {string} requestId
+ * @param {{ status_url?: unknown, response_url?: unknown }} [answer]
  */
-export function requestUrls(model, requestId) {
+export function requestUrls(model, requestId, answer = {}) {
   if (!/^[\w-]{1,100}$/.test(requestId)) throw new Error('this is not the id of a request');
   const app = model.endpoint.split('/').slice(0, 2).join('/');
-  const responseUrl = `${QUEUE}${app}/requests/${requestId}`;
-  return { requestId, statusUrl: `${responseUrl}/status`, responseUrl };
+  const end = `/requests/${requestId}`;
+  const pick = (/** @type {unknown} */ url, /** @type {string} */ ending) =>
+    typeof url === 'string' && url.startsWith(QUEUE) && url.endsWith(ending)
+      ? url
+      : `${QUEUE}${app}${ending}`;
+  return {
+    requestId,
+    statusUrl: pick(answer.status_url, `${end}/status`),
+    responseUrl: pick(answer.response_url, end),
+  };
 }
 
 /**
@@ -181,7 +204,7 @@ export async function submit({ fetch, key, model, input }) {
   if (status < 200 || status >= 300 || typeof body?.request_id !== 'string') {
     throw new Error(`unclear answer to the request: status ${status}`);
   }
-  return requestUrls(model, body.request_id);
+  return requestUrls(model, body.request_id, body);
 }
 
 /**

@@ -32,11 +32,17 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 /**
  * Reserves a job and finishes it.
  * @param {string} name
- * @param {{ state?: Entry['state'], repeat?: boolean }} [options]
+ * @param {{ state?: Entry['state'], repeat?: boolean, force?: boolean }} [options] `force`: as if the
+ *   dashboard had been checked.
  */
-function sent(name, { state = 'done', repeat = false } = {}) {
+function sent(name, { state = 'done', repeat = false, force = false } = {}) {
   const job = parseJob(name, repeat);
   const estimate = Math.min(facts.estimate, modelOf(job).ceiling);
+  const before = readLedger(path);
+  if (force) {
+    const clips = before.entries.map((entry) => entry.id);
+    writeLedger(path, { ...before, dashboard: { spent: 0, counted: 0, clips } });
+  }
   const { id } = reserve(path, job, { ...facts, estimate });
   update(path, id, { state });
   return id;
@@ -46,12 +52,15 @@ const why = (/** @type {string} */ name, repeat = false) =>
 
 describe('the budget', () => {
   it.each([
-    ['portrait', 0.003],
-    ['cat:h3', 0.16],
-    ['cat:omni', 0.26],
-    ['cat:kling', 0.42],
-  ])('counts %s as $%d', (name, dollars) => {
-    expect(modelOf(parseJob(name)).ceiling).toBe(usd(dollars));
+    ['portrait', 0.003, 0.003],
+    ['cat:h3', 0.16, 0.12],
+    ['cat:omni', 0.26, 0.26],
+    ['cat:kling', 0.42, 0.42],
+  ])('counts %s as $%d and accepts an estimate up to $%d', (name, ceiling, maxEstimate) => {
+    expect(modelOf(parseJob(name))).toMatchObject({
+      ceiling: usd(ceiling),
+      maxEstimate: usd(maxEstimate),
+    });
   });
 
   it('has room for every clip once and three portraits, at the highest prices', () => {
@@ -167,44 +176,68 @@ describe('what stops the next request', () => {
     expect(why('cat:h3')).toBeUndefined();
   });
 
-  it('the first clip, until its cost was compared with the dashboard', () => {
+  it('the first clip of each model, until its cost was compared with the dashboard', () => {
     sent('portrait');
     expect(why('cat:h3')).toBeUndefined();
     sent('cat:h3');
-    expect(why('lake:h3')).toMatch(/dashboard/);
-    expect(why('cat:kling')).toMatch(/dashboard/);
-    recordDashboard(path, usd(0.15));
+    for (const next of ['lake:h3', 'cat:kling']) expect(why(next)).toMatch(/request 2/);
+    recordDashboard(path, usd(0.11));
     expect(why('lake:h3')).toBeUndefined();
-  });
-
-  it('the first clip of each other model, too', () => {
-    sent('cat:h3');
-    recordDashboard(path, usd(0.12));
     sent('cat:kling');
-    expect(why('lake:kling')).toMatch(/request 2/);
-    expect(why('lake:h3')).toBeUndefined();
-    recordDashboard(path, usd(0.25));
+    for (const next of ['lake:h3', 'lake:kling']) expect(why(next)).toMatch(/request 3/);
+    recordDashboard(path, usd(0.21));
     expect(why('lake:kling')).toBeUndefined();
+    sent('lake:kling');
+    expect(why('city:kling')).toBeUndefined();
   });
 
-  it('a dashboard that was read before a clip existed, or that does not show it yet', () => {
+  it('the first clip that is done, when the one before it failed', () => {
+    sent('person:h3', { state: 'failed' });
     expect(() => recordDashboard(path, 0)).toThrow(/no finished clip/);
-    sent('portrait');
-    expect(() => recordDashboard(path, usd(0.003))).toThrow(/no finished clip/);
     sent('cat:h3');
-    expect(() => recordDashboard(path, 0)).toThrow(/wait until/);
-    expect(why('lake:h3')).toMatch(/dashboard/);
+    expect(why('lake:h3')).toMatch(/request 2/);
   });
 
-  it('a dashboard that shows more than was counted', () => {
+  it('a clip that was not finished when the dashboard was read', () => {
+    sent('cat:h3');
+    const id = sent('cat:kling', { state: 'submitted', force: true });
+    recordDashboard(path, usd(0.1));
+    update(path, id, { state: 'done' });
+    expect(why('lake:kling')).toMatch(/request 2/);
+  });
+
+  it('a dashboard that does not show the clip yet, unless the human says it is final', () => {
+    expect(() => recordDashboard(path, 0)).toThrow(/no finished clip/);
+    const id = sent('cat:h3', { state: 'submitted' });
+    expect(() => recordDashboard(path, 0)).toThrow(/no finished clip/);
+    update(path, id, { state: 'done' });
+    expect(() => recordDashboard(path, usd(0.05))).toThrow(/wait until/);
+    expect(why('lake:h3')).toMatch(/dashboard/);
+    recordDashboard(path, usd(0.05), { final: true });
+    expect(why('lake:h3')).toBeUndefined();
+  });
+
+  it('a dashboard that shows more than was counted, until a typo is corrected', () => {
     sent('cat:h3');
     recordDashboard(path, usd(0.17));
     expect(why('lake:h3')).toMatch(/prices here are wrong/);
+    recordDashboard(path, usd(0.12));
+    expect(why('lake:h3')).toBeUndefined();
+  });
+
+  it('one model that costs too much, although the total still has room', () => {
+    sent('cat:h3');
+    recordDashboard(path, usd(0.1));
+    sent('cat:kling');
+    // 0.53 of 0.58 counted, but Kling alone took 0.43 instead of at most 0.42.
+    for (let i = 0; i < 2; i += 1) {
+      recordDashboard(path, usd(0.53));
+      expect(why('lake:kling')).toMatch(/prices here are wrong/);
+    }
   });
 
   it('a clip that was requested before, also when it failed', () => {
     sent('cat:h3', { state: 'failed' });
-    recordDashboard(path, 0);
     expect(why('cat:h3')).toMatch(/--repeat/);
     expect(why('cat:h3', true)).toBeUndefined();
     expect(why('lake:h3', true)).toMatch(/nothing to repeat/);

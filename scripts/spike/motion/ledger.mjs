@@ -32,14 +32,14 @@ import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf } from './models.mj
  *   finishedAt?: string, seconds?: number, billableUnits?: string, estimate?: number,
  *   fileUrl?: string, file?: string, error?: string,
  * }} Entry
- * @typedef {{ spent: number, counted: number, through: number }} Dashboard `through`: the last request
- *   that existed when the human looked.
+ * What the human read on the fal dashboard. `spent` and `counted` are from the last amount that was
+ * plausible, `clips` are the clips that were done then. `overrun`: a later amount was too high.
+ * @typedef {{ spent: number, counted: number, clips: number[], overrun?: boolean, final?: boolean }} Dashboard
  * @typedef {{ version: 1, entries: Entry[], dashboard?: Dashboard }} Ledger
  */
 
 const STATES = new Set(['reserved', 'submitted', 'done', 'failed']);
 
-const isFinished = (/** @type {State} */ state) => state === 'done' || state === 'failed';
 const isAmount = (/** @type {unknown} */ value) =>
   Number.isSafeInteger(value) && Number(value) >= 0;
 
@@ -53,7 +53,7 @@ function isLedger(data) {
   if (version !== 1 || !Array.isArray(entries)) return false;
   if (
     dashboard !== undefined &&
-    !(isAmount(dashboard?.spent) && isAmount(dashboard?.counted) && isAmount(dashboard?.through))
+    !(isAmount(dashboard?.spent) && isAmount(dashboard?.counted) && Array.isArray(dashboard?.clips))
   ) {
     return false;
   }
@@ -176,13 +176,19 @@ export function refusal(ledger, job) {
     return `two failures in a row: find the cause, then "acknowledge ${lastTwo[1]?.id}"`;
   }
 
-  if (dashboard && dashboard.spent > dashboard.counted) {
+  if (dashboard?.overrun) {
     return 'the fal dashboard showed more than the ledger had counted: the prices here are wrong';
   }
   const clips = entries.filter((entry) => entry.kind === 'clip');
-  // The very first clip, and later the first clip of each model, must be on a checked dashboard.
-  const firsts = [clips[0], clips.find((entry) => entry.model === job.model)];
-  const unchecked = firsts.find((entry) => entry && entry.id > (dashboard?.through ?? 0));
+  // The first clip of each model is looked at alone, so that no price hides behind another one.
+  const unchecked = clips.find(
+    (entry) =>
+      entry.state === 'done' &&
+      !dashboard?.clips.includes(entry.id) &&
+      !clips.some(
+        ({ id, model, state }) => id < entry.id && model === entry.model && state === 'done',
+      ),
+  );
   if (job.kind === 'clip' && unchecked) {
     return `compare the dashboard of fal with request ${unchecked.id}, then "checked <dollars>"`;
   }
@@ -249,25 +255,32 @@ export function update(path, id, facts) {
 }
 
 /**
- * Stores what the human read on the fal dashboard, next to what the ledger had counted then.
+ * Stores what the human read on the fal dashboard. It must fit what was sent since the last time.
  * @param {string} path
  * @param {number} spent
+ * @param {{ final?: boolean }} [options] `final`: the human confirms that a low amount is the last word.
  */
-export function recordDashboard(path, spent) {
+export function recordDashboard(path, spent, { final = false } = {}) {
   if (!isAmount(spent)) throw new Error('the amount must be a number of dollars, such as 0.16');
   const ledger = readLedger(path);
-  if (!ledger.entries.some(({ kind, state }) => kind === 'clip' && isFinished(state))) {
-    throw new Error('there is no finished clip to check yet');
-  }
-  // Less than the estimates means that the dashboard does not show the last requests yet.
-  const expected = ledger.entries
-    .filter(({ state }) => state === 'done')
-    .reduce((sum, { estimate = 0 }) => sum + estimate, 0);
-  if (spent < expected * 0.9) {
-    throw new Error(`fal announced ${formatUsd(expected)}: wait until the dashboard shows it`);
-  }
+  const done = ledger.entries.filter(({ state }) => state === 'done');
+  const clips = done.filter(({ kind }) => kind === 'clip').map(({ id }) => id);
+  if (clips.length === 0) throw new Error('there is no finished clip to check yet');
+
   const counted = total(ledger);
-  const through = ledger.entries.length;
-  writeLedger(path, { ...ledger, dashboard: { spent, counted, through } });
-  return { spent, counted };
+  const last = ledger.dashboard ?? { spent: 0, counted: 0, clips: [] };
+  if (spent > counted || spent - last.spent > counted - last.counted) {
+    // Kept next to the last good amount: a typo can be corrected, a real overrun cannot be repeated away.
+    writeLedger(path, { ...ledger, dashboard: { ...last, overrun: true } });
+    return { spent, counted, overrun: true };
+  }
+  // Less than the estimates usually means that the dashboard does not show the last requests yet.
+  const expected = done.reduce((sum, { estimate = 0 }) => sum + estimate, 0);
+  if (spent < expected * 0.9 && !final) {
+    throw new Error(
+      `fal announced ${formatUsd(expected)}: wait until the dashboard shows it, or add --final if this is the final bill`,
+    );
+  }
+  writeLedger(path, { ...ledger, dashboard: { spent, counted, clips, ...(final && { final }) } });
+  return { spent, counted, overrun: false };
 }

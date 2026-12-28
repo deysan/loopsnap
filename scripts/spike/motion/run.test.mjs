@@ -94,7 +94,7 @@ beforeEach(async () => {
         'x-fal-billable-units': '3',
       }),
     file: () => new Response('the clip'),
-    fileHost: () => new Response('', { status: 404 }),
+    fileHost: () => new Response('', { status: 302 }),
   };
   await run('init');
 });
@@ -149,6 +149,17 @@ describe('a paid clip', () => {
     expect(ledger().entries[0]?.file).toBe(join('photos', 'person-flux-1.jpg'));
   });
 
+  it('uses the addresses of fal when they belong to the request, and builds them otherwise', async () => {
+    const theirs = 'https://queue.fal.run/other/path/requests/r1';
+    fal.submit = () =>
+      json({ request_id: 'r1', status_url: `${theirs}/status`, response_url: `${theirs}x` });
+    await run('run cat:h3 --spend');
+    expect(ledger().entries[0]).toMatchObject({
+      statusUrl: `${theirs}/status`,
+      responseUrl: 'https://queue.fal.run/minimax/h3-max-turbo/requests/r1',
+    });
+  });
+
   it('asks fal not to keep it, not to repeat it and not to use another model', async () => {
     await run('run cat:h3 --spend');
     const headers = new Headers(sentRequests()[0]?.init?.headers);
@@ -161,15 +172,13 @@ describe('a paid clip', () => {
     expect(headers.get('x-app-fal-disable-fallback')).toBe('true');
   });
 
-  it('is only the first one until the dashboard was checked; then "all" sends the rest', async () => {
-    await expect(run('run all --spend')).rejects.toThrow(/dashboard/);
-    expect(sentRequests()).toHaveLength(1);
-    await run('checked 0.12');
-    // One clip of each other model and the second of H3; the second of Omni has to wait.
-    fal.estimate = () => priced('0.120000000');
-    await expect(run('run all --spend')).rejects.toThrow(/dashboard/);
-    expect(sentRequests()).toHaveLength(4);
-    await run('checked 0.48');
+  it('is the only one until the dashboard was checked, for each model', async () => {
+    // H3, Omni and Kling each make one clip and wait. Then everything else goes out.
+    for (const [index, amount] of ['0.12', '0.36', '0.61'].entries()) {
+      await expect(run('run all --spend')).rejects.toThrow(/dashboard/);
+      expect(sentRequests()).toHaveLength(index + 1);
+      await run(`checked ${amount}`);
+    }
     await run('run all --spend');
     expect(sentRequests()).toHaveLength(ALL_CLIPS.length);
     expect(ledger().entries.every(({ state }) => state === 'done')).toBe(true);
@@ -308,7 +317,9 @@ describe('when something goes wrong', () => {
     fal.submit = lost;
     await expect(run('run cat:h3 --spend')).rejects.toThrow(/no answer/);
     await expect(run('attach 1 ../../x')).rejects.toThrow(/not the id/);
+    await run('attach 1 typo');
     await run('attach 1 r1');
+    await expect(run('attach 1 r1')).rejects.toThrow(/has this id already/);
     await run('resume');
     expect(ledger().entries[0]?.state).toBe('done');
     await expect(run('attach 1 r1')).rejects.toThrow(/not waiting/);
@@ -316,7 +327,10 @@ describe('when something goes wrong', () => {
 
   it.each([
     ['is not JSON', () => new Response('<html>')],
-    ['is a server error', () => json({}, 500)],
+    [
+      'is a server error',
+      () => json({ video: { url: 'https://v3b.fal.media/files/b/x/error.mp4' } }, 500),
+    ],
     ['has no file', () => json({ video: null })],
   ])('keeps a paid request open when its result %s', async (_name, answer) => {
     fal.result = answer;
@@ -376,7 +390,7 @@ describe('the key', () => {
     for (const { url, init } of calls) {
       const allowed = /^https:\/\/(queue\.fal\.run\/.+|api\.fal\.ai\/.+)/.test(url);
       expect(new Headers(init?.headers).has('Authorization'), url).toBe(allowed);
-      expect(init?.redirect).toBe('error');
+      if (allowed) expect(init?.redirect).toBe('error');
     }
   });
 
