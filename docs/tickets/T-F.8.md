@@ -1,9 +1,9 @@
 # T-F.8 — Hook timeout and type check of `scripts/`
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.8-hook-timeout
-PR: —
+PR: [#137](https://github.com/deysan/loopsnap/pull/137)
 Learning note: docs/learning/T-F.8-hook-timeout.md
 
 ## Roadmap entry
@@ -115,5 +115,52 @@ What the type check found: no error that a user of the scripts had met. It made 
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Reviewed `git diff origin/main...HEAD` at `b41e9fe` (40 files).
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `CLAUDE.md:38`, `docs/runbooks/agent-identity.md:140`, `scripts/agent/probe.mjs:130` | Only text enforces the minimum version. By the ticket's own test, 2.1.294 ignores `onFailure` without a message and runs the command after 10 seconds. `probe.mjs` runs the hook itself and does not look at the Claude Code version, and nothing in `preflight.mjs` or `setup.sh` checks it. So an old version on the Mac, or a downgraded sandbox, lets calls through with no signal unless someone runs `prove.mjs`. The ticket did not ask for a check, so this does not block. | Follow-up: compare `claude --version` with 2.1.295 in `scripts/factory/preflight.mjs` and `scripts/agent/probe.mjs`, and fail with a pointer to the runbook. |
+| 2 | nit | `docs/progress.md:89` | The board says `in-progress`, the ticket file says `in-review`. | Update the board in the next docs commit or in `ship-ticket`. |
+
+**Behaviour changes among the type fixes**
+- `scripts/hooks/shell.mjs`: I ran the `origin/main` and `HEAD` versions of all four exported functions on 200,000 random commands (quotes, heredocs, `git -C`, `gh api -X`, braces, redirects). There were no differences.
+- `scripts/hooks/guard.mjs`: compared by reading only. `field` returns the same values. The new `tool === undefined` check gives the same `null` as `EDIT_TOOLS.has(undefined)` did. The rest is annotations.
+- `scripts/ci/guards.mjs`: `changedCommands` builds the same map in the same order. A file that cannot be parsed still ends in the same `catch`.
+- `scripts/e2e-stack.mjs`: there is one intended change. A name missing from the example env file now stops the script with that name; before, `undefined` was passed on. An empty value is still accepted. In `listenerFoldersLinux`, a malformed line that is marked as listening is now skipped instead of throwing. `listenerFoldersLsof` still returns an empty list when one folder is unknown.
+- `scripts/agent/probe.mjs`: `hostMounts` still reports a line without a type. The hook's limit now comes from the settings (10 seconds instead of a fixed 15), as planned.
+- `scripts/acceptance-grep.mjs`: same result.
+
+**Tests, casts and types**
+- I found no assertion that checks less. The `?.` changes in tests still fail on a missing value, because the expected value is never `undefined`. The fake `git show` in `merge-pr.test.mjs` is stricter than before.
+- The new casts are on parsed JSON from outside. The added lines contain no `any` type, `@ts-` comment or `eslint-disable`.
+- `tsc --noEmit` passes. It covers 50 files, the same number as the tracked `.mjs` and `.js` files in `scripts/`. The CI command includes `check-types`, and Turbo hashes the scripts and `tsconfig.json` as its inputs.
+- `agent/probe.test.mjs` and `hooks/guard.test.mjs` pass (252 tests).
+
+**Settings, proof and documentation**
+- The two new cases in `prove.mjs` differ only in `onFailure` and keep the real timeout. The blocking case passes only with the text "timed out; blocking because onFailure is", so another guard cannot make it pass by accident. The control passes only when the file was written.
+- The settings test fails if either field is removed. `.claude/settings.json` is already a Turbo input of `test`, so a cached result cannot hide that.
+- The runbook, `CLAUDE.md` and the learning note agree with the settings and with the recorded results.
+- Not repeated here: `prove.mjs`, the runs with 2.1.294 and 2.1.295, the timing measurements and the CI failure demonstration. For these I rely on the ticket's Verification section.
+
+**Scope**: all planned tasks are present and nothing unrelated was added. `e2e/acceptance/**` is unchanged. The PR changes owned paths, so it waits for the human's merge.
+
+Verdict: **APPROVE**
+
+APPROVE: 0 blocker, 0 major, 1 minor, 1 nit
+
+### Answers to round 1
+1. Open, a follow-up in the roadmap: a version check is new behaviour that the ticket did not ask for.
+2. Fixed with the closing commit.
+
 ## Metrics
 - Model: claude-opus-5-6
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
+- Started / shipped: 2026-12-28 / 2026-12-28 (PR open)
+- Review rounds: 1
+- Findings (blocker / major / minor / nit): 0 / 0 / 1 / 1
+- Acceptance scenarios run (passed / total): none for this ticket
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
