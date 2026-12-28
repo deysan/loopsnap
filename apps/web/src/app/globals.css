@@ -127,5 +127,7 @@
   }
   html {
     @apply font-sans;
+    /* Room for the bar on top of the page, so that a control does not get the focus behind it. */
+    @apply max-lg:scroll-pt-18;
   }
 }
