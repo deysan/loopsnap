@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isDocsOnly } from './docs-only.mjs';
 
+/** @param {string[]} paths */
 const modify = (...paths) => paths.map((path) => ({ status: 'M', path }));
 
 describe('isDocsOnly', () => {

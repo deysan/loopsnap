@@ -508,6 +508,12 @@ importers:
       '@repo/eslint-config':
         specifier: workspace:*
         version: link:../packages/eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../packages/typescript-config
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       eslint:
         specifier: 10.17.0
         version: 10.17.0(jiti@2.7.0)

@@ -74,6 +74,7 @@ describe
     }) => {
       const { root, deps } = setup();
       git(root, 'switch', '-qc', 'feat/T-1.1-x');
+      /** @param {string} text */
       const commit = (text) => {
         writeFileSync(join(root, 'a.yml'), text);
         git(root, 'add', 'a.yml');
@@ -104,13 +105,15 @@ describe
       expect(main()).toBe(before);
     });
 
-    it.for([
+    /** @type {[id: string, code: number][]} */
+    const REFUSED = [
       ['T-F.1', 18],
       ['T-7.7', 18],
       ['T-8.1', 13],
       ['T-9.2', 0],
       ['nonsense', 1],
-    ])('%s ends with %i and changes nothing', async ([id, code], { expect }) => {
+    ];
+    it.for(REFUSED)('%s ends with %i and changes nothing', async ([id, code], { expect }) => {
       const t = setup();
       const head = t.head();
       expect(await t.go(id)).toBe(code);
@@ -133,7 +136,7 @@ describe
       const t = setup();
       mkdirSync(join(t.root, '.factory'));
       const lock = join(t.root, '.factory/lock');
-      const start = readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[19];
+      const start = readFileSync('/proc/self/stat', 'utf8').split(') ')[1]?.split(' ')[19];
       writeFileSync(lock, `${process.pid} ${start}`);
       expect(await t.go('T-F.3')).toBe(22);
       expect(t.steps()).toEqual([]);

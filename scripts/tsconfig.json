@@ -1,0 +1,12 @@
+{
+  "extends": "@repo/typescript-config/base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // Plain JavaScript that Node runs directly; the types are in JSDoc comments.
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true
+  },
+  "include": ["**/*.mjs", "**/*.js"],
+  "exclude": ["node_modules"]
+}

@@ -22,7 +22,9 @@ describe('who notices a changed file', () => {
     expect(ownedPaths([], CODEOWNERS)).toEqual([]);
   });
 
+  /** @param {string} path */
   const hasOwner = (path) => ownedPaths([path], CODEOWNERS).length > 0;
+  /** @param {string} path */
   const warns = (path) => {
     const manifests = new Map(
       path.endsWith('package.json')

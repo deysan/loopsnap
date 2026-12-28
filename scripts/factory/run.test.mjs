@@ -51,8 +51,8 @@ describe
     }) => {
       const t = setup();
       await t.go('T-F.3');
-      const review = t.calls().find(({ step }) => step === 'review');
-      expect(review.args[review.args.indexOf('--tools') + 1]).toBe('Read,Grep,Glob');
+      const { args = [], prompt } = t.calls().find(({ step }) => step === 'review') ?? {};
+      expect(args[args.indexOf('--tools') + 1]).toBe('Read,Grep,Glob');
       const dir = join(t.root, '.factory/T-F.3/review-1');
       expect(readFileSync(join(dir, 'changes.diff'), 'utf8')).toContain('+// implement');
       expect(readFileSync(join(dir, 'commits.txt'), 'utf8')).toMatch(
@@ -60,7 +60,7 @@ describe
       );
       expect(readFileSync(join(dir, 'verification.md'), 'utf8')).toContain('Verdict: **PASS**');
       expect(readdirSync(dir)).toHaveLength(3);
-      expect(review.prompt).toContain('.factory/T-F.3/review-1/changes.diff');
+      expect(prompt).toContain('.factory/T-F.3/review-1/changes.diff');
     });
 
     it('goes back to implement after findings, then verifies and reviews again', async ({
@@ -88,7 +88,7 @@ describe
       const t = setup([], { ci: ['failure'] });
       expect(await t.go('T-F.3')).toBe(10);
       expect(t.steps().slice(4)).toEqual(['ship', 'fix-ci', 'verify', 'review', 'ship']);
-      expect(t.calls().find(({ step }) => step === 'fix-ci').prompt).toContain(
+      expect(t.calls().find(({ step }) => step === 'fix-ci')?.prompt).toContain(
         '"checks" ended with',
       );
     });
@@ -99,19 +99,24 @@ describe
       expect(t.steps().filter((step) => step === 'fix-ci')).toHaveLength(2);
     });
 
-    it.for([
+    /** @type {[name: string, bad: import('./testing/driver.mjs').Behaviour, reason: string][]} */
+    const NOT_FINISHED = [
       ['a false "done"', { do: 'say-done' }, 'the status is not "verifying"'],
       ['lost background work', { do: 'task-running', work: true }, 'background task b1 is running'],
       ['a crash', { do: 'crash' }, 'without a result'],
-    ])('%s does not finish a step; the retry learns why', async ([, bad, reason], { expect }) => {
-      const t = setup([{ ...bad, step: 'implement' }]);
-      expect(await t.go('T-F.3')).toBe(10);
-      // Not `verify` next, even if the lost step had already written "verifying".
-      expect(t.steps().slice(0, 4)).toEqual(['plan', 'implement', 'implement', 'verify']);
-      expect(t.calls()[2].prompt).toContain(reason);
-      const results = readLog(t.ticket()).map(({ step, result }) => `${step} ${result}`);
-      expect(results.slice(1, 3)).toEqual(['implement failed', 'implement done']);
-    });
+    ];
+    it.for(NOT_FINISHED)(
+      '%s does not finish a step; the retry learns why',
+      async ([, bad, reason], { expect }) => {
+        const t = setup([{ ...bad, step: 'implement' }]);
+        expect(await t.go('T-F.3')).toBe(10);
+        // Not `verify` next, even if the lost step had already written "verifying".
+        expect(t.steps().slice(0, 4)).toEqual(['plan', 'implement', 'implement', 'verify']);
+        expect(t.calls()[2]?.prompt).toContain(reason);
+        const results = readLog(t.ticket()).map(({ step, result }) => `${step} ${result}`);
+        expect(results.slice(1, 3)).toEqual(['implement failed', 'implement done']);
+      },
+    );
 
     it('gives up after two retries, says so once, and goes on with --retry', async ({ expect }) => {
       const bad = { do: 'say-done', step: 'plan' };

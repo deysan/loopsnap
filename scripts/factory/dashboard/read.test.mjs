@@ -8,6 +8,7 @@ import { appendLog } from '../ticket.mjs';
 import { parseBoard, parseMetrics, parseReport, parseTicket, readDocs } from './read.mjs';
 
 const DOCS = join(import.meta.dirname, 'fixtures/docs');
+/** @param {string} name */
 const fixture = (name) => readFileSync(join(DOCS, name), 'utf8');
 const BOARD = fixture('progress.md');
 const METRICS = fixture('agent-metrics.md');
@@ -15,19 +16,30 @@ const TICKET = fixture('tickets/T-2.2.md');
 const KNOWN = new Set(['T-1.1', 'T-1.2', 'T-2.1', 'T-2.2', 'T-3.1', 'T-F.1']);
 const ALLOWED = ['todo', 'verifying', 'shipped', 'BLOCKED: <reason>'];
 
-/** Runs a parser and returns its value with the problems as "line: message". */
+/**
+ * Runs a parser and returns its value with the problems as "line: message".
+ * @template T
+ * @param {(report: import('./read.mjs').Report) => T} parse
+ */
 function collect(parse) {
+  /** @type {string[]} */
   const problems = [];
-  const value = parse((line, message) => problems.push(`${line}: ${message}`));
+  const value = parse((line, message) => void problems.push(`${line}: ${message}`));
   return { value, problems };
 }
-/** Replaces a text that must be there, so that a test cannot pass by accident. */
+/**
+ * Replaces a text that must be there, so that a test cannot pass by accident.
+ * @param {string} text
+ * @param {string} from
+ * @param {string} to
+ */
 function change(text, from, to) {
   expect(text).toContain(from);
   return text.replace(from, () => to);
 }
 
 describe('parseBoard', () => {
+  /** @param {string} text */
   const board = (text) => collect((report) => parseBoard(text, report));
 
   it('reads the rows', () => {
@@ -41,7 +53,7 @@ describe('parseBoard', () => {
       title: 'Login & signup',
       status: 'shipped',
     });
-    expect(value.rows[5].epic).toBe('F');
+    expect(value.rows[5]?.epic).toBe('F');
   });
 
   it('accepts a blocked ticket with a reason only', () => {
@@ -68,13 +80,14 @@ describe('parseBoard', () => {
   });
 
   it('reports a file without a table', () => {
-    const { value, problems } = board(BOARD.split('| Epic |')[0]);
+    const { value, problems } = board(BOARD.slice(0, BOARD.indexOf('| Epic |')));
     expect(value).toEqual({ rows: [], ids: null });
     expect(problems).toEqual([expect.stringMatching(/^1: there is no table/)]);
   });
 });
 
 describe('parseMetrics', () => {
+  /** @param {string} text */
   const metrics = (text) => collect((report) => parseMetrics(text, KNOWN, report));
 
   it('reads the rows', () => {
@@ -93,7 +106,7 @@ describe('parseMetrics', () => {
       rescue: 1,
       learning: 0,
     });
-    expect(value[1].ci).toEqual({ kind: 'not-recorded' });
+    expect(value[1]?.ci).toEqual({ kind: 'not-recorded' });
     expect(value[2]).toMatchObject({ lane: 'you build', rounds: 3, learning: 2 });
     expect(value[3]).toMatchObject({ lane: 'full', ci: { kind: 'no-ci' } });
   });
@@ -128,7 +141,7 @@ describe('parseMetrics', () => {
   ])('reports %s', (_, from, to, expected) => {
     const { problems } = metrics(change(METRICS, from, to));
     expect(problems).toHaveLength(1);
-    expect(problems[0].startsWith(expected), problems[0]).toBe(true);
+    expect(problems[0]?.startsWith(expected), problems[0]).toBe(true);
   });
 
   it('reports every broken row and every broken cell', () => {
@@ -144,6 +157,7 @@ describe('parseMetrics', () => {
 
 describe('parseTicket', () => {
   const board = { known: KNOWN, allowed: ALLOWED };
+  /** @param {string} text */
   const ticket = (text, id = 'T-2.2') => collect((report) => parseTicket(text, id, board, report));
   const row = '| implement | failed |  | model-b | 10 | 2.5 | 5000 | 300000 | 0 |';
 
@@ -211,7 +225,11 @@ describe('parseTicket', () => {
 
   const HEADING = '### Steps run by the driver';
   const HEAD = '| Step | Result | Code | Model | Turns |';
-  /** Changes the driver's own table, which is behind the one that the plan quotes. */
+  /**
+   * Changes the driver's own table, which is behind the one that the plan quotes.
+   * @param {string} from
+   * @param {string} to
+   */
   const inLog = (from, to) => {
     const at = TICKET.lastIndexOf(HEADING);
     return TICKET.slice(0, at) + change(TICKET.slice(at), from, to);
@@ -260,6 +278,7 @@ describe('parseTicket', () => {
 });
 
 describe('parseReport', () => {
+  /** @param {string} text */
   const report = (text) => collect((add) => parseReport(text, '1', add));
 
   it('reads both wordings', () => {
@@ -283,7 +302,7 @@ describe('parseReport', () => {
     const { value, problems } = report(change(fixture('tickets/EPIC-1-report.md'), from, to));
     expect(value).toBeNull();
     expect(problems).toHaveLength(1);
-    expect(problems[0].startsWith(expected), problems[0]).toBe(true);
+    expect(problems[0]?.startsWith(expected), problems[0]).toBe(true);
   });
 });
 
@@ -306,7 +325,11 @@ describe('readDocs', () => {
   describe('with a malformed board', () => {
     let folder = '';
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
-    /** The problems of the fixtures after one change of the board. */
+    /**
+     * The problems of the fixtures after one change of the board.
+     * @param {string} from
+     * @param {string} to
+     */
     const problemsWith = (from, to) => {
       folder = mkdtempSync(join(tmpdir(), 'dashboard-read-'));
       cpSync(DOCS, folder, { recursive: true });

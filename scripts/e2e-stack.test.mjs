@@ -210,7 +210,7 @@ describe('listenerFoldersLsof', () => {
   /** @param {Record<string, string>} folders */
   const lsof = (folders) => (/** @type {string[]} */ args) => {
     if (args.includes('-iTCP:3000')) return 'p10\nf22\np11\nf22\n';
-    return folders[args[args.indexOf('-p') + 1]] ?? '';
+    return folders[args[args.indexOf('-p') + 1] ?? ''] ?? '';
   };
 
   it('reads the folder of every process that listens', () => {

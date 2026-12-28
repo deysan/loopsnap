@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+/** @returns {import('vitest').Mock<typeof globalThis.fetch>} */
 function fakeGitHub(status = 200) {
   return vi.fn(async (url) =>
     Response.json(
@@ -44,7 +45,7 @@ function fakeGitHub(status = 200) {
 
 describe('createAppJwt', () => {
   it('signs a short-lived token for the App', () => {
-    const [header, payload, signature] = createAppJwt({
+    const [header = '', payload = '', signature = ''] = createAppJwt({
       clientId: 'Iv1.test',
       privateKey,
       now: NOW,
@@ -76,7 +77,9 @@ describe('getToken', () => {
       'https://api.github.com/repos/deysan/loopsnap/installation',
       'https://api.github.com/app/installations/42/access_tokens',
     ]);
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ repositories: ['loopsnap'] });
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+      repositories: ['loopsnap'],
+    });
     if (process.platform !== 'win32') {
       expect(statSync(join(dir, 'token.json')).mode & 0o777).toBe(0o600);
     }

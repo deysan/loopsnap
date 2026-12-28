@@ -13,6 +13,7 @@ describe
   .concurrent('run: after a stop', { timeout: 60_000 }, () => {
     it('survives one failed call, and says so when GitHub stays away', async ({ expect }) => {
       let failures = 1;
+      /** @param {string} file */
       const down = (file) => file === 'gh' && failures-- > 0;
       const t = setup([], { down });
       expect(await t.go('T-F.3')).toBe(10);
@@ -24,13 +25,14 @@ describe
     });
 
     it('does not repeat a step whose last push failed', async ({ expect }) => {
-      let t;
+      let fixed = false;
       // The driver's own push after the plan: the table is committed by then.
+      /** @param {string} file @param {string[]} args @returns {boolean} */
       const down = (file, args) =>
-        file === 'git' && args[0] === 'push' && !t.fixed && readLog(t.ticket()).length === 1;
-      t = setup([], { down });
+        file === 'git' && args[0] === 'push' && !fixed && readLog(t.ticket()).length === 1;
+      const t = setup([], { down });
       expect(await t.go('T-F.3')).toBe(23);
-      t.fixed = true;
+      fixed = true;
       expect(await t.go('T-F.3')).toBe(10);
       expect(t.steps()).toEqual(['plan', 'implement', 'verify', 'review', 'ship']);
     });
@@ -81,7 +83,11 @@ describe
       expect(t.steps()).toEqual(['plan', 'implement', 'implement']);
     });
 
-    /** A commit of the human from another clone. */
+    /**
+     * A commit of the human from another clone.
+     * @param {import('./testing/driver.mjs').Driver} t
+     * @param {(other: string) => void} change
+     */
     const pushFromElsewhere = (t, change) => {
       const other = join(t.dir, 'other');
       const branch = git(t.root, 'branch', '--show-current').trim();

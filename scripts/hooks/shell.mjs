@@ -16,9 +16,12 @@ import { isAbsolute, resolve } from 'node:path';
 /**
  * Index of the `)` that closes the `(` at `open`, or the end of the text. Parentheses inside
  * single quotes and heredoc bodies (`1)` in a commit message) do not count.
+ * @param {string} text
+ * @param {number} open
  */
 function matchParen(text, open) {
   let depth = 0;
+  /** @type {string[]} */
   const heredocs = [];
   for (let i = open; i < text.length; i += 1) {
     const c = text[i];
@@ -28,7 +31,7 @@ function matchParen(text, open) {
     } else if (c === '<' && text.startsWith('<<', i) && text[i + 2] !== '<') {
       const match = /^<<-?[ \t]*([^\s;&|<>()]+)/.exec(text.slice(i));
       if (match) {
-        heredocs.push(match[1].replace(/['"\\]/g, ''));
+        heredocs.push((match[1] ?? '').replace(/['"\\]/g, ''));
         i += match[0].length - 1;
       }
     } else if (c === '\n' && heredocs.length) {
@@ -62,12 +65,15 @@ export function parseShell(text) {
   const commands = [];
   /** @type {SimpleCommand[]} */
   const nested = [];
+  /** @type {string[]} */
   let words = [];
+  /** @type {string[]} */
   let redirects = [];
   /** @type {string | null} */
   let word = null;
   /** @type {false | 'file' | 'dup' | 'input'} what the next word is for */
   let pending = false;
+  /** @type {string[]} */
   const heredocs = [];
 
   const finishWord = () => {
@@ -85,13 +91,14 @@ export function parseShell(text) {
     redirects = [];
     pending = false;
   };
+  /** @param {string} part */
   const append = (part) => {
     word = (word ?? '') + part;
   };
 
   let i = 0;
   while (i < text.length) {
-    const c = text[i];
+    const c = text[i] ?? '';
 
     if (c === '\\') {
       if (text[i + 1] !== '\n') append(text[i + 1] ?? '');
@@ -120,7 +127,7 @@ export function parseShell(text) {
           nested.push(...parseShell(text.slice(j + 1, stop)));
           j = stop + 1;
         } else {
-          quoted += text[j];
+          quoted += text[j] ?? '';
           j += 1;
         }
       }
@@ -191,7 +198,10 @@ export function parseShell(text) {
 /**
  * Expands `{a,b}` groups (nested too) the way the shell does. Stops after 64 results: the budget is
  * shared by the whole recursion, so `{a,b}{a,b}…` cannot take exponential time (a hook that times
- * out lets the call through).
+ * out blocks a harmless call, and before Claude Code 2.1.295 lets a forbidden one through).
+ * @param {string} word
+ * @param {{ left: number }} [budget]
+ * @returns {string[]}
  */
 export function expandBraces(word, budget = { left: 64 }) {
   let depth = 0;
@@ -208,6 +218,7 @@ export function expandBraces(word, budget = { left: 64 }) {
         if (alternatives.length < 2) continue;
         const head = word.slice(0, open);
         const tail = word.slice(i + 1);
+        /** @type {string[]} */
         const results = [];
         for (const alternative of alternatives) {
           if (budget.left <= 0) break;
@@ -221,6 +232,7 @@ export function expandBraces(word, budget = { left: 64 }) {
   return [word];
 }
 
+/** @param {string} text */
 function splitTopLevel(text) {
   const parts = [];
   let depth = 0;
@@ -270,7 +282,10 @@ const INTERPRETERS = new Set(['node', 'tsx', 'bun', 'deno', 'python', 'python3',
 const INLINE_FS_WRITE =
   /\b(writeFile|appendFile|unlink|rm|rmdir|rename|copyFile|truncate|cp|mkdir|cpSync|open)(Sync)?\s*\(/;
 
-/** The words after the options, honouring `--`. */
+/**
+ * The words after the options, honouring `--`.
+ * @param {string[]} args
+ */
 function operands(args) {
   const result = [];
   let optionsDone = false;
@@ -281,10 +296,14 @@ function operands(args) {
   return result;
 }
 
+/** @param {string} name */
 const isWriteCommand = (name) =>
   WRITE_ALL.has(name) || WRITE_LAST.has(name) || name === 'sed' || name === 'perl';
 
-/** Options of the prefixes whose value is the next word. */
+/**
+ * Options of the prefixes whose value is the next word.
+ * @type {Record<string, string[]>}
+ */
 const PREFIX_OPTIONS_WITH_VALUE = {
   env: ['-u', '--unset', '-C', '--chdir'],
   sudo: ['--user', '--group', '--chdir', '--prompt', '--host'],
@@ -295,12 +314,15 @@ const PREFIX_OPTIONS_WITH_VALUE = {
   exec: ['-a'],
 };
 
-/** Where the command itself starts, after `sudo`, `env X=1`, `timeout 60`, `do`, ... */
+/**
+ * Where the command itself starts, after `sudo`, `env X=1`, `timeout 60`, `do`, ...
+ * @param {string[]} words
+ */
 function commandStart(words) {
   let k = 0;
   let prefix = '';
   while (k < words.length) {
-    const word = words[k];
+    const word = words[k] ?? '';
     if (PREFIXES.has(word)) {
       prefix = word;
     } else if (k > 0 && word.startsWith('-')) {
@@ -316,6 +338,7 @@ function commandStart(words) {
   return k;
 }
 
+/** @param {string | undefined} word */
 const commandName = (word) => (word ?? '').split('/').pop() ?? '';
 
 /**
@@ -342,11 +365,11 @@ function analyze(words) {
   if (name === 'git') {
     let j = 0;
     let gitDir;
-    while (j < args.length && args[j].startsWith('-')) {
-      if (args[j] === '-C') gitDir = args[j + 1];
-      j += GIT_OPTIONS_WITH_VALUE.has(args[j]) ? 2 : 1;
+    for (let arg = args[j]; arg?.startsWith('-'); arg = args[j]) {
+      if (arg === '-C') gitDir = args[j + 1];
+      j += GIT_OPTIONS_WITH_VALUE.has(arg) ? 2 : 1;
     }
-    const sub = args[j];
+    const sub = args[j] ?? '';
     const rest = args.slice(j + 1);
     // `restore --staged` and path-form `reset` change only the index, not the files.
     const indexOnly =
@@ -384,7 +407,9 @@ function analyze(words) {
   return { targets: [], opaque: false };
 }
 
+/** @param {string} base @param {string} path */
 const resolveFrom = (base, path) => (isAbsolute(path) ? path : resolve(base, path));
+/** @param {string} word */
 const isDynamic = (word) => /[$`]/.test(word);
 
 /**
@@ -395,7 +420,9 @@ const isDynamic = (word) => /[$`]/.test(word);
  * @returns {string[]}
  */
 export function writeTargets(command, cwd) {
+  /** @type {string[]} */
   const targets = [];
+  /** @type {string[]} */
   const fallback = [];
   let opaque = false;
   let base = cwd;
@@ -451,18 +478,25 @@ const GH_OPTIONS_WITH_VALUE = new Set([
 const GRAPHQL_MERGE =
   /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch)\s*\(/;
 
-/** The words that are neither options nor their values (`-X PUT`, also in a group: `-iX PUT`). */
+/**
+ * The words that are neither options nor their values (`-X PUT`, also in a group: `-iX PUT`).
+ * @param {string[]} args
+ */
 function ghOperands(args) {
   const takesNext = (arg = '') => GH_OPTIONS_WITH_VALUE.has(arg) || /^-[a-z]+[RXfFHqtp]$/.test(arg);
   return args.filter((arg, i) => !arg.startsWith('-') && !takesNext(args[i - 1]));
 }
 
-/** Whether `gh api` sends something else than a GET: by its method, or by default when it has fields. */
+/**
+ * Whether `gh api` sends something else than a GET: by its method, or by default when it has fields.
+ * @param {string[]} args
+ */
 function ghApiWrites(args) {
   const method = /^(-[a-z]*X|--method)=?/;
   const at = args.findIndex((arg) => method.test(arg));
-  if (at !== -1) {
-    const value = args[at].replace(method, '') || (args[at + 1] ?? '');
+  const option = args[at];
+  if (option !== undefined) {
+    const value = option.replace(method, '') || (args[at + 1] ?? '');
     return !/^(GET|HEAD)$/i.test(value);
   }
   return args.some((arg) => /^(-[a-z]*[fF]|--(raw-)?field|--input)/.test(arg));

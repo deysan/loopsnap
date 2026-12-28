@@ -10,6 +10,7 @@ describe.each([
   ['merge-pr.mjs', 'usage'],
   ['slack.mjs', 'the message on stdin is empty'],
 ])('%s as a command', (script, own) => {
+  /** @param {string | undefined} value */
   const run = (value) => {
     const env = { ...process.env, [RUN_ID_VARIABLE]: value };
     if (value === undefined) delete env[RUN_ID_VARIABLE];

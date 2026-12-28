@@ -23,6 +23,31 @@ const PROJECT = join(import.meta.dirname, '../../..');
 const FAKE = join(import.meta.dirname, 'fake-claude.mjs');
 export const TICKET = 'docs/tickets/T-F.3.md';
 
+/**
+ * What one run of the fake `claude` does; `fake-claude.mjs` explains the fields.
+ * @typedef {object} Behaviour
+ * @property {string} [do]
+ * @property {string} [step]
+ * @property {string} [sh]
+ * @property {Partial<Review>} [review]
+ * @property {string} [verdict]
+ * @property {string} [status]
+ * @property {string} [file]
+ * @property {boolean} [blocked]
+ * @property {boolean} [code]
+ * @property {boolean} [work]
+ * @property {boolean} [noCode]
+ * @property {boolean} [noAnswers]
+ * @property {boolean} [noUsage]
+ * @property {number} [output]
+ * @property {string} [apiKeySource]
+ *
+ * @typedef {{ severity: string, place: string, finding: string, fix: string }} Finding
+ * @typedef {{ verdict: string, summary: string, highRisk: boolean, highRiskReason: string, findings: Finding[] }} Review
+ * @typedef {{ step: string, args: string[], prompt: string }} Call one start of the fake `claude`
+ * @typedef {ReturnType<typeof setup>} Driver
+ */
+
 const ROADMAP = `## Epic 8 — Likes
 
 ### T-8.1 Likes
@@ -63,6 +88,7 @@ beforeAll(() => {
   const copies = ['.claude/settings.json', '.github/CODEOWNERS', '.gitignore'];
   copies.push('docs/templates/ticket.md', 'scripts/hooks');
   for (const path of copies) cpSync(join(PROJECT, path), join(seed, path), { recursive: true });
+  /** @param {string} path @param {string} text */
   const write = (path, text) => {
     mkdirSync(join(seed, path, '..'), { recursive: true });
     writeFileSync(join(seed, path), text);
@@ -84,7 +110,12 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-/** A fresh repository, and a driver whose `claude` follows `queue`. */
+/**
+ * A fresh repository, and a driver whose `claude` follows `queue`.
+ * @param {Behaviour[]} [queue]
+ * @param {{ ci?: string[], down?: (file: string, args: string[]) => boolean }} [github] `ci`: how each
+ *   CI run ends; `down`: whether this command fails
+ */
 export function setup(queue = [], { ci = [], down = () => false } = {}) {
   const dir = mkdtempSync(join(base, 'case-'));
   const root = join(dir, 'repo');
@@ -95,6 +126,7 @@ export function setup(queue = [], { ci = [], down = () => false } = {}) {
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue));
 
   const checks = ['checks', 'guards'];
+  /** @param {string[]} args */
   const gh = (args) => {
     const path = join(dir, 'pr.json');
     const head = git(root, 'rev-parse', 'HEAD').trim();
@@ -112,15 +144,20 @@ export function setup(queue = [], { ci = [], down = () => false } = {}) {
     return { total_count: 2, check_runs: runs };
   };
   const real = execIn(root);
+  /** @type {import('../repo.mjs').Exec} */
   const exec = (file, args, input) => {
     if (down(file, args)) throw new Error('HTTP 502');
     return file === 'gh' ? JSON.stringify(gh(args)) : real(file, args, input);
   };
 
   // Plain lists: Vitest clears the calls of every `vi.fn` when another concurrent test starts.
+  /** @type {string[]} */
   const lines = [];
+  /** @type {string[]} */
   const posts = [];
+  /** @type {number[]} */
   const sleeps = [];
+  /** @type {import('../run.mjs').Deps} */
   const deps = {
     root,
     home: dir,
@@ -129,10 +166,18 @@ export function setup(queue = [], { ci = [], down = () => false } = {}) {
     repo: createRepo(root, exec, [0, 0]),
     sleep: async (ms) => sleeps.push(ms),
     now: Date.now,
-    log: (line) => lines.push(line),
+    log: (line) => void lines.push(line),
     post: async (message) => void posts.push(message),
     graceMs: 200,
   };
+  /** @returns {Call[]} */
+  const calls = () =>
+    existsSync(join(dir, 'calls.jsonl'))
+      ? readFileSync(join(dir, 'calls.jsonl'), 'utf8')
+          .trim()
+          .split('\n')
+          .map((l) => JSON.parse(l))
+      : [];
   return {
     dir,
     root,
@@ -140,18 +185,10 @@ export function setup(queue = [], { ci = [], down = () => false } = {}) {
     lines,
     posts,
     sleeps,
-    go: (...args) => run(args, deps),
+    go: (/** @type {string[]} */ ...args) => run(args, deps),
     ticket: (path = TICKET) => readFileSync(join(root, path), 'utf8'),
-    calls: () =>
-      existsSync(join(dir, 'calls.jsonl'))
-        ? readFileSync(join(dir, 'calls.jsonl'), 'utf8')
-            .trim()
-            .split('\n')
-            .map((l) => JSON.parse(l))
-        : [],
-    steps() {
-      return this.calls().map(({ step }) => step);
-    },
+    calls,
+    steps: () => calls().map(({ step }) => step),
     main: () => git(join(dir, 'origin.git'), 'rev-parse', 'main').trim(),
     head: () => git(root, 'rev-parse', 'HEAD').trim(),
   };

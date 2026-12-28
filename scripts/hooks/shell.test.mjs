@@ -55,6 +55,7 @@ describe('expandBraces', () => {
 });
 
 describe('writeTargets', () => {
+  /** @param {string} command */
   const at = (command) => writeTargets(command, '/r');
 
   it('finds the operands of writing commands', () => {

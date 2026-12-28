@@ -30,7 +30,9 @@ function rules(input) {
   }).map((v) => v.rule);
 }
 
+/** @param {string} path */
 const add = (path) => ({ status: 'A', path });
+/** @param {string} path */
 const modify = (path) => ({ status: 'M', path });
 
 describe('parseNameStatus', () => {
@@ -123,12 +125,15 @@ describe('findViolations', () => {
     });
 
     describe('the journal', () => {
+      /** @param {number} idx @param {string} tag */
       const entry = (idx, tag) => ({ idx, version: '7', when: 1000 + idx, tag, breakpoints: true });
+      /** @param {unknown} entries */
       const journalText = (entries, extra = {}) =>
         JSON.stringify({ version: '7', dialect: 'postgresql', entries, ...extra });
       const empty = journalText([]);
       const one = journalText([entry(0, '0000_auth_tables')]);
       const two = journalText([entry(0, '0000_auth_tables'), entry(1, '0001_posts')]);
+      /** @param {string} base @param {string} head */
       const journalRules = (base, head) =>
         rules({ changes: [modify(MIGRATION_JOURNAL)], journal: { base, head } });
 
@@ -223,6 +228,7 @@ describe('findViolations', () => {
 });
 
 describe('changedCommands', () => {
+  /** @param {Record<string, string>} scripts */
   const manifest = (scripts, rest = {}) => JSON.stringify({ name: 'x', scripts, ...rest });
 
   it('names added, changed and removed scripts', () => {
@@ -262,7 +268,7 @@ describe('findWarnings', () => {
   it('warns about a package.json that cannot be read', () => {
     const manifests = new Map([['package.json', { base: '{}', head: '{' }]]);
     const [warning] = findWarnings({ changes: [modify('package.json')], manifests });
-    expect(warning.message).toContain('cannot be read');
+    expect(warning?.message).toContain('cannot be read');
   });
 });
 
@@ -358,6 +364,7 @@ describe('diffChanges (real git)', () => {
     writeFileSync(join(root, 'gitconfig'), '');
     repo = join(root, 'repo');
     mkdirSync(repo);
+    /** @param {string} script */
     const manifest = (script) =>
       `${JSON.stringify({ name: 'some-package', private: true, scripts: { test: script } }, null, 2)}\n`;
     git('init', '-q', '-b', 'main');

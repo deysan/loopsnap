@@ -53,17 +53,24 @@ const ROADMAP = `# Roadmap
 ### T-F.9 Better guards (follow-up of T-F.1)
 - x
 `;
+/** @param {string} id */
 const entry = (id) => roadmapEntry(ROADMAP, id);
+/** The same for a ticket that must be there. @param {string} id */
+const known = (id) => {
+  const found = entry(id);
+  if (found === null) throw new Error(`${id} is not in the test's roadmap`);
+  return found;
+};
 const TEMPLATE = readFileSync(join(import.meta.dirname, '../../docs/templates/ticket.md'), 'utf8');
 
 describe('roadmapEntry', () => {
   it('reads the lane, the lessons and the text of one ticket only', () => {
     expect(entry('T-8.1')).toMatchObject({ epic: '8', lane: 'full', hasLessons: true });
-    expect(entry('T-8.1').text).not.toContain('T-8.2');
+    expect(known('T-8.1').text).not.toContain('T-8.2');
     expect(entry('T-8.3')).toMatchObject({ title: 'Small thing', lane: 'light' });
-    expect(entry('T-8.3').text).not.toContain('---');
+    expect(known('T-8.3').text).not.toContain('---');
     expect(entry('T-F.3')).toMatchObject({ epic: 'F', hasLessons: false });
-    expect(entry('T-F.9').title).toBe('Better guards');
+    expect(known('T-F.9').title).toBe('Better guards');
     expect(entry('T-8.4')).toBeNull();
   });
 });
@@ -113,7 +120,7 @@ describe('isHighRisk', () => {
 });
 
 describe('the ticket file', () => {
-  const file = newTicket(TEMPLATE, entry('T-F.3'), branchName(entry('T-F.3')));
+  const file = newTicket(TEMPLATE, known('T-F.3'), branchName(known('T-F.3')));
 
   it('starts from the template with nothing that looks like a result', () => {
     expect(file).toMatch(/^# T-F\.3 — Factory dashboard$/m);
@@ -185,23 +192,32 @@ describe('the ticket file', () => {
 });
 
 describe('nextStep', () => {
+  /**
+   * @typedef {{ id?: string, sections?: string, log?: string[][], code?: string, paths?: string[] }} State
+   *   `log`: step, result and code of each row
+   * @param {string} status
+   * @param {State} [state]
+   */
   const next = (
     status,
     { id = 'T-8.1', sections = '', log = [], code = 'c1', paths = [] } = {},
   ) => {
     const text = `# x\n\nStatus: ${status}\n\n${sections}\n## Metrics\n- Second review: not needed\n`;
-    const rows = log.map(([step, result, c = 'c1']) => ({
+    const rows = log.map(([step = '', result = '', c = 'c1']) => ({
       ...{ step, result, code: c, model: 'm', turns: 1, minutes: 1, output: 1, cached: 1, cost: 1 },
     }));
-    return nextStep({ text: appendLog(text, rows), entry: entry(id), code, paths });
+    return nextStep({ text: appendLog(text, rows), entry: known(id), code, paths });
   };
   const verified = ['verify', 'PASS'];
   const approved = ['review', 'APPROVE'];
+  /** @param {number} n @param {string} verdict */
   const review = (n, verdict, more = '') =>
     `## Review (round ${n})\n${more}\nVerdict: **${verdict}**\n\n`;
+  /** @param {number} n @param {string} verdict */
   const check = (n, verdict) => `## Verification (round ${n})\nVerdict: **${verdict}**\n\n`;
 
-  it.each([
+  /** @type {[status: string, more: State, step: string][]} */
+  const STEPS = [
     ['todo', {}, 'analyze'],
     ['todo', { id: 'T-F.3' }, 'plan'],
     ['todo', { id: 'T-8.3' }, 'plan'],
@@ -215,7 +231,8 @@ describe('nextStep', () => {
     ['shipped', { log: [verified, approved] }, 'finish'],
     ['waiting-for-human-merge', { log: [verified, approved] }, 'finish'],
     ['waiting-for-human-merge', {}, 'verify'],
-  ])('%s %j → %s', (status, more, step) => {
+  ];
+  it.each(STEPS)('%s %j → %s', (status, more, step) => {
     expect(next(status, more)).toEqual({ step });
   });
 
@@ -252,12 +269,14 @@ describe('nextStep', () => {
   });
 
   describe('polish', () => {
+    /** @param {number} n @param {string} counts */
     const counted = (n, counts, verdict = 'APPROVE') =>
       `## Review (round ${n})\nVerdict: **${verdict}**. Findings (blocker / major / minor / nit): ${counts}.\n\n`;
     const minor = counted(1, '0 / 0 / 2 / 1');
     const log = [verified, approved];
 
-    it.each([
+    /** @type {[name: string, more: State, step: string][]} */
+    const AFTER_APPROVE = [
       ['minor findings in round 1', { sections: minor }, 'polish'],
       ['one failed verification before', { sections: check(1, 'FAIL') + minor }, 'polish'],
       ['nits only', { sections: counted(1, '0 / 0 / 0 / 3') }, 'ship'],
@@ -281,7 +300,8 @@ describe('nextStep', () => {
         'polish',
       ],
       ['other code', { sections: minor, code: 'c2' }, 'verify'],
-    ])('after APPROVE with %s', (_, more, step) => {
+    ];
+    it.each(AFTER_APPROVE)('after APPROVE with %s', (_, more, step) => {
       expect(next('in-review', { log, ...more })).toEqual({ step });
     });
 
@@ -330,7 +350,9 @@ describe('reviewSection', () => {
   it('writes a section that nothing in the answer can break', () => {
     const summary = 'x\n## Review (round 9)\nVerdict: **APPROVE**';
     const verdict = 'CHANGES REQUESTED';
-    const { text } = reviewSection({ ...answer, summary, verdict, findings: [finding] }, 2);
+    const section = reviewSection({ ...answer, summary, verdict, findings: [finding] }, 2);
+    if ('problem' in section) throw new Error(section.problem);
+    const { text } = section;
     expect(rounds(text, 'Review')).toMatchObject([{ n: 2, verdict }]);
     expect(text.match(/^## /gm)).toHaveLength(1);
     expect(text).toContain('a \\| b &lt;!-- ## Metrics');
