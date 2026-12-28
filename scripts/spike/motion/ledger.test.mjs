@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,7 +35,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
  * @param {{ state?: Entry['state'], repeat?: boolean }} [options]
  */
 function sent(name, { state = 'done', repeat = false } = {}) {
-  const { id } = reserve(path, parseJob(name, repeat), facts);
+  const job = parseJob(name, repeat);
+  const estimate = Math.min(facts.estimate, modelOf(job).ceiling);
+  const { id } = reserve(path, job, { ...facts, estimate });
   update(path, id, { state });
   return id;
 }
@@ -43,6 +45,15 @@ const why = (/** @type {string} */ name, repeat = false) =>
   refusal(readLedger(path), parseJob(name, repeat));
 
 describe('the budget', () => {
+  it.each([
+    ['portrait', 0.003],
+    ['cat:h3', 0.16],
+    ['cat:omni', 0.26],
+    ['cat:kling', 0.42],
+  ])('counts %s as $%d', (name, dollars) => {
+    expect(modelOf(parseJob(name)).ceiling).toBe(usd(dollars));
+  });
+
   it('has room for every clip once and three portraits, at the highest prices', () => {
     const clips = ALL_CLIPS.reduce((sum, name) => sum + modelOf(parseJob(name)).ceiling, 0);
     expect(clips + 3 * modelOf(parseJob('portrait')).ceiling).toBeLessThanOrEqual(CAP);
@@ -51,7 +62,7 @@ describe('the budget', () => {
 
   it('refuses the request that would pass the cap, and stores nothing', () => {
     sent('cat:h3');
-    recordDashboard(path, 0);
+    recordDashboard(path, usd(0.12));
     const [first] = readLedger(path).entries;
     if (!first) throw new Error('no entry');
     // One clip of this price still fits exactly; with one millionth more it does not.
@@ -90,6 +101,21 @@ describe('the file', () => {
   });
 
   it.each([
+    'clips/cat-h3-1.mp4',
+    'photos/person-flux-1.jpg',
+    'ledger.json.lock',
+    'ledger.json.next',
+  ])('is not started again when %s shows that something was sent', (trace) => {
+    rmSync(path);
+    for (const folder of ['clips', 'photos']) mkdirSync(join(dir, folder));
+    writeFileSync(join(dir, 'clips', 'cat-ffmpeg.mp4'), '');
+    writeFileSync(join(dir, trace), '');
+    expect(() => createLedger(path)).toThrow(/something was sent before/);
+    rmSync(join(dir, trace));
+    createLedger(path);
+  });
+
+  it.each([
     ['cut off', (/** @type {string} */ text) => text.slice(0, -20)],
     ['empty', () => ''],
     [
@@ -107,10 +133,15 @@ describe('the file', () => {
 
   it('is used by one process at a time, and the lock goes away after an error', async () => {
     await withLock(path, async () => {
-      await expect(withLock(path, async () => {})).rejects.toThrow(/another run/);
+      await expect(withLock(path, async () => {})).rejects.toThrow(/lock exists/);
     });
     await expect(withLock(path, () => Promise.reject(new Error('x')))).rejects.toThrow('x');
     await expect(withLock(path, async () => 'free')).resolves.toBe('free');
+  });
+
+  it('leaves the lock of another run alone', async () => {
+    await withLock(path, async () => writeFileSync(`${path}.lock`, 'process 1'));
+    expect(existsSync(`${path}.lock`)).toBe(true);
   });
 });
 
@@ -140,9 +171,29 @@ describe('what stops the next request', () => {
     sent('portrait');
     expect(why('cat:h3')).toBeUndefined();
     sent('cat:h3');
-    expect(why('lake:h3')).toMatch(/fal dashboard/);
-    recordDashboard(path, usd(0.123));
+    expect(why('lake:h3')).toMatch(/dashboard/);
+    expect(why('cat:kling')).toMatch(/dashboard/);
+    recordDashboard(path, usd(0.15));
     expect(why('lake:h3')).toBeUndefined();
+  });
+
+  it('the first clip of each other model, too', () => {
+    sent('cat:h3');
+    recordDashboard(path, usd(0.12));
+    sent('cat:kling');
+    expect(why('lake:kling')).toMatch(/request 2/);
+    expect(why('lake:h3')).toBeUndefined();
+    recordDashboard(path, usd(0.25));
+    expect(why('lake:kling')).toBeUndefined();
+  });
+
+  it('a dashboard that was read before a clip existed, or that does not show it yet', () => {
+    expect(() => recordDashboard(path, 0)).toThrow(/no finished clip/);
+    sent('portrait');
+    expect(() => recordDashboard(path, usd(0.003))).toThrow(/no finished clip/);
+    sent('cat:h3');
+    expect(() => recordDashboard(path, 0)).toThrow(/wait until/);
+    expect(why('lake:h3')).toMatch(/dashboard/);
   });
 
   it('a dashboard that shows more than was counted', () => {
@@ -161,7 +212,7 @@ describe('what stops the next request', () => {
 
   it('a fourth repeat and a fourth portrait', () => {
     sent('cat:h3');
-    recordDashboard(path, 0);
+    recordDashboard(path, usd(0.12));
     for (let i = 0; i < 3; i += 1) sent('cat:h3', { repeat: true });
     expect(why('cat:h3', true)).toMatch(/no repeats left/);
     for (let i = 0; i < 3; i += 1) sent('portrait');

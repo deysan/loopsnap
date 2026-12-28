@@ -3,6 +3,7 @@
 // A request is written here with its highest possible price BEFORE it is sent, and it stays counted
 // whatever comes back. So a crash, a lost answer or a failure can only make the ledger too high.
 // When something is unclear (a damaged file, a request without an answer) the ledger refuses.
+import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -10,11 +11,12 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
-  writeSync,
+  writeFileSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf } from './models.mjs';
 
@@ -28,13 +30,16 @@ import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf } from './models.mj
  *   ceiling: number, state: State, reservedAt: string, acknowledged?: boolean,
  *   requestId?: string, statusUrl?: string, responseUrl?: string, submittedAt?: string,
  *   finishedAt?: string, seconds?: number, billableUnits?: string, estimate?: number,
- *   file?: string, error?: string,
+ *   fileUrl?: string, file?: string, error?: string,
  * }} Entry
- * @typedef {{ version: 1, entries: Entry[], dashboard?: { spent: number, counted: number } }} Ledger
+ * @typedef {{ spent: number, counted: number, through: number }} Dashboard `through`: the last request
+ *   that existed when the human looked.
+ * @typedef {{ version: 1, entries: Entry[], dashboard?: Dashboard }} Ledger
  */
 
 const STATES = new Set(['reserved', 'submitted', 'done', 'failed']);
 
+const isFinished = (/** @type {State} */ state) => state === 'done' || state === 'failed';
 const isAmount = (/** @type {unknown} */ value) =>
   Number.isSafeInteger(value) && Number(value) >= 0;
 
@@ -46,7 +51,10 @@ function isLedger(data) {
   if (typeof data !== 'object' || data === null) return false;
   const { version, entries, dashboard } = /** @type {Partial<Ledger>} */ (data);
   if (version !== 1 || !Array.isArray(entries)) return false;
-  if (dashboard !== undefined && !(isAmount(dashboard?.spent) && isAmount(dashboard?.counted))) {
+  if (
+    dashboard !== undefined &&
+    !(isAmount(dashboard?.spent) && isAmount(dashboard?.counted) && isAmount(dashboard?.through))
+  ) {
     return false;
   }
   return entries.every(
@@ -64,7 +72,10 @@ function isLedger(data) {
 /** @param {string} path */
 export function readLedger(path) {
   // A missing file is not an empty ledger: money may have been spent before it was lost.
-  if (!existsSync(path)) throw new Error(`no ledger at ${path}: "init" creates it, once`);
+  if (!existsSync(path))
+    throw new Error(
+      `no ledger at ${path}. "init" creates it, but only if nothing was ever sent: a new ledger forgets what was spent`,
+    );
   let data;
   try {
     data = JSON.parse(readFileSync(path, 'utf8'));
@@ -86,17 +97,33 @@ export function writeLedger(path, ledger) {
   const next = `${path}.next`;
   const file = openSync(next, 'w', 0o600);
   try {
-    writeSync(file, `${JSON.stringify(ledger, null, 2)}\n`);
+    writeFileSync(file, `${JSON.stringify(ledger, null, 2)}\n`); // all of it, or it throws
     fsyncSync(file);
   } finally {
     closeSync(file);
   }
   renameSync(next, path);
+  // Windows cannot open a folder. Elsewhere this makes the rename survive a power cut.
+  if (process.platform === 'win32') return;
+  const folder = openSync(dirname(path), 'r');
+  try {
+    fsyncSync(folder);
+  } finally {
+    closeSync(folder);
+  }
 }
 
 /** @param {string} path */
 export function createLedger(path) {
   if (existsSync(path)) throw new Error(`${path} exists already: it is never started again`);
+  const traces = [`${path}.lock`, `${path}.next`].filter((file) => existsSync(file));
+  for (const folder of ['clips', 'photos'].map((name) => join(dirname(path), name))) {
+    // Files of paid requests end with the number of the request.
+    if (existsSync(folder)) traces.push(...readdirSync(folder).filter((f) => /-\d+\.\w+$/.test(f)));
+  }
+  if (traces.length > 0) {
+    throw new Error(`something was sent before (${traces[0]}): find the old ledger instead`);
+  }
   mkdirSync(dirname(path), { recursive: true });
   writeLedger(path, { version: 1, entries: [] });
 }
@@ -109,15 +136,17 @@ export function createLedger(path) {
  */
 export async function withLock(path, work) {
   const lock = `${path}.lock`;
+  const owner = `process ${process.pid}, ${randomUUID()}\n`;
   try {
-    closeSync(openSync(lock, 'wx'));
+    writeFileSync(lock, owner, { flag: 'wx' });
   } catch {
-    throw new Error(`${lock} exists: another run is at work, or one died. Check, then delete it`);
+    throw new Error(`${lock} exists: the process named in it is at work, or it died. Check first`);
   }
   try {
     return await work();
   } finally {
-    rmSync(lock, { force: true });
+    // Somebody may have deleted it, and the next run has its own.
+    if (existsSync(lock) && readFileSync(lock, 'utf8') === owner) rmSync(lock);
   }
 }
 
@@ -151,8 +180,11 @@ export function refusal(ledger, job) {
     return 'the fal dashboard showed more than the ledger had counted: the prices here are wrong';
   }
   const clips = entries.filter((entry) => entry.kind === 'clip');
-  if (job.kind === 'clip' && clips.length > 0 && !dashboard) {
-    return 'compare the first clip with the fal dashboard, then "checked <dollars>"';
+  // The very first clip, and later the first clip of each model, must be on a checked dashboard.
+  const firsts = [clips[0], clips.find((entry) => entry.model === job.model)];
+  const unchecked = firsts.find((entry) => entry && entry.id > (dashboard?.through ?? 0));
+  if (job.kind === 'clip' && unchecked) {
+    return `compare the dashboard of fal with request ${unchecked.id}, then "checked <dollars>"`;
   }
 
   if (job.kind === 'portrait') {
@@ -192,6 +224,10 @@ export function reserve(path, job, { now, estimate }) {
     estimate,
   };
   writeLedger(path, { ...ledger, entries: [...ledger.entries, entry] });
+  // The disk must really have it: this is the last moment before money is spent.
+  if (total(readLedger(path)) !== total(ledger) + entry.ceiling) {
+    throw new Error('the ledger was not stored: nothing was sent');
+  }
   return entry;
 }
 
@@ -220,7 +256,18 @@ export function update(path, id, facts) {
 export function recordDashboard(path, spent) {
   if (!isAmount(spent)) throw new Error('the amount must be a number of dollars, such as 0.16');
   const ledger = readLedger(path);
+  if (!ledger.entries.some(({ kind, state }) => kind === 'clip' && isFinished(state))) {
+    throw new Error('there is no finished clip to check yet');
+  }
+  // Less than the estimates means that the dashboard does not show the last requests yet.
+  const expected = ledger.entries
+    .filter(({ state }) => state === 'done')
+    .reduce((sum, { estimate = 0 }) => sum + estimate, 0);
+  if (spent < expected * 0.9) {
+    throw new Error(`fal announced ${formatUsd(expected)}: wait until the dashboard shows it`);
+  }
   const counted = total(ledger);
-  writeLedger(path, { ...ledger, dashboard: { spent, counted } });
+  const through = ledger.entries.length;
+  writeLedger(path, { ...ledger, dashboard: { spent, counted, through } });
   return { spent, counted };
 }

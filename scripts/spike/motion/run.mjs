@@ -5,6 +5,7 @@
 //   … run portrait|<photo>:<model>|all [--repeat] --spend sends paid requests, one after the other
 //   … resume                                              fetches the result of a request that was sent
 //   … checked <dollars>                                   what the fal dashboard shows as spent
+//   … attach <request> <id>                               gives a lost answer the id from the fal dashboard
 //   … acknowledge <request>                               goes on after a lost answer or two failures
 //
 // Everything is stored in ~/motion-spike, outside git. The limits are in models.mjs and ledger.mjs.
@@ -17,11 +18,12 @@ import { fileURLToPath } from 'node:url';
 import { refuseInDriverStep } from '../../agent/driver-step.mjs';
 import { IDENTITY_DIR } from '../../agent/github-app.mjs';
 import {
-  checkQueueIsReachable,
+  checkHosts,
   download,
   estimate,
   readKey,
   RequestFailed,
+  requestUrls,
   submit,
   waitForResult,
 } from './fal.mjs';
@@ -69,18 +71,23 @@ function inputOf({ dir }, job) {
 async function finish(context, entry, key) {
   const { dir, fetch, log, sleep, now } = context;
   const path = ledgerPath(context);
-  const { statusUrl = '', responseUrl = '' } = entry;
+  let { fileUrl } = entry;
   try {
-    const { url, billableUnits } = await waitForResult({
-      fetch,
-      key,
-      statusUrl,
-      responseUrl,
-      sleep,
-      now,
-    });
-    const finishedAt = now();
-    const bytes = await download(fetch, url);
+    if (!fileUrl) {
+      const { statusUrl = '', responseUrl = '' } = entry;
+      const options = { fetch, key, statusUrl, responseUrl, sleep, now };
+      const { url, billableUnits } = await waitForResult(options);
+      const end = now();
+      fileUrl = url;
+      // Stored before the download: fal forgets the result after an hour, but keeps the file for a day.
+      update(path, entry.id, {
+        fileUrl,
+        finishedAt: new Date(end).toISOString(),
+        ...(entry.submittedAt && { seconds: (end - Date.parse(entry.submittedAt)) / 1000 }),
+        ...(billableUnits && { billableUnits }),
+      });
+    }
+    const bytes = await download(fetch, fileUrl);
     const [folder, extension] = entry.kind === 'portrait' ? ['photos', 'jpg'] : ['clips', 'mp4'];
     const file = join(folder, `${entry.photo}-${entry.model}-${entry.id}.${extension}`);
     mkdirSync(join(dir, folder), { recursive: true });
@@ -88,9 +95,6 @@ async function finish(context, entry, key) {
     update(path, entry.id, {
       state: 'done',
       file,
-      finishedAt: new Date(finishedAt).toISOString(),
-      ...(entry.submittedAt && { seconds: (finishedAt - Date.parse(entry.submittedAt)) / 1000 }),
-      ...(billableUnits && { billableUnits }),
     });
     log(`request ${entry.id}: ${file}`);
   } catch (error) {
@@ -118,7 +122,7 @@ async function send(context, job, key) {
   const model = modelOf(job);
   const input = inputOf(context, job);
   const price = await estimate({ fetch, key, model, input });
-  await checkQueueIsReachable(fetch);
+  await checkHosts(fetch);
 
   const entry = reserve(path, job, { now: new Date(now()), estimate: price });
   let request;
@@ -140,7 +144,17 @@ async function resume(context) {
   const open = readLedger(ledgerPath(context)).entries.filter(({ state }) => state === 'submitted');
   if (open.length === 0) return;
   const key = readKey(context.keyDir);
-  for (const entry of open) await finish(context, entry, key);
+  // One that never ends must not keep the others from their results.
+  open.sort((a, b) => Number(a.acknowledged ?? false) - Number(b.acknowledged ?? false));
+  const errors = [];
+  for (const entry of open) {
+    try {
+      await finish(context, entry, key);
+    } catch (error) {
+      errors.push(`request ${entry.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (errors.length > 0) throw new Error(errors.join('; '));
 }
 
 /** @param {Context} context */
@@ -165,9 +179,10 @@ function showPlan(context) {
  */
 export async function main(args, context) {
   const flags = args.filter((arg) => arg.startsWith('--'));
-  const [command = 'plan', value, ...rest] = args.filter((arg) => !arg.startsWith('--'));
+  const [command = 'plan', value, falId, ...rest] = args.filter((arg) => !arg.startsWith('--'));
   const wrong = flags.find((flag) => !['--spend', '--repeat'].includes(flag));
-  if (wrong || rest.length > 0) throw new Error(`unknown argument ${wrong ?? rest[0]}`);
+  const extra = wrong ?? rest[0] ?? (command === 'attach' ? undefined : falId);
+  if (extra !== undefined) throw new Error(`unknown argument ${extra}`);
   const path = ledgerPath(context);
 
   if (command === 'plan') return showPlan(context);
@@ -180,6 +195,13 @@ export async function main(args, context) {
         throw new Error('checked needs dollars, such as 0.16');
       const { spent, counted } = recordDashboard(path, usd(Number(value)));
       context.log(`dashboard ${formatUsd(spent)}, ledger ${formatUsd(counted)}`);
+      return;
+    }
+    if (command === 'attach') {
+      const entry = readLedger(path).entries.find(({ id }) => id === Number(value));
+      if (entry?.state !== 'reserved') throw new Error(`request ${value} is not waiting for an id`);
+      update(path, entry.id, { state: 'submitted', ...requestUrls(modelOf(entry), falId ?? '') });
+      context.log(`request ${entry.id} has its id: "resume" fetches the result`);
       return;
     }
     if (command === 'acknowledge') {

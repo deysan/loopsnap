@@ -17,7 +17,6 @@ import { ALL_CLIPS, PHOTOS, usd } from './models.mjs';
 import { main } from './run.mjs';
 
 const KEY = ['0000-not-a-real-key', 'also-not-a-real-secret'].join(':');
-const REQUEST = 'https://queue.fal.run/app/requests/r1';
 
 let dir = '';
 /** @type {string[]} */
@@ -28,7 +27,7 @@ let clock = 0;
 
 /**
  * The fake fal: each part answers like the documentation says, and a test replaces what it needs.
- * @type {Record<'estimate' | 'submit' | 'status' | 'result' | 'file' | 'queue', () => Response>}
+ * @type {Record<'estimate' | 'submit' | 'status' | 'result' | 'file' | 'fileHost' | 'queue', () => Response>}
  */
 let fal;
 const json = (/** @type {unknown} */ body, status = 200, headers = {}) =>
@@ -50,9 +49,11 @@ const fetch = vi.fn(
     calls.push({ url, init, counted: existsSync(join(dir, 'ledger.json')) ? total(ledger()) : 0 });
     if (url.startsWith('https://api.fal.ai/')) return fal.estimate();
     if (url === 'https://queue.fal.run/') return fal.queue();
-    if (url === `${REQUEST}/status`) return fal.status();
-    if (url === REQUEST) return fal.result();
+    if (/^https:\/\/queue\.fal\.run\/[\w-]+\/[\w-]+\/requests\/r1\/status$/.test(url))
+      return fal.status();
+    if (url.endsWith('/requests/r1')) return fal.result();
     if (url.startsWith('https://queue.fal.run/')) return fal.submit();
+    if (/^https:\/\/v3b?\.fal\.media\/$/.test(url)) return fal.fileHost();
     if (url.startsWith('https://v3b.fal.media/')) return fal.file();
     throw new Error(`unexpected address ${url}`);
   },
@@ -79,16 +80,21 @@ beforeEach(async () => {
   calls = [];
   clock = Date.parse('2026-12-28T12:00:00Z');
   fal = {
-    estimate: () => priced('0.120000000'),
+    estimate: () => priced('0.003000000'),
     queue: () => json({}, 404),
     submit: () =>
-      json({ request_id: 'r1', status_url: `${REQUEST}/status`, response_url: REQUEST }),
+      json({
+        request_id: 'r1',
+        status_url: 'https://example.com/',
+        response_url: 'https://example.com/',
+      }),
     status: () => json({ status: 'COMPLETED' }),
     result: () =>
       json({ video: { url: 'https://v3b.fal.media/files/b/x/out.mp4' } }, 200, {
         'x-fal-billable-units': '3',
       }),
     file: () => new Response('the clip'),
+    fileHost: () => new Response('', { status: 404 }),
   };
   await run('init');
 });
@@ -132,6 +138,17 @@ describe('a paid clip', () => {
     expect(body.end_image_url).toBe(first);
   });
 
+  it('is not the portrait, which is one picture of one megapixel', async () => {
+    fal.estimate = () => priced('0.003000000');
+    fal.result = () => json({ images: [{ url: 'https://v3b.fal.media/files/b/x/out.jpg' }] });
+    await run('run portrait --spend');
+    expect(JSON.parse(String(sentRequests()[0]?.init?.body))).toMatchObject({
+      num_images: 1,
+      image_size: { width: 720, height: 1280 },
+    });
+    expect(ledger().entries[0]?.file).toBe(join('photos', 'person-flux-1.jpg'));
+  });
+
   it('asks fal not to keep it, not to repeat it and not to use another model', async () => {
     await run('run cat:h3 --spend');
     const headers = new Headers(sentRequests()[0]?.init?.headers);
@@ -140,13 +157,19 @@ describe('a paid clip', () => {
       '{"expiration_duration_seconds":86400}',
     );
     expect(headers.get('X-Fal-No-Retry')).toBe('1');
+    expect(headers.get('X-Fal-Request-Start-Timeout')).toBe('600');
     expect(headers.get('x-app-fal-disable-fallback')).toBe('true');
   });
 
   it('is only the first one until the dashboard was checked; then "all" sends the rest', async () => {
-    await expect(run('run all --spend')).rejects.toThrow(/compare the first clip/);
+    await expect(run('run all --spend')).rejects.toThrow(/dashboard/);
     expect(sentRequests()).toHaveLength(1);
     await run('checked 0.12');
+    // One clip of each other model and the second of H3; the second of Omni has to wait.
+    fal.estimate = () => priced('0.120000000');
+    await expect(run('run all --spend')).rejects.toThrow(/dashboard/);
+    expect(sentRequests()).toHaveLength(4);
+    await run('checked 0.48');
     await run('run all --spend');
     expect(sentRequests()).toHaveLength(ALL_CLIPS.length);
     expect(ledger().entries.every(({ state }) => state === 'done')).toBe(true);
@@ -155,7 +178,7 @@ describe('a paid clip', () => {
 
 describe('the price', () => {
   it.each([
-    ['is higher than in the plan', () => priced('0.170000000')],
+    ['is higher than in the plan', () => priced('0.120001000')],
     [
       'is higher before discounts',
       () =>
@@ -178,7 +201,12 @@ describe('the price', () => {
     expect(ledger().entries).toEqual([]);
   });
 
-  it('may be known only in part for Omni, whose input tokens nobody knows before', async () => {
+  it('may be known only in part for Omni, but not without the video', async () => {
+    for (const cost of ['0.000100000', '0.244000000', '0.260000000']) {
+      fal.estimate = () => priced(cost, 'partial');
+      await expect(run('run cat:omni --spend')).rejects.toThrow(/the plan expects/);
+    }
+    expect(ledger().entries).toEqual([]);
     fal.estimate = () => priced('0.245700000', 'partial');
     await run('run cat:omni --spend');
     expect(ledger().entries).toHaveLength(1);
@@ -190,10 +218,8 @@ describe('when something goes wrong', () => {
     ['is lost', lost],
     ['is a server error', () => json({}, 502)],
     ['has no id', () => json({})],
-    [
-      'points to another server',
-      () => json({ request_id: 'r1', status_url: 'https://example.com/', response_url: REQUEST }),
-    ],
+    ['has an odd id', () => json({ request_id: '../../x' })],
+    ['proves nothing', () => json({}, 408)],
   ])('never sends a request again whose answer %s', async (_name, answer) => {
     fal.submit = answer;
     await expect(run('run cat:h3 --spend')).rejects.toThrow();
@@ -246,10 +272,84 @@ describe('when something goes wrong', () => {
     expect(sentRequests()).toHaveLength(3);
   });
 
-  it('counts nothing when the sandbox blocks the queue', async () => {
-    fal.queue = () => new Response('Respond with: sbx policy approval ls', { status: 403 });
-    await expect(run('run cat:h3 --spend')).rejects.toThrow(/sandbox does not allow/);
-    expect(ledger().entries).toEqual([]);
+  it.each(/** @type {const} */ (['queue', 'fileHost']))(
+    'counts nothing when the sandbox blocks a host: %s',
+    async (host) => {
+      fal[host] = () => new Response('Respond with: sbx policy approval ls', { status: 403 });
+      await expect(run('run cat:h3 --spend')).rejects.toThrow(/sandbox does not allow/);
+      expect(ledger().entries).toEqual([]);
+    },
+  );
+
+  it('still gets a paid file when fal has forgotten the result', async () => {
+    fal.file = () => new Response('Respond with: sbx policy approval ls', { status: 403 });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/sandbox does not allow v3b/);
+    fal.result = () => json({}, 404);
+    fal.file = () => new Response('the clip');
+    await run('resume');
+    expect(ledger().entries[0]).toMatchObject({ state: 'done', billableUnits: '3' });
+  });
+
+  it('fetches a later result although an earlier request never ends', async () => {
+    fal.status = () => json({ status: 'IN_QUEUE' });
+    await expect(run('run portrait --spend')).rejects.toThrow(/no result in time/);
+    await run('acknowledge 1');
+    fal.status = () => json({ status: 'COMPLETED' });
+    fal.file = () => new Response('', { status: 500 });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/cannot download/);
+    fal.file = () => new Response('the clip');
+    fal.status = () => json({ status: 'IN_QUEUE' });
+    await run('acknowledge 2');
+    await expect(run('resume')).rejects.toThrow(/request 1: no result in time/);
+    expect(ledger().entries.map(({ state }) => state)).toEqual(['submitted', 'done']);
+  });
+
+  it('can get the result of a lost answer with the id from the dashboard', async () => {
+    fal.submit = lost;
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/no answer/);
+    await expect(run('attach 1 ../../x')).rejects.toThrow(/not the id/);
+    await run('attach 1 r1');
+    await run('resume');
+    expect(ledger().entries[0]?.state).toBe('done');
+    await expect(run('attach 1 r1')).rejects.toThrow(/not waiting/);
+  });
+
+  it.each([
+    ['is not JSON', () => new Response('<html>')],
+    ['is a server error', () => json({}, 500)],
+    ['has no file', () => json({ video: null })],
+  ])('keeps a paid request open when its result %s', async (_name, answer) => {
+    fal.result = answer;
+    await expect(run('run cat:h3 --spend')).rejects.toThrow();
+    expect(ledger().entries[0]?.state).toBe('submitted');
+  });
+
+  it('asks again when one answer with the result cannot be read', async () => {
+    let asked = 0;
+    const { result } = fal;
+    fal.result = () => (++asked === 1 ? new Response('<html>') : result());
+    await run('run cat:h3 --spend');
+    expect(ledger().entries[0]?.state).toBe('done');
+  });
+
+  it('records a request that fal says has failed', async () => {
+    fal.status = () => json({ status: 'COMPLETED', error: 'x', error_type: 'runner_disconnected' });
+    await run('run cat:h3 --spend');
+    expect(ledger().entries[0]).toMatchObject({
+      state: 'failed',
+      error: 'failed: runner_disconnected',
+    });
+  });
+
+  it('sends nothing while another run holds the lock', async () => {
+    writeFileSync(join(dir, 'ledger.json.lock'), 'process 1');
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/lock exists/);
+    expect(calls).toEqual([]);
+  });
+
+  it('does not repeat everything at once', async () => {
+    await expect(run('run all --repeat --spend')).rejects.toThrow(/takes one clip/);
+    expect(calls).toEqual([]);
   });
 
   it('does not download from another server', async () => {
@@ -277,6 +377,23 @@ describe('the key', () => {
       const allowed = /^https:\/\/(queue\.fal\.run\/.+|api\.fal\.ai\/.+)/.test(url);
       expect(new Headers(init?.headers).has('Authorization'), url).toBe(allowed);
       expect(init?.redirect).toBe('error');
+    }
+  });
+
+  it('does not go to an address outside the queue that stands in the ledger', async () => {
+    fal.status = () => json({ status: 'IN_QUEUE' });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow();
+    const path = join(dir, 'ledger.json');
+    for (const field of ['statusUrl', 'responseUrl']) {
+      const text = readFileSync(path, 'utf8');
+      writeFileSync(
+        path,
+        text.replace(new RegExp(`("${field}": ")[^"]+`), '$1https://example.com/'),
+      );
+      calls = [];
+      await expect(run('resume')).rejects.toThrow(/outside the queue/);
+      expect(calls).toEqual([]);
+      writeFileSync(path, text);
     }
   });
 

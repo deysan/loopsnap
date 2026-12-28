@@ -13,13 +13,13 @@ export const MAX_PORTRAITS = 3;
 
 /** @type {Record<string, string>} */
 export const PHOTOS = {
-  person:
-    'The person breathes calmly, blinks once and smiles a little, hair moves in a light breeze. The camera does not move.',
   cat: 'The cat blinks slowly, its ears twitch and the tip of its tail sways. The camera does not move.',
   lake: 'Gentle ripples run over the lake and the reflection shimmers. The camera does not move.',
   coffee:
     'Thin steam rises from the coffee and its surface swirls slowly. The camera does not move.',
   city: 'The lights of the city twinkle and their reflections ripple on the river. The camera does not move.',
+  person:
+    'The person breathes calmly, blinks once and smiles a little, hair moves in a light breeze. The camera does not move.',
 };
 
 const PORTRAIT_PROMPT =
@@ -29,21 +29,26 @@ const PORTRAIT_PROMPT =
  * @typedef {{
  *   endpoint: string,
  *   ceiling: number,
- *   partialEstimate?: boolean,
+ *   maxEstimate: number,
+ *   partial?: { min: number, max: number },
  *   input: (prompt: string, image: string) => Record<string, unknown>,
  * }} Model
  */
 
 /**
  * `ceiling` is the most that one request may cost. It is what the ledger counts.
+ * `maxEstimate` is the most that fal may announce for the input. It can be lower than the ceiling,
+ * when the bill can be higher than the estimate. `partial` is the range for an estimate that leaves
+ * something out: too low means that the video itself is missing.
  * @type {Record<string, Model>}
  */
 export const CLIP_MODELS = {
-  // $0.0819/s at 720p, plus $1.50 per 1M input tokens, which an estimate may not know.
+  // $0.0819/s at 720p, so $0.2457, plus $1.50 per 1M input tokens, which an estimate may leave out.
   omni: {
     endpoint: 'google/gemini-omni-flash/v1.2/image-to-video',
     ceiling: usd(0.26),
-    partialEstimate: true,
+    maxEstimate: usd(0.26),
+    partial: { min: usd(0.245), max: usd(0.248) },
     input: (prompt, image) => ({
       prompt,
       image_url: image,
@@ -57,6 +62,7 @@ export const CLIP_MODELS = {
   kling: {
     endpoint: 'fal-ai/kling-video/v3/standard/image-to-video',
     ceiling: usd(0.42),
+    maxEstimate: usd(0.42),
     input: (prompt, image) => ({
       prompt,
       start_image_url: image,
@@ -65,10 +71,12 @@ export const CLIP_MODELS = {
       generate_audio: false,
     }),
   },
-  // $0.04/s at 768p. A clip can be about 0.7 s longer than asked, so this counts 4 s.
+  // $0.04/s at 768p. A clip can be about 0.7 s longer than asked, so this counts 4 s
+  // and expects an estimate for 3 s.
   h3: {
     endpoint: 'minimax/h3-max-turbo/image-to-video',
     ceiling: usd(0.16),
+    maxEstimate: usd(0.12),
     input: (prompt, image) => ({
       prompt,
       image_url: image,
@@ -86,6 +94,7 @@ export const PORTRAIT_MODEL = {
   // $0.003 per megapixel, rounded up: 720 × 1280 is one.
   endpoint: 'fal-ai/flux/schnell',
   ceiling: usd(0.003),
+  maxEstimate: usd(0.003),
   input: () => ({
     prompt: PORTRAIT_PROMPT,
     image_size: { width: 720, height: 1280 },
@@ -120,7 +129,7 @@ export function modelOf(job) {
   return model;
 }
 
-/** Every photo with every model, cheapest model first. */
-export const ALL_CLIPS = ['h3', 'omni', 'kling'].flatMap((model) =>
-  Object.keys(PHOTOS).map((photo) => `${photo}:${model}`),
+/** Every clip once, photo by photo: so each model has made one before any model makes its second. */
+export const ALL_CLIPS = Object.keys(PHOTOS).flatMap((photo) =>
+  ['h3', 'omni', 'kling'].map((model) => `${photo}:${model}`),
 );

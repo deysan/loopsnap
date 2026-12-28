@@ -10,6 +10,10 @@ import { formatUsd, usd } from './models.mjs';
 
 const QUEUE = 'https://queue.fal.run/';
 const ESTIMATE = 'https://api.fal.ai/v1/models/pricing/estimate?expand=account_pricing';
+/** Where fal stores results. Both are in its documentation. */
+const FILE_HOSTS = ['https://v3.fal.media/', 'https://v3b.fal.media/'];
+/** With these, fal has surely not taken the request. Others, such as 408, prove nothing. */
+const REFUSALS = new Set([400, 401, 402, 403, 404, 422, 429]);
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
@@ -38,6 +42,17 @@ export function readKey(dir) {
 }
 
 /**
+ * @param {number} status
+ * @param {string} text
+ * @param {string} url
+ */
+function checkSandbox(status, text, url) {
+  if (status === 403 && /sbx policy|network policy|local rule|org policy/i.test(text)) {
+    throw new Error(`the sandbox does not allow ${new URL(url).host}`);
+  }
+}
+
+/**
  * @param {Fetch} fetch
  * @param {string} url
  * @param {RequestInit} init
@@ -57,9 +72,7 @@ async function call(fetch, url, init) {
   } catch {
     throw new Error(`no answer from ${new URL(url).host}`);
   }
-  if (response.status === 403 && /sbx policy|network policy|local rule|org policy/i.test(text)) {
-    throw new Error(`the sandbox does not allow ${new URL(url).host}`);
-  }
+  checkSandbox(response.status, text, url);
   let body;
   try {
     body = JSON.parse(text);
@@ -82,11 +95,11 @@ function reasonOf(body) {
 }
 
 /**
- * Fails when the sandbox blocks the queue. It sends no key and starts nothing.
+ * Fails when the sandbox blocks a host that is needed after paying. It sends no key and starts nothing.
  * @param {Fetch} fetch
  */
-export async function checkQueueIsReachable(fetch) {
-  await call(fetch, QUEUE, { method: 'GET' });
+export async function checkHosts(fetch) {
+  await Promise.all([QUEUE, ...FILE_HOSTS].map((url) => call(fetch, url, { method: 'GET' })));
 }
 
 /**
@@ -100,14 +113,15 @@ export async function estimate({ fetch, key, model, input }) {
     body: JSON.stringify({ items: [{ endpoint_id: model.endpoint, input }] }),
   });
   if (status !== 200) throw new Error(`no estimate for ${model.endpoint}: status ${status}`);
-  const complete =
-    body?.status === 'complete' || (model.partialEstimate && body?.status === 'partial');
+  const range = body?.status === 'partial' ? model.partial : { min: 0, max: model.maxEstimate };
+  const isPriced = body?.status === 'complete' || body?.status === 'partial';
   // The list price and the price after discounts: the higher one counts.
   const amounts = [body?.cost_subtotal, body?.cost_total]
     .filter((amount) => amount !== null && amount !== undefined)
     .map(Number);
   if (
-    !complete ||
+    !isPriced ||
+    !range ||
     body?.currency !== 'USD' ||
     amounts.length === 0 ||
     !amounts.every((amount) => Number.isFinite(amount) && amount > 0)
@@ -115,20 +129,31 @@ export async function estimate({ fetch, key, model, input }) {
     throw new Error(`fal cannot price ${model.endpoint}: the request is not sent`);
   }
   const price = usd(Math.max(...amounts));
-  if (price > model.ceiling) {
+  if (price < range.min || price > range.max) {
     throw new Error(
-      `${model.endpoint} costs ${formatUsd(price)}, more than the ${formatUsd(model.ceiling)} of the plan`,
+      `${model.endpoint}: fal announces ${formatUsd(price)}, the plan expects ${formatUsd(range.min)} to ${formatUsd(range.max)}`,
     );
   }
   return price;
 }
 
-/** @param {unknown} url */
+/** @param {string} url */
 function queueUrl(url) {
-  if (typeof url !== 'string' || !url.startsWith(QUEUE)) {
-    throw new Error('fal answered with an address outside its queue');
-  }
+  if (!url.startsWith(QUEUE)) throw new Error('this address is outside the queue of fal');
   return url;
+}
+
+/**
+ * The addresses of a request. fal sends them too, but an odd one must neither get the key nor lose the
+ * request, so they are built the way the documentation says: only the owner and the app.
+ * @param {import('./models.mjs').Model} model
+ * @param {string} requestId
+ */
+export function requestUrls(model, requestId) {
+  if (!/^[\w-]{1,100}$/.test(requestId)) throw new Error('this is not the id of a request');
+  const app = model.endpoint.split('/').slice(0, 2).join('/');
+  const responseUrl = `${QUEUE}${app}/requests/${requestId}`;
+  return { requestId, statusUrl: `${responseUrl}/status`, responseUrl };
 }
 
 /**
@@ -150,17 +175,13 @@ export async function submit({ fetch, key, model, input }) {
     },
     body: JSON.stringify(input),
   });
-  if (status >= 400 && status < 500) {
+  if (REFUSALS.has(status)) {
     throw new RequestFailed(`refused with status ${status}: ${reasonOf(body)}`);
   }
   if (status < 200 || status >= 300 || typeof body?.request_id !== 'string') {
     throw new Error(`unclear answer to the request: status ${status}`);
   }
-  return {
-    requestId: body.request_id,
-    statusUrl: queueUrl(body.status_url),
-    responseUrl: queueUrl(body.response_url),
-  };
+  return requestUrls(model, body.request_id);
 }
 
 /**
@@ -191,9 +212,9 @@ export async function waitForResult(options) {
     }
     const answer = await get(responseUrl);
     if (answer?.status === 422) throw new RequestFailed(`refused: ${reasonOf(answer.body)}`);
-    if (answer?.status !== 200) continue;
+    if (answer?.status !== 200 || answer.body === undefined) continue;
     const url = answer.body?.video?.url ?? answer.body?.images?.[0]?.url;
-    if (typeof url !== 'string') throw new RequestFailed('the result has no file');
+    if (typeof url !== 'string') throw new Error('the result has no file: look at the dashboard');
     const billableUnits = answer.headers.get('x-fal-billable-units') ?? undefined;
     return { url, ...(billableUnits && { billableUnits }) };
   }
@@ -222,6 +243,7 @@ export async function download(fetch, url) {
   } catch {
     throw new Error(`cannot download the file from ${hostname}`);
   }
+  checkSandbox(response.status, bytes.subarray(0, 1000).toString(), url);
   if (response.status !== 200 || bytes.length === 0) {
     throw new Error(`cannot download the file from ${hostname}: status ${response.status}`);
   }
