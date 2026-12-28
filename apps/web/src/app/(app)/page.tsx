@@ -23,9 +23,9 @@ export default async function HomePage() {
   if (!user) redirect(LOGIN_PATH);
 
   return (
-    <div className="min-h-dvh">
-      {/* Bottom padding: the fixed "Create post" button never covers the end of the page. */}
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 pt-8 pb-24 lg:grid-cols-3">
+    <div className="flex min-h-dvh flex-col">
+      {/* Bottom padding on large screens: the fixed "Create post" button never covers the end. */}
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-3 lg:pb-24">
         <main className="min-w-0 space-y-6 lg:col-span-2">
           <h1 className="sr-only">Loopsnap</h1>
           <StoriesBar user={user} />
@@ -35,7 +35,16 @@ export default async function HomePage() {
           <Sidebar user={user} />
         </aside>
       </div>
-      <CreatePost />
+      {/*
+        A bar on top of small screens, where a button floating over the page would cover its
+        controls. Large screens have no bar (`contents`): the button is fixed in the corner.
+      */}
+      <div className="sticky top-0 z-10 order-first flex items-center justify-between border-b bg-background px-4 py-2 lg:contents">
+        <span aria-hidden="true" className="font-semibold lg:hidden">
+          Loopsnap
+        </span>
+        <CreatePost />
+      </div>
     </div>
   );
 }

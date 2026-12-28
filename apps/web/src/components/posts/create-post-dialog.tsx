@@ -36,8 +36,8 @@ type CreatePostDialogProps = {
 };
 
 /**
- * The "Create post" button (fixed at the bottom right of the screen) and its "Create new post"
- * dialog: a photo picked or dropped, a preview, a caption, and "Share".
+ * The "Create post" button (fixed at the bottom right of large screens, in the flow on smaller ones)
+ * and its "Create new post" dialog: a photo picked or dropped, a preview, a caption, and "Share".
  *
  * The form lives outside the dialog's popup, so a draft survives closing the dialog with Escape;
  * "Back" clears it. While sharing, the form is disabled and the dialog cannot be closed.
@@ -85,7 +85,7 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
         render={
           <Button
             aria-label="Create post"
-            className="fixed right-6 bottom-6 z-40 size-14 rounded-full shadow-lg hover:shadow-xl"
+            className="size-11 rounded-full lg:fixed lg:right-6 lg:bottom-6 lg:z-40 lg:size-14 lg:shadow-lg lg:hover:shadow-xl"
           />
         }
       >
