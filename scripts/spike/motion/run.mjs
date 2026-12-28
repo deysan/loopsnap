@@ -1,0 +1,233 @@
+// The Motion spike (T-B.1): makes the same loops with several providers and counts what they cost.
+//
+//   node scripts/spike/motion/run.mjs                     what it would send and cost; sends nothing
+//   … init                                                creates the ledger, once
+//   … run portrait|<photo>:<model>|all [--repeat] --spend sends paid requests, one after the other
+//   … resume                                              fetches the result of a request that was sent
+//   … checked <dollars>                                   what the fal dashboard shows as spent
+//   … acknowledge <request>                               goes on after a lost answer or two failures
+//
+// Everything is stored in ~/motion-spike, outside git. The limits are in models.mjs and ledger.mjs.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+import { refuseInDriverStep } from '../../agent/driver-step.mjs';
+import { IDENTITY_DIR } from '../../agent/github-app.mjs';
+import {
+  checkQueueIsReachable,
+  download,
+  estimate,
+  readKey,
+  RequestFailed,
+  submit,
+  waitForResult,
+} from './fal.mjs';
+import {
+  createLedger,
+  readLedger,
+  recordDashboard,
+  refusal,
+  reserve,
+  total,
+  update,
+  withLock,
+} from './ledger.mjs';
+import { ALL_CLIPS, CAP, formatUsd, modelOf, parseJob, PHOTOS, usd } from './models.mjs';
+
+/**
+ * @typedef {{
+ *   dir: string, keyDir: string, fetch: typeof globalThis.fetch, log: (line: string) => void,
+ *   sleep: (ms: number) => Promise<unknown>, now: () => number,
+ * }} Context
+ * @typedef {import('./models.mjs').Job} Job
+ */
+
+const ledgerPath = (/** @type {Context} */ { dir }) => join(dir, 'ledger.json');
+
+/**
+ * @param {Context} context
+ * @param {Job} job
+ */
+function inputOf({ dir }, job) {
+  if (job.kind === 'portrait') return modelOf(job).input('', '');
+  const path = join(dir, 'photos', `${job.photo}.jpg`);
+  if (!existsSync(path)) throw new Error(`no photo at ${path}`);
+  // Inside the request instead of uploaded first, so that no copy stays on the CDN of fal.
+  const image = `data:image/jpeg;base64,${readFileSync(path).toString('base64')}`;
+  return modelOf(job).input(PHOTOS[job.photo] ?? '', image);
+}
+
+/**
+ * Waits for a request that fal has, and stores its file.
+ * @param {Context} context
+ * @param {import('./ledger.mjs').Entry} entry
+ * @param {string} key
+ */
+async function finish(context, entry, key) {
+  const { dir, fetch, log, sleep, now } = context;
+  const path = ledgerPath(context);
+  const { statusUrl = '', responseUrl = '' } = entry;
+  try {
+    const { url, billableUnits } = await waitForResult({
+      fetch,
+      key,
+      statusUrl,
+      responseUrl,
+      sleep,
+      now,
+    });
+    const finishedAt = now();
+    const bytes = await download(fetch, url);
+    const [folder, extension] = entry.kind === 'portrait' ? ['photos', 'jpg'] : ['clips', 'mp4'];
+    const file = join(folder, `${entry.photo}-${entry.model}-${entry.id}.${extension}`);
+    mkdirSync(join(dir, folder), { recursive: true });
+    writeFileSync(join(dir, file), bytes);
+    update(path, entry.id, {
+      state: 'done',
+      file,
+      finishedAt: new Date(finishedAt).toISOString(),
+      ...(entry.submittedAt && { seconds: (finishedAt - Date.parse(entry.submittedAt)) / 1000 }),
+      ...(billableUnits && { billableUnits }),
+    });
+    log(`request ${entry.id}: ${file}`);
+  } catch (error) {
+    if (!(error instanceof RequestFailed)) throw error;
+    update(path, entry.id, {
+      state: 'failed',
+      error: error.message,
+      finishedAt: new Date(now()).toISOString(),
+    });
+    log(`request ${entry.id}: ${error.message}`);
+  }
+}
+
+/**
+ * One paid request, from the estimate to the stored file.
+ * @param {Context} context
+ * @param {Job} job
+ * @param {string} key
+ */
+async function send(context, job, key) {
+  const { fetch, now } = context;
+  const path = ledgerPath(context);
+  const reason = refusal(readLedger(path), job);
+  if (reason) throw new Error(`refused: ${reason}`);
+  const model = modelOf(job);
+  const input = inputOf(context, job);
+  const price = await estimate({ fetch, key, model, input });
+  await checkQueueIsReachable(fetch);
+
+  const entry = reserve(path, job, { now: new Date(now()), estimate: price });
+  let request;
+  const submittedAt = new Date(now()).toISOString();
+  try {
+    request = await submit({ fetch, key, model, input });
+  } catch (error) {
+    if (!(error instanceof RequestFailed)) throw error;
+    update(path, entry.id, { state: 'failed', error: error.message });
+    context.log(`request ${entry.id}: ${error.message}`);
+    return;
+  }
+  update(path, entry.id, { state: 'submitted', submittedAt, ...request });
+  await finish(context, { ...entry, submittedAt, ...request }, key);
+}
+
+/** @param {Context} context */
+async function resume(context) {
+  const open = readLedger(ledgerPath(context)).entries.filter(({ state }) => state === 'submitted');
+  if (open.length === 0) return;
+  const key = readKey(context.keyDir);
+  for (const entry of open) await finish(context, entry, key);
+}
+
+/** @param {Context} context */
+function showPlan(context) {
+  let planned = 0;
+  for (const name of ['portrait', ...ALL_CLIPS]) {
+    const { ceiling, endpoint } = modelOf(parseJob(name));
+    planned += ceiling;
+    context.log(`${name.padEnd(14)} at most ${formatUsd(ceiling)}  ${endpoint}`);
+  }
+  context.log(`all together at most ${formatUsd(planned)}; the script stops at ${formatUsd(CAP)}`);
+  if (existsSync(ledgerPath(context))) {
+    const ledger = readLedger(ledgerPath(context));
+    context.log(`counted so far: ${formatUsd(total(ledger))} in ${ledger.entries.length} requests`);
+  }
+  context.log('nothing was sent');
+}
+
+/**
+ * @param {string[]} args
+ * @param {Context} context
+ */
+export async function main(args, context) {
+  const flags = args.filter((arg) => arg.startsWith('--'));
+  const [command = 'plan', value, ...rest] = args.filter((arg) => !arg.startsWith('--'));
+  const wrong = flags.find((flag) => !['--spend', '--repeat'].includes(flag));
+  if (wrong || rest.length > 0) throw new Error(`unknown argument ${wrong ?? rest[0]}`);
+  const path = ledgerPath(context);
+
+  if (command === 'plan') return showPlan(context);
+  if (command === 'init') return createLedger(path);
+
+  await withLock(path, async () => {
+    if (command === 'resume') return resume(context);
+    if (command === 'checked') {
+      if (!/^\d+(\.\d+)?$/.test(value ?? ''))
+        throw new Error('checked needs dollars, such as 0.16');
+      const { spent, counted } = recordDashboard(path, usd(Number(value)));
+      context.log(`dashboard ${formatUsd(spent)}, ledger ${formatUsd(counted)}`);
+      return;
+    }
+    if (command === 'acknowledge') {
+      const id = Number(value);
+      update(path, id, { acknowledged: true });
+      context.log(`request ${id} is acknowledged and stays counted`);
+      return;
+    }
+    if (command !== 'run' || !value) throw new Error(`unknown command ${command}`);
+
+    const repeat = flags.includes('--repeat');
+    const jobs =
+      value === 'all'
+        ? ALL_CLIPS.map((name) => parseJob(name)).filter(
+            (job) =>
+              !readLedger(path).entries.some(
+                ({ photo, model }) => photo === job.photo && model === job.model,
+              ),
+          )
+        : [parseJob(value, repeat)];
+    if (value === 'all' && repeat) throw new Error('--repeat takes one clip, not all');
+    if (!flags.includes('--spend')) {
+      for (const job of jobs) {
+        context.log(
+          `would send ${job.photo}:${job.model}, at most ${formatUsd(modelOf(job).ceiling)}`,
+        );
+      }
+      context.log('nothing was sent: add --spend');
+      return;
+    }
+    refuseInDriverStep('motion/run.mjs');
+    const key = readKey(context.keyDir);
+    for (const job of jobs) await send(context, job, key);
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  try {
+    await main(process.argv.slice(2), {
+      dir: join(homedir(), 'motion-spike'),
+      keyDir: IDENTITY_DIR,
+      fetch: globalThis.fetch,
+      log: (line) => process.stdout.write(`${line}\n`),
+      sleep: delay,
+      now: Date.now,
+    });
+  } catch (error) {
+    process.stderr.write(`motion: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
+}
