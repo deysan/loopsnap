@@ -39,6 +39,7 @@ import { claudeArgs, runClaude, stopLeftovers } from './claude.mjs';
 import { driverHash, safetyProblems } from './preflight.mjs';
 import { createRepo, RemoteError } from './repo.mjs';
 import {
+  decidingChanges,
   insertSection,
   missingWork,
   promptFor,
@@ -52,6 +53,7 @@ import {
   branchName,
   field,
   forbiddenPaths,
+  hasOwnSecondReview,
   isHighRisk,
   newTicket,
   nextStep,
@@ -283,6 +285,7 @@ async function drive(id, retry, deps) {
     } else if (retry && state.before) {
       // The human has looked at the ticket, and may have settled the second review in it.
       Object.assign(state.before, { log: table, secondReview: secondReviewLine(ticket()) });
+      if (state.step === 'polish') state.before.ticket = ticket();
     }
     save();
     if (repo.read(ticketPath) === null) {
@@ -380,6 +383,25 @@ async function drive(id, retry, deps) {
   };
 
   /**
+   * Writes the ticket with the row of a step that is over, and the attempts before it.
+   * @param {string} step @param {string} text @param {LogRow} row
+   */
+  const recordStep = (step, text, row) => {
+    const rows = [...state.attempts, row];
+    const recorded = appendLog(text, rows);
+    // Every later decision reads this table.
+    if (readLog(recorded).length !== readLog(text).length + rows.length) {
+      throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
+    }
+    state.recorded = recorded;
+    save();
+    record(recorded, `record the step ${step}`);
+    forgetStep();
+    save();
+    repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
+  };
+
+  /**
    * Writes the result of a finished step into the ticket.
    * @param {string} step @param {Attempt} row @param {string} oldCode @param {{ verdict: string, text: string } | null} review
    */
@@ -396,22 +418,64 @@ async function drive(id, retry, deps) {
       else if (!isHighRisk(repo.changedPaths()) && !saysHighRisk(text)) {
         text = text.replace(/^(- Second review.*?:)[ \t]*$/m, '$1 not needed');
       }
-    } else if (step === 'fix-ci' && row.code !== oldCode) {
+    } else if (['fix-ci', 'polish'].includes(step) && row.code !== oldCode) {
       text = setField(text, 'Status', 'verifying'); // the PASS and the APPROVE were for other code
     }
-    const rows = [...state.attempts, row];
-    const recorded = appendLog(text, rows);
-    // Every later decision reads this table.
-    if (readLog(recorded).length !== readLog(text).length + rows.length) {
-      throw new Error(`the driver's table in ${ticketPath} cannot be read back`);
-    }
-    state.recorded = recorded;
-    save();
-    record(recorded, `record the step ${step}`);
-    forgetStep();
-    save();
-    repo.push(branch); // last: when it fails, the step is recorded and the next run pushes
+    recordStep(step, text, row);
     log(`${id}: ${step} finished: ${row.result}`);
+  };
+
+  /**
+   * The polish is optional: when it cannot finish or should not start, the approved ticket goes on
+   * without it, and the open findings become follow-ups. Code that a failed one changed is verified
+   * and reviewed as always.
+   * @param {number} failed how many attempts counted
+   * @returns {boolean} false: go on as with every other step
+   */
+  const skipPolish = (failed) => {
+    if (repo.dirty().length > 0) return false; // the driver throws nothing away
+    const { output, cached, minutes } = used();
+    const { output: maxOutput, cached: maxCached, minutes: maxMinutes } = TICKET_LIMITS;
+    // After it come a verification and a review.
+    const large = output >= maxOutput / 2 || cached >= maxCached / 2 || minutes >= maxMinutes / 2;
+    const reason =
+      (failed >= MAX_ATTEMPTS && `it failed ${failed} times`) ||
+      (large && 'the ticket has used half of its limits') ||
+      (hasOwnSecondReview(ticket()) && 'the second review is recorded already');
+    if (!reason) return false;
+    const nothing = { turns: 0, minutes: 0, output: 0, cached: 0, cost: 0 };
+    const row = { step: 'polish', result: 'skipped', code: '', model: MODEL, ...nothing };
+    recordStep('polish', ticket(), row);
+    log(`${id}: polish skipped: ${reason}`);
+    return true;
+  };
+
+  /**
+   * After a polish that did not finish: its changes of the parts that decide are undone at once. So
+   * whatever differs later was written by the human.
+   * @param {string} text the ticket before the attempt
+   */
+  const undoPolish = (text) => {
+    if (decidingChanges(ticket(), text).length === 0) return;
+    writeFileSync(join(root, ticketPath), text);
+    if (repo.dirty().includes(ticketPath)) {
+      repo.commit([ticketPath], `docs(${id}): undo what a failed polish wrote`);
+    }
+    state.dirty = repo.dirtyFiles();
+    save();
+    repo.push(branch);
+  };
+
+  /** Stops when somebody changed the ticket while a polish is open, until they say it is right. */
+  const checkPolish = () => {
+    if (state.step !== 'polish' || !state.before) return;
+    const changes = decidingChanges(ticket(), state.before.ticket);
+    if (changes.length === 0) return;
+    const what = changes.join(' and ');
+    throw new Stop(
+      'checkout',
+      `${what} changed while the polish was open. If it is right: --retry`,
+    );
   };
 
   /** @param {string} step @param {string} problems */
@@ -419,6 +483,10 @@ async function drive(id, retry, deps) {
     const limits = STEPS[step];
     if (!limits) throw new Error(`unknown step ${step}`);
     const counted = state.attempts.filter((a) => a.step === step && a.counts);
+    if (step === 'polish') {
+      checkPolish();
+      if (skipPolish(counted.length)) return;
+    }
     if (counted.length >= MAX_ATTEMPTS) {
       const reason = `${step} failed ${counted.length} times, last: ${counted.at(-1)?.reason}`;
       throw new Stop('retries', `${reason}\nAfter a look at it: --retry`);
@@ -534,6 +602,7 @@ async function drive(id, retry, deps) {
       state.attempts = earlier;
     }
     save();
+    if (step === 'polish' && missing.length > 0) undoPolish(current.ticket);
 
     // Whatever else happened: a forbidden change ends the run, it is not repaired by a retry.
     checkPaths();
@@ -563,6 +632,11 @@ async function drive(id, retry, deps) {
     // An attempt to ship may have changed the code, or `main` did. Then its PASS and APPROVE are gone.
     const ownTable = JSON.stringify(readLog(ticket())) === state.before?.log;
     if (open === 'ship' && ownTable) return from(setField(ticket(), 'Status', 'in-review'));
+    // The human sent the ticket back while a polish was open, and said with --retry that it is right.
+    const status = field(ticket(), 'Status');
+    if (open === 'polish' && status !== 'in-review') {
+      if (field(state.before?.ticket ?? '', 'Status') === status) return next;
+    }
     // CI may be green by now without a fix: a broken runner, or `main` was the cause.
     if (open === 'fix-ci' && ownTable && repo.dirty().length === 0) {
       return from(setField(ticket(), 'Status', 'shipped'));

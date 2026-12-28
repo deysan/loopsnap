@@ -83,8 +83,10 @@ function work() {
     ticket = ticket.replace('## Metrics', () => `${text}\n\n## Metrics`);
   };
 
-  if (behaviour.blocked) status('BLOCKED: needs a secret');
-  else if (step === 'analyze') {
+  if (behaviour.blocked) {
+    status('BLOCKED: needs a secret');
+    if (behaviour.code) write('scripts/factory/dashboard.mjs', `// blocked ${Date.now()}\n`);
+  } else if (step === 'analyze') {
     ticket = ticket.replace('## Course findings', '## Course findings\nA lesson.');
     status('analyzing');
     write(note, 'draft');
@@ -98,6 +100,13 @@ function work() {
     if (step === 'implement') status('verifying');
     const file = behaviour.file ?? 'scripts/factory/dashboard.mjs';
     write(file, `${existsSync(file) ? readFileSync(file, 'utf8') : ''}// ${step}\n`);
+  } else if (step === 'polish') {
+    if (!behaviour.noAnswers) add('### Answers to round 1\n1. Fixed.');
+    if (behaviour.status) status(behaviour.status);
+    if (!behaviour.noCode) {
+      const file = 'scripts/factory/dashboard.mjs';
+      write(file, `${readFileSync(file, 'utf8')}// polish\n`);
+    }
   } else if (step === 'verify') {
     const verdict = behaviour.verdict ?? 'PASS';
     const round = /\(round (\d+)\)/.exec(prompt)?.[1];
@@ -114,7 +123,8 @@ function work() {
   }
   writeFileSync(path, ticket);
   git('add', '--', ...files);
-  git('commit', '-q', '-m', step);
+  // A repeated step may find its work done.
+  git('commit', '-q', '--allow-empty', '-m', step);
   git('push', '-q', '-u', 'origin', 'HEAD');
 }
 

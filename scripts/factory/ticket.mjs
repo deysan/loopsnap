@@ -119,8 +119,24 @@ export function rounds(text, kind) {
 export const saysHighRisk = (text) =>
   rounds(text, 'Review').some(({ body }) => /^High risk: yes/m.test(body));
 
+/**
+ * How many minor findings a review has, by the line that the driver writes (`reviewSection`). A review
+ * written by hand has no such line: 0.
+ * @param {Round} review
+ */
+export const minorFindings = ({ body }) =>
+  Number(
+    /^Verdict: \*\*[A-Z ]+\*\*\. Findings \(blocker \/ major \/ minor \/ nit\): \d+ \/ \d+ \/ (\d+) \/ \d+\.$/m.exec(
+      body,
+    )?.[1] ?? 0,
+  );
+
 /** The Metrics line about the second review. @param {string} text */
 export const secondReviewLine = (text) => /^- Second review.*$/m.exec(text)?.[0] ?? '';
+
+/** Whether the second review ran or was skipped by the human; "not needed" is neither. @param {string} text */
+export const hasOwnSecondReview = (text) =>
+  hasSecondReview(text) && !/\bnot needed\b/.test(secondReviewLine(text));
 
 /** @param {string} text @param {string} name */
 export const field = (text, name) =>
@@ -282,8 +298,19 @@ export function nextStep({ text, entry, code, paths }) {
           ? { stop: 'rounds', reason: `the code changed after ${reviews.length} review rounds` }
           : { step: 'review' };
       }
+      // A small fix must never block the ticket. So: only after round 1, because its new review must not
+      // be the last one, and only while one more failed verification is allowed.
+      const [first] = reviews;
+      const polish =
+        status === 'in-review' &&
+        first !== undefined &&
+        reviews.length === 1 &&
+        minorFindings(first) > 0 &&
+        failedChecks.length < MAX_ROUNDS - 1 &&
+        !log.some((row) => row.step === 'polish' && row.result !== 'failed');
+      if (polish) return { step: 'polish' };
       const risky = isHighRisk(paths) || saysHighRisk(text);
-      if (risky && (!hasSecondReview(text) || /^- Second review.*\bnot needed\b/m.test(text))) {
+      if (risky && !hasOwnSecondReview(text)) {
         return {
           stop: 'second-review',
           reason:

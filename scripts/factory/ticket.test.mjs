@@ -251,6 +251,54 @@ describe('nextStep', () => {
     });
   });
 
+  describe('polish', () => {
+    const counted = (n, counts, verdict = 'APPROVE') =>
+      `## Review (round ${n})\nVerdict: **${verdict}**. Findings (blocker / major / minor / nit): ${counts}.\n\n`;
+    const minor = counted(1, '0 / 0 / 2 / 1');
+    const log = [verified, approved];
+
+    it.each([
+      ['minor findings in round 1', { sections: minor }, 'polish'],
+      ['one failed verification before', { sections: check(1, 'FAIL') + minor }, 'polish'],
+      ['nits only', { sections: counted(1, '0 / 0 / 0 / 3') }, 'ship'],
+      [
+        'an APPROVE in round 2',
+        {
+          sections: counted(1, '0 / 1 / 2 / 0', 'CHANGES REQUESTED') + counted(2, '0 / 0 / 1 / 0'),
+        },
+        'ship',
+      ],
+      [
+        'two failed verifications: one more would block the ticket',
+        { sections: check(1, 'FAIL') + check(2, 'FAIL') + minor },
+        'ship',
+      ],
+      ['a review by hand', { sections: review(1, 'APPROVE', '| 1 | minor | a | b |\n') }, 'ship'],
+      ['a polish before', { sections: minor, log: [...log, ['polish', 'done']] }, 'ship'],
+      [
+        'a failed polish before',
+        { sections: minor, log: [...log, ['polish', 'failed']] },
+        'polish',
+      ],
+      ['other code', { sections: minor, code: 'c2' }, 'verify'],
+    ])('after APPROVE with %s', (_, more, step) => {
+      expect(next('in-review', { log, ...more })).toEqual({ step });
+    });
+
+    it('does not start for a finished ticket', () => {
+      expect(next('shipped', { log, sections: minor })).toEqual({ step: 'finish' });
+    });
+
+    it('comes before the second review of a high-risk ticket', () => {
+      const paths = ['apps/backend/src/auth/x.ts'];
+      expect(next('in-review', { log, sections: minor, paths })).toEqual({ step: 'polish' });
+      const done = [...log, ['polish', 'done']];
+      expect(next('in-review', { log: done, sections: minor, paths })).toMatchObject({
+        stop: 'second-review',
+      });
+    });
+  });
+
   it('stops a high-risk ticket without its second review', () => {
     const log = [verified, approved];
     const paths = ['apps/backend/src/auth/x.ts'];

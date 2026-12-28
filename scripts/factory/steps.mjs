@@ -1,6 +1,15 @@
 // The steps of a ticket: what Claude is told, what it may use up, and how the driver checks that the
 // work is really there. Claude's own "done" is never enough.
-import { field, MAX_ROUNDS, rounds, section } from './ticket.mjs';
+import {
+  field,
+  MAX_ROUNDS,
+  minorFindings,
+  readLog,
+  rounds,
+  saysHighRisk,
+  secondReviewLine,
+  section,
+} from './ticket.mjs';
 
 /**
  * First values from 9 past sessions (docs/tickets/T-F.1.md → Limits). The budget is a second brake,
@@ -14,6 +23,7 @@ export const STEPS = {
   implement: { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
   verify: { mode: 'work', skill: 'verify-change', turns: 80, minutes: 60, budgetUsd: 8 },
   review: { mode: 'review', skill: 'review-change', turns: 40, minutes: 20, budgetUsd: 5 },
+  polish: { mode: 'work', skill: 'implement-ticket', turns: 60, minutes: 45, budgetUsd: 8 },
   ship: { mode: 'work', skill: 'ship-ticket', turns: 40, minutes: 20, budgetUsd: 5 },
   'fix-ci': { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
 };
@@ -92,6 +102,8 @@ const TASKS = {
     'Do the open tasks of the plan, or fix the findings of the latest verification or review. Tick each finished task. End with "Status: verifying".',
   verify: ({ round }) =>
     `Write "## Verification (round ${round})" as the last section before "## Metrics", with the results of the commands and one line "Verdict: **PASS**" or "Verdict: **FAIL**". After PASS set "Status: in-review", after FAIL "Status: in-progress". A check that you could not run is a FAIL.`,
+  polish: () =>
+    'The review approved the branch, but left minor findings. Check each finding of "## Review (round 1)" against the code and fix the small ones, with a test for each change of behaviour. Fix a nit only if it is as small. Change nothing else. Leave a finding open when it is wrong, needs the human or a file with a code owner, or is a larger change: it becomes a follow-up when the ticket ships. At the end of that review section, after its verdict, add "### Answers to round 1" with one line for each finding: fixed, or left open and why. Do not change the text of the review itself. Keep the status "in-review" and never write BLOCKED in this step, whatever the rules below say: the ticket is approved, and an open finding does not stop it. If you changed code, it is verified and reviewed again after you.',
   ship: () =>
     'Do steps 1 to 5 of the skill: final learning note, PR, and the bookkeeping on the branch (ticket file, docs/progress.md, docs/agent-metrics.md, follow-ups). Change only files under docs/: findings that are still open become follow-ups. The second review is settled in the Metrics; do not ask for it. Stop after the push: the driver waits for CI, and the human merges. End with "Status: shipped" and the PR\'s link in the ticket file.',
   'fix-ci': ({ problems }) =>
@@ -189,6 +201,50 @@ export const insertSection = (ticket, text) =>
 /** @param {string} text */
 const hasOpenTask = (text) => /^\s*- \[ \] /m.test(text);
 
+/**
+ * Whether the reviews still say what they said, with text added only after the last one. Formatting the
+ * file is fine, so spaces and the characters that Prettier changes do not count.
+ * @param {string} text
+ * @param {string} old
+ */
+export function keepsReviews(text, old) {
+  /** @param {string} from */
+  const read = (from) =>
+    rounds(from, 'Review').map((review) => ({
+      key: `${review.n} ${review.verdict} ${minorFindings(review)}`,
+      body: review.body.replace(/[\s\\*_-]/g, ''),
+    }));
+  const now = read(text);
+  const before = read(old);
+  return (
+    now.length === before.length &&
+    // Read by code, so exactly.
+    saysHighRisk(text) === saysHighRisk(old) &&
+    before.every(({ key, body }, i) => {
+      const review = now[i];
+      if (review?.key !== key) return false;
+      return i === before.length - 1 ? review.body.startsWith(body) : review.body === body;
+    })
+  );
+}
+
+/**
+ * What changed in the parts of the ticket that decide how it goes on. A polish may change none of them.
+ * @param {string} text
+ * @param {string} old
+ * @returns {string[]}
+ */
+export function decidingChanges(text, old) {
+  /** @param {string} from */
+  const table = (from) => JSON.stringify(readLog(from));
+  return [
+    field(text, 'Status') !== field(old, 'Status') && 'the status',
+    !keepsReviews(text, old) && 'a review',
+    secondReviewLine(text) !== secondReviewLine(old) && 'the line "Second review"',
+    table(text) !== table(old) && "the driver's table",
+  ].filter((change) => change !== false);
+}
+
 /** @type {Record<string, (after: Snapshot, before: Snapshot, id: string) => (string | false)[]>} */
 const CHECKS = {
   analyze: ({ ticket, note }) => [
@@ -228,6 +284,13 @@ const CHECKS = {
       field(ticket, 'Status') !== expected && `the status is not "${expected}"`,
     ];
   },
+  polish: ({ ticket, commits }, before) => [
+    field(ticket, 'Status') !== 'in-review' && 'the status is not "in-review"',
+    commits === before.commits && 'there is no new commit',
+    !keepsReviews(ticket, before.ticket) && 'the review was changed',
+    !/^### Answers to round 1$/m.test(rounds(ticket, 'Review').at(-1)?.body ?? '') &&
+      'there is no "### Answers to round 1" under the review',
+  ],
   ship: ({ ticket, code, note, board, metrics, pr, head }, before, id) => [
     field(ticket, 'Status') !== 'shipped' && 'the status is not "shipped"',
     code !== before.code && 'files outside docs/ changed after the review',
@@ -257,7 +320,8 @@ export function missingWork(step, after, before, id) {
     after.log !== before.log && "the driver's own table was changed",
     after.secondReview !== before.secondReview && 'the Metrics line "Second review" was changed',
   ];
-  const blocked = field(after.ticket, 'Status').startsWith('BLOCKED');
+  // A polish may not block the ticket: it is approved.
+  const blocked = step !== 'polish' && field(after.ticket, 'Status').startsWith('BLOCKED');
   const own = blocked ? [] : (CHECKS[step]?.(after, before, id) ?? [`unknown step ${step}`]);
   return [...common, ...own].filter((problem) => problem !== false);
 }

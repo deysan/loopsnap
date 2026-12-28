@@ -670,6 +670,11 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Learn**: a budget of rounds, and why an optional step must not use up the last one; a check inside the tool vs a rule about the command that starts it.
 - **Done when**: tests show the step after round 1 and none after round 2, and new proof runs pass. The PR changes owned paths, so the human merges it.
 
+### T-F.11 Driver: undo a polish also after a broken end (follow-up of T-F.10)
+- **When**: when the human names it. Each case needs two faults at once and stops the run safely.
+- **Build**: go back to the ticket's branch before the undo, when a polish left another one checked out. Remember in the state that an undo is due, so that it is also done after the driver died or GitHub did not answer.
+- **Done when**: tests for both cases fail on the old code. The PR changes owned paths, so the human merges it.
+
 ### T-F.4 Autonomy review
 - **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.
