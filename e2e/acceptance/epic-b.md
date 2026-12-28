@@ -6,15 +6,25 @@ Scope: in the "Create new post" dialog a user turns the photo into a short loop:
 
 No Playwright spec yet: this file comes first, and `epic-b.spec.ts` follows on a `test/*` branch after the human has approved the scenarios. Until then nothing runs these scenarios in CI.
 
-**Open questions.** The roadmap leaves some product decisions open. A line that depends on one of them ends with its number, like "(Q3)", and says what the recommended answer would mean. The questions and recommendations are at the end of this file. If the human answers differently, the marked lines change before the scenarios are approved.
+**Product decisions.** The roadmap left some product questions open. The human decided them in the review of this file (2026-12-28); a line that depends on one of them ends with its number, like "(Q3)". The table with the decisions is at the end of this file.
 
 Wording: as in Epics 5–12, the user acts in a browser on the web app at `http://localhost:3000`, with the backend, the worker and a migrated database running, and is signed in unless the scenario says otherwise. Quoted text is what the user sees or what assistive technology announces (the accessible name); letter case does not matter. "Mobile" is a 390 × 844 window, any other window is 1280 × 800. Messages are described by meaning, not by exact wording.
 
 The Motion step: after a photo is chosen, the dialog has a button "Animate". It opens a step with a choice named "Style" ("Subtle motion", "Slow zoom", "Parallax", "Water and sky", "Custom prompt"), the number of loops the user has left today, and the buttons "Create loop" and "Use photo without motion". With "Custom prompt" there is also a text field "Prompt". While a loop is being made there is a button "Cancel"; when it is ready there are a preview, "Discard" and the usual "Caption" and "Share".
 
+One loop at a time (Q4): a user has at most one loop that is being made or waits to be shared. While there is one, the "Create new post" dialog opens with it and also has a button "New photo", which leads to the usual empty form for an ordinary photo; there, "Show loop" leads back. The next loop can be started when this one is shared, discarded, canceled, failed or deleted after 24 hours.
+
 An animated post: a post whose photo is a loop. It has the label "AI-generated", the buttons "Pause loop" (while it plays) or "Play loop" (while it does not), "Download GIF" and, on somebody else's post, "Report".
 
 The API scenarios are seen by a developer who sends plain HTTP requests through the web app. The routes are those of the roadmap: `animations.create`, `animations.get`, `animations.list` and `animations.cancel` under `/api/trpc/`. The status of a loop is `queued`, `processing`, `succeeded`, `failed` or `canceled`. The names of the other fields are fixed together with the spec.
+
+## What counts as an attempt
+
+An attempt is a request for a loop that is handed over to the safety check, whatever comes out of it: refused, check not reachable, failed, canceled or finished. "Try again" is a new attempt; a retry that the app makes by itself is not.
+
+A request that is refused earlier is not an attempt: no session, wrong input, a loop that is already being made or waits to be shared, no loops left today, the global budget used up, or too many attempts. So these are checked before the safety check, also when many requests come at the same moment. Sharing a photo and asking for a suggested prompt (AB.30) are not attempts either.
+
+A user has 10 attempts in 10 minutes (Q1). This is a second limit next to the loops per day: it stops a user who sends requests that never count for the day (Q2).
 
 ## The fake provider
 
@@ -35,11 +45,11 @@ The fakes do what a word in the prompt tells them, so that a browser test can ca
 
 One fixed test photo is refused by the fake safety check whatever the style is. With a real provider these words are ordinary text and have no effect.
 
-The limits: the test run has a small limit per user and a global budget that the other tests cannot reach. The scenarios about the global budget (AB.17, AB.18) run against a second copy of the app with its own database and a small budget, because the fake reports a made-up price for each loop.
+The limits: the test run has 3 loops per user per day, 10 attempts in 10 minutes, and a global budget that the other tests cannot reach. The scenarios about the global budget (AB.17, AB.18) run against a second copy of the app with its own database and a small budget, because the fake reports a made-up price for each loop.
 
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order. A user who looks for a post of somebody else in the feed follows that user first (Epic 12).
 
-Scenarios AB.16 and AB.28 are developer checks: a browser cannot make a day pass on the server or look into a log. Every other scenario gets a Playwright test.
+Scenarios AB.16, AB.28 and AB.31 are developer checks: a browser cannot make a day pass on the server or look into a log. Every other scenario gets a Playwright test.
 
 ---
 
@@ -106,7 +116,8 @@ Tickets: T-B.7
 - When she reloads the page and opens the "Create new post" dialog before the loop is ready
 - Then it shows the progress of the same loop (Q4)
 - When it is ready
-- Then she sees the preview and can write a caption and share it
+- Then she sees the preview, and reads that the loop is kept for 24 hours and until when, in her own time zone (Q4)
+- And she can write a caption and share it
 - And she has used one loop of today's limit, not two
 
 ### AB.6 A user discards a loop
@@ -121,6 +132,43 @@ Tickets: T-B.7
 - Then she is back at the Motion step with her photo and caption
 - And after a reload the dialog does not offer the loop any more
 - And she has no post, and the discarded loop still counts for today's limit (Q2)
+
+### AB.31 A loop that is not shared is deleted after 24 hours
+Tickets: T-B.7
+
+- Given a developer with a local stack, Ada with a loop that has been ready for 23 hours and 59 minutes and is not shared, and Grace with a loop that she shared two days ago
+- When the scheduled cleanup runs
+- Then Ada's loop is still there: the dialog shows it, and its files load
+- When 24 hours have passed since the loop was ready, even before the cleanup runs
+- Then the dialog does not offer the loop any more, and it cannot be shared
+- And when Ada still has the preview open and clicks "Share", she reads that the loop is no longer kept, her caption is still there, and she has no post
+- And she can start a new loop
+- When the cleanup runs
+- Then the video, the GIF and the still picture of the loop are gone from the storage, and their addresses answer 404
+- And the record of what the loop cost is still there, so the limits and the budget of that day do not change
+- And Grace's post still plays, and its GIF can be downloaded
+- And the photo that Ada uploaded is not deleted while a loop that is being made or waits needs it, or while a post, a story or a profile picture uses it
+- When the cleanup runs again
+- Then nothing changes and no error is logged
+- (The backend tests show it with a fake clock. The files of a discarded loop (AB.6) are deleted in the same way, without waiting for 24 hours.)
+
+### AB.32 An ordinary photo can be shared while a loop is being made or waits
+Tickets: T-B.7
+
+- Given Ada has clicked "Create loop" with the prompt `test:slow`, and has closed the dialog
+- When she opens the dialog again and clicks "New photo"
+- Then she sees the usual empty form, and reads that a loop is being made
+- When she chooses another photo, writes a caption and clicks "Share"
+- Then the feed has an ordinary post with this photo and this caption, and the loop is not canceled
+- When she chooses one more photo in the same way and clicks "Animate"
+- Then she reads that she can have one loop at a time (Q4), and "Create loop" is disabled
+- When she clicks "Show loop"
+- Then she sees the loop with its own photo, or its preview if it is ready by now
+- When the loop is ready and waits, and she shares another ordinary photo through "New photo"
+- Then the loop still waits, also after a reload, with the same time until which it is kept
+- When she shares the loop
+- Then the feed has her two ordinary posts and the animated one, each with its own caption
+- And she has used one loop of today's limit
 
 ## When it does not work
 
@@ -149,7 +197,7 @@ Tickets: T-B.6
 
 - When Ada creates a loop with the prompt `test:hiccup`
 - Then it ends as `succeeded` without a second request from her, and it counts once for her limit
-- When she creates one with the prompt `test:hang`
+- When she has shared it and creates one with the prompt `test:hang`
 - Then it does not stay `processing` for ever: after the time limit it is `failed`, and does not count for her limit (Q2)
 - And after that she can create the next loop as usual
 
@@ -207,7 +255,7 @@ Tickets: T-B.7
 
 - Given Ada opens the Motion step for the first time today
 - Then she reads how many loops she has left (Q1)
-- When she makes loops, one after the other, until none is left
+- When she makes loops, one after the other, and shares or discards each, until none is left
 - Then the number goes down by one each time
 - And after the last one she reads that she has reached today's limit and when she can make loops again (Q3), and "Create loop" is disabled
 - And it is the same after a reload
@@ -220,12 +268,15 @@ Tickets: T-B.6
 
 - Given Ada has all her loops left today
 - When she sends ten requests for different loops, each with `test:slow` in the prompt, at the same moment
-- Then exactly one of them starts, because a user has one loop in the making at a time (Q4); the others are refused with a client error (4xx) and a JSON error that says why, and no answer is a server error (5xx)
-- When she has one loop left and does the same
+- Then exactly one of them starts, because a user has one loop at a time (Q4); the others are refused with a client error (4xx) and a JSON error that says why, and no answer is a server error (5xx)
+- And only the one that started is an attempt, so the nine others do not use up her 10 attempts
+- When that loop is ready but not shared, and she sends one more request
+- Then it is refused in the same way
+- When she has shared or discarded her loops, has one loop left today and sends ten requests at once again
 - Then again exactly one starts
-- When that loop is ready and she sends one more request
+- When she has shared that loop and sends one more request
 - Then the response status is 429 with a JSON error that says that today's limit is reached
-- And her finished loops can still be read
+- And the loops she has shared can still be read
 
 ### AB.16 The limits start again the next day
 Tickets: T-B.6
@@ -318,6 +369,8 @@ Tickets: T-B.7
 - When he clicks "Download GIF" in the feed (Q5)
 - Then his browser saves a file whose name ends in `.gif` and says that it is AI-generated (Q5), and he stays on the page
 - And the file is a real GIF with more than one picture, repeats for ever, is at most 480 pixels wide and smaller than 8 MB
+- And every picture of the GIF has the same small mark "AI" in a corner (Q5), which can be read on a light and on a dark photo and does not cover the middle of the picture
+- And the video and the still picture in the feed have no such mark: there the label "AI-generated" stands on the post, not in the picture (Q5)
 - When he does the same in the post dialog with the keyboard
 - Then he gets the same file
 - When the file cannot be loaded
@@ -330,7 +383,7 @@ Tickets: T-B.7
 - Given Ada makes a loop from a JPEG photo whose EXIF data holds a GPS position, with a prompt of her own, and shares it
 - Then the video that the page plays is an MP4 of 2 to 4 seconds, smaller than 2 MB, and has no sound track
 - And neither the video, nor the still picture, nor the GIF holds the GPS position, her prompt or her email address
-- When she makes loops from a tall, a wide and a very small photo
+- When three other users make loops from a tall, a wide and a very small photo
 - Then each video has the shape (width to height) of its photo and is not stretched, and the limits of size and length hold
 
 ### AB.25 Motion works with the keyboard, a screen reader and a small screen
@@ -353,7 +406,7 @@ Tickets: T-B.8
 - Then a message is announced (an alert) that says that the prompt breaks the rules, not that something is broken, and that she can change it
 - And there is no "Try again" for the same prompt, her text is still in the field, and she has as many loops left as before (Q2)
 - When she changes the prompt and clicks "Create loop"
-- Then she gets a loop as usual
+- Then she gets a loop as usual, and shares it
 - When she uses the photo that the fake check refuses, with a style
 - Then the message says that it is the photo that cannot be animated
 - When she uses another photo with the prompt `test:check-down`
@@ -363,10 +416,15 @@ Tickets: T-B.8
 ### AB.27 Too many attempts are slowed down
 Tickets: T-B.8
 
-- Given Ada sends request after request that the safety check refuses, which do not count for her daily limit
-- When she has sent more than 10 within 10 minutes (Q1)
-- Then further requests are refused with status 429 and a message that asks her to wait
-- And Alan is not affected, and Ada can still share photos
+- Given Ada has sent 10 requests that the safety check refused, one after the other, within 10 minutes; none of them counts for her daily limit
+- When she sends one more, with a prompt that is allowed
+- Then it is refused with status 429 and a message that asks her to wait and says for how long, not that today's limit is reached
+- And it was not handed over to the safety check, so it is not an attempt itself and does not make the wait longer
+- And in the dialog her photo, prompt and caption are still there, and she can still share the photo without motion
+- And Alan is not affected
+- When 10 minutes have passed since her first attempt
+- Then she can create a loop
+- (The backend tests show the last step with a fake clock.)
 
 ### AB.28 Every check and every price is on record
 Tickets: T-B.8
@@ -402,7 +460,7 @@ Tickets: T-B.9
 - Given Ada is in the Motion step with "Custom prompt" (with a fake helper, without a paid call)
 - When she clicks "Suggest a prompt"
 - Then the field has a short suggestion that she can change, and nothing is started before she clicks "Create loop"
-- And the suggestion does not count for her loops of today
+- And the suggestion does not count for her loops of today and is not an attempt
 - When she has written her own text and asks for a suggestion
 - Then her text is not lost: she is asked first, or can bring it back
 - When the helper does not work
@@ -411,21 +469,21 @@ Tickets: T-B.9
 
 ---
 
-## Open questions for the human
+## Product decisions
 
-The scenarios above follow the recommendations.
+Decided by the human in the review of this file, 2026-12-28.
 
-| | Question | Recommendation | Why, and the alternative | Scenarios |
+| | Question | Decision | Why | Scenarios |
 |---|---|---|---|---|
-| Q1 | How many loops per user per day, what global budget per day, and how many attempts in a short time? | 3 loops, $2, and 10 attempts in 10 minutes. All three are settings | At the roadmap's price of about $0.07 per second, a 3-second loop costs about $0.21, so $2 is about 9 loops a day and at most about $60 a month. To be checked again with the real prices of T-B.1 | AB.14, AB.27 |
-| Q2 | What counts for the user's limit? | A finished loop counts, also when discarded. A failed or refused one does not. A canceled one counts once the provider has started. The global budget counts everything that was paid for | The user should not pay for our faults, but "make and discard" must not be a way around the limit. Alternative: every attempt counts, which is simpler and stricter | AB.4, AB.6–AB.9, AB.18, AB.26 |
-| Q3 | When does a day start? | At midnight UTC, for both limits; the page shows the time in the user's own time zone | One rule that is easy to explain and to test. Alternative: a rolling 24 hours, which is fairer but harder to explain | AB.14, AB.16, AB.17 |
-| Q4 | What happens to a loop when the user closes the dialog, and may a user make several at once? | It goes on, and the "Create new post" dialog shows it when it is opened again. One at a time. A finished loop that is not shared is deleted after 24 hours | The loop is already paid for. Alternatives: closing cancels it (simple, but wastes money), or a separate page "My loops" with several at once (more to build) | AB.5, AB.15 |
-| Q5 | Who may download the GIF, and is it marked as AI-made? | Every signed-in user who can see the post. The file name says "ai-generated"; there is no visible mark on the picture | The roadmap puts the button in the feed. Alternatives: only the author; or a small visible mark, which stays with the file when it is passed on but changes the user's picture | AB.23 |
-| Q6 | How long may a prompt be, and can others read it? | 200 characters; only the author can read it | The roadmap says "short". A prompt can hold private things. Alternative: show it on the post, so that others learn from it | AB.2 |
-| Q7 | Do loops play only in view, can everybody pause them, and does the profile grid move? | Yes, yes, and no: the grid shows still pictures with a sign | Saves data and battery. A pause button is also what WCAG 2.2.2 asks for when something moves by itself for more than 5 seconds. The roadmap names none of the three | AB.19, AB.20 |
-| Q8 | What if the safety check itself is down? | No loop is made until it works again | Otherwise unchecked content reaches a paid provider and the feed. Alternative: let it through and check later | AB.26 |
-| Q9 | What does a report do? | It is saved with a reason, once per user and post, only on animated posts, and hides nothing by itself. The human reads the reports in the database | The roadmap plans no admin role and no admin page. Alternatives: hide a post after a number of reports (can be abused), or a plain mail link (nothing to build, nothing on record) | AB.29 |
+| Q1 | How many loops per user per day, what global budget per day, and how many attempts in a short time? | 3 loops, $2, and 10 attempts in 10 minutes. All three are settings. The human looks at the amounts again after the prices of T-B.1 | At the roadmap's price of about $0.07 per second, a 3-second loop costs about $0.21, so $2 is about 9 loops a day and at most about $60 a month | AB.14, AB.15, AB.27 |
+| Q2 | What counts for the user's daily limit? | A finished loop counts, also when it is discarded or deleted after 24 hours. A failed or refused one does not. A canceled one counts once the provider has started. The global budget counts everything that was paid for. Attempts are counted separately, see "What counts as an attempt" | The user should not pay for our faults, but "make and discard" must not be a way around the limit | AB.4, AB.6–AB.9, AB.18, AB.26 |
+| Q3 | When does a day start? | At midnight UTC, for both limits; the page shows the time in the user's own time zone | One rule that is easy to explain and to test | AB.14, AB.16, AB.17 |
+| Q4 | What happens to a loop when the user closes the dialog, and may a user have several at once? | It goes on, and the "Create new post" dialog shows it when it is opened again. One at a time, and a loop that waits to be shared counts as one. It is kept for 24 hours after it is ready, the user is told until when, and then it is deleted with its files. Meanwhile ordinary photos can be shared as always | The loop is already paid for, and one at a time keeps the dialog simple | AB.5, AB.15, AB.31, AB.32 |
+| Q5 | Who may download the GIF, and is it marked as AI-made? | Every signed-in user who can see the post. The GIF has a small visible mark "AI", and its file name says "ai-generated". The video in the feed has no mark in the picture | The GIF leaves the app without the label of the post, so it carries its own. In the feed the label is enough | AB.23 |
+| Q6 | How long may a prompt be, and can others read it? | 200 characters; only the author can read it | The roadmap says "short". A prompt can hold private things | AB.2 |
+| Q7 | Do loops play only in view, can everybody pause them, and does the profile grid move? | Yes, yes, and no: the grid shows still pictures with a sign | Saves data and battery. A pause button is also what WCAG 2.2.2 asks for when something moves by itself for more than 5 seconds | AB.19, AB.20 |
+| Q8 | What if the safety check itself is down? | No loop is made until it works again | Otherwise unchecked content reaches a paid provider and the feed | AB.26 |
+| Q9 | What does a report do? | It is saved with a reason, once per user and post, only on animated posts, and hides nothing by itself. The human reads the reports in the database | The roadmap plans no admin role and no admin page | AB.29 |
 
 Not decided here, because it is technical or belongs to the spike: the provider, the queue, how the seam of the loop is hidden, and whether the page asks for the status or is told. Whether the seam is really invisible and the motion looks good is for human eyes: a fake clip cannot show it, so it belongs to the demo at the epic gate.
 
