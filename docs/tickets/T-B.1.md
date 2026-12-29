@@ -201,10 +201,24 @@ Rules for the paid part:
 3. `--final` only when the dashboard clearly shows the last clip.
 4. After a refused clip, look at the price of the next clip itself, not only at the total.
 5. At an overrun, stop and look. Never edit or recreate the ledger to get past it.
-
 6. Free generations and the promotion for H3 Max can make the dashboard show less than expected, even $0. That is not the normal price: the results give the list price, the estimate and the dashboard amount side by side. `--final` is then used only after the human confirms the amount.
 
 Not proven: how fal really behaves. Prices, headers and addresses come from its documentation; the first portrait ($0.003) is the test.
+
+### Changed during the paid part, on 2026-12-29
+Each change was approved by the human first and then checked by the same reviewer.
+
+| Why | Change | Commit | Verdict |
+|---|---|---|---|
+| fal has no estimate for H3 ("right now") and Omni ("not supported yet") | Only for these two, and only after this clear answer: the base price in the price list of fal must be exactly the planned one, and the page price is stored as the expected price. After each clip: billed units × base price; too high stops for good, missing or far too low stops until a person has looked | `12320d3`, `41354ab` | CHANGES REQUESTED: 0 / 1 / 3 / 2. The bill was not checked when the download failed |
+| Findings of that check | The bill is computed, stored and shown before the download; the price list must agree before every clip | `77ce69e` | **APPROVE**: 0 / 0 / 1 / 0, open: a result without a file loses its bill (the script does stop) |
+| The first Omni clip cost $0.259, counted $0.26 | Omni counts $0.27. All clips together: at most $4.243 | `6bdca3d` | **APPROVE**: 0 / 0 / 2 / 1, about how to run it |
+
+## Results
+### A lost result: Omni through fal
+Request 12, the city photo with Omni (`01a2c25e-4e93-7bf0-8413-f7eb83fc474f`, 2026-12-29, 15:14 UTC). fal reported it as completed, after 29 seconds of work. Its result was never available: the script asked for 15 minutes, and a last look got "404 Request not found". No bill came with it, and the dashboard showed exactly three Omni clips ($0.78), so it was **not billed so far**. The cause is not known; the other Omni requests used the same headers.
+
+The script did what it should: it stopped and sent nothing again. The $0.27 stays counted. A repeat would pass $4.50, so the human accepted the gap: **Omni has no city clip**. What the app has to do about it is in `docs/adr/0011-motion-video-provider.md`.
 
 ## Metrics
 - Model: Claude Opus 5.6

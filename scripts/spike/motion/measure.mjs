@@ -22,20 +22,34 @@ export function difference(a, b) {
 }
 
 /**
- * `seam` is the step from the last frame back to the first, `step` the biggest one between two frames.
- * `jump` compares them: at 1 or less, the clip itself has bigger steps than its seam. `movement` is the
- * biggest distance from the first frame: a still picture closes perfectly, too.
+ * The steps of an endless loop: from each frame to the next, and at the end back to the first one.
+ * The last step is the seam. A step is sudden when it is much bigger than the three before and after
+ * it: `ratio` says how much. `jump` is the most sudden step inside the clip, because a model can also
+ * cut back to the first picture early. `movement` is the biggest distance from the first frame: a still
+ * picture closes perfectly, too.
  * @param {Uint8Array[]} frames
  */
 export function measureLoop(frames) {
-  const [first, ...rest] = frames;
-  const last = rest.at(-1);
-  if (!first || !last) throw new Error('a loop needs two frames');
-  const steps = rest.map((frame, index) => difference(frame, frames[index] ?? frame));
-  const step = Math.max(...steps);
-  const seam = difference(last, first);
-  const movement = Math.max(...rest.map((frame) => difference(frame, first)));
-  return { seam, step, jump: step > 0 ? seam / step : Infinity, movement, frames: frames.length };
+  const [first] = frames;
+  if (!first || frames.length < 8) throw new Error('a loop needs eight frames');
+  const count = frames.length;
+  const steps = frames.map((frame, index) =>
+    difference(frame, frames[(index + 1) % count] ?? first),
+  );
+  const describeStep = (/** @type {number} */ index) => {
+    const size = steps[index] ?? 0;
+    const around = [-3, -2, -1, 1, 2, 3].map((by) => steps[(index + by + count) % count] ?? 0);
+    // Under 0.02 % is noise of the compression, not movement.
+    return { frame: index + 1, size, ratio: size / Math.max(0.02, ...around) };
+  };
+  const all = steps.map((_, index) => describeStep(index));
+  const seam = describeStep(count - 1);
+  const jump = all.slice(0, -1).reduce((a, b) => {
+    const excess = (/** @type {typeof a} */ { size, ratio }) => size - size / ratio;
+    return excess(b) > excess(a) ? b : a;
+  });
+  const movement = Math.max(...frames.map((frame) => difference(frame, first)));
+  return { seam, jump, movement, steps };
 }
 
 /** @param {string} clip */
@@ -59,8 +73,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     clips.toSorted().map((name) => [name, measureLoop(readFrames(join(dir, 'clips', name)))]),
   );
   writeFileSync(join(dir, 'measures.json'), `${JSON.stringify(measures, null, 2)}\n`);
-  for (const [name, { seam, step, jump, movement }] of Object.entries(measures)) {
-    const numbers = [seam, step, jump, movement].map((value) => value.toFixed(2).padStart(6));
-    process.stdout.write(`${name.padEnd(22)} seam step jump movement ${numbers.join(' ')}\n`);
+  for (const [name, { seam, jump, movement }] of Object.entries(measures)) {
+    const text = [seam, jump].map(
+      ({ frame, size, ratio }) => `${size.toFixed(2)} % (${ratio.toFixed(1)}x) at ${frame}`,
+    );
+    process.stdout.write(
+      `${name.padEnd(22)} seam ${text[0]}, jump ${text[1]}, movement ${movement.toFixed(1)} %\n`,
+    );
   }
 }
