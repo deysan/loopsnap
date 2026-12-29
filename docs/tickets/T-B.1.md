@@ -1,9 +1,9 @@
 # T-B.1 — Spike: provider comparison and ADR
 
-Status: in-review
+Status: waiting-for-human-merge
 Lane: full
 Branch: feat/T-B.1-provider-spike
-PR: —
+PR: https://github.com/deysan/loopsnap/pull/139
 Learning note: docs/learning/T-B.1-provider-spike.md
 
 ## Roadmap entry
@@ -374,11 +374,12 @@ APPROVE: 0 blocker, 0 major, 2 minor, 1 nit
 
 ## Metrics
 - Model: Claude Opus 5.6
-- Second review (`/security-review` or `/code-review`, high-risk tickets only): spending limits reviewed by the `code-reviewer` subagent, APPROVE in round 3. The one that the human runs before the PR is still to do
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): the spending limits by a second `code-reviewer` subagent, before the paid calls and at every change (0 / 7 / 19 / 6, last verdict APPROVE). The human checks the PR before the merge; the result is added here then
 - Started / shipped: 2026-12-28 /
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Review rounds: 2 for the ticket, 6 for the spending limits
+- Findings (blocker / major / minor / nit): 0 / 2 / 9 / 3
+- Acceptance scenarios run (passed / total): none for this ticket
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 1 (the human and their adviser corrected the plan: a model about to be removed, a wrong price, limits that need another fal plan. The official pages were blocked in the sandbox, and the plan leaned on search extracts)
+- Learning interventions (count, what): 0
+- Money: $2.90 of $5

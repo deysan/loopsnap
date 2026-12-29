@@ -71,7 +71,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 16 | T-16.2 | GitHub Actions deploy with OIDC | todo | |
 | Epic 16 | T-16.3 | Environments and rollback | todo | |
 | Epic 16 | T-16.4 | Private media | todo | |
-| Epic B | T-B.1 | Spike: provider comparison and ADR | in-review | |
+| Epic B | T-B.1 | Spike: provider comparison and ADR | waiting-for-human-merge | [#139](https://github.com/deysan/loopsnap/pull/139) |
 | Epic B | T-B.2 | Data model and contracts | todo | |
 | Epic B | T-B.3 | AnimationProvider and adapters | todo | |
 | Epic B | T-B.4 | Job queue and worker | todo | |
