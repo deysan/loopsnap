@@ -1,9 +1,9 @@
 # T-B.2 — Data model and contracts
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
-PR: —
+PR: [#143](https://github.com/deysan/loopsnap/pull/143)
 Learning note: docs/learning/T-B.2-data-model-and-contracts.md
 
 ## Roadmap entry
@@ -120,7 +120,7 @@ No procedures, no UI, no env variables. `server.ts` does not change.
 #### Rules for the next tickets (they go to `docs/architecture.md`)
 - T-B.4: write `processing` and `started_at` in one update, before the request is sent. From then on a canceled loop counts for the user.
 - T-B.6, create: in one transaction call `requireOwnUpload`, close an expired loop (`succeeded`, not closed, `finished_at` 24 hours ago or more) as `expired`, then insert with `on conflict (user_id) where <open> do nothing`. No row back means: there is an open loop.
-- T-B.6, share: in one transaction close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, and insert the post. The database does not check that post and loop have the same user.
+- T-B.6, share: in one transaction call `requireOwnUpload` for the photo of the loop, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, and insert the post. The database does not check that post and loop have the same user.
 - Times come from the app's clock, not from the SQL default, so that a fake clock can test midnight and the 24 hours.
 
 No ADR: all of this stays in one feature, and a later migration can change it.
@@ -303,15 +303,15 @@ High risk: yes — Migration 0010 changes the existing `post` table, which has d
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-29 / 2026-12-29 (PR open)
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 0 / 0 / 4 (two in each round). Three are fixed, the last one (the share rule in this file) in the ship step; one is open: follow-up in T-B.6
+- Acceptance scenarios run (passed / total): 221 / 221 tests in round 1 and 84 / 84 in round 2 (epics 5, 7, 10 and 12), all of shipped tickets; none is tagged with this one
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
