@@ -302,6 +302,14 @@ High risk: yes — Migration 0010 changes the existing `post` table, which has d
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
+## CI fix (run 1)
+`checks` failed in [run 52602583717](https://github.com/deysan/loopsnap/actions/runs/52602583717): 9 tests of the ticket driver (`scripts/factory/run*.test.mjs`) hit their limit of 60 s. Every other task passed.
+
+- **Cause**: not the code of this ticket, but its size. It changes `packages/trpc`, so Turbo had no cached result for the apps, and their tests, lint and builds ran next to the driver tests. Vitest started 5 driver tests at once in each of 3 files. Each one starts many processes, so all of them waited for the CPU while their clocks ran. In earlier runs most app tasks came from the cache.
+- **Fix**: `scripts/package.json` runs `vitest run --max-concurrency=2`. No limit was raised and no test was changed or skipped.
+- **Measured** (the 3 files on 2 cores, both variants side by side): the slowest test takes 9.6 s instead of 23.4 s, and the whole run takes 57 s with both.
+- **Checked**: the command that failed, `pnpm turbo run lint check-types test build`, with `--force` (no cache) on 4 cores, like the CI runner: 19 of 19 tasks pass, and the slowest driver test takes 23 s.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
@@ -309,7 +317,7 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 - Review rounds: 2
 - Findings (blocker / major / minor / nit): 0 / 0 / 0 / 4 (two in each round). Three are fixed, the last one (the share rule in this file) in the ship step; one is open: follow-up in T-B.6
 - Acceptance scenarios run (passed / total): 221 / 221 tests in round 1 and 84 / 84 in round 2 (epics 5, 7, 10 and 12), all of shipped tickets; none is tagged with this one
-- CI runs until green: 1
+- CI runs until green: 2 (run 1: tests of the ticket driver timed out, see "CI fix")
 - Rescue interventions (count, reasons): 0
 - Learning interventions (count, what): 0
 
