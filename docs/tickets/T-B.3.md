@@ -461,7 +461,7 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 ## Metrics
 
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 4 important, all confirmed and fixed, each with a test: the bill of fal with more than 12 decimals was read as unknown; ffmpeg that cannot start for lack of file descriptors ended the whole process, also finding 1 of review round 1; after a request without a known bill the live check could send another paid one; the ffmpeg clips had the colours of BT.601 without a tag, now BT.709 with tags, movement and edge unchanged). Fixed with them: findings 2 to 4 of review round 1
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
