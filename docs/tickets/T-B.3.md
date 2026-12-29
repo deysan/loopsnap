@@ -362,7 +362,6 @@ None: the course has no Motion.
 - Learning interventions (count, what):
 
 ### Steps run by the driver
-
-| Step | Result | Code         | Model           | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
-| ---- | ------ | ------------ | --------------- | ----- | ------- | ------------- | ------------- | ----------- |
-| plan | done   | e3b0c44298fc | claude-opus-5-6 | 32    | 6.4     | 42010         | 1369642       | 2.3         |
+| Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
+|---|---|---|---|---|---|---|---|---|
+| plan | done | e3b0c44298fc | claude-opus-5-6 | 32 | 6.4 | 42010 | 1369642 | 2.3 |
