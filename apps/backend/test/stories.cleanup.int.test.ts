@@ -9,9 +9,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { NewAnimation } from '../src/animations/animations.schema.js';
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { post, story, upload, user } from '../src/database/schema.js';
+import { animation, post, story, upload, user } from '../src/database/schema.js';
 import { PostsService } from '../src/posts/posts.service.js';
 import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
 import { StoriesCleanup } from '../src/stories/stories.cleanup.js';
@@ -110,6 +111,55 @@ describe('StoriesCleanup.deleteExpired', () => {
     expect(await storedStories()).toEqual([]);
     expect(await files()).toEqual([picture, posted]);
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  describe('with a loop made from the photo', () => {
+    const at = new Date(START);
+    const keys = { mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' };
+    const ready = { ...keys, status: 'succeeded', startedAt: at, finishedAt: at } as const;
+
+    /** An expired story whose photo a loop in this state was made from, after the cleanup. */
+    async function cleanUpWithLoop(state: Partial<NewAnimation>): Promise<string> {
+      const image = await uploadPhoto('animated');
+      await stories.create(ada, { image });
+      await db.insert(animation).values({
+        userId: ada,
+        sourceImage: image,
+        preset: 'slow_zoom',
+        provider: 'ffmpeg',
+        reservedCostUsd: 0,
+        ...state,
+      });
+      setClock(START + 24 * HOUR);
+      await cleanup.deleteExpired();
+      expect(logged).not.toHaveBeenCalled();
+      expect(await storedStories()).toEqual([]);
+      return image;
+    }
+
+    it.each<[string, Partial<NewAnimation>]>([
+      ['queued', {}],
+      ['processing', { status: 'processing', startedAt: at }],
+      ['waiting', ready],
+    ])('keeps the photo while the loop is %s', async (_name, state) => {
+      const image = await cleanUpWithLoop(state);
+
+      expect(await files()).toEqual([image]);
+      expect(await storedUploads()).toEqual([image]);
+    });
+
+    it.each<[string, Partial<NewAnimation>]>([
+      ['failed', { status: 'failed', error: 'Timeout', finishedAt: at }],
+      ['canceled', { status: 'canceled', finishedAt: at }],
+      ['shared', { ...ready, closedAt: at, closedReason: 'shared' }],
+      ['discarded', { ...ready, closedAt: at, closedReason: 'discarded' }],
+      ['expired', { ...ready, closedAt: at, closedReason: 'expired' }],
+    ])('deletes the photo when the loop is %s', async (_name, state) => {
+      await cleanUpWithLoop(state);
+
+      expect(await files()).toEqual([]);
+      expect(await storedUploads()).toEqual([]);
+    });
   });
 
   it('refuses a new story with a photo that was cleaned up', async () => {
