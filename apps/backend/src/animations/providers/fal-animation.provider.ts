@@ -32,8 +32,11 @@ const MAX_PHOTO_EDGE = 1280;
 const REFUSALS = new Set([400, 401, 402, 403, 404, 422, 429]);
 
 const REQUEST_ID = /^[\w-]{1,100}$/;
-/** What the header with the billed units may look like. */
-const BILLED_UNITS = /^\d{1,5}(\.\d{1,12})?$/;
+/**
+ * What the header with the billed units may look like. fal computes with floating-point numbers and
+ * does not round them: `1.7999999999999998`.
+ */
+const BILLED_UNITS = /^\d{1,5}(\.\d{1,20})?$/;
 
 const submittedSchema = z.object({ request_id: z.string().regex(REQUEST_ID) });
 const statusSchema = z.object({

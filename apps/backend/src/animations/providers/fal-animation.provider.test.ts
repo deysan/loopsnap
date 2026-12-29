@@ -264,6 +264,10 @@ describe('FalAnimationProvider.fetchResult', () => {
     // The two clips of the spike whose bills were compared with the dashboard of fal (T-B.1).
     [OMNI, '9.48933', 0.259059],
     [H3, '4.8', 0.12],
+    // Not rounded by fal. The first is from the tests of the spike.
+    [H3, '1.7999999999999998', 0.045],
+    [H3, '5.920000000000001', 0.148],
+    [OMNI, '0.30000000000000004', 0.00819],
     [OMNI, '0', null],
     [OMNI, '-1', null],
     [OMNI, 'NaN', null],
@@ -271,6 +275,9 @@ describe('FalAnimationProvider.fetchResult', () => {
     [OMNI, '9999999', null],
     [OMNI, '9.4, 9.4', null],
     [OMNI, 'nine', null],
+    [OMNI, '1.', null],
+    [OMNI, '1.7.9', null],
+    [OMNI, `1.${'9'.repeat(21)}`, null],
   ])('computes the bill of %s for %j units', async (model, units, billedCostUsd) => {
     fal.on('result', withUnits(units));
 
