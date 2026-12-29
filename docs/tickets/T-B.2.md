@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: shipped
+Status: verifying
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: [#143](https://github.com/deysan/loopsnap/pull/143)
@@ -331,3 +331,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 | verify | PASS | 4280ac03e61b | claude-opus-5-6 | 15 | 7 | 6173 | 415733 | 0.59 |
 | review | APPROVE | 4280ac03e61b | claude-opus-5-6 | 16 | 0.6 | 4185 | 351242 | 1.12 |
 | ship | done | 4280ac03e61b | claude-opus-5-6 | 14 | 1.2 | 7250 | 492478 | 0.82 |
+| fix-ci | done | 9b6693a2b462 | claude-opus-5-6 | 19 | 4.7 | 7665 | 718754 | 0.98 |
