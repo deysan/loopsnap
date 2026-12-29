@@ -151,7 +151,7 @@ The passwords of the demo users are public, so `production-guard.ts` lets only a
 
 `stories.create` adds a photo for exactly 24 hours, by the app's clock. `stories.getStories` returns the stories of followed users that have not expired, one group per user: the user with the newest story first, the oldest story first inside a group.
 
-`StoriesCleanup` runs every hour inside the backend (`@nestjs/schedule`). It deletes expired stories, and the photo and its `upload` row when no other story, no post and no profile picture uses it. **Whatever starts to use uploaded photos in a new place must be added to `isUsed` in `stories/stories.cleanup.ts`, and must call `requireOwnUpload` in the transaction that stores the use.** Both sides lock the `upload` row, so a photo cannot be deleted while a post or a story with it is being stored. The profile picture is the exception: the auth library writes it itself, outside that lock.
+`StoriesCleanup` runs every hour inside the backend (`@nestjs/schedule`). It deletes expired stories, and the photo and its `upload` row when no other story, no post, no profile picture and no open loop uses it ("open" is explained under Motion). **Whatever starts to use uploaded photos in a new place must be added to `isUsed` in `stories/stories.cleanup.ts`, and must call `requireOwnUpload` in the transaction that stores the use.** Both sides lock the `upload` row, so a photo cannot be deleted while a post or a story with it is being stored. The profile picture is the exception: the auth library writes it itself, outside that lock.
 
 In the browser `StoriesBar` loads the groups. "Your story" comes from the signed-in user, not from the list, so it is there while the list loads and after it failed. `AddStory` uploads the photo and creates the story in one mutation, puts the returned story into the cached list and reads the list again. Its dialog and the one for the profile picture share their state (`components/photo/use-photo-dialog.ts`): one photo, empty at every opening, locked while sending.
 
@@ -173,6 +173,39 @@ sequenceDiagram
     Job->>DB: commit, or roll back and try again next hour
   end
 ```
+
+### Motion (Epic B)
+
+So far only the data exists (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. No procedure uses them yet.
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: created, highest price reserved
+  queued --> processing: handed to the provider (started_at)
+  queued --> canceled
+  queued --> failed
+  processing --> succeeded: files stored (finished_at)
+  processing --> failed
+  processing --> canceled
+  state "succeeded, waits" as succeeded
+  state "succeeded, closed" as closed
+  succeeded --> closed: shared, discarded or expired (closed_at, closed_reason)
+```
+
+- **Open** means `queued`, `processing`, or `succeeded` and not closed. A user has at most one open loop. `isOpenAnimation` is the one place with this condition: the partial unique index and `StoriesCleanup` use it.
+- **Times**: `created_at` decides which day a loop and its price count for. A canceled loop counts for the user only when it has a `started_at`. The 24 hours to share a loop start at `finished_at`.
+- **Costs**: a loop costs `coalesce(billed_cost_usd, reserved_cost_usd)`. An empty bill means unknown, not free. The reserved price goes back to 0 only when it is certain that nothing was sent to the provider.
+- **Files**: the keys are set together when the loop is ready, and can be emptied after it was discarded or expired. The row stays, because limits and budget are counted from it.
+- **Posts**: an animated post has the type `animation` and a loop of its own. `post.image` is still the uploaded photo; the still picture of the loop is `animation.poster_key`.
+- **Consent**: one row per user and version of the text. When the companies in `MOTION_CONSENT` change, its version must change, too.
+
+The database checks refuse states that contradict each other. They cannot see everything, so these rules are for the code that comes next:
+
+- **The worker (T-B.4)** writes `processing` and `started_at` in one update, before it sends the request.
+- **Creating a loop (T-B.6)** is one transaction: `requireOwnUpload`, close a loop that has waited for 24 hours as `expired`, then insert with `on conflict (user_id) where <open> do nothing`. No row back means that there is an open loop.
+- **Sharing (T-B.6)** is one transaction: close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
+- **Times come from the app's clock**, not from the default in SQL, so that tests can move it over midnight and the 24 hours.
+- **Never log the detail of a check error on `animation`**: PostgreSQL puts the whole row into it, with the user's prompt.
 
 ## CI (GitHub Actions)
 

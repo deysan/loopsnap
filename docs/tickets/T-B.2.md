@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: —
@@ -130,7 +130,7 @@ No ADR: all of this stays in one feature, and a later migration can change it.
 - [x] 2. `animations.schema.ts` with both tables, relations, indexes and checks; the two columns of `post`; the export in `database/schema.ts`; the fixture in `post.mapper.test.ts`; the unit test that compares the lists.
 - [x] 3. Generate `0010_animations` and read the SQL. Integration tests of `animation` and `motion_consent` in `test/animations.schema.int.test.ts`, those of the new `post` columns in `test/posts.schema.int.test.ts`.
 - [x] 4. `StoriesCleanup` keeps the photo of an open loop, with integration tests.
-- [ ] 5. `docs/architecture.md`: a section "Motion (Epic B)" with a state diagram, the meaning of the times and costs, and the rules for the next tickets; add loops to the paragraph about `isUsed`.
+- [x] 5. `docs/architecture.md`: a section "Motion (Epic B)" with a state diagram, the meaning of the times and costs, and the rules for the next tickets; add loops to the paragraph about `isUsed`.
 
 ### Test plan
 Unit (`packages/trpc`):
