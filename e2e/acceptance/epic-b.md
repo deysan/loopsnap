@@ -12,7 +12,7 @@ Wording: as in Epics 5–12, the user acts in a browser on the web app at `http:
 
 The Motion step: after a photo is chosen, the dialog has a button "Animate". It opens a step with a choice named "Style" ("Subtle motion", "Slow zoom", "Parallax", "Water and sky", "Custom prompt"), the number of loops the user has left today, and the buttons "Create loop" and "Use photo without motion". With "Custom prompt" there is also a text field "Prompt". While a loop is being made there is a button "Cancel"; when it is ready there are a preview, "Discard" and the usual "Caption" and "Share".
 
-The fal styles: "Subtle motion", "Water and sky" and "Custom prompt" are made by a model at fal, a company outside our app, and the photo goes to fal and Google ([ADR 0011](../../docs/adr/0011-motion-video-provider.md)). "Slow zoom" is made on our own machine and costs nothing, so it goes on working when fal is down (Q11) and when the global budget is used up (Q1). "Parallax" is planned for our own machine, too, but was not tried, so no scenario says yet whether it needs the consent or stays available in these two cases. T-B.3 settles it.
+The fal styles: "Subtle motion", "Water and sky" and "Custom prompt" are made by a model at fal, a company outside our app, and the photo goes to fal and Google ([ADR 0011](../../docs/adr/0011-motion-video-provider.md)). "Slow zoom" and "Parallax" are made on our own machine and cost nothing. They need no consent (Q10), and they go on working when fal is down (Q11) and when the global budget is used up (Q1). "Parallax" shows the photo as a card with a thin light edge that tilts in front of a blurred copy of itself (Q12).
 
 Consent (Q10): before the first loop with a fal style, "Create loop" opens a dialog with the checkbox "I am 18 or older" and the buttons "Agree" and "Not now". It names every company that gets the photo: at the moment always fal and Google, whichever model at fal is used. If the companies change, the user is asked again before the next loop that sends a photo. In every scenario except AB.33 to AB.36, the users have agreed before.
 
@@ -38,7 +38,7 @@ A request that is refused earlier is not an attempt. These reasons are checked b
 8. too many attempts
 9. a fal style when the global budget is used up (Q1); this is last, because the price of the loop is set aside here
 
-Numbers 4, 5 and 9 never stop "Slow zoom"; the others do. Sharing a photo and asking for a suggested prompt (AB.30) are not attempts either.
+Numbers 4, 5 and 9 never stop "Slow zoom" and "Parallax"; the others do. Sharing a photo and asking for a suggested prompt (AB.30) are not attempts either.
 
 A user has 10 attempts in 10 minutes (Q1). This is a second limit next to the loops per day: it stops a user who sends requests that never count for the day (Q2).
 
@@ -63,7 +63,7 @@ One fixed test photo is refused by the fake safety check whatever the style is. 
 
 The fakes are quicker than the real provider: a loop with a fal style really takes about a minute (33 to 61 seconds in T-B.1). The time limit after which a loop fails (AB.9) is a setting, and outside the test run it must leave room for that.
 
-The limits: the test run has 3 loops per user per day, 10 attempts in 10 minutes, and a global budget that the other tests cannot reach. The scenarios about the global budget (AB.17, AB.18) run against a second copy of the app with its own database and a small budget or a budget of zero, because the fake reports a made-up price for each loop with a fal style. "Slow zoom" costs nothing, so the loops that use up the budget there have a fal style. The scenarios about the switch for the fal styles (AB.35, AB.36) use a second copy in the same way.
+The limits: the test run has 3 loops per user per day, 10 attempts in 10 minutes, and a global budget that the other tests cannot reach. The scenarios about the global budget (AB.17, AB.18) run against a second copy of the app with its own database and a small budget or a budget of zero, because the fake reports a made-up price for each loop with a fal style. "Slow zoom" and "Parallax" cost nothing, so the loops that use up the budget there have a fal style. The scenarios about the switch for the fal styles (AB.35, AB.36) use a second copy in the same way.
 
 Test data: each scenario uses its own fresh accounts and its own posts with unique captions, so scenarios do not depend on each other or on order. A user who looks for a post of somebody else in the feed follows that user first (Epic 12).
 
@@ -202,7 +202,7 @@ Tickets: T-B.7
 - And it asks her to confirm that she is 18 or older, and to agree; the checkbox "I am 18 or older" is not ticked for her
 - When she clicks "Not now", or closes the dialog with Escape
 - Then she is back at the Motion step with her photo, style, prompt and caption; no loop was started, and she has as many loops left as before
-- And she can still make a loop with "Slow zoom" or share the photo without motion
+- And she can still make a loop with "Slow zoom" or "Parallax", or share the photo without motion
 - When she clicks "Create loop" again
 - Then the dialog is there again
 - When she has not ticked "I am 18 or older"
@@ -222,7 +222,7 @@ Tickets: T-B.6
 - When the developer creates a loop with each of the fal styles
 - Then each request is refused with a client error (4xx, but not 401) and a JSON error that says that the consent is missing
 - And neither the photo nor the prompt was handed over to the safety check or to the provider, and nothing counts for her limit, her attempts or the global budget
-- When the developer creates a loop with "Slow zoom"
+- When the developer creates a loop with "Slow zoom" or "Parallax"
 - Then it is made
 - When the developer sends the consent without the confirmation that she is 18 or older
 - Then it is refused with a client error, and a fal style is still refused
@@ -234,7 +234,7 @@ Tickets: T-B.6
 - Then a loop with a fal style is made, and the date of her consent is stored together with the version of the text that she agreed to
 - And later loops change neither the date nor the version
 - When the companies that get the photo change, and with them the text and its version
-- Then her next request for a fal style is refused as if she had never agreed, and nothing is handed over; "Slow zoom" is still made
+- Then her next request for a fal style is refused as if she had never agreed, and nothing is handed over; "Slow zoom" and "Parallax" are still made
 - And a consent to the old version, from a dialog that was open before the change, is refused
 - When she agrees to the new text
 - Then a loop with a fal style is made, and the new version is stored with its own date
@@ -292,7 +292,7 @@ Tickets: T-B.7
 - When she double-clicks "Share" on the preview
 - Then she has exactly one post, also after a reload
 
-### AB.35 When fal is down, "Slow zoom" still works
+### AB.35 When fal is down, "Slow zoom" and "Parallax" still work
 Tickets: T-B.7
 
 - Given Grace has a finished loop with a fal style that she has not shared, Bob has the Motion step open with "Custom prompt" and a prompt, and then a person switches the fal styles off with a setting (Q11)
@@ -301,10 +301,12 @@ Tickets: T-B.7
 - And she reads that they do not work at the moment, and that this is not because of her own limit; the text has no technical details
 - When she chooses "Slow zoom" and clicks "Create loop"
 - Then she gets a preview and can share it, as in AB.1, and is not asked for her consent
+- When she does the same with another photo and "Parallax"
+- Then she gets a preview and can share it, too, and is not asked for her consent
 - When Bob clicks "Create loop"
 - Then he reads that this style is not available at the moment; no loop was started, and nothing counts for his limit
 - And he does not get a loop with another style instead (Q11)
-- And his photo, prompt and caption are still there, and he can choose "Slow zoom" or share the photo without motion
+- And his photo, prompt and caption are still there, and he can choose "Slow zoom" or "Parallax", or share the photo without motion
 - And Grace can still share her loop, and it plays in the feed
 - When the fal styles are switched on again and Ada reloads the page
 - Then she can choose all five styles
@@ -316,9 +318,9 @@ Tickets: T-B.6
 - When a developer with her session creates a loop with each of the fal styles
 - Then each request is refused with a JSON error that says that the style is not available at the moment, and the response status is not 500
 - And nothing was handed over to the safety check or to the provider, and nothing counts for her limit, her attempts or the global budget
-- When the developer creates a loop with "Slow zoom"
-- Then it ends as `succeeded`
-- (This is not the budget of zero in AB.18, which stops every loop, "Slow zoom" included.)
+- When the developer creates a loop with "Slow zoom" and, after it was shared, one with "Parallax"
+- Then both end as `succeeded`
+- (This is not the budget of zero in AB.18, which stops every loop, "Slow zoom" and "Parallax" included.)
 
 ## Who may do what
 
@@ -381,12 +383,12 @@ Tickets: T-B.6
 
 - Given a developer with a local stack, a user who has reached the limit, and a global budget that is used up
 - When the clock of the backend is one minute before midnight UTC (Q3)
-- Then the user can start no loop, also not with "Slow zoom", and the global budget is still used up
+- Then the user can start no loop, also not with "Slow zoom" or "Parallax", and the global budget is still used up
 - When it passes midnight
 - Then the user has all loops again, and the global budget is whole again
 - (The backend tests show it with a fake clock.)
 
-### AB.17 When the global budget is used up, "Slow zoom" still works
+### AB.17 When the global budget is used up, "Slow zoom" and "Parallax" still work
 Tickets: T-B.7
 
 - Given an app whose daily budget is enough for two loops with a fal style; Bob has the Motion step open with "Custom prompt" and a prompt; and since then Grace and Alan have made one loop with a fal style each
@@ -396,14 +398,16 @@ Tickets: T-B.7
 - When she chooses "Slow zoom" and clicks "Create loop"
 - Then she gets a preview and can share it, as in AB.1 (Q1)
 - And it counts for her own limit: she has one loop less left today
+- When she does the same with another photo and "Parallax"
+- Then she gets a preview and can share it, too, and has again one loop less left today
 - When she shares another photo without motion
 - Then it works as always
 - When Bob clicks "Create loop"
 - Then he reads the same message as Ada; no loop was started, and nothing counts for his limit
-- And his photo, prompt and caption are still there, and he can choose "Slow zoom"
+- And his photo, prompt and caption are still there, and he can choose "Slow zoom" or "Parallax"
 - And the loop that Alan made before can still be shared, plays in the feed and can be downloaded
 - When the app runs with a budget of zero, and Ada opens the Motion step
-- Then she reads that Motion is not available at the moment, "Create loop" is disabled for every style, also for "Slow zoom", and she can still share her photo without motion
+- Then she reads that Motion is not available at the moment, "Create loop" is disabled for every style, also for "Slow zoom" and "Parallax", and she can still share her photo without motion
 
 ### AB.18 The global budget holds when many ask at once
 Tickets: T-B.6
@@ -414,10 +418,12 @@ Tickets: T-B.6
 - And the refused requests do not count for the limits of those users
 - When one of the three refused users asks for a loop with "Slow zoom"
 - Then it ends as `succeeded`, counts as one of the 3 loops of this user, and does not change the global budget
-- When the same user has shared it and asks for a fal style again
+- When the same user has shared it and asks for a loop with "Parallax"
+- Then it ends as `succeeded`, counts as one of the 3 loops, too, and does not change the global budget
+- When the same user has shared that one and asks for a fal style again
 - Then it is still refused in the same way
 - When the app runs with a budget of zero
-- Then no loop starts at all, also not with "Slow zoom": this is the switch that turns all of Motion off
+- Then no loop starts at all, also not with "Slow zoom" or "Parallax": this is the switch that turns all of Motion off
 - And each request is refused with a JSON error that says that Motion is not available at the moment, and the response status is not 500
 - (The price of a loop is set aside when it starts, not added when it is ready. A loop that failed but was paid for counts for the budget, although it does not count for the user (Q2). While the bill is not known, the highest price stays set aside; when a result is lost, that is for good.)
 
@@ -580,11 +586,11 @@ Tickets: T-B.9
 
 ## Product decisions
 
-Q1 to Q9 were decided by the human in the review of this file, 2026-12-28. After T-B.1, on 2026-12-29, the human lowered the global budget in Q1, let "Slow zoom" go on without it, and decided Q10 and Q11.
+Q1 to Q9 were decided by the human in the review of this file, 2026-12-28. After T-B.1, on 2026-12-29, the human lowered the global budget in Q1, let "Slow zoom" go on without it, and decided Q10 and Q11. On the same day, after a comparison of free test clips, the human decided Q12 and that "Parallax" is treated exactly like "Slow zoom".
 
 | | Question | Decision | Why | Scenarios |
 |---|---|---|---|---|
-| Q1 | How many loops per user per day, what global budget per day, and how many attempts in a short time? | 3 loops, $1, and 10 attempts in 10 minutes. All three are settings. When the budget is used up, only the fal styles stop: "Slow zoom" goes on, and counts for the user's 3 loops. A budget of zero is the switch that turns all of Motion off, "Slow zoom" included | A loop with Omni was billed at about $0.26 in T-B.1, so $1 is about 3 loops a day and at most about $30 a month. One user who makes all 3 loops uses up the fal styles of that day for everybody; that is acceptable for a portfolio. "Slow zoom" costs nothing, so there is no reason to stop it | AB.14, AB.15, AB.17, AB.18, AB.27 |
+| Q1 | How many loops per user per day, what global budget per day, and how many attempts in a short time? | 3 loops, $1, and 10 attempts in 10 minutes. All three are settings. When the budget is used up, only the fal styles stop: "Slow zoom" and "Parallax" go on, and count for the user's 3 loops. A budget of zero is the switch that turns all of Motion off, "Slow zoom" and "Parallax" included | A loop with Omni was billed at about $0.26 in T-B.1, so $1 is about 3 loops a day and at most about $30 a month. One user who makes all 3 loops uses up the fal styles of that day for everybody; that is acceptable for a portfolio. "Slow zoom" and "Parallax" cost nothing, so there is no reason to stop them | AB.14, AB.15, AB.17, AB.18, AB.27 |
 | Q2 | What counts for the user's daily limit? | A finished loop counts, whatever its style, also when it is discarded or deleted after 24 hours. A failed or refused one does not. A canceled one counts once the provider has started. The global budget counts everything that was paid for, and the highest price of a loop while its bill is not known. Attempts are counted separately, see "What counts as an attempt" | The user should not pay for our faults, but "make and discard" must not be a way around the limit | AB.4, AB.6–AB.9, AB.18, AB.26 |
 | Q3 | When does a day start? | At midnight UTC, for both limits; the page shows the time in the user's own time zone | One rule that is easy to explain and to test | AB.14, AB.16, AB.17 |
 | Q4 | What happens to a loop when the user closes the dialog, and may a user have several at once? | It goes on, and the "Create new post" dialog shows it when it is opened again. One at a time, and a loop that waits to be shared counts as one. It is kept for 24 hours after it is ready, the user is told until when, and then it is deleted with its files. Meanwhile ordinary photos can be shared as always | The loop is already paid for, and one at a time keeps the dialog simple | AB.5, AB.15, AB.31, AB.32 |
@@ -593,8 +599,9 @@ Q1 to Q9 were decided by the human in the review of this file, 2026-12-28. After
 | Q7 | Do loops play only in view, can everybody pause them, and does the profile grid move? | Yes, yes, and no: the grid shows still pictures with a sign | Saves data and battery. A pause button is also what WCAG 2.2.2 asks for when something moves by itself for more than 5 seconds | AB.19, AB.20 |
 | Q8 | What if the safety check itself is down? | No loop is made until it works again | Otherwise unchecked content reaches a paid provider and the feed | AB.26 |
 | Q9 | What does a report do? | It is saved with a reason, once per user and post, only on animated posts, and hides nothing by itself. The human reads the reports in the database | The roadmap plans no admin role and no admin page | AB.29 |
-| Q10 | What does a user agree to before a photo leaves the app? | Before the first loop with a fal style, a dialog names every company that gets the photo: at the moment always fal and Google, also when the model does not run at Google. The user confirms that they are 18 or older and agrees. Without it nothing is sent, and the API refuses, too. It is asked once per user, and the date is stored with the version of the text. If the companies change, the user is asked again before the next loop that sends a photo. "Slow zoom" needs no consent (but see "Open points") | fal wants users to be 18 or older, and Google has rules on age, too. A consent is only for the companies that the user has read about | AB.33, AB.34 |
-| Q11 | What happens when fal is down? | A person switches the fal styles off with a setting. They are shown as not available, the API refuses them, and "Slow zoom" keeps working. No style is replaced by another one | The other model runs at fal, too, so it does not help. A user who asked for moving water should not get a zoom | AB.35, AB.36 |
+| Q10 | What does a user agree to before a photo leaves the app? | Before the first loop with a fal style, a dialog names every company that gets the photo: at the moment always fal and Google, also when the model does not run at Google. The user confirms that they are 18 or older and agrees. Without it nothing is sent, and the API refuses, too. It is asked once per user, and the date is stored with the version of the text. If the companies change, the user is asked again before the next loop that sends a photo. "Slow zoom" and "Parallax" need no consent (but see "Open points") | fal wants users to be 18 or older, and Google has rules on age, too. A consent is only for the companies that the user has read about | AB.33, AB.34 |
+| Q11 | What happens when fal is down? | A person switches the fal styles off with a setting. They are shown as not available, the API refuses them, and "Slow zoom" and "Parallax" keep working. No style is replaced by another one | The other model runs at fal, too, so it does not help. A user who asked for moving water should not get a zoom | AB.35, AB.36 |
+| Q12 | What is "Parallax", and who makes it? | The photo as a card that tilts in front of a large blurred copy of itself; the two move against each other. A thin light edge keeps the card visible on dark photos. It is made on our own machine | It looks clearly different from "Slow zoom", costs nothing, and nothing inside the photo bends. The other free try guessed the depth of the photo and bent cups and buildings | AB.17, AB.18, AB.33–AB.36 |
 
 Not decided here, because it is technical: the model at fal (ADR 0011), the queue, how the seam of the loop is hidden, and whether the page asks for the status or is told. Whether the seam is really invisible and the motion looks good is for human eyes: a fake clip cannot show it, so it belongs to the demo at the epic gate.
 
@@ -602,8 +609,7 @@ Not decided here, because it is technical: the model at fal (ADR 0011), the queu
 
 A scenario that depends on one of these is added or changed on a `test/*` branch once it is decided.
 
-- **T-B.3**: is "Parallax" made on our own machine? Only then can it be treated like "Slow zoom".
-- **T-B.8**: which safety check do we use? If it sends the photo to another company, the consent has to name that company, and it has to be decided whether "Slow zoom" then needs the consent, too.
+- **T-B.8**: which safety check do we use? If it sends the photo to another company, the consent has to name that company, and it has to be decided whether "Slow zoom" and "Parallax" then need the consent, too.
 - **T-B.8**: a user must be able to take the consent back. This is needed, but has no scenario yet.
 - **T-B.8**: is the consent enough for Google's rule on apps that people under 18 are likely to use? This must be answered before real users get Motion.
 - **T-B.9**: if the prompt helper sends the photo to another company, the same question comes up for "Suggest a prompt" (AB.30).
