@@ -531,7 +531,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Try at least Gemini Omni Flash (direct), two fal.ai models and a local ffmpeg effect on the same five test photos (people, pets, landscape, food, a city at night). Budget $5, keys provided by the human.
 - Measure latency, cost per clip, quality notes, loop seam, content refusals, terms of use, data retention.
 - **Output**: ADR choosing the default provider and a fallback; sample outputs kept outside git (or tiny, licence-free ones in `docs/`).
-- **Follow-up of T-B.1** (`write-acceptance`, the human merges it; before T-B.6): Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent (the photo goes to fal and Google) and the limit to adults have no scenario yet: the human decides on them first, then they are written before T-B.7.
+- **Follow-up of T-B.1** (`write-acceptance`, the human merges it; before T-B.6): Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent (the photo goes to fal and Google) and the limit to adults have no scenario yet: the human decides on them first, then they are written before T-B.7. The same for styles that are switched off while fal is down, if the human agrees to that proposal (T-B.6).
 
 ### T-B.2 Data model and contracts
 - `animation` table: id, user, source image key, preset, prompt, provider, provider job id, status (`queued`, `processing`, `succeeded`, `failed`, `canceled`), error, MP4 key, GIF key, poster key, cost, timings. `post.media_type` (`image` | `animation`) and a link to the animation.
@@ -540,8 +540,8 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 
 ### T-B.3 AnimationProvider and adapters
 - Interface in the style of `StorageProvider`: `submit`, `getStatus`, `fetchResult`, `cancel`.
-- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and fal with the two models of [ADR 0011](adr/0011-motion-video-provider.md) (Omni Flash 1.2, H3 Max Turbo). Selected by `ANIMATION_PROVIDER`.
-- **Follow-up of T-B.1**: `fetchResult` can fail although the status says "completed"; the contract tests cover it. What a canceled job costs at fal was not tried: check it with the budget of T-B.5. The style chooses between ffmpeg and fal, a setting chooses the model at fal. Take the headers from `scripts/spike/motion/fal.mjs` (keep no request, delete the file after a day, no repeat, no other model), then delete `scripts/spike/motion/` once the adapter replaces it; T-B.5 may take over `measure.mjs`.
+- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and fal with the two models of [ADR 0011](adr/0011-motion-video-provider.md) (Omni Flash 1.2, H3 Max Turbo). `ANIMATION_PROVIDER` chooses between `mock` and the real ones.
+- **Follow-up of T-B.1**: `fetchResult` can fail although the status says "completed"; the contract tests cover it. What a canceled job costs at fal was not tried: check it with the budget of T-B.5. With the real adapters, the style chooses between ffmpeg and fal, and a second setting chooses the model at fal. Take the headers from `scripts/spike/motion/fal.mjs` (keep no request, delete the file after a day, no repeat, no other model), then delete `scripts/spike/motion/` once the adapter replaces it; T-B.5 may take over `measure.mjs`.
 - One shared contract test suite that every adapter must pass.
 
 ### T-B.4 Job queue and worker
@@ -558,17 +558,18 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
   - Shape: Omni makes only 9:16 and 16:9. Fill a square or 4:5 photo up to the nearer of the two before the request, and cut the filling off afterwards (AB.24).
   - Seam: the end frame does not guarantee a good loop. Blend the end into the start, and refuse a clip with a hard cut. The measure of the spike finds H3's cut, but not the one in Omni's coffee clip, and it gives high numbers for a good clip (Omni's lake), so set its limit with more clips.
   - Remove the sound track, and encode every clip again: three of four Omni clips were over 2 MB.
+  - With the same budget: cancel one job at fal and see whether it is billed (T-B.3 needs it).
 
 ### T-B.6 API, quotas and cost control
 - tRPC `animations.create`, `get`, `list`, `cancel`; publish an animation as a post.
 - Status in the UI by polling (`refetchInterval` until a final status); SSE is optional.
 - Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
-- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price.
+- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Proposal, the human has not decided yet: a setting that switches off only the styles that use fal, for the time when fal is down. The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18).
 
 ### T-B.7 UI
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
-- **Follow-up of T-B.1**: ask for consent before the first loop (see T-B.8), be ready for a wait of about a minute with Omni, and show which styles are not available when fal is switched off.
+- **Follow-up of T-B.1**: ask for consent before the first loop (see T-B.8), be ready for a wait of about a minute with Omni, and, if the human agrees to the switch in T-B.6, show which styles are not available.
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 
 ### T-B.8 Safety

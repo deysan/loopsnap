@@ -331,6 +331,47 @@ All eleven findings are right and fixed.
 - 3 to 9: in the ADR and in the follow-ups of T-B.1 to T-B.8. Two of them are proposals of the agent, not yet decided: when fal is down, a person switches the fal styles off, and ffmpeg never replaces another style in silence (4).
 - 10 and 11: fixed.
 
+## Review (round 2)
+
+Scope: `git diff 5c87fff..HEAD` (commit `c41f000`), read against the whole ADR, the roadmap follow-ups, `stack.md`, the learning note, the ticket and `epic-b.md`.
+
+**Findings of round 1**
+
+| # | Severity | State | Checked |
+|---|---|---|---|
+| 1 | major | closed | Omni's cut is now in the cons of option A, and point 4 calls it the same fault as H3's. Ticket, roadmap and learning note agree. |
+| 2 | major | closed | `jump` now compares `excess`, so no `NaN` is left. My failing example now gives frame 4, and a second one with two equal first frames gives frame 8. `measure.test.mjs` passes (7 tests), and the new test covers the bug. I measured all 19 clips again: seam and jump are the same as in `measures.json`. |
+| 3 | minor | closed | 5.7× and 7.9× are in the ADR, which says that the limit needs more clips and is not enough alone. The roadmap says the same. |
+| 4 | minor | closed | The ADR now answers all four questions: a person switches, the style chooses between ffmpeg and fal, the setting names the model, "Parallax" is planned for ffmpeg. The proposal is marked in the ADR and the ticket. What is left is in findings 12 and 13. |
+| 5 | minor | closed | T-B.2 has a follow-up for the model and two costs. The ADR and T-B.4 count per model. |
+| 6 | minor | closed | Scenarios for consent and age come before T-B.7, after the human's decision. T-B.7 has its pointer. |
+| 7 | minor | closed | The use policy, the logs of the model's owner and the unknown retention at Google are in the ADR. The T-B.8 follow-up has the first and the third, and the ADR holds the second. |
+| 8 | minor | closed | The highest price stays for that day; only a person can correct it. |
+| 9 | minor | closed | "Not tried" is in the ADR and in T-B.3. |
+| 10 | nit | closed | $0.27 for Omni, $0.16 for H3. |
+| 11 | nit | closed | `export` removed. |
+
+**New findings**
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 12 | minor | `docs/roadmap.md:543-544` | Two neighbouring lines of T-B.3 disagree: the adapters are "Selected by `ANIMATION_PROVIDER`", and "the style chooses between ffmpeg and fal, a setting chooses the model at fal". Whoever builds T-B.3 cannot tell what `ANIMATION_PROVIDER` still selects. | Say what is left for it, for example `mock` or the real adapters, and that the fal model has a setting of its own. |
+| 13 | minor | `docs/adr/0011-motion-video-provider.md:41`; `docs/roadmap.md`, follow-ups of T-B.1, T-B.6 and T-B.7 | The proposed switch for the fal styles has no ticket that builds it: T-B.7 only shows its effect. The existing switch cannot do the job, because with a budget of zero "no loop starts at all" (AB.18), "Slow zoom" included. The user would see unavailable styles, but the `write-acceptance` follow-up does not mention a scenario for that. T-B.7 also treats the switch as decided. | If the human agrees to the proposal: give the setting and the refusal in the API to T-B.6, and add the scenario to the `write-acceptance` follow-up. Until then, mark it as a proposal in T-B.7. |
+| 14 | nit | `docs/roadmap.md:544`, T-B.5 follow-up | T-B.3 wants to check the price of a canceled job "with the budget of T-B.5", but T-B.5 comes later and its own follow-up does not mention this check. It could be forgotten. | Name the check in the T-B.5 follow-up. |
+
+**Checked, no contradiction**
+- `stack.md`, the ticket and the learning note agree with the ADR on ffmpeg, the coffee clips and the manual switch.
+- AB.9, AB.17, AB.18, AB.24 and Q2 fit the ADR. The $2 in Q1 is still covered by its follow-up.
+- `e2e/`, `apps/` and `packages/` are unchanged on the branch, and the new commit brings no media.
+- As in round 1, I did not reopen the pages of fal and Google.
+
+Verdict: **APPROVE**. Both major findings are closed, and nothing new blocks. Findings 12 to 14 are a few words in the roadmap: fix them now or keep them as follow-ups. The two proposals about the time when fal is down still need the human's yes or no.
+
+APPROVE: 0 blocker, 0 major, 2 minor, 1 nit
+
+### Answers to round 2
+12 to 14 are fixed in the roadmap (wording only). The switch for the time when fal is down is marked as a proposal everywhere; the human decides.
+
 ## Metrics
 - Model: Claude Opus 5.6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): spending limits reviewed by the `code-reviewer` subagent, APPROVE in round 3. The one that the human runs before the PR is still to do
