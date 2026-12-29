@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import type { Readable } from 'node:stream';
 
 /** Runs ffmpeg to its end. Rejects with an `FfmpegError`, also when `signal` stopped it. */
 export type RunFfmpeg = (args: string[], signal: AbortSignal) => Promise<void>;
@@ -38,10 +39,7 @@ export function ffmpegRunner(command = 'ffmpeg', env = process.env): RunFfmpeg {
       signal.addEventListener('abort', stop, { once: true });
 
       let output = '';
-      child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (text: string) => {
-        output = (output + text).slice(-MAX_OUTPUT);
-      });
+      // First of all: an `error` that nobody listens to ends our whole process.
       child.on('error', (error: NodeJS.ErrnoException) => {
         // A process that did start still ends with `close`.
         if (child.pid !== undefined) return;
@@ -52,6 +50,13 @@ export function ffmpegRunner(command = 'ffmpeg', env = process.env): RunFfmpeg {
         signal.removeEventListener('abort', stop);
         if (code === 0) resolve();
         else reject(new FfmpegError('ffmpeg_failed', output));
+      });
+
+      // Missing, against its type, when we have no file descriptor left for the pipe (EMFILE).
+      const stderr = child.stderr as Readable | undefined;
+      stderr?.setEncoding('utf8');
+      stderr?.on('data', (text: string) => {
+        output = (output + text).slice(-MAX_OUTPUT);
       });
     });
 }

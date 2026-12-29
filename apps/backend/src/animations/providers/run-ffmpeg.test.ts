@@ -1,3 +1,4 @@
+import { ChildProcess, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,6 +6,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ffmpegRunner, MAX_OUTPUT } from './run-ffmpeg.js';
+
+// The real `spawn`, unless a test replaces it.
+vi.mock('node:child_process', { spy: true });
 
 /** Node plays ffmpeg: `args` is a script for `node -e`. */
 const run = (script: string, signal = new AbortController().signal, ...args: string[]) =>
@@ -54,6 +58,19 @@ describe('ffmpegRunner', () => {
     const missing = ffmpegRunner(join(dir, 'ffmpeg'))([], new AbortController().signal);
 
     await expect(missing).rejects.toMatchObject({ reason: 'ffmpeg_missing' });
+  });
+
+  it('fails, and does not end our process, when no file descriptor is left', async () => {
+    // What Node does then: no pipes, no process id, and an `error` a moment later.
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new ChildProcess();
+      process.nextTick(() =>
+        child.emit('error', Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' })),
+      );
+      return child;
+    });
+
+    await expect(run('')).rejects.toMatchObject({ name: 'FfmpegError', reason: 'ffmpeg_failed' });
   });
 
   it('kills the program when it is stopped, and settles after its end', async () => {
