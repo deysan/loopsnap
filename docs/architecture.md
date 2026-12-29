@@ -203,9 +203,9 @@ The database checks refuse states that contradict each other. They cannot see ev
 
 - **The worker (T-B.4)** writes `processing` and `started_at` in one update, before it sends the request.
 - **Creating a loop (T-B.6)** is one transaction: `requireOwnUpload`, close a loop that has waited for 24 hours as `expired`, then insert with `on conflict (user_id) where <open> do nothing`. No row back means that there is an open loop.
-- **Sharing (T-B.6)** is one transaction: close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
+- **Sharing (T-B.6)** is one transaction: `requireOwnUpload` for the photo of the loop, so that `StoriesCleanup` cannot delete it meanwhile, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
 - **Times come from the app's clock**, not from the default in SQL, so that tests can move it over midnight and the 24 hours.
-- **Never log the detail of a check error on `animation`**: PostgreSQL puts the whole row into it, with the user's prompt.
+- **Never log the message, the stack or the detail of a failed query on `animation`**: the user's prompt is private. Drizzle puts the parameters of the query into the message, which the stack repeats, and PostgreSQL puts the whole row into the detail of a check error. The error code and the name of the constraint are safe. `TrpcErrorLogger` still logs the message and the stack; T-B.6 changes that before `animations.create` exists.
 
 ## CI (GitHub Actions)
 

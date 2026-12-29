@@ -552,6 +552,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Separate worker process (`apps/worker` or a Nest standalone app) so long jobs never block the API. Retries with backoff, timeout, idempotency key per request, dead-letter handling, provider polling or webhook.
 - Redis added to `docker compose`.
 - **Follow-up of T-B.1**: each job has a time limit, also when the provider says "completed" but has no result (1 of 5 Omni requests). It then fails, does not count for the user (AB.9), and stays in the global budget of the day at the highest price, because its bill never arrives. Never send a request again when its answer was lost. Count failures per model and warn the human: the switch to H3 is made by hand.
+- **Follow-up of T-B.2**: the worker never logs the message, the stack or the detail of a failed query on `animation`, because they can hold the user's prompt; only the error code, the constraint and a stack without the parameters (`docs/architecture.md`, "Motion").
 
 ### T-B.5 Media pipeline
 - ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
@@ -569,6 +570,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
 - **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Add a setting that switches off only the styles that use fal, for the time when fal is down (decided by the human, 2026-12-29). The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18). The API also refuses a fal style when the user has no stored consent. When the global budget is used up, only the fal styles are refused: "Slow zoom" costs nothing, goes on, and counts for the user's 3 loops (AB.17, AB.18). A budget of 0 still stops every loop. The refusals have a fixed order (`epic-b.md`, "What counts as an attempt"). The API also refuses a fal style when the stored consent is for an older version with other companies (AB.34).
 - **Follow-up of the Epic B scenarios**: a scheduled cleanup deletes the files of discarded loops, and of unshared loops 24 hours after they were ready. The row and its cost stay (AB.31).
+- **Follow-up of T-B.2**, to be done before `animations.create` exists: for a failed query `TrpcErrorLogger` logs only the error code, the constraint and a stack without the parameters. Today it logs the message and the stack of every 500, and Drizzle puts the parameters into the message, so a failed insert would log the user's private prompt. This also protects captions and comments.
 
 ### T-B.7 UI
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
