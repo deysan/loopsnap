@@ -287,6 +287,21 @@ The throwaway database, both worktrees and their containers are removed; no serv
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff, the ticket with its earlier rounds, the verification of round 2, and in full the story cleanup, its integration tests and `requireOwnUpload`. I looked at the Epic B scenarios AB.4, AB.11, AB.15, AB.31 and AB.34. Changes since round 1: - Both nits of round 1 are fixed: the comment names `oneOf` as the exception, and the doc comment of `post` is wrapped. No finding was rejected. - Counting loops before posts in `isUsed` is right. Each count sees what is committed by then, so a share that commits between the two is seen as a post, and one that commits later was still counted as an open loop. The new test stops the cleanup at the count of the loops with a table lock, in a database of its own, and by reading it would fail with the old order; the verification records that it did. - The new rules about locking the photo and about not logging failed queries are in `docs/architecture.md`, and the logging work is a follow-up in the roadmap for T-B.4 and T-B.6. Leaving `TrpcErrorLogger` for T-B.6 is acceptable, because no procedure writes a prompt yet. Checked again for the whole ticket: - The migration SQL agrees with the Drizzle schema and only adds; existing posts satisfy both new checks. - The checks of `animation` handle empty columns; the only one that passes on NULL does so on purpose. - The unique index, the `on conflict` test and the cleanup use the same condition. - The contracts leave out error, provider, model, job id, costs and user id, and refuse a prompt with another style. - No code uses the old name `userPostsRelations`. The list of changed files has nothing under `e2e/acceptance`, and I saw no work outside the ticket. - The learning note is still a draft with an empty code section; ship-ticket finishes it, so this is not a finding. Not checked, because it needs a command: that tests, types, lint, format and build pass, that `db:generate` writes nothing, that the migration applies to an empty and a filled database, the cascade when a user with an animated post is deleted, the query plans, and that the diff file matches the branch in git. For these I rely on the recorded verifications. Round 2 repeated only the e2e scenarios of epics 5, 7, 10 and 12; the full e2e run is from round 1, and CI has to repeat it on the PR.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | apps/backend/test/stories.cleanup.int.test.ts:214 | When this test fails before its `commit` (for example because somebody removes the count of the loops, so `vi.waitFor` runs out), `finally` gives the connection back to the pool with the transaction still open and the exclusive lock on `animation` still held. The `db.delete(user)` in `afterEach` cascades to `animation` and then waits for that lock, so later hooks and tests fail with timeouts that hide the real cause. A green run is not affected. The older test at line 291 also releases without a rollback, but it holds no table lock. | Close the connection instead of reusing it: `other.release(true)` in the `finally` block. PostgreSQL then rolls back and drops the lock. |
+| 2 | nit | docs/tickets/T-B.2.md:123 | The plan's rule for sharing in T-B.6 does not have the `requireOwnUpload` step that commit 929cd5a added to the same rule in `docs/architecture.md:206`. Somebody who builds T-B.6 from this ticket file gets the older rule, without the lock on the photo. The order of the counts in `isUsed` covers a share that commits between the counts, but not one that commits after the posts were counted... in that case the loop was still open at its own count, so the photo is kept. So the lock is a second protection, and the harm is two documents that disagree. | Add `requireOwnUpload` to the share rule in the ticket, or say there that `docs/architecture.md` has the current rules. |
+
+High risk: yes — Migration 0010 changes the existing `post` table, which has data: two columns, a foreign key, a unique constraint and two checks. It only adds, and existing rows get `image` from a constant default. The ticket also stores the reserved price and the bill that Motion cost control will use, and changes when the cleanup deletes uploaded photos. The ticket's Metrics record that the second review ran (/code-review high, 1 important and 1 minor, both fixed).
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
@@ -306,3 +321,4 @@ Verdict: **PASS**
 | verify | PASS | 3434faf2effd | claude-opus-5-6 | 21 | 11 | 9945 | 812929 | 1.01 |
 | review | APPROVE | 3434faf2effd | claude-opus-5-6 | 23 | 0.8 | 5655 | 460071 | 1.24 |
 | verify | PASS | 4280ac03e61b | claude-opus-5-6 | 15 | 7 | 6173 | 415733 | 0.59 |
+| review | APPROVE | 4280ac03e61b | claude-opus-5-6 | 16 | 0.6 | 4185 | 351242 | 1.12 |
