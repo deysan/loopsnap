@@ -35,11 +35,25 @@ describe('clipSize', () => {
   });
 });
 
+/**
+ * What we add to the chosen recipes, and nothing else: the colours of BT.709 and their tags (second
+ * review of T-B.3). Movement, sizes, edge and blur stay as the human chose them.
+ */
+function withColours(args: string[]): string[] {
+  const matrix = ':out_color_matrix=bt709:out_range=tv';
+  const tags = ',setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
+  return args.map((arg) =>
+    arg
+      .replace(/^scale=2880:-2:flags=lanczos|scale=720:1280:flags=area/, `$&${matrix}`)
+      .replace('format=yuv420p', `$&${tags}`),
+  );
+}
+
 describe('RECIPES', () => {
   const input = { photo: 'photo.png', clip: 'clip.mp4', width: 720, height: 1280 };
 
   it.each(['slow_zoom', 'parallax'] as const)('makes %s as the human chose it', (preset) => {
-    expect(RECIPES[preset](input)).toEqual(chosen[preset]);
+    expect(RECIPES[preset](input)).toEqual(withColours(chosen[preset]));
   });
 
   it('takes the size of the clip', () => {

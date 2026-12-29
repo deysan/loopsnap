@@ -95,3 +95,15 @@ export async function readFrames(dir: string, clip: string): Promise<Buffer[]> {
     pixels.subarray(index * size, (index + 1) * size),
   );
 }
+
+/** The first frame in RGB, read as a player does that takes every clip as BT.709. */
+export async function readFirstFrameAsBt709(dir: string, clip: string): Promise<Buffer> {
+  const raw = join(dir, `${randomUUID()}.raw`);
+  const filter = 'scale=in_color_matrix=bt709:in_range=tv,format=rgb24';
+  await runInContainer(dir, 'ffmpeg', [
+    ...['-loglevel', 'error', '-i', clip, '-frames:v', '1', '-vf', filter, '-f', 'rawvideo', raw],
+  ]);
+  const pixels = await readFile(raw);
+  await rm(raw);
+  return pixels;
+}

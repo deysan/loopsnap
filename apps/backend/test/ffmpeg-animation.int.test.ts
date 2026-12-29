@@ -14,7 +14,13 @@ import {
   type ContractScenario,
   describeAnimationProvider,
 } from '../src/animations/providers/testing/animation-provider.contract.js';
-import { containerRunner, probe, pullFfmpeg, readFrames } from './support/ffmpeg-container.js';
+import {
+  containerRunner,
+  probe,
+  pullFfmpeg,
+  readFirstFrameAsBt709,
+  readFrames,
+} from './support/ffmpeg-container.js';
 
 /** Small clips: the same recipes, but in a fraction of the time. */
 const SMALL: Size = { width: 90, height: 160 };
@@ -28,6 +34,23 @@ async function drawPhoto(width: number, height: number): Promise<Buffer> {
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#456"/>${dots.join('')}</svg>`;
   return sharp(Buffer.from(svg)).webp().toBuffer();
+}
+
+const QUARTERS = [
+  [30, 180, 60],
+  [200, 40, 40],
+  [40, 70, 200],
+  [230, 180, 40],
+];
+
+/** A photo of four plain colours. */
+async function drawQuarters(width: number, height: number): Promise<Buffer> {
+  const rects = QUARTERS.map(
+    (colour, i) =>
+      `<rect x="${50 * (i % 2)}%" y="${50 * Math.floor(i / 2)}%" width="50%" height="50%" fill="rgb(${colour.join()})"/>`,
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${rects.join('')}</svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
 /** The mean difference of two grey pictures, in percent of the way from black to white. */
@@ -170,6 +193,30 @@ describe('the clips of ffmpeg', () => {
       },
       TIMEOUT_MS,
     );
+
+    it('shows the colours of the photo, as BT.709', { timeout: TIMEOUT_MS }, async () => {
+      const image = await drawQuarters(720, 1280);
+
+      const clip = await makeClip({ image, preset });
+
+      expect((await probe(root, clip)).streams[0]).toMatchObject({
+        color_space: 'bt709',
+        color_primaries: 'bt709',
+        color_transfer: 'bt709',
+        color_range: 'tv',
+      });
+      const { width, height } = SMALL;
+      const frame = await readFirstFrameAsBt709(root, clip);
+      QUARTERS.forEach((colour, i) => {
+        // The middle of each quarter: in "Parallax" it is on the card.
+        const [x, y] = [width * (0.25 + 0.5 * (i % 2)), height * (0.25 + 0.5 * Math.floor(i / 2))];
+        const start = 3 * (Math.floor(y) * width + Math.floor(x));
+        const seen = [...frame.subarray(start, start + 3)];
+        // BT.601 would be off by more than 20 in the green.
+        const off = Math.max(...colour.map((value, c) => Math.abs(value - (seen[c] ?? 0))));
+        expect(off, `${colour.join()} became ${seen.join()}`).toBeLessThanOrEqual(6);
+      });
+    });
 
     it('closes in its full size and real quality', { timeout: 70_000 }, async () => {
       const image = photos.get('tall') ?? Buffer.alloc(0);

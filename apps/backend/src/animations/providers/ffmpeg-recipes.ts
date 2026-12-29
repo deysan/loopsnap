@@ -24,6 +24,15 @@ export const MAX_CLIP: Size = { width: 720, height: 1280 };
 /** Below this the edge and the blur of "Parallax" have no room. Only for extremely long photos. */
 const MIN_EDGE = 32;
 
+/**
+ * Players take HD video as BT.709, but ffmpeg converts RGB with BT.601 and writes neither into the
+ * file, so greens would look too dark. `TO_BT709` belongs to the `scale` that leaves RGB, and
+ * `YUV_BT709` ends the chain with the tags.
+ */
+const TO_BT709 = 'out_color_matrix=bt709:out_range=tv';
+const YUV_BT709 =
+  'format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
+
 const OUTPUT = ['-an', '-c:v', 'libx264', '-crf', '20', '-movflags', '+faststart'];
 
 /**
@@ -41,9 +50,9 @@ function slowZoom({ photo, clip, width, height }: RecipeInput): string[] {
   const zoom = `1+0.06*(1-cos(2*PI*on/${FRAMES}))`;
   const filter = [
     // zoompan moves in whole pixels: they must be small, or the picture shakes.
-    `scale=${4 * width}:-2:flags=lanczos`,
+    `scale=${4 * width}:-2:flags=lanczos:${TO_BT709}`,
     `zoompan=z='${zoom}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=${FRAMES}:s=${width}x${height}:fps=${FPS}`,
-    'format=yuv420p',
+    YUV_BT709,
   ].join(',');
   return [
     ...['-loglevel', 'error', '-y', '-i', photo, '-vf', filter],
@@ -87,7 +96,7 @@ function parallax({ photo, clip, width, height }: RecipeInput): string[] {
     `color=black:s=${w}x${h}:r=${FPS},format=gbrp[black]`,
     `[back][black][shadow]maskedmerge[under]`,
     `[m]format=gbrp[mask]`,
-    `[under][card][mask]maskedmerge,scale=${width}:${height}:flags=area,format=yuv420p[v]`,
+    `[under][card][mask]maskedmerge,scale=${width}:${height}:flags=area:${TO_BT709},${YUV_BT709}[v]`,
   ].join(';');
 
   return [
