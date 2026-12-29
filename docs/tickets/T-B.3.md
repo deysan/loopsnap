@@ -1,6 +1,6 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
 PR: —
@@ -54,10 +54,234 @@ Learning note: docs/learning/T-B.3-animationprovider-and-adapters.md
   - When: in a chat session, after the driver has opened the PR and before the merge, and only after the human's yes. The human provides the fal key. The PR is not merged before the check has passed.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+### Goal
+The app can turn a photo into a short clip through one interface, whoever makes the clip: a fake for tests, ffmpeg on our own machine, or a model at fal. The user sees nothing yet. The worker (T-B.4) will be the first caller.
+
+### Facts checked for this plan (2026-12-29)
+- The pages of [Omni](https://fal.ai/models/google/gemini-omni-flash/v1.2/image-to-video/api) and [H3](https://fal.ai/models/minimax/h3-max-turbo/image-to-video/api) still have the fields and the prices per second that the spike used ($0.0819 at 720p, $0.04 at 768p). The base prices behind the bill are only in the price list, which needs the key, so the live check compares them.
+- [Canceling](https://fal.ai/docs/documentation/model-apis/inference/queue) is `PUT …/requests/{id}/cancel`: 200 `OK` (was still in the queue, never runs), 202 `CANCELLATION_REQUESTED` (may still finish), 400 `ALREADY_COMPLETED`, 404 `NOT_FOUND`. The page says nothing about the bill.
+- The addresses of a request can be built from owner, app and id. In the ledger of the spike they equal the ones fal returned, for Omni and H3. So the id is enough, and `animation.provider_job_id` holds everything.
+- **CI has no ffmpeg**: it is not in the software list of the `ubuntu-26.04` runner, which our CI uses. The workflow, `.github/actions/` and `vitest.config.ts` have a code owner. The integration tests need Docker anyway, so ffmpeg runs there in a container. No owned file changes.
+- Both recipes were tried with ffmpeg 7.1 in the image `mwader/static-ffmpeg:7.1.1` (amd64 and arm64), on one photo at 720 × 720, 720 × 900, 720 × 404, 160 × 90, 90 × 160 and 64 × 64. Every clip has 72 frames. The seam of "Parallax" is 1.0 to 1.4 times the steps beside it, that of "Slow zoom" 0.4 to 1.8 times. "Parallax" took 2.7 to 5.7 s at a width of 720 and 0.3 s at 90 × 160, so tests use small clips.
+
+### Scope / Out of scope
+In:
+- the interface, its errors, the adapters `mock`, `ffmpeg` and `fal`, and the choice between them;
+- the settings `ANIMATION_PROVIDER`, `ANIMATION_FAL_MODEL` and `FAL_KEY`;
+- one contract test suite for all adapters;
+- the script for the live check, with its hard limit. It is built and tested here, not run.
+
+Out, with the ticket that does it:
+- the queue, retries, time limit per job, writing to `animation`, and importing the new module into an app: T-B.4;
+- filling a photo up to 9:16 or 16:9, blending the seam, removing the sound, GIF and poster, the 2 MB limit, storing files: T-B.5;
+- limits, budget, the switch for the fal styles, the consent: T-B.6;
+- the word `test:fail-once` of the fake provider (`epic-b.md`): it depends on the user, whom a provider does not know, so T-B.6 adds it. `test:refuse` and `test:check-down` belong to the safety check (T-B.8).
+
+### Design
+
+Everything is in `apps/backend/src/animations/`; the adapters are in `providers/` below it. No table, migration, route or UI changes.
+
+#### The interface (`providers/animation.provider.ts`)
+
+```ts
+interface AnimationProvider {
+  readonly name: 'mock' | 'ffmpeg' | 'fal';
+  submit(request: AnimationRequest): Promise<AnimationJob>;
+  getStatus(job: AnimationJob): Promise<AnimationJobStatus>;
+  fetchResult(job: AnimationJob): Promise<AnimationResult>;
+  cancel(job: AnimationJob): Promise<CancelOutcome>;
+}
+```
+
+| Type | Fields |
+|---|---|
+| `AnimationRequest` | `image: Buffer`, `preset`, `prompt: string \| null`, `model: string \| null` |
+| `AnimationJob` | `id`, `model: string \| null`: the columns `provider_job_id` and `model`. With `provider` they are all that another process needs to go on |
+| `AnimationJobStatus` | `{ state: 'queued' \| 'processing' \| 'completed' \| 'canceled' }` or `{ state: 'failed', reason }` |
+| `AnimationResult` | `video: Buffer` (MP4), `billedCostUsd: number \| null` (null: unknown, 0: free) |
+| `CancelOutcome` | `canceled` (it does not run), `requested` (it may still finish), `finished` (too late). None of them says that nothing is billed |
+
+The model is part of the request and of the job, not read from the setting at that moment. The price was reserved for that model, and the setting can change while a job runs.
+
+"Completed" means that the provider has stopped working, not that there is a clip. Only `fetchResult` proves that.
+
+All failures are an `AnimationProviderError` with a `kind`, a short `reason` for developers (`[\w.]{1,60}`, never free text from an answer) and `billedCostUsd` when a bill is known:
+
+| `kind` | Thrown by | Meaning for the caller |
+|---|---|---|
+| `refused` | `submit` | The provider surely did not take the request. `retryable` is true for 429 only |
+| `unknown` | `submit` | The answer was lost. **Never send it again**, and keep the reserved price |
+| `unavailable` | the other three | Ask again later; asking is free. The caller's time limit ends this |
+| `failed` | `fetchResult` | There will be no clip |
+
+#### Choosing (`providers/animation-providers.ts`, module `providers/animation-providers.module.ts`)
+- One table says where each preset runs: `slow_zoom` and `parallax` at `ffmpeg`, the other three at `fal`. `isFalPreset(preset)` is exported, because T-B.6 needs the same answer for consent, switch and budget.
+- `AnimationProviders.choose(preset)` returns `{ provider, model, maxCostUsd }` for a new loop. `get(name)` returns the adapter for a stored job.
+- `ANIMATION_PROVIDER=real`: the table decides, and the setting `ANIMATION_FAL_MODEL` gives the model at fal. `ANIMATION_PROVIDER=mock`: always the mock with model `null`. It keeps the made-up price $0.27 for the fal styles and 0 for the others, because AB.17 and AB.18 test the budget with it.
+- `get` with a provider that this process does not have is an error with a clear message.
+- The module exports `AnimationProviders`. No app imports it yet; T-B.4 does. `onModuleDestroy` stops running ffmpeg processes.
+
+#### Models at fal (`providers/fal-models.ts`)
+
+| Value of `ANIMATION_FAL_MODEL` and of `animation.model` | Endpoint | Highest price | Base price per billed unit |
+|---|---|---|---|
+| `gemini-omni-flash-1.2` (default) | `google/gemini-omni-flash/v1.2/image-to-video` | $0.27 | $0.0273 |
+| `h3-max-turbo` | `minimax/h3-max-turbo/image-to-video` | $0.16 | $0.025 |
+
+The input is that of the spike (3 seconds, 720p or 768P, the photo as first and last frame, H3 without sound and without prompt expansion). Omni gets `16:9` for a wide photo and `9:16` for every other one, until T-B.5 fills the photo up. Prompts: a fixed text for `subtle_motion` and for `water_and_sky`, both ending with "The camera does not move."; for `custom_prompt` the user's own text, unchanged.
+
+#### The fal adapter (`providers/fal-animation.provider.ts`)
+- Plain `fetch`, given to the constructor, so that no test can reach the network by accident. The addresses are constants, not settings: the key cannot be sent anywhere else. `redirect: 'error'` and 60 s per request.
+- The photo goes inside the request as a JPEG data address (longest edge 1280, first frame only, no metadata, transparent parts white). The upload is WebP; the spike tried only JPEG.
+- `submit` sends exactly one request with the headers of the spike: `X-Fal-Store-IO: 0`, `X-Fal-Object-Lifecycle-Preference` with one day, `X-Fal-No-Retry: 1`, `x-app-fal-disable-fallback: true`, `X-Fal-Request-Start-Timeout: 600`. 400, 401, 402, 403, 404, 422 and 429 are `refused`. Everything else without a valid id is `unknown`: another status, no answer, broken JSON.
+- `getStatus`: `IN_QUEUE`, `IN_PROGRESS`, `COMPLETED`. `COMPLETED` with `error` or `error_type` is `failed`, with `client_cancelled` it is `canceled`. Any other answer is `unavailable`.
+- `fetchResult`: 200 with a file → download. 422 → `failed`. 200 without a file → `failed` (`no_file`). Everything else, also "Request not found", → `unavailable`: this is the lost result of T-B.1. The bill is `X-Fal-Billable-Units` × base price, rounded to 6 decimals; missing, zero or senseless units give `null`. An error carries the bill, too.
+- Download without the key, only from `https://*.fal.media`, no redirect, at most 50 MB counted while reading. What does not start like an MP4 (`ftyp`) is `failed` (`not_a_video`). A broken download is `unavailable`.
+- Answers are read with Zod. No error or log contains the key, the prompt, the photo or the text of an answer.
+
+```mermaid
+sequenceDiagram
+  participant W as Caller (worker, T-B.4)
+  participant P as fal adapter
+  participant Q as queue.fal.run
+  participant F as fal.media
+  W->>P: submit(photo, preset, prompt, model)
+  P->>Q: POST endpoint (once)
+  alt answer lost
+    P-->>W: error "unknown": never send again
+  else taken
+    Q-->>P: request_id
+    P-->>W: job
+  end
+  loop until the state is final
+    W->>P: getStatus(job)
+    P->>Q: GET …/status
+  end
+  W->>P: fetchResult(job)
+  P->>Q: GET …/requests/{id}
+  alt result there
+    Q-->>P: address, billed units
+    P->>F: GET file, without the key
+    P-->>W: video, bill
+  else not found
+    P-->>W: error "unavailable": ask again until the time limit
+  end
+```
+
+#### The ffmpeg adapter (`providers/ffmpeg-animation.provider.ts`, recipes in `providers/ffmpeg-recipes.ts`)
+- Both recipes keep the numbers of the spike and of the roadmap. "Slow zoom" gets the size as a parameter: scaled to four times the clip, as before (2880 for 720).
+- The clip has the shape of the photo and fits into 720 × 1280, both sides even. A smaller photo is scaled up, so that edge, blur and tilt look the same on every photo. sharp makes the still picture at the size of the clip; ffmpeg reads only this file, under a fixed name in a folder of its own.
+- A job lives in the memory of the process. `submit` starts ffmpeg and returns at once. A job that the process does not know (after a restart) is `failed` (`job_lost`): it cost nothing, so the caller may start it again.
+- ffmpeg starts without a shell and gets only `PATH` as environment, so it never sees `FAL_KEY`. After 2 minutes it is killed (`timeout`). The last 2000 characters of its error output go to the log; the `reason` is only `ffmpeg_failed` or `ffmpeg_missing`.
+- `cancel` kills the process. The folder is deleted after a failure or a cancel, one hour after the end of a finished job (checked at the next `submit`), and when the app stops. Until then `fetchResult` can be repeated.
+- The adapter gets a function `run(args, signal)`. The app passes the one that starts `ffmpeg` from `PATH`, the integration test one that runs `docker exec`.
+- It does not limit how many clips are made at once. The worker does (T-B.4).
+
+#### The mock (`providers/mock-animation.provider.ts`)
+- Answers at once with the same tiny MP4 (3 s, moving, at most 5 KB), stored as base64 in `mock-clip.ts`, so that neither ffmpeg nor a copied file is needed.
+- With `custom_prompt` these words of `epic-b.md` work: `test:slow` (ready after 10 s), `test:fail` (`failed`), `test:hiccup` (the first `getStatus` is `unavailable`), `test:hang` (stays `processing`). The word and the start time are part of the job id, so a restarted worker sees the same job.
+- It bills $0.25 for a fal style and 0 for the others.
+
+#### Config (`config/env.ts`, `.env.example`, `dev.passThroughEnv` in `turbo.json`)
+
+| Variable | Values | Default |
+|---|---|---|
+| `ANIMATION_PROVIDER` | `mock`, `real` | `mock`: nobody pays without having asked for it |
+| `ANIMATION_FAL_MODEL` | the two of the table above | `gemini-omni-flash-1.2` |
+| `FAL_KEY` | one fal key (`[\w:.-]{20,300}`) | none; needed with `real`, and the message never shows the value |
+
+#### The live check (`live-check/main.ts`, `live-check/ledger.ts`)
+Built like `db:seed`: `pnpm --filter backend motion:live-check <command>` compiles into `build/` and runs there.
+
+| Command | What it does |
+|---|---|
+| none | Shows the plan, the limit and what was counted so far. Sends nothing |
+| `h3 --photo <file> --spend` | Sends the first clip |
+| `omni --photo <file> --spend` | Sends the second one; refused until an H3 clip is done |
+| `resume` | Fetches the result of a request that fal has, without a new request |
+
+- It uses the adapter itself, and only adds the money rules around it.
+- **Limit**: $0.50 over all runs, counted in millionths of a dollar. The ledger is `~/loopsnap-live-check/ledger.json`. Before a request its highest price is written there and to the disk (`fsync`, then rename). It is not lowered when a smaller bill comes. Only `refused` takes it out again. H3 and Omni together count $0.43.
+- **Never twice**: an entry without an answer (`unknown`, or the script died) or with an open request blocks every new request. A damaged ledger also blocks. A lock file keeps out a second run at the same time.
+- Before it reserves, it compares the base price with the price list of fal (free). This also finds a wrong key.
+- It refuses to send without `--spend`, in a step of the ticket driver (`LOOPSNAP_FACTORY_RUN`) and in CI (`CI`).
+- The key comes from the file `~/.config/loopsnap-agent/fal-key` with mode 600, as in the spike, so it is in no command line and no environment.
+- It asks for the result for at most 15 minutes, stores the clip next to the ledger, and prints time, size and bill. A bill above the highest price or an unknown bill is an error.
+
+No ADR: ADR 0011 already holds the hard choices, and the rest stays inside one folder.
+
+### Tasks
+- [ ] 1. The interface with its types and `AnimationProviderError`; the contract suite as a function `describeAnimationProvider(name, harness)` in `providers/testing/`, left out of the build; the mock with its clip, and the contract run against it.
+- [ ] 2. The three settings in `config/env.ts` with unit tests, `.env.example` and `turbo.json`.
+- [ ] 3. `ffmpeg-recipes.ts` (size of the clip, both recipes) and the function that starts ffmpeg, with unit tests that need no ffmpeg (Node plays the program).
+- [ ] 4. The ffmpeg adapter with unit tests on a fake `run`, and `test/ffmpeg-animation.int.test.ts`: the contract and the measure of the seam with the real ffmpeg in a container (image pinned by tag and digest).
+- [ ] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
+- [ ] 6. `AnimationProviders` and its module, with tests of the choice for every preset and setting.
+- [ ] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
+- [ ] 8. Docs: "Motion" in `docs/architecture.md` (interface, kinds of errors, who may send again), the row in `docs/stack.md` (ffmpeg 7.1, the test image), a runbook `docs/runbooks/motion-live-check.md`, and the follow-ups below in `docs/roadmap.md`.
+
+Follow-ups to write into the roadmap (task 8):
+- T-B.4: import the module; the integration tests that start the app must set `ANIMATION_PROVIDER=mock`, because a developer's root env file may say `real`; one "Parallax" at a time; `job_lost` may be started again, `unknown` never.
+- T-B.5: `scripts/agent/setup.sh` does not install ffmpeg, so a new sandbox has none (it has a code owner: the human adds it). `custom_prompt` does not ask for a still camera, which the filling needs.
+- T-B.6: `test:fail-once`; `playwright.config.ts` has a code owner and must start the backend with `ANIMATION_PROVIDER=mock`, before anything can send a request.
+- T-B.10: refuse `mock` in production.
+
+### After the PR is open: the live check
+Not a task of the implement step, and no step of the driver does it. In a chat session, after the human's yes and with their key: first H3, then Omni. **The PR is not merged before both have passed**, although autonomy is HIGH. The result goes into this file. `ship-ticket` writes this condition into the PR.
+
+### Test plan
+Contract, the same cases for `mock`, `ffmpeg` and `fal`:
+- `submit` returns a job with an id; two equal requests give two jobs;
+- the job reaches `completed`; `fetchResult` gives an MP4 and a bill that is a number or null; asking twice gives the same clip;
+- `completed`, but `fetchResult` fails: an `AnimationProviderError` of kind `failed` or `unavailable`, never an empty clip;
+- a job that fails: `getStatus` says `failed` with a reason, `fetchResult` throws `failed`;
+- `cancel` of a running job, then its state is never `completed` with a clip (for `requested` the harness lets the job end as canceled); `cancel` of a finished job is `finished`;
+- a job object that was turned into JSON and back works;
+- no error contains the prompt.
+
+Unit:
+- env: defaults; `real` without a key; a bad key is refused without showing it; an unknown provider or model.
+- Recipes: size for a tall, a wide, a square, a 4:5 and a tiny photo, always even; the arguments of both recipes at 720 × 1280 equal the ones of the roadmap and the spike.
+- Starting ffmpeg: exit code, missing program, stop by signal, `FAL_KEY` not in its environment, long error output is cut.
+- ffmpeg adapter: time limit, unknown job, folders gone after failure, cancel, one hour and stop of the app; a fal preset is `refused`.
+- fal adapter: exact body for each model and preset; every header; exactly one request in every case, also after 500, 408, a cut connection and broken JSON; each refusal status, 429 `retryable`; each state; failed with a bill; "Request not found"; bill 9.48933 units of Omni = $0.259059, 4.8 of H3 = $0.12; missing, zero and text units; a file on another host, over `http`, behind a redirect, too large without `Content-Length`, not an MP4; the key goes only to `queue.fal.run`; each answer to a cancel; status and result use the model of the job after the setting has changed.
+- Choice: every preset with `mock` and `real`; both models; a stored job of a provider that is not there.
+- Mock: each word, also in a new instance; the words do nothing with other presets; the clip has 2 to 4 seconds (read from its `mvhd` box).
+- Live check: nothing is sent without `--spend`, in a driver step, in CI, with a wrong price, over the limit, with an open or unclear entry, with a damaged ledger, with a lock, or for Omni before H3; the price is on the disk before the request arrives at the fake server; a lost answer, then a second run: still one request; `resume` sends no new one.
+
+Integration (ffmpeg 7.1 in a container, small clips): the contract; 72 frames at 24 per second, H.264, `yuv420p`, no sound, shape of the photo for tall, wide and square; the seam of both recipes is at most twice the biggest of the six steps around it, and the clip moves; one "Parallax" at full size (time limit 60 s).
+
+E2e: none new, because there is no user flow. There is no change to a client cache.
+
+### Acceptance criteria
+1. `mock`, `ffmpeg` and `fal` implement `submit`, `getStatus`, `fetchResult` and `cancel`, and pass the same contract suite.
+2. The suite has the case "completed, but no result", for every adapter.
+3. With the default settings no request can leave the machine: the provider is `mock`. `real` without a key stops the start with a message that names `FAL_KEY` and not its value.
+4. With `real`, "Slow zoom" and "Parallax" run in ffmpeg and the other three at fal, with the model of the setting. A stored job keeps its own model.
+5. A request to fal has the five headers of the spike and is sent once. A lost answer is `unknown`, a sure refusal `refused`.
+6. The bill of the two known clips of the spike comes out exactly; an unknown bill is null, not 0.
+7. The key goes only to `queue.fal.run` (and to `api.fal.ai` in the live check). No key, prompt or text of an answer is in an error or a log. ffmpeg does not get the key.
+8. Both recipes have the numbers of the roadmap and the spike. The clips have the shape of the photo, 3 seconds, no sound, and a seam within the limit of the test plan.
+9. A canceled ffmpeg job leaves no process and no folder.
+10. The live check cannot count more than $0.50 over all runs, never repeats a request without an answer, sends H3 before Omni, and refuses in a driver step and in CI.
+11. The tests need no ffmpeg on the machine and no key, and reach no provider. No file with a code owner changes. `scripts/spike/motion/` is unchanged.
+12. **Before the merge, not in the verify step**: the live check has passed for H3 and for Omni.
+
+No scenario of `epic-b.md` names T-B.3, and there is no `epic-b.spec.ts` yet. What the file says about the fake provider is in criterion 1 and in the tests of the mock, except the three words named under "Out". The "Then" lines themselves belong to T-B.6 to T-B.9.
+
+### Risks
+- **Money.** A second request for the same loop is the expensive mistake. Hence one request per `submit`, no SDK, `unknown` as its own kind, and tests that count requests. High-risk (Motion cost control): the ticket needs the second review.
+- **The live check can end without a clip**, because Omni lost 1 of 5 results in the spike. A second Omni clip does not fit under $0.50. Then the human decides.
+- **Prices can change.** The highest prices are constants. The live check compares the base price once; later a bill above the reserved price is the sign, and T-B.4 has to warn about it.
+- **A test image from a third party** (Docker Hub, 113 MB): pinned by digest, used only in tests. If Docker Hub does not answer, CI fails, as it does for PostgreSQL.
+- **Time on CI**: one full-size "Parallax" takes about 7 s here and longer on 4 cores. All others are small.
+- **Rollback**: revert the PR. No data changes, and no app uses the module yet.
+
+### Deviations from course
+None: the course has no Motion.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
