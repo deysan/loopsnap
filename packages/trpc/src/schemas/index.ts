@@ -1,3 +1,4 @@
+export * from './animation.schema.js';
 export * from './comment.schema.js';
 export * from './media.schema.js';
 export * from './page.js';

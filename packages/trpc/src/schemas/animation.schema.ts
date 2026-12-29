@@ -1,0 +1,115 @@
+import { z } from 'zod';
+
+import { imageKeySchema } from './media.schema.js';
+import { cursorSchema, pageSchema } from './page.js';
+import { requiredText } from './text.js';
+
+/** The styles of a loop. Only `custom_prompt` takes a text of the user. */
+export const ANIMATION_PRESETS = [
+  'subtle_motion',
+  'slow_zoom',
+  'parallax',
+  'water_and_sky',
+  'custom_prompt',
+] as const;
+
+export const ANIMATION_STATUSES = [
+  'queued',
+  'processing',
+  'succeeded',
+  'failed',
+  'canceled',
+] as const;
+
+/** Why a finished loop no longer waits for its user. */
+export const ANIMATION_CLOSED_REASONS = ['shared', 'discarded', 'expired'] as const;
+
+export const animationPresetSchema = z.enum(ANIMATION_PRESETS);
+export const animationStatusSchema = z.enum(ANIMATION_STATUSES);
+export const animationClosedReasonSchema = z.enum(ANIMATION_CLOSED_REASONS);
+
+/** Longest prompt, counted after trimming. */
+export const ANIMATION_PROMPT_MAX_LENGTH = 200;
+
+export const animationPromptSchema = requiredText({
+  name: 'Prompt',
+  blank: 'Write a prompt',
+  maxLength: ANIMATION_PROMPT_MAX_LENGTH,
+});
+
+export const createAnimationInput = z.discriminatedUnion('preset', [
+  z.object({
+    preset: z.literal('custom_prompt'),
+    image: imageKeySchema,
+    prompt: animationPromptSchema,
+  }),
+  z.object({
+    preset: animationPresetSchema.exclude(['custom_prompt']),
+    image: imageKeySchema,
+    // Refused, not dropped: nobody should believe that their text had an effect.
+    prompt: z.never('This style takes no prompt').optional(),
+  }),
+]);
+
+/** Which loop `animations.get` and `animations.cancel` are about. */
+export const animationIdInput = z.object({ id: z.uuid() });
+
+/** The loops are always those of the user who asks. */
+export const listAnimationsInput = z
+  .object({ cursor: cursorSchema(z.uuid()).optional() })
+  .optional();
+
+/** Addresses of the files of a finished loop. */
+export const animationFilesSchema = z.object({
+  video: z.string().min(1),
+  gif: z.string().min(1),
+  /** The still picture. */
+  poster: z.string().min(1),
+});
+
+/**
+ * A loop as its author sees it. Nobody else gets this: the prompt is private. The error text, the
+ * provider and the costs are for developers and must not be added.
+ */
+export const animationSchema = z.object({
+  id: z.uuid(),
+  status: animationStatusSchema,
+  preset: animationPresetSchema,
+  /** Null for every style but `custom_prompt`. */
+  prompt: z.string().nullable(),
+  /** Address of the photo the loop is made from. */
+  image: z.string().min(1),
+  /** Null until the loop is ready, and again after its files were deleted. */
+  files: animationFilesSchema.nullable(),
+  /** Null unless the loop was ready and then stopped waiting. */
+  closedReason: animationClosedReasonSchema.nullable(),
+  createdAt: z.iso.datetime(),
+  /** Until when a finished loop can be shared; null when it does not wait for that. */
+  expiresAt: z.iso.datetime().nullable(),
+});
+
+export const animationPageSchema = pageSchema(animationSchema);
+
+/**
+ * What a user agrees to before a photo leaves the app. A change of the companies needs a new
+ * version: then everybody is asked again.
+ */
+export const MOTION_CONSENT = { version: 1, companies: ['fal', 'Google'] } as const;
+
+export const motionConsentInput = z.object({
+  /** The version of the text the user has read. The server compares it with the current one. */
+  version: z.int().positive(),
+  /** The user confirms that they are 18 or older. */
+  isAdult: z.literal(true),
+});
+
+export type AnimationPreset = z.infer<typeof animationPresetSchema>;
+export type AnimationStatus = z.infer<typeof animationStatusSchema>;
+export type AnimationClosedReason = z.infer<typeof animationClosedReasonSchema>;
+export type CreateAnimationInput = z.infer<typeof createAnimationInput>;
+export type AnimationIdInput = z.infer<typeof animationIdInput>;
+export type ListAnimationsInput = z.infer<typeof listAnimationsInput>;
+export type AnimationFiles = z.infer<typeof animationFilesSchema>;
+export type Animation = z.infer<typeof animationSchema>;
+export type AnimationPage = z.infer<typeof animationPageSchema>;
+export type MotionConsentInput = z.infer<typeof motionConsentInput>;

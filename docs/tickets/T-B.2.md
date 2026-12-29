@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: —
@@ -126,7 +126,7 @@ No procedures, no UI, no env variables. `server.ts` does not change.
 No ADR: all of this stays in one feature, and a later migration can change it.
 
 ### Tasks
-- [ ] 1. `animation.schema.ts` and `POST_MEDIA_TYPES` in `@repo/trpc/schemas`, exported from `index.ts`, with unit tests.
+- [x] 1. `animation.schema.ts` and `POST_MEDIA_TYPES` in `@repo/trpc/schemas`, exported from `index.ts`, with unit tests.
 - [ ] 2. `animations.schema.ts` with both tables, relations, indexes and checks; the two columns of `post`; the export in `database/schema.ts`; the fixture in `post.mapper.test.ts`; the unit test that compares the lists.
 - [ ] 3. Generate `0010_animations` and read the SQL. Integration tests of `animation` and `motion_consent` in `test/animations.schema.int.test.ts`, those of the new `post` columns in `test/posts.schema.int.test.ts`.
 - [ ] 4. `StoriesCleanup` keeps the photo of an open loop, with integration tests.
