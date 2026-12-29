@@ -1,6 +1,6 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: BLOCKED: run `pnpm dev` once on this branch (scenario A2.3, a driver step must not) and note the result
+Status: verifying
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
 PR: —
@@ -403,6 +403,13 @@ No defect was found, so there is nothing for `implement-ticket` to fix. The huma
 
 1. checks out this branch and runs `pnpm dev`. Both apps report ready, `http://localhost:3000/login` shows the sign-in page, and `http://localhost:4000/api/health` answers. After Ctrl+C nothing listens on ports 3000 and 4000;
 2. writes the result with the date below this list, sets `Status: verifying` here and in `docs/progress.md`, commits, and starts the driver again with `--retry`. Round 2 can then take A2.3 from that note.
+
+**Result, 2026-12-30: A2.3 ✅ passed.** The agent ran it in a chat session, not in a driver step, at the human's request, at `1db880f`:
+
+- Before: nothing listened on ports 3000 and 4000, and the local database was up. `pnpm dev` ran on a terminal with the values of `.env.example`; no `ANIMATION_*` variable and no `FAL_KEY` was set.
+- Start: the output showed both apps as ready (`web:dev: ✓ Ready in 278ms`, `backend:dev: Backend ready on http://localhost:4000/api`).
+- `http://localhost:3000/login` answered 200 with the sign-in page ("Sign in to your account", email and password fields). `http://localhost:4000/api/health` answered 200 with `{"status":"ok","database":"up"}`.
+- Stop: Ctrl+C ended `pnpm dev` in 0.2 s with exit code 0. No process of its session was left, and nothing listened on ports 3000 and 4000.
 
 Verdict: **FAIL** (A2.3 could not be run in this step)
 
