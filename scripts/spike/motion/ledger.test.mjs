@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  billedOf,
   createLedger,
   readLedger,
   recordDashboard,
@@ -44,7 +45,7 @@ function sent(name, { state = 'done', repeat = false, force = false } = {}) {
     writeLedger(path, { ...before, dashboard: { spent: 0, counted: 0, clips } });
   }
   const { id } = reserve(path, job, { ...facts, estimate });
-  update(path, id, { state });
+  update(path, id, { state, billableUnits: '1' });
   return id;
 }
 const why = (/** @type {string} */ name, repeat = false) =>
@@ -52,12 +53,15 @@ const why = (/** @type {string} */ name, repeat = false) =>
 
 describe('the budget', () => {
   it.each([
-    ['portrait', 0.003, 0.003],
-    ['cat:h3', 0.16, 0.12],
-    ['cat:omni', 0.26, 0.26],
-    ['cat:kling', 0.42, 0.42],
-  ])('counts %s as $%d and accepts an estimate up to $%d', (name, ceiling, maxEstimate) => {
-    expect(modelOf(parseJob(name))).toMatchObject({
+    ['portrait', 0.003, 0.003, 0.003, undefined],
+    ['cat:h3', 0.16, 0.12, 0.025, 0.12],
+    ['cat:omni', 0.26, 0.26, 0.0273, 0.2457],
+    ['cat:kling', 0.42, 0.42, 0.14, undefined],
+  ])('knows the prices of %s', (name, ceiling, maxEstimate, unitPrice, listPrice) => {
+    const model = modelOf(parseJob(name));
+    expect(model.unitPrice).toBe(unitPrice);
+    expect(model.listPrice).toBe(listPrice && usd(listPrice));
+    expect(model).toMatchObject({
       ceiling: usd(ceiling),
       maxEstimate: usd(maxEstimate),
     });
@@ -234,6 +238,32 @@ describe('what stops the next request', () => {
       recordDashboard(path, usd(0.53));
       expect(why('lake:kling')).toMatch(/prices here are wrong/);
     }
+  });
+
+  it('a clip that was billed higher than it was counted, for good', () => {
+    const id = sent('cat:h3');
+    recordDashboard(path, usd(0.12));
+    update(path, id, { billableUnits: '6.4' });
+    expect(why('lake:h3')).toBeUndefined();
+    update(path, id, { billableUnits: '6.41', acknowledged: true });
+    expect(why('lake:h3')).toMatch(/billed \$0.160 for request 1, more than/);
+  });
+
+  it.each(['', '0', '-1', 'x'])(
+    'a clip whose billed units are "%s", until the human looked',
+    (billableUnits) => {
+      const id = sent('cat:h3');
+      recordDashboard(path, usd(0.12));
+      update(path, id, { billableUnits });
+      expect(why('lake:h3')).toMatch(/did not say what it billed for request 1/);
+      update(path, id, { acknowledged: true });
+      expect(why('lake:h3')).toBeUndefined();
+    },
+  );
+
+  it('nothing after the first Kling clip of the spike: 1.8 units of $0.14 are $0.252', () => {
+    const units = { billableUnits: '1.7999999999999998' };
+    expect(billedOf({ ...parseJob('cat:kling'), ...units })).toBe(usd(0.252));
   });
 
   it('a clip that was requested before, also when it failed', () => {

@@ -27,13 +27,28 @@ let clock = 0;
 
 /**
  * The fake fal: each part answers like the documentation says, and a test replaces what it needs.
- * @type {Record<'estimate' | 'submit' | 'status' | 'result' | 'file' | 'fileHost' | 'queue', () => Response>}
+ * @type {Record<'estimate' | 'prices' | 'submit' | 'status' | 'result' | 'file' | 'fileHost' | 'queue', () => Response>}
  */
 let fal;
 const json = (/** @type {unknown} */ body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers });
 const priced = (/** @type {string} */ cost, status = 'complete') =>
   json({ status, currency: 'USD', cost_subtotal: cost, cost_total: cost });
+/** How fal answered for two of the models on 2026-12-29. */
+const noEstimate = (/** @type {string} */ endpoint, type = 'estimate_unavailable', extra = {}) => {
+  const none = { cost_subtotal: null, cost_total: null };
+  const item = { endpoint_id: endpoint, status: 'unavailable', error: { type }, ...none, ...extra };
+  return json({ status: 'partial', currency: 'USD', ...none, items: [item] });
+};
+const listed = (/** @type {string} */ endpoint, /** @type {unknown} */ price, extra = {}) =>
+  json({
+    prices: [
+      { endpoint_id: endpoint, unit_price: price, unit: 'seconds', currency: 'USD', ...extra },
+    ],
+  });
+const H3 = 'minimax/h3-max-turbo/image-to-video';
+const OMNI = 'google/gemini-omni-flash/v1.2/image-to-video';
+const KLING = 'fal-ai/kling-video/v3/standard/image-to-video';
 const lost = () => {
   throw new TypeError(`fetch failed, Authorization: Key ${KEY}`);
 };
@@ -47,7 +62,8 @@ const fetch = vi.fn(
   async (/** @type {any} any: fetch has three kinds of address */ address, init) => {
     const url = String(address);
     calls.push({ url, init, counted: existsSync(join(dir, 'ledger.json')) ? total(ledger()) : 0 });
-    if (url.startsWith('https://api.fal.ai/')) return fal.estimate();
+    if (url.startsWith('https://api.fal.ai/v1/models/pricing?')) return fal.prices();
+    if (url.startsWith('https://api.fal.ai/v1/models/pricing/estimate?')) return fal.estimate();
     if (url === 'https://queue.fal.run/') return fal.queue();
     if (/^https:\/\/queue\.fal\.run\/[\w-]+\/[\w-]+\/requests\/r1\/status$/.test(url))
       return fal.status();
@@ -81,6 +97,7 @@ beforeEach(async () => {
   clock = Date.parse('2026-12-28T12:00:00Z');
   fal = {
     estimate: () => priced('0.003000000'),
+    prices: () => json({}, 500),
     queue: () => json({}, 404),
     submit: () =>
       json({
@@ -219,6 +236,121 @@ describe('the price', () => {
     fal.estimate = () => priced('0.245700000', 'partial');
     await run('run cat:omni --spend');
     expect(ledger().entries).toHaveLength(1);
+  });
+});
+
+describe('the price list, when fal has no estimate', () => {
+  it.each([
+    ['cat:h3', H3, 'estimate_unavailable', 0.025, 0.12],
+    ['cat:omni', OMNI, 'not_supported', 0.0273, 0.2457],
+  ])('lets %s go out at its page price', async (name, endpoint, type, unitPrice, price) => {
+    fal.estimate = () => noEstimate(endpoint, type);
+    fal.prices = () => listed(endpoint, unitPrice);
+    await run(`run ${name} --spend`);
+    expect(ledger().entries[0]).toMatchObject({ estimate: usd(price), estimateFrom: 'list' });
+    expect(calls.map(({ url }) => url)).toContain(
+      `https://api.fal.ai/v1/models/pricing?endpoint_id=${encodeURIComponent(endpoint)}`,
+    );
+    // So a dashboard that does not show the clip yet is still noticed.
+    await expect(run('checked 0.05')).rejects.toThrow(/wait until/);
+  });
+
+  it.each([
+    ['has a higher price', () => listed(H3, 0.026)],
+    ['has a lower price', () => listed(H3, 0.0249)],
+    ['has the price as text', () => listed(H3, '0.025')],
+    ['has another unit', () => listed(H3, 0.025, { unit: 'videos' })],
+    ['has another currency', () => listed(H3, 0.025, { currency: 'EUR' })],
+    ['is for another model', () => listed(OMNI, 0.025)],
+    ['is empty', () => json({ prices: [] })],
+    [
+      'has two prices',
+      () => {
+        const price = { endpoint_id: H3, unit_price: 0.025, unit: 'seconds', currency: 'USD' };
+        return json({ prices: [price, { ...price, unit_price: 0.08 }] });
+      },
+    ],
+    ['is an error', () => new Response(listed(H3, 0.025).body, { status: 500 })],
+    ['gets no answer', lost],
+  ])('stops the request when it %s', async (_name, answer) => {
+    fal.estimate = () => noEstimate(H3);
+    fal.prices = answer;
+    await expect(run('run cat:h3 --spend')).rejects.toThrow();
+    expect(sentRequests()).toEqual([]);
+    expect(ledger().entries).toEqual([]);
+  });
+
+  it.each([
+    ['the network fails', lost],
+    ['the key is refused', () => json({ error: { type: 'authorization_error' } }, 401)],
+    [
+      'the refusal looks like a missing estimate',
+      () => new Response(noEstimate(H3).body, { status: 403 }),
+    ],
+    ['the estimate is too high', () => priced('0.130000000')],
+    ['the reason is another one', () => noEstimate(H3, 'invalid_input')],
+    ['the answer is about another model', () => noEstimate(OMNI)],
+    ['the answer has a price after all', () => noEstimate(H3, undefined, { cost_total: '0.5' })],
+    ['the item is priced', () => noEstimate(H3, undefined, { status: 'complete' })],
+    [
+      'there is no item',
+      () => json({ status: 'partial', currency: 'USD', cost_subtotal: null, cost_total: null }),
+    ],
+  ])('is not even asked when %s', async (_name, answer) => {
+    fal.estimate = answer;
+    fal.prices = () => listed(H3, 0.025);
+    await expect(run('run cat:h3 --spend')).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+    expect(ledger().entries).toEqual([]);
+  });
+
+  it('is not used for Kling', async () => {
+    fal.estimate = () => noEstimate(KLING);
+    fal.prices = () => listed(KLING, 0.14);
+    await expect(run('run cat:kling --spend')).rejects.toThrow(/cannot price/);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('the bill of a finished clip', () => {
+  const answer = (/** @type {Record<string, string>} */ headers) => () =>
+    json({ video: { url: 'https://v3b.fal.media/files/b/x/out.mp4' } }, 200, headers);
+
+  it('is units times base price, and is stored', async () => {
+    fal.result = answer({ 'x-fal-billable-units': '1.7999999999999998' });
+    await run('run cat:kling --spend');
+    expect(ledger().entries[0]).toMatchObject({ billed: usd(0.252), estimateFrom: 'fal' });
+    expect(lines.join('\n')).toContain('billed $0.252, counted $0.420');
+  });
+
+  it('stops the next clip when it is higher than counted', async () => {
+    fal.result = answer({ 'x-fal-billable-units': '3.1' });
+    await run('run cat:kling --spend');
+    expect(lines.join('\n')).toContain('MORE THAN COUNTED');
+    await run('acknowledge 1');
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/more than the \$0.420/);
+    expect(sentRequests()).toHaveLength(1);
+  });
+
+  it('stops the next clip when it is missing, also if the open request was acknowledged', async () => {
+    fal.result = answer({});
+    fal.status = () => json({ status: 'IN_QUEUE' });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/no result in time/);
+    await run('acknowledge 1');
+    fal.status = () => json({ status: 'COMPLETED' });
+    await run('resume');
+    expect(lines.join('\n')).toContain('DID NOT SAY');
+    await run('checked 0.12');
+    await expect(run('run lake:h3 --spend')).rejects.toThrow(/did not say what it billed/);
+    expect(sentRequests()).toHaveLength(1);
+  });
+
+  it('survives a failed download', async () => {
+    fal.file = () => new Response('', { status: 500 });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/cannot download/);
+    fal.file = () => new Response('the clip');
+    await run('resume');
+    expect(ledger().entries[0]).toMatchObject({ state: 'done', billed: usd(0.075) });
   });
 });
 

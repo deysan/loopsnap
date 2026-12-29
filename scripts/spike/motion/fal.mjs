@@ -10,6 +10,9 @@ import { formatUsd, usd } from './models.mjs';
 
 const QUEUE = 'https://queue.fal.run/';
 const ESTIMATE = 'https://api.fal.ai/v1/models/pricing/estimate?expand=account_pricing';
+const PRICES = 'https://api.fal.ai/v1/models/pricing?endpoint_id=';
+/** How fal says that it has no estimate for an endpoint. */
+const NO_ESTIMATE = new Set(['estimate_unavailable', 'not_supported']);
 /** Where fal stores results. Both are in its documentation. */
 const FILE_HOSTS = ['https://v3.fal.media/', 'https://v3b.fal.media/'];
 /** With these, fal has surely not taken the request. Others, such as 408, prove nothing. */
@@ -116,8 +119,48 @@ export async function checkHosts(fetch) {
 }
 
 /**
- * What fal would charge for exactly this request. Free, and it runs nothing.
+ * Whether fal clearly says that it has no estimate for this endpoint. Anything else that is wrong with
+ * an estimate must stop the request.
+ * @param {any} body `any`: unchecked JSON
+ * @param {string} endpoint
+ */
+function hasNoEstimate(body, endpoint) {
+  const [item, ...others] = Array.isArray(body?.items) ? body.items : [];
+  return (
+    body?.status === 'partial' &&
+    others.length === 0 &&
+    item?.endpoint_id === endpoint &&
+    item.status === 'unavailable' &&
+    NO_ESTIMATE.has(item.error?.type) &&
+    [body, item].every((part) => part.cost_subtotal === null && part.cost_total === null)
+  );
+}
+
+/**
+ * Fails unless the base price in the price list of fal is exactly the one of the plan.
+ * @param {{ fetch: Fetch, key: string, model: import('./models.mjs').Model }} options
+ */
+async function checkUnitPrice({ fetch, key, model }) {
+  const { endpoint, unitPrice } = model;
+  const url = `${PRICES}${encodeURIComponent(endpoint)}`;
+  const { status, body } = await call(fetch, url, { headers: authorization(key) });
+  const [price, ...others] = status === 200 && Array.isArray(body?.prices) ? body.prices : [];
+  if (
+    others.length > 0 ||
+    price?.endpoint_id !== endpoint ||
+    price.unit !== 'seconds' ||
+    price.currency !== 'USD' ||
+    price.unit_price !== unitPrice
+  ) {
+    throw new Error(`${endpoint}: the price list of fal does not say $${unitPrice} per second`);
+  }
+}
+
+/**
+ * What fal would charge for exactly this request. Free, and it runs nothing. When fal has no estimate
+ * for the endpoint, it is the price on the page of the model, if the price list still agrees with it.
  * @param {{ fetch: Fetch, key: string, model: import('./models.mjs').Model, input: object }} options
+ * @returns {Promise<{ estimate: number, estimateFrom: 'fal' | 'list' }>}
  */
 export async function estimate({ fetch, key, model, input }) {
   const { status, body } = await call(fetch, ESTIMATE, {
@@ -126,6 +169,10 @@ export async function estimate({ fetch, key, model, input }) {
     body: JSON.stringify({ items: [{ endpoint_id: model.endpoint, input }] }),
   });
   if (status !== 200) throw new Error(`no estimate for ${model.endpoint}: status ${status}`);
+  if (model.listPrice !== undefined && hasNoEstimate(body, model.endpoint)) {
+    await checkUnitPrice({ fetch, key, model });
+    return { estimate: model.listPrice, estimateFrom: 'list' };
+  }
   const range = body?.status === 'partial' ? model.partial : { min: 0, max: model.maxEstimate };
   const isPriced = body?.status === 'complete' || body?.status === 'partial';
   // The list price and the price after discounts: the higher one counts.
@@ -147,7 +194,7 @@ export async function estimate({ fetch, key, model, input }) {
       `${model.endpoint}: fal announces ${formatUsd(price)}, the plan expects ${formatUsd(range.min)} to ${formatUsd(range.max)}`,
     );
   }
-  return price;
+  return { estimate: price, estimateFrom: 'fal' };
 }
 
 /** @param {string} url */

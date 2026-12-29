@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf } from './models.mjs';
+import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf, usd } from './models.mjs';
 
 /**
  * - `reserved`: written, and perhaps sent. Nobody knows if fal has it.
@@ -30,7 +30,7 @@ import { CAP, formatUsd, MAX_PORTRAITS, MAX_REPEATS, modelOf } from './models.mj
  *   ceiling: number, state: State, reservedAt: string, acknowledged?: boolean,
  *   requestId?: string, statusUrl?: string, responseUrl?: string, submittedAt?: string,
  *   finishedAt?: string, seconds?: number, billableUnits?: string, estimate?: number,
- *   fileUrl?: string, file?: string, error?: string,
+ *   estimateFrom?: 'fal' | 'list', billed?: number, fileUrl?: string, file?: string, error?: string,
  * }} Entry
  * What the human read on the fal dashboard. `spent` and `counted` are from the last amount that was
  * plausible, `clips` are the clips that were done then. `overrun`: a later amount was too high.
@@ -154,6 +154,16 @@ export async function withLock(path, work) {
 export const total = (ledger) => ledger.entries.reduce((sum, entry) => sum + entry.ceiling, 0);
 
 /**
+ * What fal billed: units times the base price. Undefined when the units are missing or make no sense.
+ * @param {Pick<Entry, 'kind' | 'photo' | 'model' | 'repeat' | 'billableUnits'>} entry
+ */
+export function billedOf(entry) {
+  const units = Number(entry.billableUnits);
+  if (!Number.isFinite(units) || units <= 0) return undefined;
+  return usd(units * modelOf(entry).unitPrice);
+}
+
+/**
  * Why this job must not be sent now, or undefined.
  * @param {Ledger} ledger
  * @param {import('./models.mjs').Job} job
@@ -176,10 +186,20 @@ export function refusal(ledger, job) {
     return `two failures in a row: find the cause, then "acknowledge ${lastTwo[1]?.id}"`;
   }
 
+  const clips = entries.filter((entry) => entry.kind === 'clip');
+  for (const entry of clips.filter(({ state }) => state === 'done')) {
+    const billed = billedOf(entry);
+    if (billed !== undefined && billed > entry.ceiling) {
+      return `fal billed ${formatUsd(billed)} for request ${entry.id}, more than the ${formatUsd(entry.ceiling)} that was counted`;
+    }
+    if (billed === undefined && !entry.acknowledged) {
+      return `fal did not say what it billed for request ${entry.id}: look at the dashboard, then "acknowledge ${entry.id}"`;
+    }
+  }
+
   if (dashboard?.overrun) {
     return 'the fal dashboard showed more than the ledger had counted: the prices here are wrong';
   }
-  const clips = entries.filter((entry) => entry.kind === 'clip');
   // The first clip of each model is looked at alone, so that no price hides behind another one.
   const unchecked = clips.find(
     (entry) =>
@@ -213,10 +233,10 @@ export function refusal(ledger, job) {
  * Counts the job and stores it. Only after this may it be sent.
  * @param {string} path
  * @param {import('./models.mjs').Job} job
- * @param {{ now: Date, estimate: number }} facts
+ * @param {{ now: Date, estimate: number, estimateFrom?: Entry['estimateFrom'] }} facts
  * @returns {Entry}
  */
-export function reserve(path, job, { now, estimate }) {
+export function reserve(path, job, { now, estimate, estimateFrom = 'fal' }) {
   const ledger = readLedger(path);
   const reason = refusal(ledger, job);
   if (reason) throw new Error(`refused: ${reason}`);
@@ -228,6 +248,7 @@ export function reserve(path, job, { now, estimate }) {
     state: 'reserved',
     reservedAt: now.toISOString(),
     estimate,
+    estimateFrom,
   };
   writeLedger(path, { ...ledger, entries: [...ledger.entries, entry] });
   // The disk must really have it: this is the last moment before money is spent.

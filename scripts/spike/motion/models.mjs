@@ -31,6 +31,8 @@ const PORTRAIT_PROMPT =
  *   ceiling: number,
  *   maxEstimate: number,
  *   partial?: { min: number, max: number },
+ *   unitPrice: number,
+ *   listPrice?: number,
  *   input: (prompt: string, image: string) => Record<string, unknown>,
  * }} Model
  */
@@ -40,6 +42,9 @@ const PORTRAIT_PROMPT =
  * `maxEstimate` is the most that fal may announce for the input. It can be lower than the ceiling,
  * when the bill can be higher than the estimate. `partial` is the range for an estimate that leaves
  * something out: too low means that the video itself is missing.
+ * `unitPrice` is the base price in dollars from the price list of fal, exactly as it stands there. The
+ * bill is the billed units times this. `listPrice` is the price of one clip on the page of the model.
+ * Only a model that has it may be sent when fal says that it has no estimate.
  * @type {Record<string, Model>}
  */
 export const CLIP_MODELS = {
@@ -49,6 +54,8 @@ export const CLIP_MODELS = {
     ceiling: usd(0.26),
     maxEstimate: usd(0.26),
     partial: { min: usd(0.245), max: usd(0.248) },
+    unitPrice: 0.0273,
+    listPrice: usd(0.2457),
     input: (prompt, image) => ({
       prompt,
       image_url: image,
@@ -58,11 +65,12 @@ export const CLIP_MODELS = {
       duration: 3,
     }),
   },
-  // The pages say $0.084/s without sound, the raw price list $0.14/s. The higher one counts.
+  // $0.084/s without sound: 0.6 units of $0.14. Counted as if it were a whole unit per second.
   kling: {
     endpoint: 'fal-ai/kling-video/v3/standard/image-to-video',
     ceiling: usd(0.42),
     maxEstimate: usd(0.42),
+    unitPrice: 0.14,
     input: (prompt, image) => ({
       prompt,
       start_image_url: image,
@@ -77,6 +85,8 @@ export const CLIP_MODELS = {
     endpoint: 'minimax/h3-max-turbo/image-to-video',
     ceiling: usd(0.16),
     maxEstimate: usd(0.12),
+    unitPrice: 0.025,
+    listPrice: usd(0.12),
     input: (prompt, image) => ({
       prompt,
       image_url: image,
@@ -95,6 +105,7 @@ export const PORTRAIT_MODEL = {
   endpoint: 'fal-ai/flux/schnell',
   ceiling: usd(0.003),
   maxEstimate: usd(0.003),
+  unitPrice: 0.003,
   input: () => ({
     prompt: PORTRAIT_PROMPT,
     image_size: { width: 720, height: 1280 },
