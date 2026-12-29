@@ -520,47 +520,63 @@ Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and upl
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 
-Facts to re-check in T-B.1, because this market changes monthly:
+Decided in T-B.1 ([ADR 0011](adr/0011-motion-video-provider.md)): Gemini Omni Flash 1.2 through fal is the default, MiniMax H3 Max Turbo through fal the fallback, switched by hand with a setting. ffmpeg makes "Slow zoom", which goes on working when fal is down.
+
+Facts, checked on 2026-12-29. This market changes monthly, so check them again before T-B.3:
 - OpenAI shut down the Sora API on 2026-09-24, so OpenAI cannot generate the video. OpenAI models are still useful for moderation and for writing a motion prompt from the image.
-- Google retired the Veo 3.1 preview models in the Gemini API on 2026-10-22; Gemini Omni Flash is the current image-to-video model there (about $0.07/s at 720p, 3–10 s clips).
-- fal.ai gives one SDK for many image-to-video models (Wan, Kling, Seedance, Gemini Omni Flash), priced per second.
+- Google retired the Veo 3.1 preview models in the Gemini API on 2026-10-22; Gemini Omni Flash 1.2 is the current image-to-video model there (about $0.07/s at 720p; 3–15 s, at most 10 s with an end frame; only 16:9 and 9:16; always with sound).
+- fal.ai gives one SDK for many image-to-video models (MiniMax H3, Kling, Wan, Seedance, Gemini Omni Flash), most of them priced per second. A 3-second clip was billed at $0.12 (H3 Max Turbo), $0.25 (Kling 3 Standard) and $0.26 (Omni). It takes prepaid credit, $10 at least.
 
 ### T-B.1 Spike: provider comparison and ADR
 - Try at least Gemini Omni Flash (direct), two fal.ai models and a local ffmpeg effect on the same five test photos (people, pets, landscape, food, a city at night). Budget $5, keys provided by the human.
 - Measure latency, cost per clip, quality notes, loop seam, content refusals, terms of use, data retention.
 - **Output**: ADR choosing the default provider and a fallback; sample outputs kept outside git (or tiny, licence-free ones in `docs/`).
+- **Follow-up of T-B.1** (one `write-acceptance` PR for the budget, the consent and the switch, in a separate session after T-B.1 is merged; the human merges it; before T-B.6). Budget: Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent and switch have no scenario yet; the human decided both on 2026-12-29:
+  - Consent: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees; the date is stored. "Slow zoom" needs no consent.
+  - Switch: when fal is down, a person switches the fal styles off by a setting. The user sees that they are not available, and "Slow zoom" keeps working.
 
 ### T-B.2 Data model and contracts
 - `animation` table: id, user, source image key, preset, prompt, provider, provider job id, status (`queued`, `processing`, `succeeded`, `failed`, `canceled`), error, MP4 key, GIF key, poster key, cost, timings. `post.media_type` (`image` | `animation`) and a link to the animation.
 - Zod schemas and types in `@repo/trpc/schemas`. Migrations with indexes on `(user_id, created_at)` and `status`.
+- **Follow-up of T-B.1**: store the model as well as the provider (Omni and H3 are both fal), and two costs: the reserved highest price and the bill, which is empty while it is unknown. Store for each user the date of the consent to the fal styles.
 
 ### T-B.3 AnimationProvider and adapters
 - Interface in the style of `StorageProvider`: `submit`, `getStatus`, `fetchResult`, `cancel`.
-- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and the provider chosen in the ADR. Selected by `ANIMATION_PROVIDER`.
+- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and fal with the two models of [ADR 0011](adr/0011-motion-video-provider.md) (Omni Flash 1.2, H3 Max Turbo). `ANIMATION_PROVIDER` chooses between `mock` and the real ones.
+- **Follow-up of T-B.1**: `fetchResult` can fail although the status says "completed"; the contract tests cover it. What a canceled job costs at fal was not tried: check it with the budget of T-B.5. With the real adapters, the style chooses between ffmpeg and fal, and a second setting chooses the model at fal. Take the headers from `scripts/spike/motion/fal.mjs` (keep no request, delete the file after a day, no repeat, no other model), then delete `scripts/spike/motion/` once the adapter replaces it; T-B.5 may take over `measure.mjs`.
 - One shared contract test suite that every adapter must pass.
 
 ### T-B.4 Job queue and worker
 - ADR: BullMQ + Redis (recommended: retries, backoff, rate limits, good NestJS support) vs pg-boss (no new infrastructure) vs SQS.
 - Separate worker process (`apps/worker` or a Nest standalone app) so long jobs never block the API. Retries with backoff, timeout, idempotency key per request, dead-letter handling, provider polling or webhook.
 - Redis added to `docker compose`.
+- **Follow-up of T-B.1**: each job has a time limit, also when the provider says "completed" but has no result (1 of 5 Omni requests). It then fails, does not count for the user (AB.9), and stays in the global budget of the day at the highest price, because its bill never arrives. Never send a request again when its answer was lost. Count failures per model and warn the human: the switch to H3 is made by hand.
 
 ### T-B.5 Media pipeline
 - ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
 - Size budget: GIF under 8 MB, MP4 under 2 MB; reject or downscale above it. Store through `StorageProvider`.
 - Worker Docker image includes ffmpeg; tests run the pipeline on a tiny fixture.
+- **Follow-up of T-B.1** ([ADR 0011](adr/0011-motion-video-provider.md); the first two proposals are not tried, so plan a few paid clips, with a budget the human approves):
+  - Shape: Omni makes only 9:16 and 16:9. Fill a square or 4:5 photo up to the nearer of the two before the request, and cut the filling off afterwards (AB.24).
+  - Seam: the end frame does not guarantee a good loop. Blend the end into the start, and refuse a clip with a hard cut. The measure of the spike finds H3's cut, but not the one in Omni's coffee clip, and it gives high numbers for a good clip (Omni's lake), so set its limit with more clips.
+  - Remove the sound track, and encode every clip again: three of four Omni clips were over 2 MB.
+  - With the same budget: cancel one job at fal and see whether it is billed (T-B.3 needs it).
 
 ### T-B.6 API, quotas and cost control
 - tRPC `animations.create`, `get`, `list`, `cancel`; publish an animation as a post.
 - Status in the UI by polling (`refetchInterval` until a final status); SSE is optional.
 - Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
+- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Add a setting that switches off only the styles that use fal, for the time when fal is down (decided by the human, 2026-12-29). The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18). The API also refuses a fal style when the user has no stored consent.
 
 ### T-B.7 UI
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
+- **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 
 ### T-B.8 Safety
 - Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
+- **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate.
 
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare clips with and without it on the spike photos and record the result.
