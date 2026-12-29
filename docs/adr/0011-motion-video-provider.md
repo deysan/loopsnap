@@ -26,7 +26,7 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 - Cost: $0.252 per clip, 59 to 75 s.
 
 ### D. ffmpeg on our own machine
-- Pros: free, under a second, no photo leaves us, always closes.
+- Pros: free, no photo leaves us, always closes. The zoom takes under a second, the "Parallax" card about 7.
 - Cons: only a camera effect: nothing in the picture moves.
 - Cost: $0.
 
@@ -37,9 +37,16 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 ## Decision
 - **Default: Omni Flash 1.2 through fal (A).** The human accepts its higher price and longer wait for the livelier motion.
 - **Fallback: H3 Max Turbo through fal (B)**, switched by a setting. Both run through fal, so one adapter serves them, and the setting names the model.
-- **ffmpeg (D)** makes the "Slow zoom" style, always. The style decides between ffmpeg and fal, not the setting. "Parallax" is planned for ffmpeg, too (T-B.3), and was not tried.
-- **When fal is down**, H3 does not help, because it runs there as well. A person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" goes on working (decided by the human on 2026-12-29). ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
+- **ffmpeg (D)** makes the styles "Slow zoom" and "Parallax", always. The style decides between ffmpeg and fal, not the setting.
+- **"Parallax" is a floating card** (decided by the human on 2026-12-29, see below) and is treated exactly like "Slow zoom": free, no consent, goes on when fal is down or the global budget is used up, counts for the user's 3 loops, and stops only when the budget is set to 0.
+- **When fal is down**, H3 does not help, because it runs there as well. A person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" and "Parallax" go on working (decided by the human on 2026-12-29). ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
 - **The global budget starts at $1 a day**, about 3 Omni loops. It is a setting (`ANIMATION_DAILY_BUDGET_USD`).
+
+### "Parallax" is a floating card
+The photo tilts as a card in front of a large blurred copy of itself, and the two move against each other. A thin light edge keeps the card visible on dark photos. The recipe is in the roadmap (T-B.3). Tried for free on the five photos, next to "Slow zoom":
+- **The card (chosen)** looks clearly different from the zoom on every photo, and nothing inside the photo bends. The depth is only between the card and its background, and the photo gets about 20 % smaller.
+- **A depth warp in ffmpeg** guessed that the middle and the bottom of a photo are near. ffmpeg cannot see depth, so the guess is often wrong: the cup, the Ferris wheel and the towers bent.
+- **Omni with a prompt** could give real depth, but was not tried. It costs about $0.26 a clip, takes from the $1 a day and needs the consent.
 
 ### The switch to H3 is made by hand, not automatically
 Recommended for the start, because an automatic switch
@@ -69,7 +76,7 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - Google's page on [Omni](https://ai.google.dev/gemini-api/docs/omni) says that uploading and editing images with minors is not supported in the EEA, Switzerland and the UK, and neither are "certain recognizable people" anywhere. Family photos may be refused. Whether the same holds through fal is not known;
    - how long Google keeps a photo that comes through fal is not known; the 55 days are for the direct API. fal keeps no copy of the request when we ask for that (`X-Fal-Store-IO: 0`), but this does not cover the logs of the model's owner;
    - the [use policy](https://fal.ai/legal/acceptable-use-policy) of fal forbids deepfakes that impersonate somebody without consent. A photo of another person is the normal case in a social app;
-   - **Consent, decided by the human on 2026-12-29**: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees, and we store the date. "Slow zoom" needs no consent, because the photo stays with us;
+   - **Consent, decided by the human on 2026-12-29**: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees, and we store the date. "Slow zoom" and "Parallax" need no consent, because the photo stays with us;
    - **still open**: whether this is enough for Google's rule on apps that people under 18 are likely to use. T-B.8 must answer it before real users get Motion;
    - the user must be told, before the first loop, that the photo goes to fal and Google, and agree;
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.

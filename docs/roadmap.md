@@ -520,7 +520,7 @@ Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and upl
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 
-Decided in T-B.1 ([ADR 0011](adr/0011-motion-video-provider.md)): Gemini Omni Flash 1.2 through fal is the default, MiniMax H3 Max Turbo through fal the fallback, switched by hand with a setting. ffmpeg makes "Slow zoom", which goes on working when fal is down.
+Decided in T-B.1 ([ADR 0011](adr/0011-motion-video-provider.md)): Gemini Omni Flash 1.2 through fal is the default, MiniMax H3 Max Turbo through fal the fallback, switched by hand with a setting. ffmpeg makes "Slow zoom" and "Parallax" on our own machine, and both go on working when fal is down.
 
 Facts, checked on 2026-12-29. This market changes monthly, so check them again before T-B.3:
 - OpenAI shut down the Sora API on 2026-09-24, so OpenAI cannot generate the video. OpenAI models are still useful for moderation and for writing a motion prompt from the image.
@@ -532,8 +532,8 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Measure latency, cost per clip, quality notes, loop seam, content refusals, terms of use, data retention.
 - **Output**: ADR choosing the default provider and a fallback; sample outputs kept outside git (or tiny, licence-free ones in `docs/`).
 - **Follow-up of T-B.1** (one `write-acceptance` PR for the budget, the consent and the switch, in a separate session after T-B.1 is merged; the human merges it; before T-B.6). Budget: Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent and switch have no scenario yet; the human decided both on 2026-12-29:
-  - Consent: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees; the date is stored. "Slow zoom" needs no consent.
-  - Switch: when fal is down, a person switches the fal styles off by a setting. The user sees that they are not available, and "Slow zoom" keeps working.
+  - Consent: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees; the date is stored. "Slow zoom" and "Parallax" need no consent.
+  - Switch: when fal is down, a person switches the fal styles off by a setting. The user sees that they are not available, and "Slow zoom" and "Parallax" keep working.
 
 ### T-B.2 Data model and contracts
 - `animation` table: id, user, source image key, preset, prompt, provider, provider job id, status (`queued`, `processing`, `succeeded`, `failed`, `canceled`), error, MP4 key, GIF key, poster key, cost, timings. `post.media_type` (`image` | `animation`) and a link to the animation.
@@ -543,9 +543,50 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 
 ### T-B.3 AnimationProvider and adapters
 - Interface in the style of `StorageProvider`: `submit`, `getStatus`, `fetchResult`, `cancel`.
-- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free Ken Burns and parallax-zoom presets), and fal with the two models of [ADR 0011](adr/0011-motion-video-provider.md) (Omni Flash 1.2, H3 Max Turbo). `ANIMATION_PROVIDER` chooses between `mock` and the real ones.
-- **Follow-up of T-B.1**: `fetchResult` can fail although the status says "completed"; the contract tests cover it. What a canceled job costs at fal was not tried: check it with the budget of T-B.5. With the real adapters, the style chooses between ffmpeg and fal, and a second setting chooses the model at fal. Take the headers from `scripts/spike/motion/fal.mjs` (keep no request, delete the file after a day, no repeat, no other model), then delete `scripts/spike/motion/` once the adapter replaces it; T-B.5 may take over `measure.mjs`.
+- Adapters: `mock` (deterministic, instant, for tests and CI), `ffmpeg` (free: "Slow zoom" and "Parallax", see below), and fal with the two models of [ADR 0011](adr/0011-motion-video-provider.md) (Omni Flash 1.2, H3 Max Turbo). `ANIMATION_PROVIDER` chooses between `mock` and the real ones.
+- **Follow-up of T-B.1**: `fetchResult` can fail although the status says "completed"; the contract tests cover it. What a canceled job costs at fal was not tried: check it with the budget of T-B.5. With the real adapters, the style chooses between ffmpeg and fal, and a second setting chooses the model at fal. Take the headers from `scripts/spike/motion/fal.mjs` (keep no request, delete the file after a day, no repeat, no other model). Leave `scripts/spike/motion/` in place: T-B.5 deletes it, after the live check below has passed.
 - One shared contract test suite that every adapter must pass.
+- **"Parallax"** (decided by the human on 2026-12-29, after free test clips from the five spike photos): the photo as a card that tilts in front of a large blurred copy of itself, with a thin light edge so that it stays visible on dark photos. It runs on our own machine and is treated exactly like "Slow zoom": free, no consent, goes on when fal is down or the global budget is used up, counts for the user's 3 loops, and stops only when the budget is set to 0.
+  - The recipe below made all five clips (720 × 1280), whose loops all close (the seam is no bigger than the steps beside it). It also ran on one photo cut to 720 × 720 and 720 × 900; those two seams were not measured. One clip takes about 7 seconds. Port it to the style of this repo and keep the numbers. "Slow zoom" is in `scripts/spike/motion/local.mjs`.
+  - Known and accepted: the photo is about 20 % smaller than the frame, and dark parts of the blurred background can show faint lines.
+
+  ```js
+  /** `width` x `height` is the size of the clip, in the shape of the photo; both even. */
+  export function cardArguments(photo, clip, width, height) {
+    const FPS = 24, FRAMES = 72;
+    const w = 2 * width, h = 2 * height; // twice the size, scaled down at the end: smooth edges
+    const wave = (name, n) => `${name}(2*PI*${n}/${FRAMES})`; // a full turn, so the loop closes
+    const [sin, cos] = [wave('sin', 'on'), wave('cos', 'on')];
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y], i) =>
+      `x${i}='W/2+(${x})*W*0.405*(1+(${y})*0.030*${cos}+(${x})*0.035*${sin})+W*0.030*${sin}':` +
+      `y${i}='H/2+(${y})*H*0.405*(1+(${x})*0.045*${sin}+(${y})*0.020*${cos})+H*0.010*${cos}'`);
+    const tilt = `perspective=${corners.join(':')}:sense=destination:eval=frame:interpolation=linear`;
+    const drift = `x='(iw-ow)/2+${0.09 * w}*${wave('sin', 'n')}':y='(ih-oh)/2+${0.05 * w}*${wave('cos', 'n')}'`;
+    const graph = [
+      `[0]scale=${w}:${h}:flags=lanczos,format=gbrp,loop=${FRAMES - 1}:1,setpts=N/${FPS}/TB,split=2[a][b]`,
+      // the background: larger, blurred, darker, moving against the card
+      `[a]scale=${width}:${height},gblur=30,eq=brightness=-0.10:saturation=1.15,scale=${1.25 * w}:${1.25 * h}:flags=bicubic,crop=${w}:${h}:${drift},format=gbrp[back]`,
+      // the card with its light edge; the mask cuts off the outer 6 pixels, so 6 of 12 stay
+      `[b]format=yuv444p,drawbox=c=white@0.45:t=12,format=gbrp,${tilt}[card]`,
+      `color=white:s=${w}x${h}:r=${FPS},format=gray,drawbox=c=black:t=6,${tilt},split=2[m][s]`,
+      `[s]scale=${width / 2}:${height / 2},gblur=12,format=gray,geq=lum='lum(X,Y)*0.5',scale=${w}:${h},format=gbrp[shadow]`,
+      `color=black:s=${w}x${h}:r=${FPS},format=gbrp[black]`,
+      `[back][black][shadow]maskedmerge[under]`,
+      `[m]format=gbrp[mask]`,
+      `[under][card][mask]maskedmerge,scale=${width}:${height}:flags=area,format=yuv420p[v]`,
+    ].join(';');
+    // -framerate: without it a photo is read at 25 fps, and the loop loses a frame at the seam
+    return ['-loglevel', 'error', '-y', '-framerate', `${FPS}`, '-i', photo, '-filter_complex', graph,
+      '-map', '[v]', '-frames:v', `${FRAMES}`, '-r', `${FPS}`, '-an', '-c:v', 'libx264', '-crf', '20',
+      '-movflags', '+faststart', clip];
+  }
+  ```
+
+- **Money** (decided by the human on 2026-12-29): the steps of the ticket driver make no paid request and never open the fal key. Tests and CI use `mock`, `ffmpeg` and a fake fal server.
+- **Live check**: the ticket also builds a small script that sends real requests through the new fal adapter. Only a person starts it; no test, CI job or driver step does.
+  - A hard limit of $0.50 in total, over all runs. Before each request the script sets aside the highest price ($0.16 for H3, $0.27 for Omni) and refuses when the sum would pass the limit. It never sends a request again when the answer was lost.
+  - Order: one H3 clip first (about $0.12), then one Omni clip (about $0.26).
+  - When: in a chat session, after the driver has opened the PR and before the merge, and only after the human's yes. The human provides the fal key. The PR is not merged before the check has passed.
 
 ### T-B.4 Job queue and worker
 - ADR: BullMQ + Redis (recommended: retries, backoff, rate limits, good NestJS support) vs pg-boss (no new infrastructure) vs SQS.
@@ -558,6 +599,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
 - Size budget: GIF under 8 MB, MP4 under 2 MB; reject or downscale above it. Store through `StorageProvider`.
 - Worker Docker image includes ffmpeg; tests run the pipeline on a tiny fixture.
+- Delete `scripts/spike/motion/`, but only after the live check of T-B.3 has passed. Take over `measure.mjs` first if the check of the seam needs it.
 - **Follow-up of T-B.1** ([ADR 0011](adr/0011-motion-video-provider.md); the first two proposals are not tried, so plan a few paid clips, with a budget the human approves):
   - Shape: Omni makes only 9:16 and 16:9. Fill a square or 4:5 photo up to the nearer of the two before the request, and cut the filling off afterwards (AB.24).
   - Seam: the end frame does not guarantee a good loop. Blend the end into the start, and refuse a clip with a hard cut. The measure of the spike finds H3's cut, but not the one in Omni's coffee clip, and it gives high numbers for a good clip (Omni's lake), so set its limit with more clips.
@@ -568,7 +610,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - tRPC `animations.create`, `get`, `list`, `cancel`; publish an animation as a post.
 - Status in the UI by polling (`refetchInterval` until a final status); SSE is optional.
 - Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
-- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Add a setting that switches off only the styles that use fal, for the time when fal is down (decided by the human, 2026-12-29). The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18). The API also refuses a fal style when the user has no stored consent. When the global budget is used up, only the fal styles are refused: "Slow zoom" costs nothing, goes on, and counts for the user's 3 loops (AB.17, AB.18). A budget of 0 still stops every loop. The refusals have a fixed order (`epic-b.md`, "What counts as an attempt"). The API also refuses a fal style when the stored consent is for an older version with other companies (AB.34).
+- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Add a setting that switches off only the styles that use fal, for the time when fal is down (decided by the human, 2026-12-29). The API then refuses them, and "Slow zoom" and "Parallax" go on; a budget of 0 cannot do this, because it stops every loop (AB.18). The API also refuses a fal style when the user has no stored consent. When the global budget is used up, only the fal styles are refused: "Slow zoom" and "Parallax" cost nothing, go on, and count for the user's 3 loops (AB.17, AB.18). A budget of 0 still stops every loop. The refusals have a fixed order (`epic-b.md`, "What counts as an attempt"). The API also refuses a fal style when the stored consent is for an older version with other companies (AB.34).
 - **Follow-up of the Epic B scenarios**: a scheduled cleanup deletes the files of discarded loops, and of unshared loops 24 hours after they were ready. The row and its cost stay (AB.31).
 - **Follow-up of T-B.2**, to be done before `animations.create` exists: for a failed query `TrpcErrorLogger` logs only the error code, the constraint and a stack without the parameters. Today it logs the message and the stack of every 500, and Drizzle puts the parameters into the message, so a failed insert would log the user's private prompt. This also protects captions and comments. Change the error log of `StoriesCleanup` in the same way, because one of its queries reads `animation`.
 - **Follow-up of T-B.2** (review nit): in `apps/backend/test/stories.cleanup.int.test.ts` the test "keeps the photo of a loop that is shared while the uses are counted" gives its connection back with the table lock still held when it fails before its commit, so later tests time out and hide the cause. Close the connection in `finally` (`other.release(true)`).
@@ -576,12 +618,12 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 ### T-B.7 UI
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
-- **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
+- **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom" and "Parallax"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 
 ### T-B.8 Safety
 - Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
-- **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate. Also open: which safety check we use. If it sends the photo to another company, the consent must name that company, and it must be decided whether "Slow zoom" then needs consent, too. Build a way to take the consent back (needed, decided by the human on 2026-12-29), with a scenario first.
+- **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate. Also open: which safety check we use. If it sends the photo to another company, the consent must name that company, and it must be decided whether "Slow zoom" and "Parallax" then need consent, too. Build a way to take the consent back (needed, decided by the human on 2026-12-29), with a scenario first.
 
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare clips with and without it on the spike photos and record the result.
