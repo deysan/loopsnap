@@ -11,8 +11,9 @@ import { oneOf } from '../database/one-of.js';
 export const MEDIA_TYPES = ['image', 'animation'] as const satisfies readonly PostMediaType[];
 
 /**
- * A photo shared by a user, or a loop made from it. Posts cannot be edited, so there is no `updated_at`. Likes and
- * comments have their own tables; both are counted in SQL, never stored here.
+ * A photo shared by a user, or a loop made from it. Posts cannot be edited, so there is no
+ * `updated_at`. Likes and comments have their own tables; both are counted in SQL, never stored
+ * here.
  */
 export const post = pgTable(
   'post',

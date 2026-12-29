@@ -110,7 +110,8 @@ export const animation = pgTable(
     index('animation_source_image_idx').on(table.sourceImage),
 
     // A check lets a row through when its result is NULL, so every rule below that reads a column
-    // which may be empty asks `is null` first.
+    // which may be empty asks `is null` first. `oneOf` is the exception: an empty value is meant to
+    // pass there.
     check('animation_preset_known', oneOf(table.preset, PRESETS)),
     check('animation_status_known', oneOf(table.status, STATUSES)),
     check('animation_closed_reason_known', oneOf(table.closedReason, CLOSED_REASONS)),
