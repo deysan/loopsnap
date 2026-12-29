@@ -40,6 +40,23 @@ const noEstimate = (/** @type {string} */ endpoint, type = 'estimate_unavailable
   const item = { endpoint_id: endpoint, status: 'unavailable', error: { type }, ...none, ...extra };
   return json({ status: 'partial', currency: 'USD', ...none, items: [item] });
 };
+const h3Item = {
+  endpoint_id: 'minimax/h3-max-turbo/image-to-video',
+  status: 'unavailable',
+  error: { type: 'estimate_unavailable' },
+  cost_subtotal: null,
+  cost_total: null,
+};
+/** The answer for H3 without an estimate, with one thing that does not fit. */
+const changed = (/** @type {object} */ change) =>
+  json({
+    status: 'partial',
+    currency: 'USD',
+    cost_subtotal: null,
+    cost_total: null,
+    items: [h3Item],
+    ...change,
+  });
 const listed = (/** @type {string} */ endpoint, /** @type {unknown} */ price, extra = {}) =>
   json({
     prices: [
@@ -291,6 +308,9 @@ describe('the price list, when fal has no estimate', () => {
     ['the reason is another one', () => noEstimate(H3, 'invalid_input')],
     ['the answer is about another model', () => noEstimate(OMNI)],
     ['the answer has a price after all', () => noEstimate(H3, undefined, { cost_total: '0.5' })],
+    ['the whole answer has a price', () => changed({ cost_total: '0.5' })],
+    ['the answer calls itself complete', () => changed({ status: 'complete' })],
+    ['the answer has a second item', () => changed({ items: [h3Item, { status: 'complete' }] })],
     ['the item is priced', () => noEstimate(H3, undefined, { status: 'complete' })],
     [
       'there is no item',
