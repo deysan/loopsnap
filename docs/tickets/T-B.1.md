@@ -17,19 +17,19 @@ Asked by the human for this run: only the plan. No accounts, no paid calls, no k
 None: beyond the course.
 
 ## Plan
-The human chose **A: everything through fal** (2026-12-28). The rest of the plan waits for approval. Tasks 1 to 4 were allowed before it, because they need no key and no money.
+The human chose **A: everything through fal** (2026-12-28). The human approved the rest on 2026-12-29. Tasks 1 to 4 were done before that, because they need no key and no money.
 
 ### Goal
 Know, from our own clips and not from marketing, which provider Motion uses by default and which one is the fallback, for less than $5.
 
 ### Facts, read on the official pages on 2026-12-28
-All fal and Wikimedia pages linked here were opened. **The Google pages were not**: `ai.google.dev` now redirects to `aistudio.google.com`, which the sandbox does not allow. What this file says about Google directly comes from search extracts. The spike does not need it, the ADR does.
+All fal and Wikimedia pages linked here were opened. Google's pages redirect to `aistudio.google.com`; they were opened on 2026-12-29, when the sandbox allowed it. Only the OpenAI page comes from a search extract.
 
 | Roadmap says | Now |
 |---|---|
 | Sora API shut down on 2026-09-24 | Confirmed by an extract of the [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations) |
-| Veo 3.1 preview retired on 2026-10-22 | Confirmed by an extract of the [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations) |
-| Gemini Omni Flash, about $0.07/s at 720p, 3–10 s | Now version 1.2, 3–15 s, at most 10 s with an end image. $0.0819/s through fal |
+| Veo 3.1 preview retired on 2026-10-22 | Confirmed by the [Gemini deprecations](https://ai.google.dev/gemini-api/docs/deprecations) |
+| Gemini Omni Flash, about $0.07/s at 720p, 3–10 s | Now version 1.2, 3–15 s, at most 10 s with an end image. $0.0819/s through fal, about $0.07/s [directly](https://ai.google.dev/gemini-api/docs/pricing) |
 | fal.ai has many models, priced per second | Yes, with exceptions per clip or per token |
 
 ### What we compare
@@ -135,15 +135,15 @@ Afterwards: delete the key at fal, `rm ~/.config/loopsnap-agent/fal-key` in the 
 - Out: `AnimationProvider`, tables, queue, UI (T-B.2 to T-B.7), the moderation check (T-B.8), T-F.11, Epic 13. No change in `apps/` or `packages/`.
 
 ### Tasks
-1. [x] Open the linked pages; correct prices, terms, retention, cost. Google's pages are still open.
+1. [x] Open the linked pages; correct prices, terms, retention, cost.
 2. [x] Ledger and limits, with tests.
 3. [x] fal client with a fake fal, with tests; dry run.
 4. [x] Photos and ffmpeg clips, five of each.
 5. [x] Portrait, then the first paid clip of each model; compare the ledger with the dashboard.
 6. [x] The other clips. No repeats; the city with Omni has no result.
 7. [x] Measure; one page with all clips side by side for the human to look at.
-8. [ ] `docs/adr/0011-motion-video-provider.md`: default, fallback, cost per clip, terms, what was not tried.
-9. [ ] Correct the roadmap and `docs/stack.md`; learning note in Ukrainian.
+8. [x] `docs/adr/0011-motion-video-provider.md`: default, fallback, cost per clip, terms, what was not tried.
+9. [x] Correct the roadmap and `docs/stack.md`; learning note in Ukrainian.
 
 Measured for each clip: time from request to file, price, length, size, refusals, loop seam (similarity of the first and the last frame, and a look at the loop), and quality notes: faces, invented objects, and whether it moves at all.
 
@@ -250,7 +250,23 @@ Seam: the change from the last frame back to the first, in percent of brightness
 
 The numbers do not replace looking: a small object that jumps changes little, and a clip that hardly moves closes easily. The clear case is the coffee clip of H3, which cuts back to the first picture at 2.6 s.
 
-The human compares the clips on a private page and chooses default and fallback. Quality notes follow then.
+The last dashboard amount was $2.90, so the lost request was still not billed.
+
+### Quality notes
+From looking at still frames of each clip (the agent) and at the running clips on the page (the human).
+
+| Photo | H3 Max Turbo | Omni Flash 1.2 | Kling 3 Standard |
+|---|---|---|---|
+| cat | Eyes close fully, ears turn back, tail swings | The most movement: eyes, mouth, a wide swing of the tail, which leaves the picture for a moment | One blink, otherwise nearly still |
+| lake | Hardly moves | Hardly moves | Hardly moves |
+| coffee | A thin haze, then a hard cut back to the first picture | Steam and swirls, the liveliest clip; the steam vanishes suddenly at the end | Nearly still, no steam |
+| city | Reflections ripple | no result | Reflections ripple |
+| person | Eyes stay closed for a while; a strand of hair stands up | One blink, a natural face | One blink, a natural face |
+
+No invented objects apart from the steam that was asked for, and no broken faces in the frames. ffmpeg only zooms, and closes every time.
+
+### The human's choice, 2026-12-29
+Default Omni Flash 1.2 ("the most alive"), fallback H3 Max Turbo by a setting, ffmpeg for "Slow zoom" and when fal is down. Global budget $1 a day at the start. No repeats. Reasons, what speaks against Omni and what follows: `docs/adr/0011-motion-video-provider.md`.
 
 ## Metrics
 - Model: Claude Opus 5.6
