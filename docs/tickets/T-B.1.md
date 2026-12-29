@@ -1,6 +1,6 @@
 # T-B.1 — Spike: provider comparison and ADR
 
-Status: waiting-for-human-merge
+Status: shipped
 Lane: full
 Branch: feat/T-B.1-provider-spike
 PR: https://github.com/deysan/loopsnap/pull/139
@@ -372,10 +372,23 @@ APPROVE: 0 blocker, 0 major, 2 minor, 1 nit
 ### Answers to round 2
 12 to 14 are fixed in the roadmap (wording only). The switch for the time when fal is down is marked as a proposal everywhere; the human decides.
 
+## Second review (`/security-review`, 2026-12-29)
+The human started `/security-review` on commit `bd1bce5`. A separate agent without earlier context read the six scripts in `scripts/spike/motion/` in full and ran nothing.
+
+Result: **no HIGH or MEDIUM vulnerability**, nothing to fix. Checked: where the key can be sent (fixed fal addresses, no redirects), the key in logs, ledger and git, the download address, file paths, the calls of ffmpeg, parsing of answers, personal data. Considered and rejected: the price estimate also sends the photo, without the "do not store" header, but to the same provider; a crafted video for ffmpeg would need a compromised fal.
+
+The human's adviser also read the final spending code and the ADR and found nothing that blocks (reported by the human).
+
+## Decisions of the human after the review (2026-12-29)
+Recorded in ADR 0011 and in the follow-ups in the roadmap.
+1. When fal is down, a person switches the fal styles off by a setting, and "Slow zoom" keeps working.
+2. Before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees; the date is stored. "Slow zoom" needs no consent. Whether this is enough for Google's rule on apps for people under 18 stays open for T-B.8, before real users get Motion.
+3. The budget is $1 a day. Q1, the consent and the switch go into one `write-acceptance` PR, in a separate session after this merge.
+
 ## Metrics
 - Model: Claude Opus 5.6
-- Second review (`/security-review` or `/code-review`, high-risk tickets only): the spending limits by a second `code-reviewer` subagent, before the paid calls and at every change (0 / 7 / 19 / 6, last verdict APPROVE). The human checks the PR before the merge; the result is added here then
-- Started / shipped: 2026-12-28 /
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/security-review`, 2026-12-29, no findings). Before that, the spending limits by a second `code-reviewer` subagent, before the paid calls and at every change (0 / 7 / 19 / 6, last verdict APPROVE)
+- Started / shipped: 2026-12-28 / 2026-12-29 (PR open, the human merges)
 - Review rounds: 2 for the ticket, 6 for the spending limits
 - Findings (blocker / major / minor / nit): 0 / 2 / 9 / 3
 - Acceptance scenarios run (passed / total): none for this ticket

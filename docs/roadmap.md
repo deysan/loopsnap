@@ -531,12 +531,14 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Try at least Gemini Omni Flash (direct), two fal.ai models and a local ffmpeg effect on the same five test photos (people, pets, landscape, food, a city at night). Budget $5, keys provided by the human.
 - Measure latency, cost per clip, quality notes, loop seam, content refusals, terms of use, data retention.
 - **Output**: ADR choosing the default provider and a fallback; sample outputs kept outside git (or tiny, licence-free ones in `docs/`).
-- **Follow-up of T-B.1** (`write-acceptance`, the human merges it; before T-B.6): Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent (the photo goes to fal and Google) and the limit to adults have no scenario yet: the human decides on them first, then they are written before T-B.7. The same for styles that are switched off while fal is down, if the human agrees to that proposal (T-B.6).
+- **Follow-up of T-B.1** (one `write-acceptance` PR for the budget, the consent and the switch, in a separate session after T-B.1 is merged; the human merges it; before T-B.6). Budget: Q1 in `e2e/acceptance/epic-b.md` still says a global budget of $2 a day, about 9 loops at $0.07 per second and $60 a month. The human decided on $1 a day at the start, about 3 Omni loops at $0.26, so at most about $30 a month. It stays a setting. Consent and switch have no scenario yet; the human decided both on 2026-12-29:
+  - Consent: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees; the date is stored. "Slow zoom" needs no consent.
+  - Switch: when fal is down, a person switches the fal styles off by a setting. The user sees that they are not available, and "Slow zoom" keeps working.
 
 ### T-B.2 Data model and contracts
 - `animation` table: id, user, source image key, preset, prompt, provider, provider job id, status (`queued`, `processing`, `succeeded`, `failed`, `canceled`), error, MP4 key, GIF key, poster key, cost, timings. `post.media_type` (`image` | `animation`) and a link to the animation.
 - Zod schemas and types in `@repo/trpc/schemas`. Migrations with indexes on `(user_id, created_at)` and `status`.
-- **Follow-up of T-B.1**: store the model as well as the provider (Omni and H3 are both fal), and two costs: the reserved highest price and the bill, which is empty while it is unknown.
+- **Follow-up of T-B.1**: store the model as well as the provider (Omni and H3 are both fal), and two costs: the reserved highest price and the bill, which is empty while it is unknown. Store for each user the date of the consent to the fal styles.
 
 ### T-B.3 AnimationProvider and adapters
 - Interface in the style of `StorageProvider`: `submit`, `getStatus`, `fetchResult`, `cancel`.
@@ -564,17 +566,17 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - tRPC `animations.create`, `get`, `list`, `cancel`; publish an animation as a post.
 - Status in the UI by polling (`refetchInterval` until a final status); SSE is optional.
 - Per-user daily quota, global daily budget kill switch (`ANIMATION_DAILY_BUDGET_USD`), cost recorded per job; tests for quota and kill switch.
-- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Proposal, the human has not decided yet: a setting that switches off only the styles that use fal, for the time when fal is down. The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18).
+- **Follow-up of T-B.1**: the global budget starts at $1 a day (the human, 2026-12-29). Reserve $0.27 for an Omni clip before it is sent, then record the bill: billed units × base price. Add a setting that switches off only the styles that use fal, for the time when fal is down (decided by the human, 2026-12-29). The API then refuses them, and "Slow zoom" goes on; a budget of 0 cannot do this, because it stops every loop (AB.18). The API also refuses a fal style when the user has no stored consent.
 
 ### T-B.7 UI
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
-- **Follow-up of T-B.1**: ask for consent before the first loop (see T-B.8), be ready for a wait of about a minute with Omni, and, if the human agrees to the switch in T-B.6, show which styles are not available.
+- **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 
 ### T-B.8 Safety
 - Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
-- **Follow-up of T-B.1**: the photo goes to fal and to Google. Before a real user's photo is sent: tell the user and ask for consent; decide how Motion is limited to adults (fal wants users to be 18 or older, and Google forbids apps that people under 18 are likely to use); expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate, and before T-B.7 builds the dialog.
+- **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate.
 
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare clips with and without it on the spike photos and record the result.

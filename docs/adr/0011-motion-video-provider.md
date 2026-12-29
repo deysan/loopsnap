@@ -38,7 +38,7 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 - **Default: Omni Flash 1.2 through fal (A).** The human accepts its higher price and longer wait for the livelier motion.
 - **Fallback: H3 Max Turbo through fal (B)**, switched by a setting. Both run through fal, so one adapter serves them, and the setting names the model.
 - **ffmpeg (D)** makes the "Slow zoom" style, always. The style decides between ffmpeg and fal, not the setting. "Parallax" is planned for ffmpeg, too (T-B.3), and was not tried.
-- **When fal is down**, H3 does not help, because it runs there as well. Proposal: a person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" goes on working. ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
+- **When fal is down**, H3 does not help, because it runs there as well. A person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" goes on working (decided by the human on 2026-12-29). ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
 - **The global budget starts at $1 a day**, about 3 Omni loops. It is a setting (`ANIMATION_DAILY_BUDGET_USD`).
 
 ### The switch to H3 is made by hand, not automatically
@@ -69,6 +69,8 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - Google's page on [Omni](https://ai.google.dev/gemini-api/docs/omni) says that uploading and editing images with minors is not supported in the EEA, Switzerland and the UK, and neither are "certain recognizable people" anywhere. Family photos may be refused. Whether the same holds through fal is not known;
    - how long Google keeps a photo that comes through fal is not known; the 55 days are for the direct API. fal keeps no copy of the request when we ask for that (`X-Fal-Store-IO: 0`), but this does not cover the logs of the model's owner;
    - the [use policy](https://fal.ai/legal/acceptable-use-policy) of fal forbids deepfakes that impersonate somebody without consent. A photo of another person is the normal case in a social app;
+   - **Consent, decided by the human on 2026-12-29**: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees, and we store the date. "Slow zoom" needs no consent, because the photo stays with us;
+   - **still open**: whether this is enough for Google's rule on apps that people under 18 are likely to use. T-B.8 must answer it before real users get Motion;
    - the user must be told, before the first loop, that the photo goes to fal and Google, and agree;
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.
 6. **Files can be bigger than our limit.** Three of the four Omni clips and four of the five H3 clips are over the 2 MB of AB.24, so T-B.5 encodes every clip again.
