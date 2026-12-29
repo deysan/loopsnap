@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readKey } from './fal.mjs';
 import { readLedger, total } from './ledger.mjs';
-import { ALL_CLIPS, PHOTOS, usd } from './models.mjs';
+import { ALL_CLIPS, CLIP_MODELS, PHOTOS, usd } from './models.mjs';
 import { main } from './run.mjs';
 
 const KEY = ['0000-not-a-real-key', 'also-not-a-real-secret'].join(':');
@@ -114,7 +114,11 @@ beforeEach(async () => {
   clock = Date.parse('2026-12-28T12:00:00Z');
   fal = {
     estimate: () => priced('0.003000000'),
-    prices: () => json({}, 500),
+    prices: () => {
+      const endpoint = new URL(calls.at(-1)?.url ?? '').searchParams.get('endpoint_id') ?? '';
+      const model = Object.values(CLIP_MODELS).find((one) => one.endpoint === endpoint);
+      return listed(endpoint, model?.unitPrice);
+    },
     queue: () => json({}, 404),
     submit: () =>
       json({
@@ -324,7 +328,14 @@ describe('the price list, when fal has no estimate', () => {
     expect(ledger().entries).toEqual([]);
   });
 
-  it('is not used for Kling', async () => {
+  it('stops Kling, too, when its base price has changed: the bill is computed from it', async () => {
+    fal.estimate = () => priced('0.400000000');
+    fal.prices = () => listed(KLING, 0.2);
+    await expect(run('run cat:kling --spend')).rejects.toThrow(/does not say \$0.14/);
+    expect(ledger().entries).toEqual([]);
+  });
+
+  it('is not used for Kling when it has no estimate', async () => {
     fal.estimate = () => noEstimate(KLING);
     fal.prices = () => listed(KLING, 0.14);
     await expect(run('run cat:kling --spend')).rejects.toThrow(/cannot price/);
@@ -348,7 +359,7 @@ describe('the bill of a finished clip', () => {
     await run('run cat:kling --spend');
     expect(lines.join('\n')).toContain('MORE THAN COUNTED');
     await run('acknowledge 1');
-    await expect(run('run cat:h3 --spend')).rejects.toThrow(/more than the \$0.420/);
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/more than the \$0.4200/);
     expect(sentRequests()).toHaveLength(1);
   });
 
@@ -363,6 +374,37 @@ describe('the bill of a finished clip', () => {
     await run('checked 0.12');
     await expect(run('run lake:h3 --spend')).rejects.toThrow(/did not say what it billed/);
     expect(sentRequests()).toHaveLength(1);
+  });
+
+  it('stops the next clip although the download failed and the request was acknowledged', async () => {
+    fal.result = answer({ 'x-fal-billable-units': '40' });
+    fal.file = () => new Response('', { status: 500 });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/cannot download/);
+    expect(lines.join('\n')).toContain('billed $1.000, counted $0.160, MORE THAN COUNTED');
+    await run('acknowledge 1');
+    await expect(run('run lake:h3 --spend')).rejects.toThrow(/more than the \$0.1600/);
+    expect(sentRequests()).toHaveLength(1);
+  });
+
+  it('is shown before a request can be acknowledged whose download failed', async () => {
+    fal.result = answer({});
+    fal.file = () => new Response('', { status: 500 });
+    fal.status = () => json({ status: 'IN_QUEUE' });
+    await expect(run('run cat:h3 --spend')).rejects.toThrow(/no result in time/);
+    await run('acknowledge 1');
+    fal.status = () => json({ status: 'COMPLETED' });
+    await expect(run('resume')).rejects.toThrow(/cannot download/);
+    await expect(run('run lake:h3 --spend')).rejects.toThrow(/did not say what it billed/);
+  });
+
+  it('is kept for a refused clip, and stops the next one when it is too high', async () => {
+    fal.result = () =>
+      json({ detail: [{ type: 'content_policy_violation' }] }, 422, {
+        'x-fal-billable-units': '40',
+      });
+    await run('run cat:h3 --spend');
+    expect(ledger().entries[0]).toMatchObject({ state: 'failed', billed: usd(1) });
+    await expect(run('run lake:h3 --spend')).rejects.toThrow(/more than the/);
   });
 
   it('survives a failed download', async () => {

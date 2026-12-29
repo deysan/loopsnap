@@ -4,7 +4,8 @@
 
 /** Money is counted in millionths of a dollar: whole numbers, so sums are exact. */
 export const usd = (/** @type {number} */ dollars) => Math.round(dollars * 1_000_000);
-export const formatUsd = (/** @type {number} */ micros) => `$${(micros / 1_000_000).toFixed(3)}`;
+export const formatUsd = (/** @type {number} */ micros, digits = 3) =>
+  `$${(micros / 1_000_000).toFixed(digits)}`;
 
 /** The script stops here. The prepaid credit ($10) is the limit that holds without the script. */
 export const CAP = usd(4.5);
@@ -32,6 +33,7 @@ const PORTRAIT_PROMPT =
  *   maxEstimate: number,
  *   partial?: { min: number, max: number },
  *   unitPrice: number,
+ *   unit?: 'seconds',
  *   listPrice?: number,
  *   input: (prompt: string, image: string) => Record<string, unknown>,
  * }} Model
@@ -44,6 +46,7 @@ const PORTRAIT_PROMPT =
  * something out: too low means that the video itself is missing.
  * `unitPrice` is the base price in dollars from the price list of fal, exactly as it stands there. The
  * bill is the billed units times this. `listPrice` is the price of one clip on the page of the model.
+ * With a `unit`, the price list must agree before each request.
  * Only a model that has it may be sent when fal says that it has no estimate.
  * @type {Record<string, Model>}
  */
@@ -55,6 +58,7 @@ export const CLIP_MODELS = {
     maxEstimate: usd(0.26),
     partial: { min: usd(0.245), max: usd(0.248) },
     unitPrice: 0.0273,
+    unit: 'seconds',
     listPrice: usd(0.2457),
     input: (prompt, image) => ({
       prompt,
@@ -71,6 +75,7 @@ export const CLIP_MODELS = {
     ceiling: usd(0.42),
     maxEstimate: usd(0.42),
     unitPrice: 0.14,
+    unit: 'seconds',
     input: (prompt, image) => ({
       prompt,
       start_image_url: image,
@@ -86,6 +91,7 @@ export const CLIP_MODELS = {
     ceiling: usd(0.16),
     maxEstimate: usd(0.12),
     unitPrice: 0.025,
+    unit: 'seconds',
     listPrice: usd(0.12),
     input: (prompt, image) => ({
       prompt,

@@ -45,7 +45,8 @@ function sent(name, { state = 'done', repeat = false, force = false } = {}) {
     writeLedger(path, { ...before, dashboard: { spent: 0, counted: 0, clips } });
   }
   const { id } = reserve(path, job, { ...facts, estimate });
-  update(path, id, { state, billableUnits: '1' });
+  const units = estimate / usd(modelOf(job).unitPrice);
+  update(path, id, { state, billableUnits: String(units) });
   return id;
 }
 const why = (/** @type {string} */ name, repeat = false) =>
@@ -246,7 +247,26 @@ describe('what stops the next request', () => {
     update(path, id, { billableUnits: '6.4' });
     expect(why('lake:h3')).toBeUndefined();
     update(path, id, { billableUnits: '6.41', acknowledged: true });
-    expect(why('lake:h3')).toMatch(/billed \$0.160 for request 1, more than/);
+    expect(why('lake:h3')).toMatch(/billed \$0.1603 for request 1, more than/);
+  });
+
+  it('a clip with a bill far under its estimate, until the human looked', () => {
+    const id = sent('cat:h3');
+    recordDashboard(path, usd(0.12));
+    update(path, id, { billableUnits: '3.7' });
+    expect(why('lake:h3')).toBeUndefined();
+    update(path, id, { billableUnits: '3.5' });
+    expect(why('lake:h3')).toMatch(/billed only \$0.0875 for request 1, expected \$0.1000/);
+    update(path, id, { acknowledged: true });
+    expect(why('lake:h3')).toBeUndefined();
+  });
+
+  it('the first clip of a model that fal made, although its file is still missing', () => {
+    const id = sent('cat:h3', { state: 'submitted' });
+    update(path, id, { fileUrl: 'https://v3b.fal.media/x', acknowledged: true });
+    expect(why('lake:h3')).toMatch(/compare the dashboard/);
+    recordDashboard(path, usd(0.1));
+    expect(why('lake:h3')).toBeUndefined();
   });
 
   it.each(['', '0', '-1', 'x'])(

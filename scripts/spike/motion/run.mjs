@@ -64,6 +64,25 @@ function inputOf({ dir }, job) {
 }
 
 /**
+ * @param {import('./ledger.mjs').Entry} entry
+ * @param {string | undefined} billableUnits
+ */
+function billOf(entry, billableUnits) {
+  const billed = billedOf({ ...entry, billableUnits });
+  return { ...(billableUnits && { billableUnits }), ...(billed !== undefined && { billed }) };
+}
+
+/**
+ * @param {import('./ledger.mjs').Entry} entry
+ * @param {number | undefined} billed
+ */
+function describeBill({ ceiling }, billed) {
+  if (billed === undefined) return 'fal DID NOT SAY what it billed';
+  const warning = billed > ceiling ? ', MORE THAN COUNTED' : '';
+  return `billed ${formatUsd(billed)}, counted ${formatUsd(ceiling)}${warning}`;
+}
+
+/**
  * Waits for a request that fal has, and stores its file.
  * @param {Context} context
  * @param {import('./ledger.mjs').Entry} entry
@@ -72,44 +91,42 @@ function inputOf({ dir }, job) {
 async function finish(context, entry, key) {
   const { dir, fetch, log, sleep, now } = context;
   const path = ledgerPath(context);
-  let { fileUrl, billableUnits } = entry;
+  let { fileUrl } = entry;
   try {
     if (!fileUrl) {
       const { statusUrl = '', responseUrl = '' } = entry;
       const options = { fetch, key, statusUrl, responseUrl, sleep, now };
-      const result = await waitForResult(options);
+      const { url, billableUnits } = await waitForResult(options);
       const end = now();
-      ({ url: fileUrl, billableUnits } = result);
+      const bill = billOf(entry, billableUnits);
+      fileUrl = url;
       // Stored before the download: fal forgets the result after an hour, but keeps the file for a day.
       update(path, entry.id, {
         fileUrl,
         finishedAt: new Date(end).toISOString(),
         ...(entry.submittedAt && { seconds: (end - Date.parse(entry.submittedAt)) / 1000 }),
-        ...(billableUnits && { billableUnits }),
+        ...bill,
+        acknowledged: false, // that was about the open request, not about its bill
       });
+      log(`request ${entry.id}: ${describeBill(entry, bill.billed)}`);
     }
     const bytes = await download(fetch, fileUrl);
     const [folder, extension] = entry.kind === 'portrait' ? ['photos', 'jpg'] : ['clips', 'mp4'];
     const file = join(folder, `${entry.photo}-${entry.model}-${entry.id}.${extension}`);
     mkdirSync(join(dir, folder), { recursive: true });
     writeFileSync(join(dir, file), bytes);
-    const billed = billedOf({ ...entry, billableUnits });
-    // An earlier "acknowledge" was about the open request, not about its bill.
-    const facts = { file, acknowledged: false, ...(billed !== undefined && { billed }) };
-    update(path, entry.id, { state: 'done', ...facts });
-    const bill =
-      billed === undefined
-        ? 'fal DID NOT SAY what it billed'
-        : `billed ${formatUsd(billed)}${billed > entry.ceiling ? ', MORE THAN COUNTED' : ''}`;
-    log(`request ${entry.id}: ${file}, ${bill}, counted ${formatUsd(entry.ceiling)}`);
+    update(path, entry.id, { state: 'done', file });
+    log(`request ${entry.id}: ${file}`);
   } catch (error) {
     if (!(error instanceof RequestFailed)) throw error;
+    const bill = billOf(entry, error.billableUnits);
     update(path, entry.id, {
       state: 'failed',
       error: error.message,
       finishedAt: new Date(now()).toISOString(),
+      ...bill,
     });
-    log(`request ${entry.id}: ${error.message}`);
+    log(`request ${entry.id}: ${error.message}, ${describeBill(entry, bill.billed)}`);
   }
 }
 

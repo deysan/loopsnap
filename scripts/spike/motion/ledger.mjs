@@ -163,6 +163,31 @@ export function billedOf(entry) {
   return usd(units * modelOf(entry).unitPrice);
 }
 
+/** fal has made it, so it has a bill, also when the file could not be downloaded yet. */
+const isMade = (/** @type {Entry} */ { state, fileUrl }) => state === 'done' || Boolean(fileUrl);
+
+/**
+ * What is wrong with the bill of a clip, or undefined.
+ * @param {Entry} entry
+ */
+function billProblem(entry) {
+  const { id, ceiling, estimate = 0, acknowledged } = entry;
+  const billed = billedOf(entry);
+  // For good: the ledger has counted too little.
+  if (billed !== undefined && billed > ceiling) {
+    return `fal billed ${formatUsd(billed, 4)} for request ${id}, more than the ${formatUsd(ceiling, 4)} that was counted`;
+  }
+  if (!isMade(entry) || acknowledged) return undefined;
+  if (billed === undefined) {
+    return `fal did not say what it billed for request ${id}: look at the dashboard, then "acknowledge ${id}"`;
+  }
+  // Then the units may not mean what they are taken for, and the bill proves nothing.
+  if (billed < estimate * 0.9) {
+    return `fal billed only ${formatUsd(billed, 4)} for request ${id}, expected ${formatUsd(estimate, 4)}: look at the dashboard, then "acknowledge ${id}"`;
+  }
+  return undefined;
+}
+
 /**
  * Why this job must not be sent now, or undefined.
  * @param {Ledger} ledger
@@ -175,6 +200,11 @@ export function refusal(ledger, job) {
   if (unknown) {
     return `request ${unknown.id} got no answer: look for it in the fal dashboard, then "acknowledge ${unknown.id}"`;
   }
+  // Before the question about open requests, so that nobody acknowledges a bill without having seen it.
+  const clips = entries.filter((entry) => entry.kind === 'clip');
+  const problem = clips.map(billProblem).find(Boolean);
+  if (problem) return problem;
+
   const open = entries.find((entry) => entry.state === 'submitted' && !entry.acknowledged);
   if (open) return `request ${open.id} is not finished: "resume" asks for its result`;
 
@@ -186,28 +216,15 @@ export function refusal(ledger, job) {
     return `two failures in a row: find the cause, then "acknowledge ${lastTwo[1]?.id}"`;
   }
 
-  const clips = entries.filter((entry) => entry.kind === 'clip');
-  for (const entry of clips.filter(({ state }) => state === 'done')) {
-    const billed = billedOf(entry);
-    if (billed !== undefined && billed > entry.ceiling) {
-      return `fal billed ${formatUsd(billed)} for request ${entry.id}, more than the ${formatUsd(entry.ceiling)} that was counted`;
-    }
-    if (billed === undefined && !entry.acknowledged) {
-      return `fal did not say what it billed for request ${entry.id}: look at the dashboard, then "acknowledge ${entry.id}"`;
-    }
-  }
-
   if (dashboard?.overrun) {
     return 'the fal dashboard showed more than the ledger had counted: the prices here are wrong';
   }
   // The first clip of each model is looked at alone, so that no price hides behind another one.
   const unchecked = clips.find(
     (entry) =>
-      entry.state === 'done' &&
+      isMade(entry) &&
       !dashboard?.clips.includes(entry.id) &&
-      !clips.some(
-        ({ id, model, state }) => id < entry.id && model === entry.model && state === 'done',
-      ),
+      !clips.some((other) => other.id < entry.id && other.model === entry.model && isMade(other)),
   );
   if (job.kind === 'clip' && unchecked) {
     return `compare the dashboard of fal with request ${unchecked.id}, then "checked <dollars>"`;
@@ -284,7 +301,7 @@ export function update(path, id, facts) {
 export function recordDashboard(path, spent, { final = false } = {}) {
   if (!isAmount(spent)) throw new Error('the amount must be a number of dollars, such as 0.16');
   const ledger = readLedger(path);
-  const done = ledger.entries.filter(({ state }) => state === 'done');
+  const done = ledger.entries.filter(isMade);
   const clips = done.filter(({ kind }) => kind === 'clip').map(({ id }) => id);
   if (clips.length === 0) throw new Error('there is no finished clip to check yet');
 

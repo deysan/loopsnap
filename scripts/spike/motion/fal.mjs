@@ -23,7 +23,16 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 /** @typedef {typeof globalThis.fetch} Fetch */
 
 /** fal has refused or failed the request: there will be no result. */
-export class RequestFailed extends Error {}
+export class RequestFailed extends Error {
+  /**
+   * @param {string} message
+   * @param {string} [billableUnits] a refused request can have a bill, too
+   */
+  constructor(message, billableUnits) {
+    super(message);
+    this.billableUnits = billableUnits;
+  }
+}
 
 /** @param {string} dir */
 export function readKey(dir) {
@@ -141,24 +150,26 @@ function hasNoEstimate(body, endpoint) {
  * @param {{ fetch: Fetch, key: string, model: import('./models.mjs').Model }} options
  */
 async function checkUnitPrice({ fetch, key, model }) {
-  const { endpoint, unitPrice } = model;
+  const { endpoint, unitPrice, unit } = model;
+  if (!unit) return;
   const url = `${PRICES}${encodeURIComponent(endpoint)}`;
   const { status, body } = await call(fetch, url, { headers: authorization(key) });
   const [price, ...others] = status === 200 && Array.isArray(body?.prices) ? body.prices : [];
   if (
     others.length > 0 ||
     price?.endpoint_id !== endpoint ||
-    price.unit !== 'seconds' ||
+    price.unit !== unit ||
     price.currency !== 'USD' ||
     price.unit_price !== unitPrice
   ) {
-    throw new Error(`${endpoint}: the price list of fal does not say $${unitPrice} per second`);
+    throw new Error(`${endpoint}: the price list of fal does not say $${unitPrice} (${unit})`);
   }
 }
 
 /**
  * What fal would charge for exactly this request. Free, and it runs nothing. When fal has no estimate
- * for the endpoint, it is the price on the page of the model, if the price list still agrees with it.
+ * for the endpoint, it is the price on the page of the model. The price list must agree in both cases,
+ * because the bill is computed from it.
  * @param {{ fetch: Fetch, key: string, model: import('./models.mjs').Model, input: object }} options
  * @returns {Promise<{ estimate: number, estimateFrom: 'fal' | 'list' }>}
  */
@@ -194,6 +205,7 @@ export async function estimate({ fetch, key, model, input }) {
       `${model.endpoint}: fal announces ${formatUsd(price)}, the plan expects ${formatUsd(range.min)} to ${formatUsd(range.max)}`,
     );
   }
+  await checkUnitPrice({ fetch, key, model });
   return { estimate: price, estimateFrom: 'fal' };
 }
 
@@ -281,11 +293,13 @@ export async function waitForResult(options) {
       completed = true;
     }
     const answer = await get(responseUrl);
-    if (answer?.status === 422) throw new RequestFailed(`refused: ${reasonOf(answer.body)}`);
+    const billableUnits = answer?.headers.get('x-fal-billable-units') ?? undefined;
+    if (answer?.status === 422) {
+      throw new RequestFailed(`refused: ${reasonOf(answer.body)}`, billableUnits);
+    }
     if (answer?.status !== 200 || answer.body === undefined) continue;
     const url = answer.body?.video?.url ?? answer.body?.images?.[0]?.url;
     if (typeof url !== 'string') throw new Error('the result has no file: look at the dashboard');
-    const billableUnits = answer.headers.get('x-fal-billable-units') ?? undefined;
     return { url, ...(billableUnits && { billableUnits }) };
   }
   throw new Error('no result in time: "resume" asks again, without a new request');
