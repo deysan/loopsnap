@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: —
@@ -13,10 +13,171 @@ Learning note: docs/learning/T-B.2-data-model-and-contracts.md
 - **Follow-up of the Epic B scenarios** (`e2e/acceptance/epic-b.md`): the status does not say everything, so also store when the provider started (a canceled loop counts only after that, AB.4), when the loop was ready (the 24 hours start there, AB.31), and when and why it stopped waiting: shared, discarded or expired. A partial unique index allows each user one loop that is being made or waits (AB.15); it cannot look at the clock, so a new loop first closes an expired one. The row and its cost stay when the files are deleted, so the file keys can be empty again. One loop backs at most one post (unique link, AB.11). Index the source image key, because the file cleanup asks for it. Not here: T-B.8 adds the result of the safety check, what it needs to count attempts, and the table of reports (one per user and post), with its own migration.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+### Goal
+The database can hold everything Motion has to remember about a loop (its state, times, files and price), and refuses states that make no sense. The API and the web app get one shared description of a loop. The user sees no change yet.
+
+### Scope / Out of scope
+- In: tables `animation` and `motion_consent`; `post.media_type` and `post.animation_id`; one migration; schemas in `@repo/trpc/schemas`; the photo of an open loop is safe from `StoriesCleanup`.
+- Out, with the ticket that does it:
+  - providers, names of models, and what "Parallax" runs on: T-B.3;
+  - the queue, the worker and every change of status: T-B.4;
+  - storage keys and addresses for MP4 files: T-B.5;
+  - procedures, limits, sharing, discarding, the cleanup of loops, and `postSchema` with its reader: T-B.6. No post can have a loop before that, so a field in today's answer would be dead;
+  - the safety check, attempts, reports, and taking a consent back: T-B.8, with its own migration.
+
+### Design
+
+#### Table `animation` (`apps/backend/src/animations/animations.schema.ts`)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | `primaryId()` | |
+| `user_id` | text, not null, FK to `user`, cascade | |
+| `source_image` | text, not null | Storage key of the uploaded photo. No foreign key: the row outlives the photo |
+| `preset` | text, not null | `subtle_motion`, `slow_zoom`, `parallax`, `water_and_sky`, `custom_prompt` |
+| `prompt` | text | Only with `custom_prompt`. Private to the author |
+| `provider` | text, not null | No check on the value: T-B.3 owns the list |
+| `model` | text | Empty when the provider has no models (ffmpeg) |
+| `provider_job_id` | text | Empty until the provider has taken the job |
+| `status` | text, not null, default `queued` | `queued`, `processing`, `succeeded`, `failed`, `canceled` |
+| `error` | text | Why it failed, for the developer. Never sent to a client |
+| `mp4_key`, `gif_key`, `poster_key` | text | Storage keys. Empty before the loop is ready and after its files are deleted |
+| `reserved_cost_usd` | `numeric(10, 6)`, not null, no default | Highest price, set aside at the start; 0 for a free style. Goes back to 0 when it is certain that nothing was sent to the provider |
+| `billed_cost_usd` | `numeric(10, 6)` | The bill. Empty while it is unknown, for good when the result was lost |
+| `created_at` | `createdAt()` | Also decides which day the loop and its price count for |
+| `started_at` | timestamptz | When the job was handed to the provider. Written together with `processing` |
+| `finished_at` | timestamptz | When the final status was reached. For a `succeeded` loop this is when it was ready, so the 24 hours start here |
+| `closed_at`, `closed_reason` | timestamptz, text | When and why a ready loop stopped waiting: `shared`, `discarded`, `expired` |
+
+- `numeric` with `mode: 'number'`: sums are made in SQL and stay exact; a single price fits a JavaScript number.
+- What a loop costs is always `coalesce(billed_cost_usd, reserved_cost_usd)`.
+- No `updated_at`: every change that matters has its own time.
+
+**Open** means `queued`, `processing`, or `succeeded` with an empty `closed_at`. The condition is written once, as an exported function `isOpenAnimation(table)` in the schema file, and used by the unique index and by `StoriesCleanup`.
+
+Indexes:
+
+| Name | Columns | For |
+|---|---|---|
+| `animation_user_id_open_unique` | unique `(user_id)` where open | One open loop per user (AB.15) |
+| `animation_user_id_created_at_idx` | `(user_id, created_at)` | A user's list and daily limit; the cascade |
+| `animation_created_at_idx` | `(created_at)` | The global budget of a day |
+| `animation_status_idx` | `(status)` | The worker's search for unfinished jobs |
+| `animation_source_image_idx` | `(source_image)` | File cleanup |
+
+Checks:
+
+| Name | Rule |
+|---|---|
+| `animation_preset_known`, `animation_status_known`, `animation_closed_reason_known` | The value is in the list |
+| `animation_prompt_matches_preset` | There is a prompt exactly when the preset is `custom_prompt`, and it is not blank (same character class as `post_caption_not_blank`) |
+| `animation_error_matches_status` | There is an error exactly when the status is `failed` |
+| `animation_started` | `processing` and `succeeded` need `started_at` |
+| `animation_finished_matches_status` | There is a `finished_at` exactly when the status is `succeeded`, `failed` or `canceled` |
+| `animation_closed_complete` | `closed_at` and `closed_reason` are both set or both empty, and set only when `succeeded` |
+| `animation_files_together` | All three keys or none |
+| `animation_files_match_status` | Not `succeeded`: no files. Waiting or shared: files. Discarded or expired: either |
+| `animation_costs_not_negative` | Both prices are 0 or more |
+
+A check passes when its result is `NULL`. So write the rules with `is null` and `case`, not with comparisons that an empty column turns into `NULL`. For example, `closed_reason in ('discarded', 'expired')` alone lets a waiting loop without files through.
+
+Lists are `text` plus a check, not `pgEnum`: a value can be added and removed in an ordinary migration.
+
+#### Table `motion_consent` (same file)
+`user_id` (FK to `user`, cascade), `version` (integer, above 0), `agreed_at` (timestamptz, default now). Primary key `(user_id, version)`, named `motion_consent_pk`. One row per version keeps the first date when a consent is sent twice, and gives a new version its own date (AB.34). A table and not columns of `user`: that table belongs to Better Auth, and the old consent would be overwritten.
+
+#### Table `post`
+- `media_type`: text, not null, default `image`; `image` or `animation` (`post_media_type_known`).
+- `animation_id`: uuid, FK to `animation` without a cascade, unique (`post_animation_id_unique`), so one loop backs at most one post (AB.11).
+- `post_animation_matches_media_type`: there is an `animation_id` exactly when the type is `animation`.
+- `post.image` keeps its meaning for an animated post: the key of the photo that the author uploaded. The still picture of the loop is `animation.poster_key`. So the upload rules and `isUsed` stay right for every post.
+- A loop that a post uses cannot be deleted. Deleting the user deletes both; tried on PostgreSQL 18.7, it works in this order of cascades.
+- Drizzle relations: `post.animation`, `animation.user`, `animation.post`, `user.animations`.
+
+#### Migration
+`0010_animations`, made with `pnpm --filter backend db:generate --name animations`. It only adds. Existing posts become `image` through the default.
+
+**Trap**: CI runs `db:generate` before it builds `@repo/trpc`, so a schema file must not import a *value* from that package. Use `import type` only. The lists stand in both places: in the backend `as const satisfies readonly AnimationStatus[]` refuses a wrong value, and a unit test compares them with the shared lists, which also finds a missing one.
+
+#### Contracts (`packages/trpc/src/schemas/animation.schema.ts`, exported from `index.ts`)
+- `ANIMATION_PRESETS`, `ANIMATION_STATUSES`, `ANIMATION_CLOSED_REASONS`, `POST_MEDIA_TYPES` (the last one in `post.schema.ts`), each with a schema and a type.
+- `ANIMATION_PROMPT_MAX_LENGTH = 200`; `animationPromptSchema` uses `requiredText`.
+- `createAnimationInput`: a union by `preset`. `custom_prompt` needs `{ image, prompt }`; the other four take `{ image }` and refuse a prompt, so that a text is never ignored in silence. Unknown keys, such as a foreign `userId`, are dropped, as elsewhere.
+- `animationIdInput` `{ id }` for `get` and `cancel`; `listAnimationsInput` `{ cursor? }`, optional, as `savedPostsInput`.
+- `animationSchema`, what the author sees: `id`, `status`, `preset`, `prompt` (or null), `image` (address of the photo), `files` (`{ video, gif, poster }` addresses, or null), `closedReason` (or null), `createdAt`, `expiresAt` (only while the loop waits, otherwise null). `animationPageSchema` for the list.
+- Never in the contract: error text, provider, model, job id, costs, user id.
+- `MOTION_CONSENT = { version: 1, companies: ['fal', 'Google'] }`: the version and the companies stand together, because a change of the companies needs a new version. `motionConsentInput` is `{ version, isAdult: true }`; without the confirmation it is invalid. Whether the version is the current one is checked by the service in T-B.6.
+
+#### The photo of an open loop
+`isUsed` in `stories/stories.cleanup.ts` also counts open animations with this `source_image`. A closed, failed or canceled loop does not keep the photo (AB.31).
+
+#### API, UI, config
+No procedures, no UI, no env variables. `server.ts` does not change.
+
+#### Rules for the next tickets (they go to `docs/architecture.md`)
+- T-B.4: write `processing` and `started_at` in one update, before the request is sent. From then on a canceled loop counts for the user.
+- T-B.6, create: in one transaction call `requireOwnUpload`, close an expired loop (`succeeded`, not closed, `finished_at` 24 hours ago or more) as `expired`, then insert with `on conflict (user_id) where <open> do nothing`. No row back means: there is an open loop.
+- T-B.6, share: in one transaction close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, and insert the post. The database does not check that post and loop have the same user.
+- Times come from the app's clock, not from the SQL default, so that a fake clock can test midnight and the 24 hours.
+
+No ADR: all of this stays in one feature, and a later migration can change it.
+
+### Tasks
+- [ ] 1. `animation.schema.ts` and `POST_MEDIA_TYPES` in `@repo/trpc/schemas`, exported from `index.ts`, with unit tests.
+- [ ] 2. `animations.schema.ts` with both tables, relations, indexes and checks; the two columns of `post`; the export in `database/schema.ts`; the fixture in `post.mapper.test.ts`; the unit test that compares the lists.
+- [ ] 3. Generate `0010_animations` and read the SQL. Integration tests of `animation` and `motion_consent` in `test/animations.schema.int.test.ts`, those of the new `post` columns in `test/posts.schema.int.test.ts`.
+- [ ] 4. `StoriesCleanup` keeps the photo of an open loop, with integration tests.
+- [ ] 5. `docs/architecture.md`: a section "Motion (Epic B)" with a state diagram, the meaning of the times and costs, and the rules for the next tickets; add loops to the paragraph about `isUsed`.
+
+### Test plan
+Unit (`packages/trpc`):
+- `createAnimationInput`: every preset; custom prompt missing, blank, 200 and 201 characters, trimmed, with NUL; a prompt with another preset; an unknown preset; an address or a path as the photo; a foreign `userId` is dropped.
+- `animationSchema`: a waiting, a failed and a closed loop; provider, model, costs, error and user id are dropped.
+- `motionConsentInput`: without `isAdult`, with `false`, version 0 and 1.5.
+
+Unit (`apps/backend`): the three lists of `animation` and the media types are the same as the shared ones.
+
+Integration (database):
+- Every check: one row that it refuses, by the name of the constraint, and the valid rows of each status. For the files: waiting without files, shared without files, and discarded with and without files.
+- One open loop: a second insert is refused for `queued`, `processing` and waiting; allowed after `failed`, `canceled` and each reason of closing; another user is not affected. Ten inserts at once with `on conflict do nothing` leave one row.
+- Costs: `0.1 + 0.2` is `0.3` in a SQL sum; an empty bill falls back to the reserved price; a price comes back as a number.
+- `post`: the default is `image`; type and link must fit; the same loop twice is refused; a loop with a post cannot be deleted; deleting the user removes post, loop and consent and leaves other users alone.
+- `motion_consent`: the same version twice keeps the first date; a new version has its own row and date.
+- Indexes: the planner uses each index for its query, and the user's list needs no sort (the `plan` helper pattern).
+
+Integration (cleanup): an expired story whose photo a `queued`, `processing` or waiting loop uses keeps file and `upload` row; with a failed, canceled or closed loop they go.
+
+E2e: none new; there is no user flow. The existing scenarios show that ordinary posts work as before. There is no change to a client cache, so no tests for slow or lost answers.
+
+### Acceptance criteria
+1. The migration applies to an empty database and to one at `0009` with posts in it. Those posts stay as they were and have the type `image`. `db:generate` afterwards writes nothing, also when `packages/trpc/dist` does not exist.
+2. `animation` has every column of the roadmap entry and its follow-ups: model next to provider, reserved price and bill, start, ready time, and when and why the loop stopped waiting.
+3. The planner uses indexes on `(user_id, created_at)`, `status`, `created_at` and `source_image`.
+4. A user has at most one open loop, also with ten inserts at once (AB.15).
+5. A loop backs at most one post (AB.11), and a post has a loop exactly when its type is `animation`.
+6. The files of a discarded or expired loop can be emptied while the row and its cost stay (AB.31); those of a waiting or shared loop cannot.
+7. The database can tell a loop canceled before the provider started from one canceled after (AB.4), and a known bill from a reserved price (AB.28).
+8. The consent is stored per user and version with its date. The same version again does not change the date; a new version has its own (AB.34).
+9. The database refuses contradictory states: each check in the table has a test.
+10. The shared schemas accept and refuse what the test plan lists: a style that does not exist, no prompt or a prompt over 200 characters (AB.2, AB.13), a consent without "18 or older" (AB.34).
+11. The contract of a loop has no error text, provider, model, job id, cost or user id (AB.7).
+12. `StoriesCleanup` does not delete a photo that an open loop needs (AB.31).
+13. The answers of `posts.*` are the same as before.
+
+No scenario in `epic-b.md` is tagged with T-B.2, and there is no `epic-b.spec.ts` yet. The ids above name the scenarios that need this data; every "Then" line itself is shown by T-B.6 (AB.9, AB.13, AB.15, AB.16, AB.18, AB.34, AB.36), T-B.8 (AB.26 to AB.29), T-B.9 (AB.30) and T-B.7 (all others).
+
+### Risks
+- **Migration on existing data**: it changes `post`. A column with a constant default does not rewrite the table; the new constraints read it once under a short lock, which is fine at this size. This makes the ticket high-risk: it needs the second review.
+- **Checks that are too strict** would stop a later ticket. They are few and named, and a new migration can drop one.
+- **Prompt in an error**: PostgreSQL puts the refused row, prompt included, into the detail of a check error. T-B.4 and T-B.6 must not log that detail.
+- **Deleting an account** would also delete the cost of its loops from the budget of that day. The app cannot delete accounts yet; whoever builds it has to decide this.
+- **Rollback**: revert the code. The new tables and columns can stay, because the old code does not read them and the default fills `media_type`.
+
+### Deviations from course
+None: the course has no Motion.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
