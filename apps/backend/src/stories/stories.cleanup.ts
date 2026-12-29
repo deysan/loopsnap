@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { and, eq, lte } from 'drizzle-orm';
 
+import { animation, isOpenAnimation } from '../animations/animations.schema.js';
 import { user } from '../auth/auth.schema.js';
 import { DATABASE, type Database, type Transaction } from '../database/database.tokens.js';
 import { post } from '../posts/posts.schema.js';
@@ -62,10 +63,19 @@ export class StoriesCleanup {
   }
 }
 
-/** Does a story, a post or a profile picture use the photo? Every new use must be added here. */
+/**
+ * Does a story, a post, a profile picture or an open loop use the photo? Every new use must be
+ * added here. A loop that is over does not need its photo any more.
+ */
 async function isUsed(tx: Transaction, image: string): Promise<boolean> {
   const stories = await tx.$count(story, eq(story.image, image));
+  // Loops before posts: sharing closes the loop and creates its post in one commit, and each count
+  // sees what is committed by then. The other way round, a share in between is missed by both.
+  const loops = await tx.$count(
+    animation,
+    and(eq(animation.sourceImage, image), isOpenAnimation(animation)),
+  );
   const posts = await tx.$count(post, eq(post.image, image));
   const pictures = await tx.$count(user, eq(user.image, image));
-  return stories + posts + pictures > 0;
+  return stories + loops + posts + pictures > 0;
 }

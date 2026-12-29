@@ -3,6 +3,7 @@
  * the app (`drizzle(pool, { schema })`) and drizzle-kit (`drizzle.config.ts`) read this file,
  * so a table can never be migrated without the typed query API knowing it, or the other way round.
  */
+export * from '../animations/animations.schema.js';
 export * from '../auth/auth.schema.js';
 export * from '../comments/comments.schema.js';
 export * from '../posts/posts.schema.js';

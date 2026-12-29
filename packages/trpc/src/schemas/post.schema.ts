@@ -14,6 +14,11 @@ export const captionSchema = requiredText({
   maxLength: CAPTION_MAX_LENGTH,
 });
 
+/** What a post shows: its photo, or a loop made from the photo. */
+export const POST_MEDIA_TYPES = ['image', 'animation'] as const;
+
+export const postMediaTypeSchema = z.enum(POST_MEDIA_TYPES);
+
 export const createPostInput = z.object({
   image: imageKeySchema,
   caption: captionSchema,
@@ -61,6 +66,7 @@ export const savePostInput = z.object({ postId: z.uuid() });
 /** What `posts.savePost` left behind: true after saving, false after taking the post out. */
 export const savePostOutput = z.object({ isSaved: z.boolean() });
 
+export type PostMediaType = z.infer<typeof postMediaTypeSchema>;
 export type CreatePostInput = z.infer<typeof createPostInput>;
 export type FindPostsInput = z.infer<typeof findPostsInput>;
 export type SavedPostsInput = z.infer<typeof savedPostsInput>;
