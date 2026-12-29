@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,6 +37,7 @@ const entry = (model: FalModelId, change: Partial<Entry> = {}): Partial<Entry> =
   state: 'done',
   reserved: FAL_MODELS[model].maxCostUsd * 1_000_000,
   reservedAt: '2026-12-30T10:00:00.000Z',
+  billed: 120_000,
   ...change,
 });
 
@@ -219,9 +220,26 @@ describe('the ledger of the live check', () => {
   it.each([
     ['Omni before H3', 'omni', [], /H3 comes first/],
     ['Omni after a failed H3', 'omni', [entry(H3, { state: 'failed' })], /H3 comes first/],
-    ['a request without an answer', 'h3', [entry(H3, { state: 'reserved' })], /got no answer/],
-    ['an open request', 'h3', [entry(H3, { state: 'submitted' })], /"resume"/],
+    [
+      'a request without an answer',
+      'h3',
+      [entry(H3, { state: 'reserved', billed: undefined })],
+      /got no answer/,
+    ],
+    ['an open request', 'h3', [entry(H3, { state: 'submitted', billed: undefined })], /"resume"/],
     ['a bill over the price', 'omni', [entry(H3, { billed: 160_001 })], /cost more/],
+    [
+      'H3 after a clip without a bill',
+      'h3',
+      [entry(H3, { state: 'failed', billed: undefined })],
+      /bill of request 1 is unknown/,
+    ],
+    [
+      'Omni after an older request without a bill',
+      'omni',
+      [entry(H3, { state: 'failed', billed: undefined }), entry(H3)],
+      /bill of request 1 is unknown/,
+    ],
     ['a full limit', 'omni', [entry(H3), entry(H3)], /over \$0\.5000/],
     [
       'failures, which stay counted',
@@ -277,6 +295,17 @@ describe('the ledger of the live check', () => {
     expect(fal.sent('submit')).toHaveLength(1);
   });
 
+  it('shows the id of a paid request also when the ledger cannot be written', async () => {
+    fal.on('submit', (response, request) => {
+      writeFileSync(ledgerFile, 'damaged');
+      json(200, { request_id: 'request-1' })(response, request);
+    });
+
+    await expect(send('h3')).rejects.toThrow(/damaged/);
+
+    expect(lines).toContain('request 1 is at fal: request-1');
+  });
+
   it('never sends again after a lost answer', async () => {
     fal.on('submit', cut);
 
@@ -295,6 +324,11 @@ describe('the ledger of the live check', () => {
 
     await run();
     expect(lines).toContain('counted so far: $0.0000');
+
+    // It has no bill, but it does not need one.
+    fal.on('submit', json(200, { request_id: 'request-2' }));
+    await send('h3');
+    expect(readEntries()).toMatchObject([{ state: 'refused' }, { state: 'done' }]);
   });
 });
 
@@ -325,6 +359,7 @@ describe('the result of the live check', () => {
     expect(readdirSync(context.dir)).toContain(`${H3}-1.mp4`);
     expect(readEntries()).toMatchObject([{ state: 'failed', reserved: 160_000 }]);
     await expect(send('omni')).rejects.toThrow(/refused/);
+    await expect(send('h3')).rejects.toThrow(/refused/);
     expect(fal.sent('submit')).toHaveLength(1);
   });
 

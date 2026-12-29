@@ -52,7 +52,7 @@ The clips and the ledger are in `~/loopsnap-live-check/`.
 | `no result in 15 minutes`, `is not finished` | `pnpm --filter backend motion:live-check resume` asks for the result again, without a new request |
 | `fal refused the request` | It is not counted. Repair the cause (credit, key, photo) and start the same command again |
 | `the price list of fal does not say …` | Nothing was sent. The price has changed: update `fal-models.ts` and the prices in ADR 0011 first |
-| `the bill is over the highest price`, `did not say what it billed` | Nothing more can be sent. Compare with the dashboard: the reserved price in `fal-models.ts` may be too low |
+| `the bill is over the highest price`, `did not say what it billed`, `the bill of request … is unknown` | Nothing more can be sent, also after a request that made no clip. Compare with the dashboard: the reserved price in `fal-models.ts` may be too low |
 | `over $0.5000` | The limit. Only the human can raise it, in `ledger.ts`, through a PR |
 | `….lock exists` | Another run is at work. If its process is gone, look at the ledger first, then delete the lock file |
 | `the ledger … is damaged`, `the ledger is gone` | Compare with the dashboard of fal. Do not start with an empty ledger: it forgets what was spent |

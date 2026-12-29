@@ -187,8 +187,9 @@ async function send(context: LiveCheckContext, model: FalModelId, image: Buffer)
       { cause: error },
     );
   }
-  update(path, entry.id, { state: 'submitted', requestId: job.id });
+  // First of all: if the ledger cannot be written, this is the only trace of a paid request.
   context.log(`request ${entry.id} is at fal: ${job.id}`);
+  update(path, entry.id, { state: 'submitted', requestId: job.id });
   await finish(context, provider, { ...entry, state: 'submitted', requestId: job.id });
 }
 

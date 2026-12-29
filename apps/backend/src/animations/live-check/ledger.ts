@@ -112,6 +112,11 @@ export function refusal(ledger: Ledger, model: FalModelId): string | undefined {
   if (open) return `request ${open.id} is not finished: "resume" asks for its result`;
   const expensive = entries.find(({ reserved, billed = 0 }) => billed > reserved);
   if (expensive) return `request ${expensive.id} cost more than its highest price`;
+  // It may have cost more than was reserved, so the total could be wrong.
+  const unbilled = entries.find(({ state, billed }) => state !== 'refused' && billed === undefined);
+  if (unbilled) {
+    return `the bill of request ${unbilled.id} is unknown: look for it in the dashboard of fal`;
+  }
 
   const hasH3 = entries.some((entry) => entry.model === 'h3-max-turbo' && entry.state === 'done');
   if (model !== 'h3-max-turbo' && !hasH3) return 'a good clip of H3 comes first, it is cheaper';
