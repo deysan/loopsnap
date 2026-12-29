@@ -28,8 +28,8 @@
 **Контрактні тести.** Один набір тестів запускають для кожного адаптера. Якщо підробка проходить ті самі тести, що й справжній адаптер, тестам із підробкою можна вірити.
 
 ```ts
-describeProvider('mock', mockHarness);
-describeProvider('ffmpeg', ffmpegHarness);
+describeAnimationProvider('MockAnimationProvider', mockHarness);
+describeAnimationProvider('FfmpegAnimationProvider', ffmpegHarness);
 ```
 
 **Підроблений сервер.** Адаптер fal перевіряємо на маленькому HTTP-сервері в тесті. Він уміє те, чого від справжнього не дочекаєшся: обірвати з'єднання, загубити результат, надіслати дивний рахунок.

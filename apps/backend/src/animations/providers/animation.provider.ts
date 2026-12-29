@@ -18,7 +18,8 @@ export interface AnimationRequest {
 
 /**
  * A job that a provider has taken: the columns `provider_job_id` and `model` of `animation`. Together
- * with the name of the provider this is all another process needs to go on with it.
+ * with the name of the provider this is all another process needs to go on with it, except for ffmpeg:
+ * only the process that submitted such a job knows it.
  */
 export interface AnimationJob {
   id: string;

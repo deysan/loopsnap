@@ -49,6 +49,9 @@ export interface FfmpegProviderOptions {
  *
  * Its jobs live in the memory of this process. After a restart they are `failed` (`job_lost`), and
  * because they cost nothing, the caller may start them again. How many run at once is up to the caller.
+ *
+ * So status, result and cancel of a job must go through the process that submitted it. Any other one
+ * does not know the job and answers falsely: `job_lost`, or `canceled` while ffmpeg goes on.
  */
 export class FfmpegAnimationProvider implements AnimationProvider {
   readonly name = 'ffmpeg';
@@ -127,7 +130,7 @@ export class FfmpegAnimationProvider implements AnimationProvider {
 
   async cancel({ id }: AnimationJob): Promise<CancelOutcome> {
     const job = this.jobs.get(id);
-    // Lost with an earlier process, so it does not run.
+    // Lost with an earlier process, so it does not run. True only in the process that submitted it.
     if (!job) return 'canceled';
     if (job.endedAt === undefined) {
       job.isCanceled = true;

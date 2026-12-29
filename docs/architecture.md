@@ -234,7 +234,7 @@ Every failure is an `AnimationProviderError`. Its `kind` says what the caller ma
 | `unavailable` | the others | Ask again, that is free. The caller's own time limit ends it |
 | `failed` | `fetchResult` | There will be no clip. `billedCostUsd` is its bill, or null when that is unknown |
 
-- **ffmpeg jobs live in the memory of the process.** After a restart they are `failed` with the reason `job_lost`. They cost nothing, so they may be started again. A canceled job leaves no process and no folder.
+- **ffmpeg jobs live in the memory of the process.** After a restart they are `failed` with the reason `job_lost`. They cost nothing, so they may be started again. Status, result and cancel must go through the process that submitted the job: any other one answers `job_lost` or `canceled` while ffmpeg goes on. A canceled job leaves no process and no folder.
 - **What stays out of errors and logs**: the key, the prompt, the photo and the text of an answer, because an answer can quote the prompt. `reason` is always a short code. ffmpeg gets only `PATH` from our environment.
 - **The key goes only to `queue.fal.run`.** Files come from `*.fal.media`, without the key and without following redirects.
 - **The live check** (`animations/live-check/`) sends real requests under a limit of $0.50 over all runs. Only a person starts it: [runbook](runbooks/motion-live-check.md).
