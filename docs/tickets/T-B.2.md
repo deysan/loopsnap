@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: [#143](https://github.com/deysan/loopsnap/pull/143)
@@ -309,6 +309,44 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 - **Fix**: `scripts/package.json` runs `vitest run --max-concurrency=2`. No limit was raised and no test was changed or skipped.
 - **Measured** (the 3 files on 2 cores, both variants side by side): the slowest test takes 9.6 s instead of 23.4 s, and the whole run takes 57 s with both.
 - **Checked**: the command that failed, `pnpm turbo run lint check-types test build`, with `--force` (no cache) on 4 cores, like the CI runner: 19 of 19 tasks pass, and the slowest driver test takes 23 s.
+
+## Verification (round 3)
+Run on 2026-12-29 on `067da91`; `origin/main` had nothing newer. Since round 2 (`1b67b7e`) only docs and the `test` script of `scripts/package.json` changed (`vitest run --max-concurrency=2`, see "CI fix"). `git diff 1b67b7e HEAD -- apps packages e2e pnpm-lock.yaml` is empty. So this round repeats what failed in CI, without the cache, and the checks that the fix and the docs can affect.
+
+### Commands
+| Check | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build --force` on 4 of 6 cores (the CI command that failed, with nothing from the cache) | ✅ 19 of 19 tasks, 0 cached, 1 min 32 s |
+| Tests in that run | ✅ `@repo/trpc` 185, backend 569, web 496, scripts 998: the same numbers as in round 2, so the fix dropped no test |
+| `pnpm format:check` | ✅ |
+| `node scripts/ci/guards.mjs` | ✅ 25 changed files, no violations. One warning, `runs-code`: `scripts/package.json` changed and has no code owner. The PR body already says what changed and why |
+| Scan of the diff | ✅ no secrets, env files, transcripts, disabled checks or new `any` |
+| Migrations, `db:generate`, `pnpm test:e2e` | Not repeated: no file that they use changed since they passed in rounds 1 and 2. CI runs them on the PR; its run for this commit was still pending when this round started |
+
+### The fix
+The slowest test of the ticket driver took 22.5 s, and its limit is 60 s. In the CI run that failed, 9 of them reached the limit. The runner of CI may be slower than 4 cores here, so its own run has the last word.
+
+### Acceptance criteria
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | Shown in rounds 1 and 2; the schema and the migration did not change since |
+| 2 | ✅ | The columns seen in round 1; the schema did not change since round 2 |
+| 3 to 12 | ✅ | The tests named in rounds 1 and 2 passed again, without the cache |
+| 13 | ✅ | No code of posts changed since round 2; the posts tests passed again |
+
+### Acceptance scenarios
+- No scenario in `epic-b.md` names T-B.2, and there is no `epic-b.spec.ts` yet.
+- Shipped tickets: the results of round 1 (all 221) and round 2 (84 of 84, epics 5, 7, 10 and 12) stand, because the apps and the scenarios are the same.
+- A2.2 and A2.3 are not due: `docker-compose.yml` and the `dev` scripts did not change.
+- `git diff origin/main...HEAD -- e2e/acceptance` is empty.
+
+### UI smoke test
+Not needed: the ticket changes no UI. No screenshots.
+
+### Clean-up
+No server or container was started by hand, and none is left. The development database still needs `0010`: run `pnpm --filter backend db:migrate` before the next `pnpm dev`.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model: claude-opus-5-6
