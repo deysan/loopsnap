@@ -162,6 +162,65 @@ describe('StoriesCleanup.deleteExpired', () => {
     });
   });
 
+  it('keeps the photo of a loop that is shared while the uses are counted', async () => {
+    const image = await uploadPhoto('sharing');
+    await stories.create(ada, { image });
+    const at = new Date(START);
+    const [loop] = await db
+      .insert(animation)
+      .values({
+        userId: ada,
+        sourceImage: image,
+        preset: 'slow_zoom',
+        provider: 'ffmpeg',
+        reservedCostUsd: 0,
+        status: 'succeeded',
+        startedAt: at,
+        finishedAt: at,
+        mp4Key: 'a.mp4',
+        gifKey: 'a.gif',
+        posterKey: 'a.webp',
+      })
+      .returning({ id: animation.id });
+    setClock(START + 24 * HOUR);
+
+    const other = await pool.connect();
+    try {
+      // A share without `requireOwnUpload`, so only the order of the counts protects the photo. The
+      // table lock stops the cleanup exactly at the count of the loops.
+      await other.query('begin');
+      await other.query('lock table animation in access exclusive mode');
+      const running = cleanup.deleteExpired();
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await other.query(
+            `select 1 from pg_locks where relation = 'animation'::regclass and not granted`,
+          );
+          expect(rowCount).toBe(1);
+        },
+        { timeout: 5000 },
+      );
+      await other.query(
+        `update animation set closed_at = now(), closed_reason = 'shared' where id = $1`,
+        [loop?.id],
+      );
+      await other.query(
+        `insert into post (user_id, image, caption, media_type, animation_id)
+         values ($1, $2, 'Hi', 'animation', $3)`,
+        [ada, image, loop?.id],
+      );
+      await other.query('commit');
+      await running;
+    } finally {
+      other.release();
+    }
+
+    expect(logged).not.toHaveBeenCalled();
+    expect(await storedStories()).toEqual([]);
+    expect(await files()).toEqual([image]);
+    expect(await storedUploads()).toEqual([image]);
+  });
+
   it('refuses a new story with a photo that was cleaned up', async () => {
     const image = await uploadPhoto('gone');
     await stories.create(ada, { image });

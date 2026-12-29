@@ -69,11 +69,13 @@ export class StoriesCleanup {
  */
 async function isUsed(tx: Transaction, image: string): Promise<boolean> {
   const stories = await tx.$count(story, eq(story.image, image));
-  const posts = await tx.$count(post, eq(post.image, image));
-  const pictures = await tx.$count(user, eq(user.image, image));
+  // Loops before posts: sharing closes the loop and creates its post in one commit, and each count
+  // sees what is committed by then. The other way round, a share in between is missed by both.
   const loops = await tx.$count(
     animation,
     and(eq(animation.sourceImage, image), isOpenAnimation(animation)),
   );
-  return stories + posts + pictures + loops > 0;
+  const posts = await tx.$count(post, eq(post.image, image));
+  const pictures = await tx.$count(user, eq(user.image, image));
+  return stories + loops + posts + pictures > 0;
 }
