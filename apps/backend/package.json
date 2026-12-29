@@ -16,6 +16,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsc -p tsconfig.build.json --outDir build && node build/seed/main.js",
     "db:studio": "drizzle-kit studio",
+    "motion:live-check": "tsc -p tsconfig.build.json --outDir build && node build/animations/live-check/main.js",
     "trpc:generate": "nestjs-trpc generate --entrypoint src/app.module.ts --output ../../packages/trpc/src/server",
     "trpc:watch": "nestjs-trpc watch --entrypoint src/app.module.ts --output ../../packages/trpc/src/server"
   },

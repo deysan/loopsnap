@@ -237,7 +237,7 @@ sequenceDiagram
 | `ANIMATION_FAL_MODEL` | the two of the table above      | `gemini-omni-flash-1.2`                                         |
 | `FAL_KEY`             | one fal key (`[\w:.-]{20,300}`) | none; needed with `real`, and the message never shows the value |
 
-#### The live check (`live-check/main.ts`, `live-check/ledger.ts`)
+#### The live check (`live-check/main.ts`, `live-check/live-check.ts`, `live-check/ledger.ts`)
 
 Built like `db:seed`: `pnpm --filter backend motion:live-check <command>` compiles into `build/` and runs there.
 
@@ -266,7 +266,7 @@ No ADR: ADR 0011 already holds the hard choices, and the rest stays inside one f
 - [x] 4. The ffmpeg adapter with unit tests on a fake `run`, and `test/ffmpeg-animation.int.test.ts`: the contract and the measure of the seam with the real ffmpeg in a container (image pinned by tag and digest).
 - [x] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
 - [x] 6. `AnimationProviders` and its module, with tests of the choice for every preset and setting.
-- [ ] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
+- [x] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
 - [ ] 8. Docs: "Motion" in `docs/architecture.md` (interface, kinds of errors, who may send again), the row in `docs/stack.md` (ffmpeg 7.1, the test image), a runbook `docs/runbooks/motion-live-check.md`, and the follow-ups below in `docs/roadmap.md`.
 
 Follow-ups to write into the roadmap (task 8):
