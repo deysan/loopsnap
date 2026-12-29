@@ -1,6 +1,6 @@
 # T-B.1 — Spike: provider comparison and ADR
 
-Status: BLOCKED: the human approves the plan, buys $5 of prepaid credit at fal.ai, creates one key, stores it in the sandbox and allows the hosts (see "What you have to do")
+Status: in-progress
 Lane: full
 Branch: feat/T-B.1-provider-spike
 PR: —
@@ -56,7 +56,7 @@ Not taken: Wan 3.0 and 2.7 ($0.10/s at 720p, both with an end image) cost more t
 - **Files** are public to anyone with the link. fal's pages disagree on the default: ["at least 7 days"](https://fal.ai/docs/documentation/model-apis/faq) or [for ever](https://fal.ai/docs/documentation/model-apis/common-parameters). We set one day.
 - **Age**: 18, also for the users of our app ([terms](https://fal.ai/legal/terms-of-service)). T-B.8 must decide how Motion is limited to adults.
 - **Likeness**: the [use policy](https://fal.ai/legal/acceptable-use-policy) forbids deepfakes that impersonate somebody without consent. Also for T-B.8.
-- **Money**: credit is bought in advance, expires after 365 days and is not refunded. Prices exclude tax. A [guide of fal](https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api) gives $1 as the smallest top-up. No page mentions an automatic top-up, so look for one when you pay.
+- **Money**: credit is bought in advance, expires after 365 days and is not refunded. Prices exclude tax. A [guide of fal](https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api) gives $1 as the smallest top-up, but the billing page asked for at least **$10** (the human, 2026-12-29). Automatic top-up is off and the card is removed.
 
 ### Cost
 | Item | Requests | Expected | Counted by the script (highest price) |
@@ -70,7 +70,7 @@ Not taken: Wan 3.0 and 2.7 ($0.10/s at 720p, both with an end image) cost more t
 The script stops at **$4.50**. That leaves room for one repeat, or two of H3. More repeats need a lower Kling price in the code, which is a reviewed change.
 
 ### What stops the spending
-1. **$5 of prepaid credit.** The only limit that holds even if our code is wrong. At zero, fal rejects requests.
+1. **$10 of prepaid credit**, without automatic top-up or a card. The only limit that holds even if our code is wrong. At zero, fal rejects requests. It was planned as $5, but $10 is the smallest top-up, so **the $5 budget of this ticket is now held only by the script**, which still stops at $4.50. The rest of the credit is for later tickets, only with the human's approval.
 2. **The key**: four models, 7 days ([keys](https://fal.ai/docs/documentation/model-apis/authentication/key-based)). It limits what can be called, **not how much** is spent: [Spending Controls](https://fal.ai/docs/documentation/organizations/spending-controls) are for enterprise plans.
 3. **The script** (`scripts/spike/motion/`):
    - without `--spend` it sends nothing;
@@ -102,11 +102,13 @@ One generated face tests movement and quality, but not how a provider treats pho
 Allowed: `fal.ai`, `ai.google.dev`, `commons.wikimedia.org`, `upload.wikimedia.org`. Needed for the paid part: `queue.fal.run` (requests), `api.fal.ai` (prices), `v3.fal.media` and `v3b.fal.media` (download). `rest.fal.ai` is no longer needed: photos travel inside the request, so no copy is uploaded first. For the ADR, not for the clips: `aistudio.google.com`.
 
 ### What you have to do
+Done by the human on 2026-12-29, who also approved the plan.
+
 The list of models is final: it was checked on the pages of fal on 2026-12-28.
 
 1. **Approve the plan.**
 2. At <https://fal.ai>: a personal account, no team, no subscription.
-3. Buy **$5** of credit; tax may come on top. If you see an automatic top-up, leave it off. Do not buy more: this amount is the only hard limit.
+3. Buy the smallest amount of credit, **$10**; tax may come on top. Leave automatic top-up off.
 4. Dashboard → Keys: one key, name `loopsnap-spike`, preset **API**, expiry **7 days**, and under "Allowed models" exactly these four:
    - `minimax/h3-max-turbo/image-to-video`
    - `google/gemini-omni-flash/v1.2/image-to-video`
@@ -121,7 +123,7 @@ The list of models is final: it was checked on the pages of fal on 2026-12-28.
    FILE=~/.config/loopsnap-agent/fal-key
    read -rsp 'fal key: ' KEY && (umask 077 && printf '%s\n' "$KEY" > "$FILE") && chmod 600 "$FILE"; unset KEY
    ```
-   The agent runs as the same user and could open the file. What protects you is the $5, the four models and the 7 days.
+   The agent runs as the same user and could open the file. What protects you is the $10 of credit, the four models and the 7 days.
 7. Say "approved, continue".
 
 During the paid part you are needed **three times**: after the first clip of each model I ask for the amount spent on your fal dashboard, because the key cannot see it.
@@ -199,6 +201,8 @@ Rules for the paid part:
 3. `--final` only when the dashboard clearly shows the last clip.
 4. After a refused clip, look at the price of the next clip itself, not only at the total.
 5. At an overrun, stop and look. Never edit or recreate the ledger to get past it.
+
+6. Free generations and the promotion for H3 Max can make the dashboard show less than expected, even $0. That is not the normal price: the results give the list price, the estimate and the dashboard amount side by side. `--final` is then used only after the human confirms the amount.
 
 Not proven: how fal really behaves. Prices, headers and addresses come from its documentation; the first portrait ($0.003) is the test.
 

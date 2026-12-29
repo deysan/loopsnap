@@ -6,7 +6,7 @@
 export const usd = (/** @type {number} */ dollars) => Math.round(dollars * 1_000_000);
 export const formatUsd = (/** @type {number} */ micros) => `$${(micros / 1_000_000).toFixed(3)}`;
 
-/** The script stops here. The prepaid credit ($5) is the limit that holds without the script. */
+/** The script stops here. The prepaid credit ($10) is the limit that holds without the script. */
 export const CAP = usd(4.5);
 export const MAX_REPEATS = 3;
 export const MAX_PORTRAITS = 3;
