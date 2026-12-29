@@ -245,6 +245,48 @@ High risk: yes — Migration 0010 changes the existing `post` table, which has d
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
+## Verification (round 2)
+Run on 2026-12-29 on `1b67b7e`; `origin/main` had nothing newer. Since round 1 (`e9fa861`) the only change in behaviour is the order of the counts in `StoriesCleanup`, with a new test. The rest is comments and docs. So this round runs all fast checks again, and of the e2e tests those that the fix can affect.
+
+### Commands
+| Check | Result |
+|---|---|
+| `pnpm lint` | ✅ 8 of 8 tasks, no warnings |
+| `pnpm check-types` | ✅ 6 of 6 tasks |
+| `pnpm test` | ✅ `@repo/trpc` 185, backend 569 (one more than in round 1), web 496, scripts 998. Turbo took 3 of its 5 tasks from the cache |
+| `pnpm build` | ✅ 4 of 4 tasks |
+| `pnpm format:check` | ✅ |
+| `db:migrate` on an empty database (throwaway project `loopsnap-verify`, port 5434) | ✅ 11 migrations applied |
+| `db:generate` | ✅ "No schema changes, nothing to migrate" |
+| `ACCEPTANCE_TICKETS=T-B.2 pnpm test:e2e epic-5 epic-7 epic-10 epic-12 --project acceptance` | ✅ 84 of 84, none skipped. Run as two parts at the same time (epics 5 and 10: 34, epics 7 and 12: 50) in two extra worktrees. These are the epics whose scenarios use stories. The other e2e tests were not repeated: they passed in round 1, and CI runs all of them on the PR |
+| `node scripts/ci/guards.mjs` | ✅ 23 changed files, no violations |
+| Scan of the diff | ✅ no secrets, env files, transcripts, disabled checks or new `any` |
+
+### The fix
+`stories.cleanup.int.test.ts` → "keeps the photo of a loop that is shared while the uses are counted" proves it. With posts counted before loops, as in round 1, this test fails, because the photo is deleted (1 failed, 13 passed). With the code of the branch all 14 pass. The old order was tried in the working tree only and taken back.
+
+### Acceptance criteria
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | The empty database and `db:generate` above. The upgrade from `0009` with posts, and `db:generate` without `dist`, were shown in round 1; no file in `apps/backend/drizzle` changed since, and the schema files changed only in comments |
+| 2 to 11 | ✅ | The tests named in round 1 passed again in `pnpm test`; for 2, the columns are the same as in round 1 |
+| 12 | ✅ | `stories.cleanup.int.test.ts` → "with a loop made from the photo", and the new test above |
+| 13 | ✅ | `postSchema`, readers and routers of posts did not change; the posts tests pass |
+
+### Acceptance scenarios
+- No scenario in `epic-b.md` names T-B.2, and there is no `epic-b.spec.ts` yet.
+- Shipped tickets: ✅ epics 5, 7, 10 and 12, see above.
+- A2.2 and A2.3 are not due: `docker-compose.yml` and the `dev` scripts did not change.
+- `git diff origin/main...HEAD -- e2e/acceptance` is empty.
+
+### UI smoke test
+Not needed: the ticket changes no UI. No screenshots.
+
+### Clean-up
+The throwaway database, both worktrees and their containers are removed; no server is left. The development database was not touched and still needs `0010`: run `pnpm --filter backend db:migrate` before the next `pnpm dev`.
+
+Verdict: **PASS**
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
