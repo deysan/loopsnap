@@ -1,6 +1,6 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: verifying
+Status: BLOCKED: run `pnpm dev` once on this branch (scenario A2.3, a driver step must not) and note the result
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
 PR: —
@@ -341,13 +341,70 @@ None: the course has no Motion.
 
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+Run on 2026-12-30 at `ab128f1`. `origin/main` has nothing that the branch lacks. Everything that could be run passes. One check that the skill asks for is **not run**: A2.3 needs `pnpm dev`, which a step of the driver must not start.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm lint:root` | ✅ 8 of 8 tasks, no warnings |
+| `pnpm check-types` | ✅ 6 of 6 tasks |
+| `pnpm format:check` | ✅ |
+| `pnpm test` | ✅ trpc 185, web 496, backend 805, scripts 998 tests |
+| `pnpm build` | ✅ 4 of 4 tasks (from Turbo's cache) |
+| `node scripts/ci/guards.mjs` | ✅ no violations. 2 warnings: say in the PR body why `apps/backend/package.json` (script `motion:live-check`) and `turbo.json` changed |
+| Migrations | not due: no schema and no migration changed |
+| `pnpm test:e2e` | not run, not due: no UI, auth, upload or other user flow changed, and no app imports the new module |
+| Scan of the diff | ✅ no secret, no env file except the example, no transcript, no new `any`, no disabled check. One `skipIf` for Windows, which has no file modes |
+
+The tests of the animations and the settings were run a second time, only to list their names: 254 unit tests and 17 with the real ffmpeg 7.1 in a container, all passed.
+
+### Tried by hand
+
+- The built backend with `ANIMATION_PROVIDER=real` and no key: exit code 1, `FAL_KEY: is required when ANIMATION_PROVIDER is real`. With a bad key: exit code 1, and the value is not in the output.
+- The built ffmpeg adapter with the ffmpeg 7.1.6 that this sandbox has: the running process has only `PATH` in its environment. After `cancel` there was no process and no folder. At 720 × 1280 "Slow zoom" took 1.3 s and "Parallax" 8.3 s. After `close` no folder was left.
+- `motion:live-check` with an empty home folder: without a command it shows the plan and sends nothing. `h3 … --spend` and `omni … --spend` are refused in this step (exit code 1) and write no ledger. No paid request was made and no key was opened.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | The 7 contract cases pass for `MockAnimationProvider`, `FalAnimationProvider`, and `FfmpegAnimationProvider` with a fake and with the real ffmpeg |
+| 2 | ✅ | "never gives an empty clip when the job is completed without a result", in all four runs |
+| 3 | ✅ | "takes the mock without any setting"; the backend started by hand without a key and with a bad one |
+| 4 | ✅ | "lets the style decide, with … at fal" for both models; "asks about a job at its own model" for both |
+| 5 | ✅ | "sends the headers that keep the photo private and the price fixed"; "sends once and calls the answer lost after …" (7 cases); "takes status … for a sure refusal" (7 cases) |
+| 6 | ✅ | "computes the bill of …" for 9.48933 units of Omni and 4.8 of H3; "does not know the bill when fal does not say it"; senseless units |
+| 7 | ✅ | "sends the key to the queue of fal and not to the host of the file"; "sends the key only to fal: its queue and its price list"; "gives the code of a refusal, not its text"; the contract looks for the prompt in the errors; the environment of the real process |
+| 8 | ✅ | "makes slow_zoom / parallax as the human chose it"; "makes a loop in the shape of a … photo" (8 cases: 72 frames, 3 s, one stream, seam); "closes in its full size and real quality" for both |
+| 9 | ✅ | "has stopped the process and deleted the folder when a cancel returns"; the same with the real process |
+| 10 | ✅ | "sends H3, then Omni, and counts their highest prices"; "has the price on the disk before the request arrives"; "never sends again after a lost answer"; "refuses Omni before H3", "refuses a full limit"; "sends and asks nothing when LOOPSNAP_FACTORY_RUN / CI is set"; refused by hand in this step |
+| 11 | ✅ | The real ffmpeg of the tests runs in a container without a network, and fal is a local fake server. No changed path has a code owner, and `scripts/spike/motion/` has no diff |
+| 12 | open, not part of this step | The live check, in a chat before the merge |
+
+### Acceptance scenarios
+
+No scenario names T-B.3, and there is no `epic-b.spec.ts`. The diff of `e2e/acceptance` is empty.
+
+- A2.2 — not due: `docker-compose.yml` did not change.
+- A2.3 — ❌ **not run**. It is by hand only, and due because the branch changes the `dev` task in `turbo.json`: three names (`ANIMATION_PROVIDER`, `ANIMATION_FAL_MODEL`, `FAL_KEY`) are new in `passThroughEnv`. A dry run of Turbo, which starts nothing, accepts the file, lists the three names, and has the `dev` commands of web and backend as before. So a problem is unlikely, but this does not show that both apps start and stop.
+
+UI smoke test: not due, there is no UI.
+
+### What is missing
+
+No defect was found, so there is nothing for `implement-ticket` to fix. The human:
+
+1. checks out this branch and runs `pnpm dev`. Both apps report ready, `http://localhost:3000/login` shows the sign-in page, and `http://localhost:4000/api/health` answers. After Ctrl+C nothing listens on ports 3000 and 4000;
+2. writes the result with the date below this list, sets `Status: verifying` here and in `docs/progress.md`, commits, and starts the driver again with `--retry`. Round 2 can then take A2.3 from that note.
+
+Verdict: **FAIL** (A2.3 could not be run in this step)
 
 ## Metrics
 
