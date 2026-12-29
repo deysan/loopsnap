@@ -28,6 +28,12 @@ describe('a loop', () => {
     expect(jump.ratio).toBeCloseTo(6);
   });
 
+  it('shows a cut in a clip that starts without movement', () => {
+    const { jump } = measureLoop([0, 0, 0, 0, 200, 200, 200, 200, 200, 200].map(frame));
+    expect(jump.frame).toBe(4);
+    expect(jump.ratio).toBeGreaterThan(100);
+  });
+
   it('shows that nothing moved', () => {
     expect(measureLoop(wave.map(() => frame(9))).movement).toBe(0);
   });

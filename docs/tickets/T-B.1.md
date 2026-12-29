@@ -248,7 +248,7 @@ Seam: the change from the last frame back to the first, in percent of brightness
 | person | Kling 3 Standard | 70 s | $0.252 | 0.43 % (2.3×) | 0.18 % (2.0×) at 0.9 s |
 | person | ffmpeg | under 1 s | $0 | 0.31 % (0.9×) | 1.05 % (1.0×) at 2.2 s |
 
-The numbers do not replace looking: a small object that jumps changes little, and a clip that hardly moves closes easily. The clear case is the coffee clip of H3, which cuts back to the first picture at 2.6 s.
+The numbers do not replace looking: a small object that jumps changes little, and a clip that hardly moves closes easily. In the coffee clip both H3 (at 2.6 s) and Omni (at 2.9 s) cut back to the first picture. The numbers show only the cut of H3; the human saw the one of Omni.
 
 The last dashboard amount was $2.90, so the lost request was still not billed.
 
@@ -259,14 +259,14 @@ From looking at still frames of each clip (the agent) and at the running clips o
 |---|---|---|---|
 | cat | Eyes close fully, ears turn back, tail swings | The most movement: eyes, mouth, a wide swing of the tail, which leaves the picture for a moment | One blink, otherwise nearly still |
 | lake | Hardly moves | Hardly moves | Hardly moves |
-| coffee | A thin haze, then a hard cut back to the first picture | Steam and swirls, the liveliest clip; the steam vanishes suddenly at the end | Nearly still, no steam |
+| coffee | A thin haze, then a hard cut back to the first picture | Steam and swirls, the liveliest clip; then a cut back to the first picture 0.1 s before the end, smaller than that of H3 | Nearly still, no steam |
 | city | Reflections ripple | no result | Reflections ripple |
 | person | Eyes stay closed for a while; a strand of hair stands up | One blink, a natural face | One blink, a natural face |
 
 No invented objects apart from the steam that was asked for, and no broken faces in the frames. ffmpeg only zooms, and closes every time.
 
 ### The human's choice, 2026-12-29
-Default Omni Flash 1.2 ("the most alive"), fallback H3 Max Turbo by a setting, ffmpeg for "Slow zoom" and when fal is down. Global budget $1 a day at the start. No repeats. Reasons, what speaks against Omni and what follows: `docs/adr/0011-motion-video-provider.md`.
+Default Omni Flash 1.2 ("the most alive"), fallback H3 Max Turbo by a setting, ffmpeg for "Slow zoom" and for the time when fal is down. Global budget $1 a day at the start. No repeats. Reasons, what speaks against Omni and what follows: `docs/adr/0011-motion-video-provider.md`.
 
 ## Verification (round 1)
 On 2026-12-29, commit `d255767`.
@@ -293,6 +293,43 @@ On 2026-12-29, commit `d255767`.
 Acceptance scenarios: none for this ticket.
 
 Verdict: **PASS**
+
+## Review (round 1)
+
+Scope: `git diff origin/main...HEAD`, 15 files. I recomputed every number from `~/motion-spike/ledger.json`, `measures.json` and the clips (ffprobe, single frames). I did not repeat the review of the spending limits. I did not reopen the linked fal and Google pages, so their quotes (55 days, age 18, EEA/CH/UK, about $0.07 per second) are not confirmed again here.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `docs/adr/0011-motion-video-provider.md:17`, `:63-65` (also `docs/tickets/T-B.1.md:251`, `:262`, `docs/roadmap.md:558`, the learning note) | **Omni's coffee clip has the same defect as H3's, but the ADR describes it more mildly.** Only H3 "cuts back to the first picture"; for Omni "the steam disappears". In fact the steam and the swirls on the coffee vanish between frames 70 and 71 (2.9 s), and the picture is back at the start photo. Distance to the first frame: Omni 1.09 % → 0.28 %, H3 2.36 % → 0.27 %. Omni's is smaller and later, but it is also a cut. The "Cons" of option A do not mention it, while those of option B list "a hard cut in the coffee clip". So the comparison favours the chosen model, and the human asked for honest cons. | Add to A's cons: "in the coffee clip steam and swirls vanish in one frame, 0.1 s before the end". In point 4, say that both models cut back to the first picture, and that the measure finds only H3's. Align the ticket, roadmap and learning note. |
+| 2 | major | `scripts/spike/motion/measure.mjs:47-50` | **`jump` misses every cut when the first two frames are identical.** Then `steps[0]` is 0, `ratio` is 0, and `size - size / ratio` is `NaN`. `reduce` starts with that element, and every comparison with `NaN` is false. Confirmed: grey values `0,0,0,0,200,200,200,200,200,200` give `{ frame: 1, size: 0, ratio: 0 }`. No spike clip has a zero step, so **the published table is not affected**. But the ADR and roadmap offer this function to T-B.5 for refusing hard cuts, and there it would silently pass a clip with a still start. The tests have zero steps only at the end. | Have `describeStep` also return `excess: size - Math.max(0.02, ...around)` and compare that. Add a test with two equal first frames and a later cut. |
+| 3 | minor | `docs/adr/0011-motion-video-provider.md:64` | The ADR does not say that Omni's lake clip has the worst seam ratio of all (7.9×) and an inner step of 5.7×, although it hardly moves and has no visible cut in the frames I looked at. A T-B.5 limit of, say, 5× would refuse this usable clip. Only one cut (14.6×) supports any limit. | Add the 7.9× and 5.7×, and say that a limit has to be calibrated on more clips. |
+| 4 | minor | `docs/adr/0011-motion-video-provider.md:40`, `docs/roadmap.md:523`, `:542` | "ffmpeg stands in when fal is down" does not say who switches, or what a user gets who chose "Water and sky" or a custom prompt. An automatic zoom would contradict the ADR's own argument against another look without a visible reason. Also, "Slow zoom" always uses ffmpeg while other styles use fal, so one `ANIMATION_PROVIDER` value cannot select the adapter. "Parallax" is assigned to nobody. | State: by hand or automatic, which styles stay available, routing by style plus a setting for the AI model, and which adapter makes "Parallax". |
+| 5 | minor | `docs/roadmap.md:537`, `:550`; `docs/adr/0011-motion-video-provider.md:49` | "Count failures per provider" cannot tell Omni from H3, because both are the provider fal. The `animation` table of T-B.2 has `provider` but no model, and one `cost` for both the reserved price and the bill. T-B.2 got no follow-up. | Add a T-B.2 follow-up: model (endpoint), reserved cost, billed cost (empty while unknown). Say "per model" in the ADR and T-B.4. |
+| 6 | minor | `docs/roadmap.md:534`, `:574`; `docs/adr/0011-motion-video-provider.md:69` | Consent before the first loop and the limit to adults are visible behaviour, but `epic-b.md` has no scenario for them: in AB.1 "Animate" leads straight to the styles. The `write-acceptance` follow-up names only the $2 in Q1, and T-B.7 (UI, before T-B.8) has no follow-up. The spec and dialog could be built without consent, and the implementer may not change the scenarios. | Extend the follow-up: scenarios for consent and age, after the human's decision and before T-B.7. Add a pointer in T-B.7, also for the wait of about a minute. |
+| 7 | minor | `docs/adr/0011-motion-video-provider.md:66-71`, `docs/roadmap.md:574` | Two points the ticket found for T-B.8 are lost: fal's use policy forbids deepfakes of people without consent (ticket line 58, "Also for T-B.8"), and `X-Fal-Store-IO: 0` does not cover logs of the model's owner (line 55). The 55 days are given only for the direct API, without saying that retention at Google through fal is unknown. | Add all three to point 5 of the ADR and to the T-B.8 follow-up. |
+| 8 | minor | `docs/adr/0011-motion-video-provider.md:55`, `docs/roadmap.md:550` | "Until its bill is known" has no way to happen for a lost result: the units come in a header of the result that never arrives, and the ticket says that the key cannot see the dashboard. The worker would wait for a bill that never comes. | Say that the highest price stays counted for that day, unless a person corrects it. |
+| 9 | minor | `docs/adr/0011-motion-video-provider.md:73-78`, `docs/roadmap.md:541` | Canceling at fal was not tried, and the ADR does not say so. T-B.3 has `cancel`, and AB.4 and Q2 depend on what a canceled job costs. | Add "cancel not tried; a canceled job keeps its highest price until a bill is known" to the ADR and the T-B.3 follow-up. |
+| 10 | nit | `docs/adr/0011-motion-video-provider.md:75` | "The budget reserves $0.27 for a clip" is true only for Omni; the spike counted $0.16 for H3. The roadmap has it right for Omni. | "$0.27 for an Omni clip, $0.16 for H3". |
+| 11 | nit | `scripts/spike/motion/local.mjs:20` | `zoomArguments` is exported, but nothing imports or tests it. | Drop the `export`. |
+
+**Checked and correct**
+- **Money**: bills $2.904 (H3 $0.600, Omni $1.041, Kling $1.260, portrait $0.003), counted $4.243, Omni $0.258 to $0.263. The direct API is about 14 % cheaper at the quoted price, and $1 a day is about 3 Omni loops.
+- **Times and files**: all times match the ledger. Three of four Omni clips and four of five H3 clips are over 2 MB. All four Omni clips have a sound track; no other clip does. The seam and jump columns match `measures.json`.
+- **Shapes**: 720 × 720 and 720 × 900 are right, and the proposal is marked as not tried.
+- **The human's other requirements are there**: time limit and lost results outside the user's limit (AB.9), manual switch with reasons, sound removal, Google as partner with the age rules, the direct API as not tried, $1 as a setting. Q1 is the only place in `epic-b.md` that still says $2, and it has a follow-up.
+- **Conventions**: `e2e/acceptance/**`, `apps/` and `packages/` are unchanged; no media in the diff, and I saw no key in it. The scope fits the ticket.
+
+Verdict: **CHANGES REQUESTED**. The choice of Omni follows from the results and does not have to change. Finding 1 needs a few sentences, finding 2 a small fix and one test. Findings 3 to 9 are short text changes, best made in the same pass because later tickets build on them.
+
+CHANGES REQUESTED: 0 blocker, 2 major, 7 minor, 2 nit
+
+### Answers to round 1
+All eleven findings are right and fixed.
+
+- 1: measured again: Omni goes from 1.09 % to 0.28 % away from the first picture between frames 70 and 71, H3 from 2.36 % to 0.27 %. The ADR now names the cut in the cons of Omni and says that it is the same fault.
+- 2: fixed, with a test. The published numbers did not change.
+- 3 to 9: in the ADR and in the follow-ups of T-B.1 to T-B.8. Two of them are proposals of the agent, not yet decided: when fal is down, a person switches the fal styles off, and ffmpeg never replaces another style in silence (4).
+- 10 and 11: fixed.
 
 ## Metrics
 - Model: Claude Opus 5.6

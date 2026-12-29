@@ -17,7 +17,7 @@ const FRAMES = 3 * FPS;
  * @param {string} photo
  * @param {string} clip
  */
-export function zoomArguments(photo, clip) {
+function zoomArguments(photo, clip) {
   const zoom = `1+0.06*(1-cos(2*PI*on/${FRAMES}))`;
   const filter = [
     'scale=2880:-2:flags=lanczos', // zoompan moves in whole pixels: small ones, or the picture shakes

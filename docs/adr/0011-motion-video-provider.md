@@ -12,7 +12,7 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 ## Options
 ### A. Gemini Omni Flash 1.2 through fal
 - Pros: the liveliest motion of all, and that is what Motion is for.
-- Cons: one of five results was lost; the slowest answer is about a minute; only 9:16 and 16:9; always with sound; the photo goes to Google.
+- Cons: one of five results was lost; in the coffee clip steam and swirls vanish from one frame to the next, 0.1 s before the end; the slowest answer is about a minute; only 9:16 and 16:9; always with sound; the photo goes to Google.
 - Cost: $0.258 to $0.263 per clip, 33 to 61 s.
 
 ### B. MiniMax H3 Max Turbo through fal
@@ -36,8 +36,9 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 
 ## Decision
 - **Default: Omni Flash 1.2 through fal (A).** The human accepts its higher price and longer wait for the livelier motion.
-- **Fallback: H3 Max Turbo through fal (B)**, switched by a setting.
-- **ffmpeg (D)** makes the "Slow zoom" style, and stands in when fal is down. Omni and H3 both run through fal, so H3 does not help then.
+- **Fallback: H3 Max Turbo through fal (B)**, switched by a setting. Both run through fal, so one adapter serves them, and the setting names the model.
+- **ffmpeg (D)** makes the "Slow zoom" style, always. The style decides between ffmpeg and fal, not the setting. "Parallax" is planned for ffmpeg, too (T-B.3), and was not tried.
+- **When fal is down**, H3 does not help, because it runs there as well. Proposal: a person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" goes on working. ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
 - **The global budget starts at $1 a day**, about 3 Omni loops. It is a setting (`ANIMATION_DAILY_BUDGET_USD`).
 
 ### The switch to H3 is made by hand, not automatically
@@ -46,13 +47,13 @@ Recommended for the start, because an automatic switch
 - would hide how often Omni fails, and that is what we have to learn first;
 - gives the user another look and another length of wait than the last time, without a reason they can see.
 
-What happens by itself: asking again for a status or a result (free), and sending again when fal has surely refused to take the request. A job that got no result fails with a message, and the user can try again. The worker counts failures per provider and warns the human. Look at this again when there are real numbers, for example 100 jobs.
+What happens by itself: asking again for a status or a result (free), and sending again when fal has surely refused to take the request. A job that got no result fails with a message, and the user can try again. The worker counts failures per model (both have the same provider, fal) and warns the human. Look at this again when there are real numbers, for example 100 jobs.
 
 ## What speaks against Omni, and what follows
 1. **One of five results was lost.** fal reported the job as completed after 29 seconds of work, but the result was never available ("Request not found", asked for 15 minutes). It was not billed, as far as the dashboard showed on the same day. The cause is unknown. So:
    - every job has a time limit of its own (T-B.4). "Completed" is not success: only a stored file is. The slowest clip that did finish took 75 seconds;
    - a lost result does not count for the user's daily limit (AB.9);
-   - it counts for the global budget at the highest price until its bill is known, because nothing promises that it stays free;
+   - it stays in the global budget of that day at the highest price. Its bill comes with the result, so the worker will never learn it; only a person can look at the dashboard of fal and correct it;
    - the file is copied to our own storage at once: we ask fal to delete it after a day.
 2. **Only 9:16 and 16:9**, but AB.24 wants the shape of the photo. Proposal for T-B.5, **not tried**:
    - put the photo in the middle of the frame, 9:16 or 16:9, that needs less filling, and fill the rest with a blurred copy of its edges;
@@ -60,19 +61,22 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - cut the filling off the finished clip. From 720 × 1280 a square photo gives 720 × 720 and a 4:5 photo 720 × 900, enough for the feed.
    - Risks: things move in from the filling or out into it, and the camera may move all the same. The price does not change. T-B.5 tries it with a few paid clips first (a budget for the human to approve). If it looks bad: H3 for these photos. It got no shape from us and answered in about the 9:16 of our photo; other shapes were not tried with it either.
 3. **Sound is always there.** T-B.5 removes the track, not only its volume.
-4. **Loops can jump before the end.** In Omni's coffee clip the steam disappears suddenly at the end; H3 cuts back to the first picture at 2.6 seconds.
-   - The end frame alone does not make a good loop. `scripts/spike/motion/measure.mjs` finds the cut of H3 (14.6 times the steps around it), but **not the steam of Omni**: 1.9 times, no more than ordinary movement in other clips. So a limit on that number is not enough.
-   - Proposal for T-B.5, not tried: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
+4. **Loops can jump before the end.** In the coffee clip both models cut back to the first picture: Omni at 2.9 seconds, where steam and swirls vanish from one frame to the next, and H3 at 2.6 seconds. Omni's cut is smaller and later, but it is the same fault.
+   - The end frame alone does not make a good loop. `scripts/spike/motion/measure.mjs` finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. It needs more clips to set it, and is not enough alone.
+   - Proposal for T-B.5, not tried: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse only very hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
 5. **The photo goes to Google as a partner of fal**, and both have rules on age. T-B.8 has to settle this before a real user's photo is sent:
    - [fal](https://fal.ai/legal/terms-of-service) wants users of our app to be 18 or older. The [Gemini API terms](https://ai.google.dev/gemini-api/terms) also forbid apps that people under 18 are likely to use. A line in our terms is probably not enough for the second one;
    - Google's page on [Omni](https://ai.google.dev/gemini-api/docs/omni) says that uploading and editing images with minors is not supported in the EEA, Switzerland and the UK, and neither are "certain recognizable people" anywhere. Family photos may be refused. Whether the same holds through fal is not known;
+   - how long Google keeps a photo that comes through fal is not known; the 55 days are for the direct API. fal keeps no copy of the request when we ask for that (`X-Fal-Store-IO: 0`), but this does not cover the logs of the model's owner;
+   - the [use policy](https://fal.ai/legal/acceptable-use-policy) of fal forbids deepfakes that impersonate somebody without consent. A photo of another person is the normal case in a social app;
    - the user must be told, before the first loop, that the photo goes to fal and Google, and agree;
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.
 6. **Files can be bigger than our limit.** Three of the four Omni clips and four of the five H3 clips are over the 2 MB of AB.24, so T-B.5 encodes every clip again.
 
 ## Consequences
 - T-B.3 builds one fal adapter that serves both models, next to `mock` and `ffmpeg`. The model is a setting.
-- The price is known only roughly before a request: fal gives no estimate for Omni, and its input tokens add about 1.5 cents. The bill is the billed units (`X-Fal-Billable-Units`) times the base price. This matched the dashboard for all three models. The budget reserves $0.27 for a clip.
+- The price is known only roughly before a request: fal gives no estimate for Omni, and its input tokens add about 1.5 cents. The bill is the billed units (`X-Fal-Billable-Units`) times the base price. This matched the dashboard for all three models. The budget reserves $0.27 for an Omni clip and $0.16 for one of H3.
+- Canceling a job at fal was not tried, so nobody knows what a canceled one costs. It keeps its highest price until a bill is known.
 - $1 a day is used up by one user who makes all 3 of their loops. That is acceptable for a portfolio, and the message for a used-up budget will be seen often.
 - fal wants prepaid credit, $10 at least. Without automatic top-up it is the last limit on spending: at zero, Motion stops.
 - Look again when: more than a few percent of the jobs get no result, the price changes, fal or Google changes its rules on age, or option E is worth a second account.

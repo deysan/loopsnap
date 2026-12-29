@@ -40,14 +40,12 @@ export function measureLoop(frames) {
     const size = steps[index] ?? 0;
     const around = [-3, -2, -1, 1, 2, 3].map((by) => steps[(index + by + count) % count] ?? 0);
     // Under 0.02 % is noise of the compression, not movement.
-    return { frame: index + 1, size, ratio: size / Math.max(0.02, ...around) };
+    const usual = Math.max(0.02, ...around);
+    return { frame: index + 1, size, ratio: size / usual, excess: size - usual };
   };
   const all = steps.map((_, index) => describeStep(index));
   const seam = describeStep(count - 1);
-  const jump = all.slice(0, -1).reduce((a, b) => {
-    const excess = (/** @type {typeof a} */ { size, ratio }) => size - size / ratio;
-    return excess(b) > excess(a) ? b : a;
-  });
+  const jump = all.slice(0, -1).reduce((a, b) => (b.excess > a.excess ? b : a));
   const movement = Math.max(...frames.map((frame) => difference(frame, first)));
   return { seam, jump, movement, steps };
 }
