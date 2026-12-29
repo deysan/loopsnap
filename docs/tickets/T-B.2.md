@@ -348,6 +348,18 @@ No server or container was started by hand, and none is left. The development da
 
 Verdict: **PASS**
 
+## Review (round 3)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff (including the Drizzle snapshot), the ticket with its earlier rounds, the verification of round 3, the story cleanup in full and `scripts/package.json`. Changes since round 2: - According to the verification, only docs and the `test` script of `scripts/package.json` changed. The script now runs `vitest run --max-concurrency=2`. That limits how many `describe.concurrent` tests run at once in a file, and the four driver test files with a 60 s limit do use `.concurrent`. No limit was raised and no test was skipped; the recorded number of script tests is still 998. It is outside the ticket's feature, but it was needed to get this PR's CI green, and the ticket explains it. - Round 2, nit 1 (the test gives its connection back with the table lock held when it fails) was deferred, not rejected. It is a follow-up under T-B.6 in the roadmap. That is acceptable, because a green run is not affected. - Round 2, nit 2 is fixed: the share rule in the ticket now has the `requireOwnUpload` step, as in `docs/architecture.md`. Checked again for the whole ticket: - The migration SQL, the snapshot and the Drizzle schema agree. The migration only adds, and existing posts satisfy both new checks. - The checks of `animation` handle empty columns; the only one that passes on NULL does so on purpose, and its comment says so. - The unique index, the `on conflict` test and the cleanup use the same condition. Counting loops before posts is right. - The contracts leave out error, provider, model, job id, costs and user id, and refuse a prompt with another style. - The list of changed files has nothing under `e2e/acceptance`, and I saw no secrets. No new findings. Not checked, because it needs a command: - that tests, types, lint, format and build pass, and that `db:generate` writes nothing; - that the migration applies to an empty and to a filled database, the cascade when a user is deleted, and the query plans; - that the diff file matches the branch in git, and that nothing in the apps changed since round 2; - that the CI fix is enough on the real runner. The local run on 4 cores had its slowest driver test at 22.5 s of 60 s, but the CI run for this commit was still pending, so CI must be green before the merge. For the other points I rely on the recorded verifications. The full e2e run is from round 1.
+
+No findings.
+
+High risk: yes — Migration 0010 changes the existing `post` table, which has data: two columns, a foreign key, a unique constraint and two checks. It only adds, and existing rows get `image` from a constant default. The ticket also stores the reserved price and the bill that Motion cost control will use, and changes when the cleanup deletes uploaded photos. The ticket's Metrics record that the second review ran (/code-review high, 1 important and 1 minor, both fixed).
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
@@ -371,3 +383,4 @@ Verdict: **PASS**
 | ship | done | 4280ac03e61b | claude-opus-5-6 | 14 | 1.2 | 7250 | 492478 | 0.82 |
 | fix-ci | done | 9b6693a2b462 | claude-opus-5-6 | 19 | 4.7 | 7665 | 718754 | 0.98 |
 | verify | PASS | 9b6693a2b462 | claude-opus-5-6 | 13 | 2.3 | 4469 | 328240 | 0.54 |
+| review | APPROVE | 9b6693a2b462 | claude-opus-5-6 | 17 | 0.4 | 3102 | 166457 | 0.87 |
