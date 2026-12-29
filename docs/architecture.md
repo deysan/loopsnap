@@ -176,7 +176,7 @@ sequenceDiagram
 
 ### Motion (Epic B)
 
-So far only the data exists (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. No procedure uses them yet.
+The data (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. No procedure uses them yet. T-B.3 added the providers that make the clips (below); no app imports them yet.
 
 ```mermaid
 stateDiagram-v2
@@ -206,6 +206,38 @@ The database checks refuse states that contradict each other. They cannot see ev
 - **Sharing (T-B.6)** is one transaction: `requireOwnUpload` for the photo of the loop, so that `StoriesCleanup` cannot delete it meanwhile, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
 - **Times come from the app's clock**, not from the default in SQL, so that tests can move it over midnight and the 24 hours.
 - **Never log the message, the stack or the detail of a failed query on `animation`**: the user's prompt is private. Drizzle puts the parameters of the query into the message, which the stack repeats, and PostgreSQL puts the whole row into the detail of a check error. The error code and the name of the constraint are safe. `TrpcErrorLogger` still logs the message and the stack; T-B.6 changes that before `animations.create` exists.
+
+#### Who makes the clips
+
+`animations/providers/` has one interface, `AnimationProvider`, with `submit`, `getStatus`, `fetchResult` and `cancel`, and three adapters. All pass the same tests (`testing/animation-provider.contract.ts`).
+
+```mermaid
+flowchart LR
+  W[Worker, T-B.4] --> C["AnimationProviders<br/>choose(preset), get(name)"]
+  C -- ANIMATION_PROVIDER=mock --> M[mock<br/>one small clip, at once]
+  C -- "real: Slow zoom, Parallax" --> F[ffmpeg<br/>on this machine, free]
+  C -- "real: the other styles" --> A[fal<br/>model of ANIMATION_FAL_MODEL]
+  A --> O[Omni Flash 1.2]
+  A --> H[H3 Max Turbo]
+```
+
+- **`mock` is the default**, so nothing leaves the machine and nothing costs money without having been asked for. `real` needs `FAL_KEY`.
+- **A loop keeps its provider and model.** `choose` is for a new loop; its answer goes into the row, with the highest price. `get(name)` is for a stored one. So a changed setting does not touch loops that have started.
+- **"Completed" is not success.** It means that the provider has stopped working. Only `fetchResult` proves that there is a clip.
+
+Every failure is an `AnimationProviderError`. Its `kind` says what the caller may do:
+
+| `kind` | From | What to do |
+|---|---|---|
+| `refused` | `submit` | Nothing was taken, the reserved price goes back to 0. Send again only when `retryable` is true (fal: too many requests) |
+| `unknown` | `submit` | **Never send again**: the answer was lost, and the job may run and be billed. Keep the reserved price |
+| `unavailable` | the others | Ask again, that is free. The caller's own time limit ends it |
+| `failed` | `fetchResult` | There will be no clip. `billedCostUsd` is its bill, or null when that is unknown |
+
+- **ffmpeg jobs live in the memory of the process.** After a restart they are `failed` with the reason `job_lost`. They cost nothing, so they may be started again. A canceled job leaves no process and no folder.
+- **What stays out of errors and logs**: the key, the prompt, the photo and the text of an answer, because an answer can quote the prompt. `reason` is always a short code. ffmpeg gets only `PATH` from our environment.
+- **The key goes only to `queue.fal.run`.** Files come from `*.fal.media`, without the key and without following redirects.
+- **The live check** (`animations/live-check/`) sends real requests under a limit of $0.50 over all runs. Only a person starts it: [runbook](runbooks/motion-live-check.md).
 
 ## CI (GitHub Actions)
 

@@ -1,6 +1,6 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
 PR: —
@@ -267,7 +267,7 @@ No ADR: ADR 0011 already holds the hard choices, and the rest stays inside one f
 - [x] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
 - [x] 6. `AnimationProviders` and its module, with tests of the choice for every preset and setting.
 - [x] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
-- [ ] 8. Docs: "Motion" in `docs/architecture.md` (interface, kinds of errors, who may send again), the row in `docs/stack.md` (ffmpeg 7.1, the test image), a runbook `docs/runbooks/motion-live-check.md`, and the follow-ups below in `docs/roadmap.md`.
+- [x] 8. Docs: "Motion" in `docs/architecture.md` (interface, kinds of errors, who may send again), the row in `docs/stack.md` (ffmpeg 7.1, the test image), a runbook `docs/runbooks/motion-live-check.md`, and the follow-ups below in `docs/roadmap.md`.
 
 Follow-ups to write into the roadmap (task 8):
 
