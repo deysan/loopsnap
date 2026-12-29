@@ -219,7 +219,7 @@ sequenceDiagram
 - A job lives in the memory of the process. `submit` starts ffmpeg and returns at once. A job that the process does not know (after a restart) is `failed` (`job_lost`): it cost nothing, so the caller may start it again.
 - ffmpeg starts without a shell and gets only `PATH` as environment, so it never sees `FAL_KEY`. After 2 minutes it is killed (`timeout`). The last 2000 characters of its error output go to the log; the `reason` is only `ffmpeg_failed` or `ffmpeg_missing`.
 - `cancel` kills the process. The folder is deleted after a failure or a cancel, one hour after the end of a finished job (checked at the next `submit`), and when the app stops. Until then `fetchResult` can be repeated.
-- The adapter gets a function `run(args, signal)`. The app passes the one that starts `ffmpeg` from `PATH`, the integration test one that runs `docker exec`.
+- The adapter gets a function `run(args, signal)`. The app passes the one that starts `ffmpeg` from `PATH`, the integration test one that runs `docker run` (the image has no shell to keep a container open for `docker exec`).
 - It does not limit how many clips are made at once. The worker does (T-B.4).
 
 #### The mock (`providers/mock-animation.provider.ts`)
@@ -263,7 +263,7 @@ No ADR: ADR 0011 already holds the hard choices, and the rest stays inside one f
 - [x] 1. The interface with its types and `AnimationProviderError`; the contract suite as a function `describeAnimationProvider(name, harness)` in `providers/testing/`, left out of the build; the mock with its clip, and the contract run against it.
 - [x] 2. The three settings in `config/env.ts` with unit tests, `.env.example` and `turbo.json`.
 - [x] 3. `ffmpeg-recipes.ts` (size of the clip, both recipes) and the function that starts ffmpeg, with unit tests that need no ffmpeg (Node plays the program).
-- [ ] 4. The ffmpeg adapter with unit tests on a fake `run`, and `test/ffmpeg-animation.int.test.ts`: the contract and the measure of the seam with the real ffmpeg in a container (image pinned by tag and digest).
+- [x] 4. The ffmpeg adapter with unit tests on a fake `run`, and `test/ffmpeg-animation.int.test.ts`: the contract and the measure of the seam with the real ffmpeg in a container (image pinned by tag and digest).
 - [ ] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
 - [ ] 6. `AnimationProviders` and its module, with tests of the choice for every preset and setting.
 - [ ] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
@@ -303,7 +303,7 @@ Unit:
 - Mock: each word, also in a new instance; the words do nothing with other presets; the clip has 2 to 4 seconds (read from its `mvhd` box).
 - Live check: nothing is sent without `--spend`, in a driver step, in CI, with a wrong price, over the limit, with an open or unclear entry, with a damaged ledger, with a lock, or for Omni before H3; the price is on the disk before the request arrives at the fake server; a lost answer, then a second run: still one request; `resume` sends no new one.
 
-Integration (ffmpeg 7.1 in a container, small clips): the contract; 72 frames at 24 per second, H.264, `yuv420p`, no sound, shape of the photo for tall, wide and square; the seam of both recipes is at most twice the biggest of the six steps around it, and the clip moves; one "Parallax" at full size (time limit 60 s).
+Integration (ffmpeg 7.1 in a container, small clips): the contract; 72 frames at 24 per second, H.264, `yuv420p`, no sound, shape of the photo for tall, wide and square; the seam of both recipes is at most twice the biggest of the six steps around it, and the clip moves; one clip of each recipe at full size (time limit 60 s). The seam of the small clips is measured without compression loss (`-crf 0`), that of the full-size clips in their real quality: at 90 pixels the loss alone is up to 2.3 times the steps around the seam of "Slow zoom", while the movement itself closes (1.0 times). Measured while coding.
 
 E2e: none new, because there is no user flow. There is no change to a client cache.
 
