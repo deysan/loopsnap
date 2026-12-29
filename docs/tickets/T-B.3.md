@@ -264,7 +264,7 @@ No ADR: ADR 0011 already holds the hard choices, and the rest stays inside one f
 - [x] 2. The three settings in `config/env.ts` with unit tests, `.env.example` and `turbo.json`.
 - [x] 3. `ffmpeg-recipes.ts` (size of the clip, both recipes) and the function that starts ffmpeg, with unit tests that need no ffmpeg (Node plays the program).
 - [x] 4. The ffmpeg adapter with unit tests on a fake `run`, and `test/ffmpeg-animation.int.test.ts`: the contract and the measure of the seam with the real ffmpeg in a container (image pinned by tag and digest).
-- [ ] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
+- [x] 5. `fal-models.ts`, the fal adapter, and a fake fal server on `node:http` in `providers/testing/`; the contract and the tests of its own.
 - [ ] 6. `AnimationProviders` and its module, with tests of the choice for every preset and setting.
 - [ ] 7. The live check with its ledger, tested against the fake fal server and a temporary folder; the script in `package.json`.
 - [ ] 8. Docs: "Motion" in `docs/architecture.md` (interface, kinds of errors, who may send again), the row in `docs/stack.md` (ffmpeg 7.1, the test image), a runbook `docs/runbooks/motion-live-check.md`, and the follow-ups below in `docs/roadmap.md`.
