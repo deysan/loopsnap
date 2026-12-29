@@ -384,3 +384,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 | fix-ci | done | 9b6693a2b462 | claude-opus-5-6 | 19 | 4.7 | 7665 | 718754 | 0.98 |
 | verify | PASS | 9b6693a2b462 | claude-opus-5-6 | 13 | 2.3 | 4469 | 328240 | 0.54 |
 | review | APPROVE | 9b6693a2b462 | claude-opus-5-6 | 17 | 0.4 | 3102 | 166457 | 0.87 |
+| ship | done | 9b6693a2b462 | claude-opus-5-6 | 10 | 0.6 | 3384 | 242605 | 0.55 |
