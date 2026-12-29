@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { DatabaseError, Pool } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { comment, like, post, savedPost, user } from '../src/database/schema.js';
+import { animation, comment, like, post, savedPost, user } from '../src/database/schema.js';
+import { databaseError, queryPlan } from './support/schema-tests.js';
 
 // The post table as the committed migrations create it (the global setup applies them).
 
@@ -36,31 +37,7 @@ async function createPost(userId: string, caption = 'A caption') {
   return row;
 }
 
-/** The PostgreSQL error behind a failed Drizzle query. */
-async function databaseError(query: Promise<unknown>): Promise<DatabaseError> {
-  const error: unknown = await query.then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  const cause = error instanceof Error ? error.cause : undefined;
-  if (!(cause instanceof DatabaseError)) throw new Error('expected a database error', { cause });
-  return cause;
-}
-
-/**
- * The planner's plan with every alternative to an ordered index scan discouraged. The test
- * table is tiny, so costs alone would pick a sequential scan; a `Sort` left in the plan means no
- * index can deliver the order.
- */
-async function plan(query: ReturnType<typeof sql>): Promise<string> {
-  return db.transaction(async (tx) => {
-    for (const setting of ['enable_seqscan', 'enable_bitmapscan', 'enable_sort']) {
-      await tx.execute(sql`select set_config(${setting}, 'off', true)`);
-    }
-    const result = await tx.execute<{ 'QUERY PLAN': string }>(sql`explain ${query}`);
-    return result.rows.map((row) => row['QUERY PLAN']).join('\n');
-  });
-}
+const plan = (query: ReturnType<typeof sql>) => queryPlan(db, query);
 
 describe('post table', () => {
   it('fills the id and the creation time in the database', async () => {
@@ -102,6 +79,106 @@ describe('post table', () => {
 
     expect(await db.select().from(post).where(eq(post.userId, leaving))).toEqual([]);
     expect(await db.select().from(post).where(eq(post.userId, staying))).toEqual([kept]);
+  });
+});
+
+describe('post with a loop', () => {
+  /** A loop that was closed because its user shared it. */
+  async function createLoop(userId: string): Promise<string> {
+    const now = new Date();
+    const [row] = await db
+      .insert(animation)
+      .values({
+        userId,
+        sourceImage: 'photo.webp',
+        preset: 'slow_zoom',
+        provider: 'ffmpeg',
+        status: 'succeeded',
+        reservedCostUsd: 0,
+        mp4Key: 'a.mp4',
+        gifKey: 'a.gif',
+        posterKey: 'a.webp',
+        startedAt: now,
+        finishedAt: now,
+        closedAt: now,
+        closedReason: 'shared',
+      })
+      .returning();
+    if (!row) throw new Error('insert returned no row');
+    return row.id;
+  }
+
+  const values = (userId: string) => ({ userId, image: 'photo.webp', caption: 'A caption' });
+
+  it('is a photo unless the post says otherwise', async () => {
+    const row = await createPost(await createUser());
+
+    expect(row).toMatchObject({ mediaType: 'image', animationId: null });
+  });
+
+  it('has a loop exactly when its type is `animation`', async () => {
+    const userId = await createUser();
+    const animationId = await createLoop(userId);
+
+    const without = await databaseError(
+      db.insert(post).values({ ...values(userId), mediaType: 'animation' }),
+    );
+    const photo = await databaseError(db.insert(post).values({ ...values(userId), animationId }));
+    const unknownType = await databaseError(
+      db.execute(
+        sql`insert into post (user_id, image, caption, media_type) values (${userId}, 'a.webp', 'Hi', 'video')`,
+      ),
+    );
+    const unknownLoop = await databaseError(
+      db
+        .insert(post)
+        .values({ ...values(userId), mediaType: 'animation', animationId: randomUUID() }),
+    );
+
+    expect(without.constraint).toBe('post_animation_matches_media_type');
+    expect(photo.constraint).toBe('post_animation_matches_media_type');
+    expect(unknownType.constraint).toBe('post_media_type_known');
+    expect(unknownLoop.constraint).toBe('post_animation_id_animation_id_fk');
+  });
+
+  it('is the only post with that loop, and keeps the loop from being deleted', async () => {
+    const userId = await createUser();
+    const animationId = await createLoop(userId);
+    const animated = { ...values(userId), mediaType: 'animation' as const, animationId };
+    const [created] = await db.insert(post).values(animated).returning();
+
+    const twice = await databaseError(db.insert(post).values(animated));
+    const deleted = await databaseError(db.delete(animation).where(eq(animation.id, animationId)));
+
+    expect(twice.constraint).toBe('post_animation_id_unique');
+    expect(deleted.constraint).toBe('post_animation_id_animation_id_fk');
+    const found = await db.query.post.findFirst({
+      where: eq(post.animationId, animationId),
+      with: { animation: { with: { post: true, user: { columns: { id: true } } } } },
+    });
+    expect(found?.animation).toMatchObject({
+      id: animationId,
+      post: created,
+      user: { id: userId },
+    });
+  });
+
+  it('goes with its user, together with the loop, and leaves other users alone', async () => {
+    const [leaving, staying] = [await createUser(), await createUser()];
+    for (const userId of [leaving, staying]) {
+      const animationId = await createLoop(userId);
+      await db.insert(post).values({ ...values(userId), mediaType: 'animation', animationId });
+    }
+
+    await db.delete(user).where(eq(user.id, leaving));
+
+    const left = (userId: string) =>
+      Promise.all([
+        db.$count(post, eq(post.userId, userId)),
+        db.$count(animation, eq(animation.userId, userId)),
+      ]);
+    expect(await left(leaving)).toEqual([0, 0]);
+    expect(await left(staying)).toEqual([1, 1]);
   });
 });
 
