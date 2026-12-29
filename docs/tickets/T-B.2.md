@@ -322,3 +322,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 | review | APPROVE | 3434faf2effd | claude-opus-5-6 | 23 | 0.8 | 5655 | 460071 | 1.24 |
 | verify | PASS | 4280ac03e61b | claude-opus-5-6 | 15 | 7 | 6173 | 415733 | 0.59 |
 | review | APPROVE | 4280ac03e61b | claude-opus-5-6 | 16 | 0.6 | 4185 | 351242 | 1.12 |
+| ship | done | 4280ac03e61b | claude-opus-5-6 | 14 | 1.2 | 7250 | 492478 | 0.82 |
