@@ -8,6 +8,8 @@ const row: PostRow = {
   userId: 'u1JqZ8tY',
   image: 'a1b2.webp',
   caption: 'Sunset',
+  mediaType: 'image',
+  animationId: null,
   createdAt: new Date('2026-12-21T10:00:00.000Z'),
 };
 

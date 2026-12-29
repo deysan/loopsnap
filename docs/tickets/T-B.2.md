@@ -80,7 +80,7 @@ Checks:
 | `animation_closed_complete` | `closed_at` and `closed_reason` are both set or both empty, and set only when `succeeded` |
 | `animation_files_together` | All three keys or none |
 | `animation_files_match_status` | Not `succeeded`: no files. Waiting or shared: files. Discarded or expired: either |
-| `animation_costs_not_negative` | Both prices are 0 or more |
+| `animation_costs_not_negative` | Both prices are 0 or more, and not `NaN`, which PostgreSQL stores in `numeric` and takes for the greatest number: one would spoil the sum of a day |
 
 A check passes when its result is `NULL`. So write the rules with `is null` and `case`, not with comparisons that an empty column turns into `NULL`. For example, `closed_reason in ('discarded', 'expired')` alone lets a waiting loop without files through.
 
@@ -95,7 +95,7 @@ Lists are `text` plus a check, not `pgEnum`: a value can be added and removed in
 - `post_animation_matches_media_type`: there is an `animation_id` exactly when the type is `animation`.
 - `post.image` keeps its meaning for an animated post: the key of the photo that the author uploaded. The still picture of the loop is `animation.poster_key`. So the upload rules and `isUsed` stay right for every post.
 - A loop that a post uses cannot be deleted. Deleting the user deletes both; tried on PostgreSQL 18.7, it works in this order of cascades.
-- Drizzle relations: `post.animation`, `animation.user`, `animation.post`, `user.animations`.
+- Drizzle relations: `post.animation`, `animation.user`, `animation.post`, `user.animations`. All in `posts.schema.ts`: Drizzle's types want one declaration per table, and that file can import the other schema without a cycle.
 
 #### Migration
 `0010_animations`, made with `pnpm --filter backend db:generate --name animations`. It only adds. Existing posts become `image` through the default.
@@ -127,7 +127,7 @@ No ADR: all of this stays in one feature, and a later migration can change it.
 
 ### Tasks
 - [x] 1. `animation.schema.ts` and `POST_MEDIA_TYPES` in `@repo/trpc/schemas`, exported from `index.ts`, with unit tests.
-- [ ] 2. `animations.schema.ts` with both tables, relations, indexes and checks; the two columns of `post`; the export in `database/schema.ts`; the fixture in `post.mapper.test.ts`; the unit test that compares the lists.
+- [x] 2. `animations.schema.ts` with both tables, relations, indexes and checks; the two columns of `post`; the export in `database/schema.ts`; the fixture in `post.mapper.test.ts`; the unit test that compares the lists.
 - [ ] 3. Generate `0010_animations` and read the SQL. Integration tests of `animation` and `motion_consent` in `test/animations.schema.int.test.ts`, those of the new `post` columns in `test/posts.schema.int.test.ts`.
 - [ ] 4. `StoriesCleanup` keeps the photo of an open loop, with integration tests.
 - [ ] 5. `docs/architecture.md`: a section "Motion (Epic B)" with a state diagram, the meaning of the times and costs, and the rules for the next tickets; add loops to the paragraph about `isUsed`.

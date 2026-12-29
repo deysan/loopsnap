@@ -1,11 +1,17 @@
+import type { PostMediaType } from '@repo/trpc/schemas';
 import { relations, sql } from 'drizzle-orm';
 import { check, index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 
+import { animation } from '../animations/animations.schema.js';
 import { user } from '../auth/auth.schema.js';
 import { createdAt, primaryId } from '../database/columns.js';
+import { oneOf } from '../database/one-of.js';
+
+/** The same list as in `@repo/trpc/schemas`, for the reason given in `animations.schema.ts`. */
+export const MEDIA_TYPES = ['image', 'animation'] as const satisfies readonly PostMediaType[];
 
 /**
- * A photo shared by a user. Posts cannot be edited, so there is no `updated_at`. Likes and
+ * A photo shared by a user, or a loop made from it. Posts cannot be edited, so there is no `updated_at`. Likes and
  * comments have their own tables; both are counted in SQL, never stored here.
  */
 export const post = pgTable(
@@ -18,8 +24,12 @@ export const post = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     // Storage key of the photo, not a URL: the storage provider turns it into one, so moving
     // the files (local disk, S3, a CDN) needs no data migration.
+    // With a loop it is the photo the user uploaded; the loop has a still picture of its own.
     image: text('image').notNull(),
     caption: text('caption').notNull(),
+    mediaType: text('media_type', { enum: MEDIA_TYPES }).notNull().default('image'),
+    // No cascade: a loop that a post shows cannot be deleted.
+    animationId: uuid('animation_id').references(() => animation.id),
     createdAt: createdAt(),
   },
   // The first two indexes are ascending on purpose: PostgreSQL reads them backwards for
@@ -36,6 +46,13 @@ export const post = pgTable(
     // The API validates captions too; this keeps blank ones out of every other writer. A
     // character class, not `btrim`, which strips only spaces and would let tabs and newlines in.
     check('post_caption_not_blank', sql`${table.caption} ~ '[^[:space:]]'`),
+    // One loop backs at most one post, however many requests arrive at once.
+    unique('post_animation_id_unique').on(table.animationId),
+    check('post_media_type_known', oneOf(table.mediaType, MEDIA_TYPES)),
+    check(
+      'post_animation_matches_media_type',
+      sql`(${table.mediaType} = 'animation') = (${table.animationId} is not null)`,
+    ),
   ],
 );
 
@@ -95,6 +112,7 @@ export type NewPost = typeof post.$inferInsert;
  */
 export const postRelations = relations(post, ({ one, many }) => ({
   user: one(user, { fields: [post.userId], references: [user.id] }),
+  animation: one(animation, { fields: [post.animationId], references: [animation.id] }),
   likes: many(like),
 }));
 
@@ -104,9 +122,17 @@ export const likeRelations = relations(like, ({ one }) => ({
 }));
 
 /**
- * The user's side, declared here so the auth schema does not import every feature. Drizzle merges
- * all `relations(user, …)` declarations by relation name.
+ * Here and not next to its table, because this file imports that schema, not the other way round,
+ * and a table needs all its relations in one declaration: with a second one, Drizzle's types know
+ * neither.
  */
-export const userPostsRelations = relations(user, ({ many }) => ({
+export const animationRelations = relations(animation, ({ one }) => ({
+  user: one(user, { fields: [animation.userId], references: [user.id] }),
+  post: one(post),
+}));
+
+/** The user's side, declared here so the auth schema does not import every feature. */
+export const userRelations = relations(user, ({ many }) => ({
   posts: many(post),
+  animations: many(animation),
 }));
