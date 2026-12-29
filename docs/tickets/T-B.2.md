@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: —
@@ -183,10 +183,52 @@ None: the course has no Motion.
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
 ## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
+Run on 2026-12-29 on `e9fa861`; `origin/main` had nothing newer.
 
-## Review (round 1)
-<!-- review-change: findings table · verdict -->
+### Commands
+| Check | Result |
+|---|---|
+| `pnpm lint` | ✅ 8 of 8 tasks, no warnings |
+| `pnpm check-types` | ✅ 6 of 6 tasks |
+| `pnpm test` | ✅ `@repo/trpc` 185, backend 568 (unit and integration on PostgreSQL), web 496, scripts 998 |
+| `pnpm build` | ✅ 4 of 4 tasks |
+| `db:migrate` on an empty database (throwaway project `loopsnap-verify`, port 5434) | ✅ 11 migrations applied; `\d animation` shows all columns, indexes and checks of the plan |
+| `0010` on a database at `0009` with three posts | ✅ applied with `psql` in one transaction; the three posts have the same values as before, `media_type` `image` and no loop |
+| `db:generate` in a fresh worktree without `packages/trpc/dist` | ✅ "No schema changes, nothing to migrate", no changed file, still no `dist`. The first try stopped because `DATABASE_URL` was not set; with the value that CI sets it passed |
+| `ACCEPTANCE_TICKETS=T-B.2 pnpm test:e2e` | ✅ 246 of 246, none skipped. Run as two halves (`--shard=1/2`: 129, `--shard=2/2`: 117) at the same time in two extra worktrees, each with its own servers and empty database |
+| `node scripts/ci/guards.mjs` | ✅ 22 changed files, no violations |
+| Scan of the diff | ✅ no secrets, env files, transcripts, disabled checks or new `any` |
+
+### Acceptance criteria
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | The three migration rows above |
+| 2 | ✅ | `\d animation` on the migrated database: `provider` and `model`, `reserved_cost_usd` and `billed_cost_usd`, `started_at`, `finished_at`, `closed_at`, `closed_reason`, and all columns of the roadmap entry |
+| 3 | ✅ | `animations.schema.int.test.ts` → "animation indexes" (2 tests). The helper turns sequential scans off, so this proves that the indexes fit the queries, not what the planner picks on a small table |
+| 4 | ✅ | Same file → "one open loop per user": refused for each open state, allowed after each other state, one of ten inserts at once gets through |
+| 5 | ✅ | `posts.schema.int.test.ts` → "has a loop exactly when its type is `animation`", "is the only post with that loop, …" |
+| 6 | ✅ | `animations.schema.int.test.ts` → stores "discarded, files deleted" and "expired, files deleted"; `animation_files_match_status` refuses "waiting without files" and "shared without files" |
+| 7 | ✅ | Same file → stores `canceled` without and with `started_at`; "are exact in a sum, and use the reserved price while there is no bill" (a bill of 0 counts as 0, an empty one as the reserved price) |
+| 8 | ✅ | Same file → "keeps the first date of a version, and gives a new version its own" |
+| 9 | ✅ | Same file → every one of the 11 checks of `animation` and the one of `motion_consent` is refused by name; the two of `post` in `posts.schema.int.test.ts` |
+| 10 | ✅ | `animation.schema.test.ts` → "createAnimationInput" and "motionConsentInput" |
+| 11 | ✅ | Same file → "drops what only developers may see" |
+| 12 | ✅ | `stories.cleanup.int.test.ts` → "with a loop made from the photo": kept for 3 open states, deleted for 5 others |
+| 13 | ✅ | In `apps/backend/src/posts` only the table definition and a test fixture changed; `postSchema`, readers and routers did not. The existing posts tests and the scenarios of epics 5 to 9 pass |
+
+### Acceptance scenarios
+- No scenario in `epic-b.md` names T-B.2 (they name T-B.6 to T-B.9), and there is no `epic-b.spec.ts` yet, so none of this ticket can appear in the output.
+- Shipped tickets: ✅ all 221 tests of epics 1 to 12 passed (by epic: 17, 4, 13, 18, 15, 20, 16, 14, 17, 19, 34, 34), and our own 25 e2e tests.
+- Without a Playwright test: A2.8, A2.9 and A3.4 are covered by the migration rows above; A2.1 and A3.15 by CI. A2.2 and A2.3 are not due, because `docker-compose.yml` and the `dev` scripts did not change.
+- `git diff origin/main...HEAD -- e2e/acceptance` is empty.
+
+### UI smoke test
+Not needed: the ticket changes no UI (no file in `apps/web`). No screenshots.
+
+### Clean-up
+The throwaway database, both worktrees and their containers are removed; no server is left. The development database was not touched, so it does not have `0010` yet: run `pnpm --filter backend db:migrate` before the next `pnpm dev`.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
