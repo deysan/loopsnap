@@ -1,6 +1,6 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
 PR: —
@@ -412,6 +412,34 @@ No defect was found, so there is nothing for `implement-ticket` to fix. The huma
 - Stop: Ctrl+C ended `pnpm dev` in 0.2 s with exit code 0. No process of its session was left, and nothing listened on ports 3000 and 4000.
 
 Verdict: **FAIL** (A2.3 could not be run in this step)
+
+## Verification (round 2)
+
+Run on 2026-12-30 at `05c7953`. Since round 1 (`ab128f1`) only this file has changed, plus the status in `docs/progress.md`, which is back to its text of round 1. No code, setting or test differs, and `origin/main` has nothing that the branch lacks. So this round covers the one open check, A2.3, and what an edit of the docs can break.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `git diff ab128f1..HEAD -- . ':!docs'` | ✅ empty: the results of round 1 hold for this code |
+| `pnpm format:check` | ✅ |
+| `pnpm lint:root` | ✅ no warnings |
+| `node scripts/ci/guards.mjs` | ✅ no violations, the same 2 warnings as in round 1 (`apps/backend/package.json`, `turbo.json`: explain both in the PR body) |
+| `git diff origin/main...HEAD -- e2e/acceptance scripts/spike/motion` | ✅ empty |
+| `pnpm lint`, `check-types`, `test`, `build` | not repeated: passed in round 1 on the same code. CI runs them again on the PR |
+| Migrations, `pnpm test:e2e`, UI smoke test | not due, for the reasons in round 1 |
+
+### Acceptance scenarios
+
+- A2.3 — ✅ — not run in this step, which must not start `pnpm dev`. The evidence is the note of 2026-12-30 at the end of round 1: a chat session ran it at `1db880f`, both apps were ready and answered 200, and after Ctrl+C no process and no listener was left. The code is the same since then.
+- A2.2 — not due: `docker-compose.yml` did not change.
+- No scenario names T-B.3.
+
+### Acceptance criteria
+
+1 to 11: ✅, with the evidence of round 1. 12 is still open and not part of this step: the live check for H3 and Omni must pass in a chat **before the merge**.
+
+Verdict: **PASS**
 
 ## Metrics
 
