@@ -138,10 +138,10 @@ Afterwards: delete the key at fal, `rm ~/.config/loopsnap-agent/fal-key` in the 
 1. [x] Open the linked pages; correct prices, terms, retention, cost. Google's pages are still open.
 2. [x] Ledger and limits, with tests.
 3. [x] fal client with a fake fal, with tests; dry run.
-4. [x] Photos and ffmpeg clips: 4 of 5. The fifth needs the portrait from task 5.
-5. [ ] Portrait, then the first paid clip (H3); compare the ledger with the dashboard.
-6. [ ] The other clips, then repeats if there is room.
-7. [ ] Measure; one page with all clips side by side for the human to look at.
+4. [x] Photos and ffmpeg clips, five of each.
+5. [x] Portrait, then the first paid clip of each model; compare the ledger with the dashboard.
+6. [x] The other clips. No repeats; the city with Omni has no result.
+7. [x] Measure; one page with all clips side by side for the human to look at.
 8. [ ] `docs/adr/0011-motion-video-provider.md`: default, fallback, cost per clip, terms, what was not tried.
 9. [ ] Correct the roadmap and `docs/stack.md`; learning note in Ukrainian.
 
@@ -219,6 +219,38 @@ Each change was approved by the human first and then checked by the same reviewe
 Request 12, the city photo with Omni (`01a2c25e-4e93-7bf0-8413-f7eb83fc474f`, 2026-12-29, 15:14 UTC). fal reported it as completed, after 29 seconds of work. Its result was never available: the script asked for 15 minutes, and a last look got "404 Request not found". No bill came with it, and the dashboard showed exactly three Omni clips ($0.78), so it was **not billed so far**. The cause is not known; the other Omni requests used the same headers.
 
 The script did what it should: it stopped and sent nothing again. The $0.27 stays counted. A repeat would pass $4.50, so the human accepted the gap: **Omni has no city clip**. What the app has to do about it is in `docs/adr/0011-motion-video-provider.md`.
+
+### The clips
+14 of 15 paid clips, no refusals, plus the portrait and five ffmpeg clips. Bills: $2.904 by units × base price (H3 $0.600, Omni $1.041, Kling $1.260, portrait $0.003), $4.243 counted. Every dashboard amount so far fits the bills. The estimate of Kling, its billed units and the dashboard agree; $0.14 in the price list of fal is only a base unit, the price without sound is $0.084 per second.
+
+Seam: the change from the last frame back to the first, in percent of brightness over the whole picture, and how many times the steps around it. Jump: the most sudden step inside the clip. Around 1× is ordinary movement.
+
+| Photo | Model | Time | Billed | Seam | Jump inside |
+|---|---|---|---|---|---|
+| cat | H3 Max Turbo | 8 s | $0.120 | 0.47 % (1.3×) | 0.33 % (2.3×) at 1.2 s |
+| cat | Omni Flash 1.2 | 33 s | $0.259 | 0.60 % (0.7×) | 0.86 % (1.3×) at 0.6 s |
+| cat | Kling 3 Standard | 59 s | $0.252 | 0.52 % (2.0×) | 0.12 % (1.2×) at 0.5 s |
+| cat | ffmpeg | under 1 s | $0 | 0.43 % (0.8×) | 1.65 % (1.0×) at 0.8 s |
+| lake | H3 Max Turbo | 8 s | $0.120 | 0.42 % (3.8×) | 0.20 % (1.5×) at 2.8 s |
+| lake | Omni Flash 1.2 | 59 s | $0.261 | 0.50 % (7.9×) | 0.30 % (5.7×) at 1.3 s |
+| lake | Kling 3 Standard | 75 s | $0.252 | 0.54 % (2.8×) | 0.12 % (1.2×) at 2.2 s |
+| lake | ffmpeg | under 1 s | $0 | 0.37 % (0.7×) | 1.50 % (1.0×) at 0.8 s |
+| coffee | H3 Max Turbo | 7 s | $0.120 | 0.17 % (2.3×) | 2.51 % (14.6×) at 2.6 s |
+| coffee | Omni Flash 1.2 | 61 s | $0.263 | 0.28 % (0.3×) | 0.92 % (1.9×) at 2.9 s |
+| coffee | Kling 3 Standard | 68 s | $0.252 | 0.25 % (3.6×) | 0.04 % (1.2×) at 0.5 s |
+| coffee | ffmpeg | under 1 s | $0 | 0.09 % (0.7×) | 0.44 % (1.0×) at 0.8 s |
+| city | H3 Max Turbo | 8 s | $0.120 | 0.74 % (2.7×) | 0.51 % (2.1×) at 0.9 s |
+| city | Omni Flash 1.2 | no result | not billed so far | | |
+| city | Kling 3 Standard | 59 s | $0.252 | 0.72 % (1.5×) | 0.44 % (1.1×) at 2.6 s |
+| city | ffmpeg | under 1 s | $0 | 0.62 % (0.7×) | 2.62 % (1.1×) at 0.9 s |
+| person | H3 Max Turbo | 12 s | $0.120 | 0.37 % (3.2×) | 0.13 % (1.7×) at 2.8 s |
+| person | Omni Flash 1.2 | 56 s | $0.258 | 0.47 % (2.1×) | 0.41 % (1.5×) at 1.1 s |
+| person | Kling 3 Standard | 70 s | $0.252 | 0.43 % (2.3×) | 0.18 % (2.0×) at 0.9 s |
+| person | ffmpeg | under 1 s | $0 | 0.31 % (0.9×) | 1.05 % (1.0×) at 2.2 s |
+
+The numbers do not replace looking: a small object that jumps changes little, and a clip that hardly moves closes easily. The clear case is the coffee clip of H3, which cuts back to the first picture at 2.6 s.
+
+The human compares the clips on a private page and chooses default and fallback. Quality notes follow then.
 
 ## Metrics
 - Model: Claude Opus 5.6
