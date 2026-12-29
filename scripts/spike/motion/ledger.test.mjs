@@ -56,7 +56,7 @@ describe('the budget', () => {
   it.each([
     ['portrait', 0.003, 0.003, 0.003, undefined],
     ['cat:h3', 0.16, 0.12, 0.025, 0.12],
-    ['cat:omni', 0.26, 0.26, 0.0273, 0.2457],
+    ['cat:omni', 0.27, 0.26, 0.0273, 0.2457],
     ['cat:kling', 0.42, 0.42, 0.14, undefined],
   ])('knows the prices of %s', (name, ceiling, maxEstimate, unitPrice, listPrice) => {
     const model = modelOf(parseJob(name));

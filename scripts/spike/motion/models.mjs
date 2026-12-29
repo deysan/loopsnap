@@ -52,9 +52,10 @@ const PORTRAIT_PROMPT =
  */
 export const CLIP_MODELS = {
   // $0.0819/s at 720p, so $0.2457, plus $1.50 per 1M input tokens, which an estimate may leave out.
+  // The first clip cost $0.259 (2026-12-29), so this counts $0.27.
   omni: {
     endpoint: 'google/gemini-omni-flash/v1.2/image-to-video',
-    ceiling: usd(0.26),
+    ceiling: usd(0.27),
     maxEstimate: usd(0.26),
     partial: { min: usd(0.245), max: usd(0.248) },
     unitPrice: 0.0273,
