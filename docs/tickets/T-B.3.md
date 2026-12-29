@@ -441,6 +441,23 @@ Run on 2026-12-30 at `05c7953`. Since round 1 (`ab128f1`) only this file has cha
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I found no blocker and no major problem: two minor findings and two nits. **What I read:** all code, tests, config and docs in the diff. I skipped most of the part that adds the ticket file, because I read that file directly. I compared the code with the plan, the spike (`fal.mjs`, `local.mjs`, and the endpoint and price lines of `models.mjs`), the Motion lines of ADR 0011, the fake-provider words in `epic-b.md`, and CODEOWNERS. **Paid requests** - `submit` sends one request, with the five headers of the spike. - The refusal statuses equal those of the spike. Everything else without a valid id is `unknown`. - Endpoints, base prices and the unit `seconds` equal the spike's. **Key and privacy** - The key goes only to `queue.fal.run`, and to `api.fal.ai` in the live check. Redirects are refused, and the file is downloaded without the key. - Errors carry only short codes. ffmpeg gets only `PATH`. **Live check** - The highest price is on the disk before the request is sent, and only a refusal takes it out of the count. - An unclear, open or damaged ledger blocks new requests, and so does a lock. - H3 comes before Omni. The script refuses in CI and in a driver step; the variable name matches `scripts/agent/driver-step.mjs`. **ffmpeg** - I compared both recipes with the roadmap and the spike by eye. The numbers are the same. - Cancel, timeout, close and cleanup look right for a single process. **Scope:** the list of changed files has nothing under `e2e/acceptance/` or `scripts/spike/motion/`, and no path with a code owner. There are no earlier findings to judge. **Not checked, because I could not run commands** - I ran no test, lint, type check, build or guard. For those I rely on the verification notes. - I did not see the ffmpeg clips or their seams, and did not check the digest of the test image. - The behaviour of spawn at the file descriptor limit (first finding) is from reading only. - I did not check fal's current API, prices or cancel answers. Only the live check can confirm them, and it is still open.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/providers/run-ffmpeg.ts:41 | When the process has run out of file descriptors (EMFILE/ENFILE), Node's spawn returns before it creates the stdio pipes, so `child.stderr` is undefined. `child.stderr.setEncoding` then throws before the `error` listener is attached. The promise rejects, but Node still emits `error` on the next tick with no listener, and that ends the whole backend or worker process instead of failing one loop. This comes from reading the code and from my knowledge of Node's source. I did not reproduce it. | Attach the `error` and `close` listeners directly after `spawn`, before touching `child.stderr`, and tolerate a missing `stderr`. Add a unit test with a mocked spawn if that is cheap. |
+| 2 | minor | apps/backend/src/animations/providers/ffmpeg-animation.provider.ts:131 | For a job this process does not know, `cancel` answers `canceled` ("it does not run") and `getStatus` answers `job_lost`. That holds only after a restart. If the API process cancels or asks while the worker process (T-B.4, a separate image in T-B.10) is running the job, the answer is false: ffmpeg goes on in the worker, and `job_lost` invites a second start. The interface comment on `AnimationJob` ("all another process needs to go on with it") hides this. The docs say that the jobs live in memory, but no follow-up says that only the process that submitted the job may call the adapter. | State in the class comment and in the T-B.4 and T-B.6 follow-ups in docs/roadmap.md that cancel and status of an ffmpeg job must go through the worker that submitted it. The same applies to a canceled mock job, because `canceled` is an in-memory set. |
+| 3 | nit | apps/backend/src/animations/live-check/live-check.ts:190 | After a paid submit, the request id is written to the ledger first and printed second. If that write fails (disk full, damaged file), the script ends without showing the id. The entry stays `reserved`, so no money rule breaks, but `resume` cannot fetch the paid clip and the person has to search the dashboard without an id. | Log the request id before calling `update`. |
+| 4 | nit | docs/learning/T-B.3-animationprovider-and-adapters.md:32 | The example calls `describeProvider('mock', mockHarness)`, but the function in the repo is `describeAnimationProvider`. A reader who searches for the name in the note finds nothing. | Use the real function name in the example. |
+
+High risk: yes — Motion cost control: the change adds the adapter that sends paid requests to fal, the reserved prices, the handling of FAL_KEY, and a script that spends real money under a $0.50 limit. The second review must be recorded before the merge. The live check for H3 and Omni (criterion 12) must also pass before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
+
 ## Metrics
 
 - Model:
@@ -461,3 +478,4 @@ Verdict: **PASS**
 | implement | done | af16f2bd08a2 | claude-opus-5-6 | 15 | 1 | 3867 | 466455 | 0.76 |
 | verify | blocked | af16f2bd08a2 | claude-opus-5-6 | 26 | 3.3 | 13002 | 727114 | 1.38 |
 | verify | PASS | af16f2bd08a2 | claude-opus-5-6 | 9 | 0.6 | 2846 | 236225 | 0.43 |
+| review | APPROVE | af16f2bd08a2 | claude-opus-5-6 | 19 | 1.1 | 7837 | 402220 | 1.44 |
