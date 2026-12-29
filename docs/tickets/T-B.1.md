@@ -1,6 +1,6 @@
 # T-B.1 — Spike: provider comparison and ADR
 
-Status: in-progress
+Status: in-review
 Lane: full
 Branch: feat/T-B.1-provider-spike
 PR: —
@@ -267,6 +267,32 @@ No invented objects apart from the steam that was asked for, and no broken faces
 
 ### The human's choice, 2026-12-29
 Default Omni Flash 1.2 ("the most alive"), fallback H3 Max Turbo by a setting, ffmpeg for "Slow zoom" and when fal is down. Global budget $1 a day at the start. No repeats. Reasons, what speaks against Omni and what follows: `docs/adr/0011-motion-video-provider.md`.
+
+## Verification (round 1)
+On 2026-12-29, commit `d255767`.
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm check-types`, Prettier | ✅ |
+| `pnpm test` | ✅ 2130 tests: scripts 997, web 496, backend 494, `@repo/trpc` 143 |
+| `pnpm build` | ✅ from Turbo's cache: nothing in `apps/` or `packages/` changed |
+| `guards` | ✅ no violations, no warnings |
+| Migrations, `pnpm test:e2e`, UI smoke test | Not run: no schema, no UI, no user flow |
+| Diff scan | ✅ the fal key is not in the history of the branch and not in `~/motion-spike`; no media; no disabled check; `any` only with a reason; `e2e/acceptance` unchanged |
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Five photos × four candidates | ✅ 19 clips and one recorded failure (city with Omni) |
+| 2 | Latency, cost, seam, quality note | ✅ tables in Results |
+| 3 | Under $5, ledger not lower than the dashboard | ✅ dashboard $2.90, bills $2.904, ledger $4.243 |
+| 4 | Prices, terms and retention from opened official pages | ✅ fal, Wikimedia and Google. ⚠️ Not opened: the OpenAI page about Sora, which plays no part in the choice |
+| 5 | ADR with default, fallback, cost per clip | ✅ ADR 0011 |
+| 6 | No key, clip or photo in git | ✅ diff scan |
+| 7 | Roadmap facts corrected | ✅ `docs/roadmap.md`, `docs/stack.md`. Q1 in `epic-b.md` still says $2: a follow-up, because this branch must not change it |
+
+Acceptance scenarios: none for this ticket.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model: Claude Opus 5.6
