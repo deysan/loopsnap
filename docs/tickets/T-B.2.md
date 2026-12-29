@@ -230,6 +230,21 @@ The throwaway database, both worktrees and their containers are removed; no serv
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff, the plan, the verification results and the Epic B scenarios, and looked at the cleanup, the post mapper, the post schema and the shared text schema in full. Checked: - The migration SQL matches the Drizzle schema and the plan, and only adds. Existing posts satisfy both new checks through the default. - I went through each check of `animation` for NULL results. None lets a contradictory state through that the plan wants refused; the costs also refuse NaN. - The condition of the partial unique index is the same function that the `on conflict` test and the cleanup use. - Cleanup: the open-loop count runs after the lock on the `upload` row, so it is safe together with `requireOwnUpload`, which the documented rule for T-B.6 requires. All 3 open and 5 closed states have a test. - `toPost` lists its fields, so the new columns of `post` do not reach the API. - The contracts leave out error, provider, model, job id, costs and user id. A prompt with another style is refused. - `posts.schema.ts` holds the only relations declaration for each of `user`, `post` and `animation`, and nothing under `apps` still uses the old name `userPostsRelations`. - The list of changed files has nothing under `e2e/acceptance`. There is no scope creep, and I saw no copied course material in the diff (I did not compare it with the course files). The section "Де це в нашому коді" of the learning note is still empty. The note is marked as a draft and ship-ticket finishes it, so this is not a finding. Could not check without running a command: that the tests, types, lint and build pass, that `db:generate` writes nothing, that the migration applies to an empty and to a filled database, the order of the cascades when a user with an animated post is deleted, and the query plans. For these I rely on the recorded verification (round 1, PASS) and on reading the tests. I also could not compare the diff file with the real git state of the branch.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | apps/backend/src/animations/animations.schema.ts:112 | The comment says that every rule below that reads a column which may be empty asks `is null` first. `animation_closed_reason_known`, four lines further down, does not: it reads the nullable `closed_reason` with a plain `in (...)` and relies on the NULL result letting the row through. The behaviour is right (`animation_closed_complete` and `oneOf` cover it), but the next developer who trusts the comment could copy the pattern to a rule where NULL must be refused. | Name the exception in the comment, for example: "... asks `is null` first. `oneOf` is the exception: an empty value is meant to pass there." |
+| 2 | nit | apps/backend/src/posts/posts.schema.ts:14 | The edited doc comment of `post` was not wrapped again: this line is about 115 characters long, while the other comments in the file wrap at about 100. Prettier does not wrap comments, so no check reports it. | Wrap the comment again at the usual width. |
+
+High risk: yes — Migration 0010 changes the existing `post` table, which has data: two new columns, a foreign key, a unique constraint and two checks. It only adds, and existing rows get `image` through a constant default, but it is a migration on existing data, so the second review has to be recorded. The change also lays the data basis for Motion cost control (reserved price and bill) and changes when the cleanup deletes uploaded photos.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -247,3 +262,4 @@ Verdict: **PASS**
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 21 | 3.4 | 23620 | 933346 | 1.67 |
 | implement | done | 3434faf2effd | claude-opus-5-6 | 26 | 5.5 | 36086 | 1485759 | 2.03 |
 | verify | PASS | 3434faf2effd | claude-opus-5-6 | 21 | 11 | 9945 | 812929 | 1.01 |
+| review | APPROVE | 3434faf2effd | claude-opus-5-6 | 23 | 0.8 | 5655 | 460071 | 1.24 |
