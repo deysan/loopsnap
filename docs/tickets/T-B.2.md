@@ -1,6 +1,6 @@
 # T-B.2 — Data model and contracts
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.2-data-model-and-contracts
 PR: [#143](https://github.com/deysan/loopsnap/pull/143)
@@ -364,8 +364,8 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-29, 1 important and 1 minor, both confirmed and fixed; the change of TrpcErrorLogger is a follow-up of T-B.6)
 - Started / shipped: 2026-12-29 / 2026-12-29 (PR open)
-- Review rounds: 2
-- Findings (blocker / major / minor / nit): 0 / 0 / 0 / 4 (two in each round). Three are fixed, the last one (the share rule in this file) in the ship step; one is open: follow-up in T-B.6
+- Review rounds: 3 (the third one after the CI fix)
+- Findings (blocker / major / minor / nit): 0 / 0 / 0 / 4 (two each in rounds 1 and 2, none in round 3). Three are fixed, the last one (the share rule in this file) in the ship step; one is open: follow-up in T-B.6
 - Acceptance scenarios run (passed / total): 221 / 221 tests in round 1 and 84 / 84 in round 2 (epics 5, 7, 10 and 12), all of shipped tickets; none is tagged with this one
 - CI runs until green: 2 (run 1: tests of the ticket driver timed out, see "CI fix")
 - Rescue interventions (count, reasons): 0
