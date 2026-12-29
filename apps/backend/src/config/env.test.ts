@@ -25,6 +25,8 @@ describe('envSchema', () => {
       NODE_ENV: 'development',
       BETTER_AUTH_URL: 'http://localhost:4000',
       UPLOAD_DIR: DEFAULT_UPLOAD_DIR,
+      ANIMATION_PROVIDER: 'mock',
+      ANIMATION_FAL_MODEL: 'gemini-omni-flash-1.2',
     });
   });
 
@@ -138,6 +140,37 @@ describe('envSchema', () => {
     expect(issuePaths({ ...valid, UPLOAD_DIR: '  ' })).toEqual(['UPLOAD_DIR']);
   });
 
+  describe('for Motion', () => {
+    const real = { ...valid, ANIMATION_PROVIDER: 'real', FAL_KEY: 'test-key-id:0123456789abcdef' };
+
+    it.each(['gemini-omni-flash-1.2', 'h3-max-turbo'])('takes the model %s', (model) => {
+      expect(envSchema.parse({ ...real, ANIMATION_FAL_MODEL: model })).toMatchObject({
+        ANIMATION_PROVIDER: 'real',
+        ANIMATION_FAL_MODEL: model,
+        FAL_KEY: real.FAL_KEY,
+      });
+    });
+
+    it('needs a key for the real providers', () => {
+      expect(issuePaths({ ...real, FAL_KEY: undefined })).toEqual(['FAL_KEY']);
+    });
+
+    it.each([
+      ['ANIMATION_PROVIDER', 'fal'],
+      ['ANIMATION_FAL_MODEL', 'kling'],
+    ])('rejects an unknown %s', (key, value) => {
+      expect(issuePaths({ ...real, [key]: value })).toEqual([key]);
+    });
+
+    it.each(['', 'too-short', 'two keys-0123456789-0123456789', 'key-0123456789-0123456789\n'])(
+      'rejects the key %j, also when it is not used',
+      (key) => {
+        expect(issuePaths({ ...real, FAL_KEY: key })).toEqual(['FAL_KEY']);
+        expect(issuePaths({ ...valid, FAL_KEY: key })).toEqual(['FAL_KEY']);
+      },
+    );
+  });
+
   it('rejects a BETTER_AUTH_URL that is not http(s)', () => {
     expect(issuePaths({ ...valid, BETTER_AUTH_URL: 'localhost:4000' })).toEqual([
       'BETTER_AUTH_URL',
@@ -181,6 +214,20 @@ describe('configModuleOptions', () => {
     });
 
     await expect(startup).rejects.toThrow(/BETTER_AUTH_SECRET/);
+    await expect(startup).rejects.not.toThrow(new RegExp(secret));
+  });
+
+  it('stops startup on a bad fal key without printing it', async () => {
+    const secret = 'my fal key with spaces';
+    vi.stubEnv('FAL_KEY', secret);
+
+    const startup = ConfigModule.forRoot({
+      ...configModuleOptions,
+      cache: false,
+      ignoreEnvFile: true,
+    });
+
+    await expect(startup).rejects.toThrow(/FAL_KEY/);
     await expect(startup).rejects.not.toThrow(new RegExp(secret));
   });
 });

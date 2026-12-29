@@ -35,6 +35,9 @@
         "BETTER_AUTH_URL",
         "UI_URL",
         "UPLOAD_DIR",
+        "ANIMATION_PROVIDER",
+        "ANIMATION_FAL_MODEL",
+        "FAL_KEY",
         "API_URL"
       ]
     },

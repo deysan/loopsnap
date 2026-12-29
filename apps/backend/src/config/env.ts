@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from 'node:path';
 import type { ConfigModuleOptions } from '@nestjs/config';
 import { z } from 'zod';
 
+import { FAL_MODEL_IDS } from '../animations/providers/fal-models.js';
 import { databaseUrlSchema } from './database-url.js';
 
 /**
@@ -24,6 +25,9 @@ const SECRET_HINT = `must be a random string of at least ${MIN_SECRET_LENGTH} ch
 const HTTPS_IN_PRODUCTION = 'must use https:// in production';
 /** Prefixes of the secrets committed in the example env file and the test config. */
 const PUBLIC_SECRET_PREFIXES = ['dev-only', 'test-only'];
+
+/** The shape of a fal key. Also keeps out a line break, which would end the header it is sent in. */
+export const FAL_KEY_PATTERN = /^[\w:.-]{20,300}$/;
 
 // A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
 export const envSchema = z
@@ -73,8 +77,28 @@ export const envSchema = z
       .min(1, { error: 'must be a folder path' })
       .default(DEFAULT_UPLOAD_DIR)
       .transform((dir) => (isAbsolute(dir) ? dir : resolve(REPO_ROOT, dir))),
+    /**
+     * Who makes the loops of Motion (T-B.3). `mock` is free and sends nothing. `real` lets the style
+     * decide between ffmpeg on this machine and fal, which costs money.
+     */
+    ANIMATION_PROVIDER: z.enum(['mock', 'real'], { error: 'must be mock or real' }).default('mock'),
+    /** The model of new loops at fal. A loop that has started keeps its own (ADR 0011). */
+    ANIMATION_FAL_MODEL: z
+      .enum(FAL_MODEL_IDS, { error: `must be one of ${FAL_MODEL_IDS.join(', ')}` })
+      .default('gemini-omni-flash-1.2'),
+    FAL_KEY: z
+      .string()
+      .regex(FAL_KEY_PATTERN, { error: 'must be one fal key, without spaces or quotes' })
+      .optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.ANIMATION_PROVIDER === 'real' && env.FAL_KEY === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FAL_KEY'],
+        message: 'is required when ANIMATION_PROVIDER is real',
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     if (env.BETTER_AUTH_URL === undefined) {
       ctx.addIssue({
