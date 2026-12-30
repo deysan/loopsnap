@@ -124,8 +124,8 @@ export function loadStack(root = ROOT) {
   };
 }
 
-/** @param {number} port */
-function answers(port) {
+/** Whether something listens on a port of localhost. @param {number} port @returns {Promise<boolean>} */
+export function answers(port) {
   return new Promise((done) => {
     const socket = connect({ host: 'localhost', port });
     socket.setTimeout(2_000);
