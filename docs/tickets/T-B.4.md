@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: BLOCKED: let `0011_job_queue.sql` out of the test "lets every migration so far through" in `scripts/agent/merge-pr.test.mjs` on `main` (it has a code owner; patch in the ticket, Verification round 1), then merge `main` into the branch and verify again
+Status: verifying
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -358,7 +358,7 @@ Only because of the one test above. The next step needs the human, so the status
 - Findings (blocker / major / minor / nit):
 - Acceptance scenarios run (passed / total):
 - CI runs until green:
-- Rescue interventions (count, reasons):
+- Rescue interventions (count, reasons): 1 (the human merged #151, because a test with a code owner did not expect a migration that waits for the human)
 - Learning interventions (count, what):
 
 ### Steps run by the driver
