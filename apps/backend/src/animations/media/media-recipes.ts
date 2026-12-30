@@ -31,6 +31,13 @@ const BORDER = 2;
 const input = (clip: string) => ['-loglevel', 'error', '-y', '-f', 'mp4', '-i', clip];
 
 /**
+ * The frames that both the check and the MP4 count. From the first picture on, not from the start of the
+ * file: a video track can start later than the sound, and ffmpeg would fill that gap with copies of the
+ * first picture, but not in both graphs.
+ */
+const FRAMES_OF_CLIP = `setpts=PTS-STARTPTS,fps=${FPS}`;
+
+/**
  * The middle of the clip in the shape of the photo: `clipSize`, but as an expression of ffmpeg, because
  * only ffmpeg knows the size of the clip. It uses the photo, not the rounded size of our clip, or a line
  * of the filling stays at the edge.
@@ -46,7 +53,7 @@ export function framesRecipe({ clip, photo, out }: Pick<Mp4Input, 'clip' | 'phot
   const size = `${MEASURE.width}:${MEASURE.height}`;
   return [
     ...input(clip),
-    ...['-vf', `fps=${FPS},${cropToPhoto(photo)},scale=${size}:flags=area,format=gray`],
+    ...['-vf', `${FRAMES_OF_CLIP},${cropToPhoto(photo)},scale=${size}:flags=area,format=gray`],
     ...['-map', '0:v:0', '-frames:v', String(MAX_FRAMES + BLEND), '-f', 'rawvideo', out],
   ];
 }
@@ -87,7 +94,7 @@ export function mp4Recipe({ clip, photo, size, crf, frames, out }: Mp4Input): st
     frames === undefined
       ? `[0:v:0]${scale},${end}[v]`
       : [
-          `[0:v:0]fps=${FPS},${cropToPhoto(photo)},${scale},split=2[a][b]`,
+          `[0:v:0]${FRAMES_OF_CLIP},${cropToPhoto(photo)},${scale},split=2[a][b]`,
           // The loop starts with the last frames, which fade into the first ones. So it ends one frame
           // before the picture that it starts with. `trim` forgets the frame rate, which `xfade` needs.
           `[a]trim=start_frame=${frames - BLEND}:end_frame=${frames},setpts=PTS-STARTPTS,fps=${FPS}[last]`,

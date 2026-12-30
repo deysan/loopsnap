@@ -167,6 +167,29 @@ describe('LoopMedia with ffmpeg 7.1', { timeout: 60_000 }, () => {
       expect(gif.length).toBeLessThan(MAX_GIF_BYTES);
     });
 
+    it.each([0.125, 0.25])(
+      'is the same when the video starts %f s later than the sound',
+      async (delay) => {
+        const clip = await slide(SMALL);
+        const late = fileOf('mp4');
+        await ffmpeg([
+          ...['-itsoffset', String(delay), '-i', await store(clip), '-f', 'lavfi', '-i', 'sine'],
+          ...['-map', '0:v', '-map', '1:a', '-t', '3.5', '-c:v', 'copy', late],
+        ]);
+        const { streams } = await probe(root, late);
+        expect(streams.map(({ start_time }) => Number(start_time))).toEqual([delay, 0]);
+        const options = { maxSize: SMALL, run: lossless };
+
+        const { mp4 } = await make(await readFile(late), TALL, options);
+
+        const file = await store(mp4);
+        await expectLoop(root, file, 60);
+        // The same pictures as without the delay, so nothing is repeated or left out.
+        const expected = await store((await make(clip, TALL, options)).mp4);
+        expect(await readFrames(root, file)).toEqual(await readFrames(root, expected));
+      },
+    );
+
     it('of a clip of ffmpeg stays as it is, with all its frames', async () => {
       const out = fileOf('mp4');
       const photo = await store(await drawPhoto(720, 1280), 'webp');
