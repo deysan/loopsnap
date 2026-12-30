@@ -1,10 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { type ConstructorOptions, fromDrizzle, PgBoss, type QueueOptions } from 'pg-boss';
 import { z } from 'zod';
 
 import { MAX_TIME_LIMIT_SECONDS } from '../../config/env.js';
-import { DATABASE, type Database, type Transaction } from '../../database/database.tokens.js';
+import type { Database, Transaction } from '../../database/database.tokens.js';
 import type { Animation } from '../animations.schema.js';
 
 /** Loops of fal and the mock: the worker mostly waits. */
@@ -37,8 +37,14 @@ export type QueueName = keyof typeof QUEUES;
 /** Only the id: the prompt and the photo stay in our own tables. */
 export const loopJobSchema = z.strictObject({ animationId: z.uuid() });
 
-/** pg-boss on our own pool. It never creates or changes its tables: our migrations do. */
-export function createBoss(db: Database, options: Partial<ConstructorOptions> = {}): PgBoss {
+/**
+ * pg-boss on our own pool, or inside one transaction. It never creates or changes its tables: our
+ * migrations do.
+ */
+export function createBoss(
+  db: Database | Transaction,
+  options: Partial<ConstructorOptions> = {},
+): PgBoss {
   return new PgBoss({
     ...options,
     db: fromDrizzle(db, sql),
@@ -52,24 +58,19 @@ export function createBoss(db: Database, options: Partial<ConstructorOptions> = 
 /** Hands loops to the worker. Runs in the API, which never works on a job itself. */
 @Injectable()
 export class AnimationQueue {
-  /** Never started: adding a job does not need that. */
-  private readonly boss: PgBoss;
-
-  constructor(@Inject(DATABASE) db: Database) {
-    this.boss = createBoss(db);
-  }
-
   /**
    * In the transaction that stores the loop, so that neither exists without the other. The job has the
    * id of the loop: a loop never has two jobs.
+   *
+   * With a pg-boss of its own on this transaction, never started. A shared one would look up the queue
+   * on another connection of the pool, and many new loops at once would then wait for each other.
    */
   async add(tx: Transaction, loop: Pick<Animation, 'id' | 'provider'>): Promise<void> {
     const name = loop.provider === 'ffmpeg' ? FFMPEG_LOOPS : LOOPS;
     // With the options, because a queue has them only after its first worker has started.
-    await this.boss.send(name, loopJobSchema.parse({ animationId: loop.id }), {
+    await createBoss(tx).send(name, loopJobSchema.parse({ animationId: loop.id }), {
       ...QUEUES[name],
       id: loop.id,
-      db: fromDrizzle(tx, sql),
     });
   }
 }

@@ -112,7 +112,7 @@ async function startWorker(runner: Runner = createRunner()): Promise<AnimationWo
 
 /** A new user's loop, with its job. */
 async function createLoop(word = ''): Promise<string> {
-  const service = new AnimationsService(providers, new AnimationQueue(world.db));
+  const service = new AnimationsService(providers, new AnimationQueue());
   const userId = await world.addUser();
   const id = await world.db.transaction((tx) =>
     service.create(tx, {
@@ -199,7 +199,7 @@ describe('the worker', { timeout: TIMEOUT_MS }, () => {
   });
 
   it('makes one loop of ffmpeg at a time, and others beside it', async () => {
-    const queue = new AnimationQueue(world.db);
+    const queue = new AnimationQueue();
     const add = async (provider: string) => {
       const id = await world.addLoop({ provider });
       await world.db.transaction((tx) => queue.add(tx, { id, provider }));

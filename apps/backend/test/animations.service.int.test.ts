@@ -56,7 +56,7 @@ async function jobOf(id: string | undefined) {
 beforeAll(() => {
   pool = new Pool({ connectionString: inject('databaseUrl') });
   db = drizzle(pool, { schema });
-  service = new AnimationsService(mock, new AnimationQueue(db));
+  service = new AnimationsService(mock, new AnimationQueue());
 });
 
 beforeEach(async () => {
@@ -123,6 +123,24 @@ describe('AnimationsService.create', () => {
     expect(await jobOf(id)).toBeUndefined();
   });
 
+  it('needs no second connection, also in an API that has just started', async () => {
+    const onlyOne = new Pool({
+      connectionString: inject('databaseUrl'),
+      max: 1,
+      connectionTimeoutMillis: 1_000,
+    });
+    try {
+      const small = drizzle(onlyOne, { schema });
+      const fresh = new AnimationsService(mock, new AnimationQueue());
+
+      const id = await small.transaction((tx) => fresh.create(tx, loop()));
+
+      expect(await jobOf(id)).toMatchObject({ id, state: 'created' });
+    } finally {
+      await onlyOne.end();
+    }
+  });
+
   it('refuses a second open loop, also when both arrive at once', async () => {
     const ids = await Promise.all([create(), create(), create()]);
 
@@ -143,7 +161,7 @@ describe('AnimationsService.create', () => {
   ] as const)(
     'puts a loop of %s into its queue, with its price',
     async (provider, preset, name, model, reservedCostUsd) => {
-      const creator = new AnimationsService(real, new AnimationQueue(db));
+      const creator = new AnimationsService(real, new AnimationQueue());
 
       const id = await create(loop({ preset, prompt: null }), creator);
 
