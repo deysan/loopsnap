@@ -5,16 +5,18 @@
     "test": {
       "outputs": [],
       // Files outside the package that the tests read: the progress board (acceptance-grep), the
-      // code owners (ci/owners) and the hook command (agent/probe).
+      // code owners (ci/owners), the hook command (agent/probe) and the ffmpeg image
+      // (ci/install-ffmpeg).
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/progress.md",
         "$TURBO_ROOT$/.github/CODEOWNERS",
-        "$TURBO_ROOT$/.claude/settings.json"
+        "$TURBO_ROOT$/.claude/settings.json",
+        "$TURBO_ROOT$/apps/backend/test/support/ffmpeg-container.ts"
       ],
-      // Runtime inputs of the CI guards and the Claude Code hook. The scripts read them when run
+      // Runtime inputs of the CI scripts and the Claude Code hook. The scripts read them when run
       // outside Turborepo (CI step, hook); they are passed through, not cache inputs.
-      "passThroughEnv": ["GUARDS_BASE_REF", "GUARDS_HEAD_REF", "CLAUDE_PROJECT_DIR"]
+      "passThroughEnv": ["GUARDS_BASE_REF", "GUARDS_HEAD_REF", "GITHUB_PATH", "CLAUDE_PROJECT_DIR"]
     }
   }
 }

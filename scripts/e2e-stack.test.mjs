@@ -12,6 +12,7 @@ import {
   isExtraWorktree,
   listenerFoldersLsof,
   loadStack,
+  MOTION,
 } from './e2e-stack.mjs';
 
 const EXAMPLE = `POSTGRES_USER=u
@@ -76,14 +77,25 @@ async function serverIn(folder) {
 }
 
 describe('loadStack', () => {
-  it('keeps the usual ports in the main checkout, and changes no variable', () => {
+  it('keeps the usual ports in the main checkout, and changes only the settings of Motion', () => {
     expect(loadStack(mainCheckout('main'))).toMatchObject({
       isExtraWorktree: false,
       webUrl: 'http://localhost:3000',
       apiUrl: 'http://localhost:4000',
       project: null,
-      env: {},
+      env: MOTION,
     });
+  });
+
+  it('never lets a run pay for a loop, and gives it a short time limit', () => {
+    for (const root of [mainCheckout('main'), worktree('a')]) {
+      const { env } = loadStack(root);
+      expect(env.ANIMATION_PROVIDER).toBe('mock');
+      expect(env.FAL_KEY).toBe(MOTION.FAL_KEY);
+      // Longer than the 10 seconds of `test:slow`, and shorter than a test waits for `test:hang`.
+      expect(Number(env.ANIMATION_TIME_LIMIT_SECONDS)).toBeGreaterThan(15);
+      expect(Number(env.ANIMATION_TIME_LIMIT_SECONDS)).toBeLessThan(40);
+    }
   });
 
   it('treats a copy without git, and a submodule, as a main checkout', () => {
@@ -102,6 +114,7 @@ describe('loadStack', () => {
     expect(apiPort).toBe(webPort + 1_000);
     expect(project).toMatch(/^loopsnap-e2e-fix-t-1-2-[0-9a-f]{8}$/);
     expect(env).toEqual({
+      ...MOTION,
       POSTGRES_USER: 'u',
       POSTGRES_PASSWORD: 'p',
       POSTGRES_DB: 'd',
@@ -134,10 +147,12 @@ describe('assertPortsAreFree', () => {
     await expect(check(worktree('a'), NOBODY)).resolves.toBeUndefined();
   });
 
-  it('lets the main checkout reuse its own server', async () => {
+  it('stops the main checkout at its own `pnpm dev`, which may use the real provider', async () => {
     const root = mainCheckout('main');
-    const port = await serverIn(join(root, 'apps/web'));
-    await expect(check(root, port)).resolves.toBeUndefined();
+    const port = await serverIn(join(root, 'apps/backend'));
+    await expect(check(root, NOBODY, port)).rejects.toThrow(
+      'Stop that process (for example `pnpm dev`)',
+    );
   });
 
   it('stops the main checkout at a server of another worktree, also of one inside it', async () => {
