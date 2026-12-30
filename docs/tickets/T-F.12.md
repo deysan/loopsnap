@@ -1,0 +1,90 @@
+# T-F.12 — Scenario A2.3 as a script that a driver step can run
+
+Status: planned
+Lane: full
+Branch: chore/T-F.12-dev-scenario
+PR: —
+Learning note: docs/learning/T-F.12-dev-scenario.md
+
+## Roadmap entry
+- **When**: before T-B.4, which adds a worker process to `pnpm dev`. Decided by the human on 2026-12-30: T-B.3 stopped as `BLOCKED`, because its verify step may not run `pnpm dev`.
+- **Build**:
+  - One script that runs scenario A2.3 in the foreground with a hard time limit. It refuses when port 3000 or 4000 is taken, starts `pnpm dev` with the example values and without any `ANIMATION_*` variable or `FAL_KEY`, waits until both apps are ready, checks `/login` and `/api/health`, sends Ctrl+C (SIGINT), and checks that no process and no listener is left.
+  - It stops only processes that it started, also after a failure, a timeout or a signal. Anything left after SIGINT fails the scenario, even if the script then cleans it up.
+  - Exit code 0 only when every point passed. Short output that can be used as evidence. A new process of `pnpm dev`, such as the worker of T-B.4, is one more entry in a list.
+  - The driver's step prompt, `verify-change`, `docs/workflow.md` and `checked-elsewhere.md` (in its own `test/` PR) name the script. A bare `pnpm dev` stays forbidden in a step.
+- **Learn**: process groups and what Ctrl+C really does; how to know which processes are yours; why a cleanup must not turn a failure into a pass.
+- **Done when**: tests with small fake apps cover success, an app that never gets ready, an app that ignores SIGINT and a taken port; one real run passes in a chat, and one in a real driver step if that works without a full ticket. The PR changes owned paths, so the human merges it.
+
+## Course findings
+None: beyond the course.
+
+## Plan
+### Goal
+A verify step can prove by itself that `pnpm dev` starts and stops all apps, so a ticket that changes the `dev` scripts no longer needs the human.
+
+### Out of scope
+- Other rules of the driver, A2.2, a CI job for A2.3, the worker itself (T-B.4).
+- Starting or migrating the database: the scenario says that it is running.
+
+### Design
+`scripts/check-dev.mjs`, only Node built-ins and `ps`.
+
+**1. The list.** `APPS` has one entry per process of `pnpm dev`: a name, the line that says "ready", and, when it has them, a port and a page with the text that must be on it. The worker of T-B.4 has no port, so both are optional.
+
+**2. The environment.** The shell's variables, without the optional ones that would change the run (`ANIMATION_*`, `FAL_KEY`, `PORT`, `API_URL`, `BETTER_AUTH_URL`, `UPLOAD_DIR`), then the values of `.env.example`. The backend also reads the root env file for every name that the shell does not have, so there a real provider could come back unseen. The script does not open that file: when it exists, it refuses.
+
+**3. Ctrl+C.** A terminal sends SIGINT to its foreground process group, not to one process. So `pnpm dev` gets a group of its own and the script signals that group. It is not a real terminal: `pnpm dev` sees no TTY.
+
+**4. Which processes are ours.** Turbo hides unknown variables from the apps, so a mark in the environment, as the driver uses, does not reach them. Killing by name or port could hit the human's servers. Instead the script reads the process list several times a second. A process is ours when it was ours in the last list, when its parent is ours, or when it is in a process group of ours. A process whose parent has died stays known. A listener on our port that is not in this set is reported and left alone.
+
+**5. Time.** Start and pages together 4 minutes, stopping after SIGINT 15 seconds, cleanup 4 seconds after SIGTERM and then SIGKILL. A signal to the script skips to the cleanup, which fits into the 10 seconds that the driver gives a step.
+
+**6. No code owner** for the script: T-B.4 has to add its worker, and the driver stops a ticket that changes an owned path. The PR is reviewed by the human anyway.
+
+### Tasks
+- [ ] 1. The script and its tests with fake apps
+- [ ] 2. A real run in this chat
+- [ ] 3. Step prompt, `verify-change`, `docs/workflow.md`, ADR 0010
+- [ ] 4. A run inside a real headless step of the driver
+- [ ] 5. `checked-elsewhere.md` on a `test/` branch, learning note
+
+### Test plan
+Real processes on free ports, with a small fake of `pnpm dev`:
+- all apps ready, stopped by SIGINT: passed, nothing left; an entry without port and page works;
+- an app that never gets ready: failed after the limit, nothing left;
+- an app that ignores SIGINT: failed, named in the output, then cleaned up;
+- an app in a process group of its own whose parent has ended: found and cleaned up;
+- a taken port: refused before anything starts, and its owner still answers;
+- `pnpm dev` ends early; a page with the wrong answer;
+- SIGTERM to the script: failed, nothing left;
+- the environment: no `ANIMATION_*`, no `FAL_KEY`, the example values win; a root env file is refused.
+
+### Acceptance criteria
+1. The script runs A2.3 point by point in the foreground and always ends within its limits.
+2. A taken port or a root env file stops it before anything starts.
+3. The apps get the example values and no `ANIMATION_*` or `FAL_KEY`.
+4. After success, failure, timeout and signal nothing that it started is left, and nothing else was signalled.
+5. Anything left after SIGINT gives a failure, also when the cleanup removes it.
+6. Exit code 0 only when every point passed.
+7. A new app is one entry, also without a port.
+8. The driver's prompt, the skill and the workflow name the script and still forbid a bare `pnpm dev`.
+9. A real run passes here and inside a headless step, or the ticket says why not.
+
+### Risks
+- A process that detaches completely between two looks at the process list is not known to the script. If it listens on a port, the check of the ports still fails the run.
+- SIGKILL to the script itself leaves the servers. The driver sends SIGTERM first.
+
+### Deviations from course
+None: beyond the course.
+
+## Metrics
+- Model: claude-opus-5-6
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
+- Started / shipped: 2026-12-30 /
+- Review rounds:
+- Findings (blocker / major / minor / nit):
+- Acceptance scenarios run (passed / total):
+- CI runs until green:
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
