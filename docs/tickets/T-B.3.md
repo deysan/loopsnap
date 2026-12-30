@@ -1,9 +1,9 @@
 # T-B.3 — AnimationProvider and adapters
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
-PR: —
+PR: [#146](https://github.com/deysan/loopsnap/pull/146) (not to be merged before the live check has passed)
 Learning note: docs/learning/T-B.3-animationprovider-and-adapters.md
 
 ## Roadmap entry
@@ -538,15 +538,15 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 
 ## Metrics
 
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 4 important, all confirmed and fixed, each with a test: the bill of fal with more than 12 decimals was read as unknown; ffmpeg that cannot start for lack of file descriptors ended the whole process, also finding 1 of review round 1; after a request without a known bill the live check could send another paid one; the ffmpeg clips had the colours of BT.601 without a tag, now BT.709 with tags, movement and edge unchanged). Fixed with them: findings 2 to 4 of review round 1
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-29 / 2026-12-30 (PR open; the live check, criterion 12, is still to come)
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 0 / 4 / 3 (2 minor and 2 nits in round 1, 2 minor and 1 nit in round 2). Round 1 is fixed, except the mock half of finding 2, which is finding 2 of round 2. Of round 2 the nit is fixed in the ship step, and so is the part of finding 2 in the docs. Open in the code, as follow-ups in T-B.4: finding 1 (best fixed before the live check) and the two comments of finding 2
+- Acceptance scenarios run (passed / total): 1 / 1 (A2.3, by hand in a chat session); none is tagged with this ticket
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 1 (verification round 1 was blocked: A2.3 needs `pnpm dev`, which a driver step must not start, so the human had it run in a chat session)
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
