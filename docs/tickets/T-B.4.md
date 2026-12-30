@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -176,7 +176,7 @@ The entry in `APPS`: `worker`, ready at `/^backend:dev:.*\bWorker ready\b/`, no 
 - [x] `AnimationWorker`, `worker.module.ts`, `worker.ts` and the script `start:worker`, with integration tests through pg-boss: a loop from `create` to `succeeded`, a job taken over from a dead worker, dead letter, one ffmpeg loop at a time, stopping, nothing private in log and `pgboss.job`.
 - [x] The two warnings for the human, with tests at their limits.
 - [x] `dev.mjs`, the `dev` script and the entry in `APPS` of `scripts/check-dev.mjs`, with its test.
-- [ ] Docs: `architecture.md` (overview, Motion with the new edge `processing → queued`, how the queue's tables are upgraded, the rules for T-B.5 and T-B.6), `stack.md` (pg-boss), the queue row in `technology-choices.md` (built, link to the ADR), `README.md` (Redis line, "In progress"), and the comment of the bill in the runbook of the live check.
+- [x] Docs: `architecture.md` (overview, Motion with the new edge `processing → queued`, how the queue's tables are upgraded, the rules for T-B.5 and T-B.6), `stack.md` (pg-boss), the queue row in `technology-choices.md` (built, link to the ADR), `README.md` (Redis line, "In progress"), and the comment of the bill in the runbook of the live check.
 
 ### Test plan
 
@@ -244,6 +244,17 @@ None: the course has no Motion.
 - **Open, does not stop this ticket**: what the runbook of the live check allows when the dashboard shows that a failed request cost nothing. The runbook keeps its rule (nothing more can be sent) until the human decides.
 - `CLAUDE.md` says that `pnpm dev` runs web and backend. The human may add the worker there; the file has a code owner.
 - This ticket is Motion cost control, so it is high-risk and needs the second review.
+
+### Notes from implementing
+
+Where the code says more than the plan, or does it in another order:
+
+- Each job also carries the options of its queue. pg-boss copies them into a job when it is added, so a job added before the first worker had ever run would have had no heartbeat.
+- A worker that loses the claim to another one ends with `claimed_by_another`, so the job stays in the queue. If it ended well, nobody would take the loop over when the faster worker dies.
+- Files are deleted after a late cancel only when the loop is not `succeeded`: two workers with the same loop write the same file names.
+- At the time limit the row is changed first and the provider is told after that, because a cancel at fal can take a minute to fail. A `submit` on its way is not cut off at the limit: the fal adapter ends it after 60 s, so a loop with a very short limit can end that much later.
+- `ANIMATION_PROVIDER=mock` is set in `test/setup/database-url.ts`, as planned, because `vitest.config.ts` has a code owner.
+- Tried once by hand (not a test): with `nest start --watch --exec "node dev.mjs"`, the API goes on after `kill -9` of the worker, both restart after a rebuild, and SIGTERM leaves no process. `node scripts/check-dev.mjs` passed (A2.3).
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->

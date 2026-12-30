@@ -46,6 +46,7 @@ We did not take these ways:
 - **Its command line tool as a second step of `db:migrate`**. Every place that migrates (CI, the integration tests, the e2e stack, later the deploy) would need both steps.
 
 ## Consequences
+- The queues are created by the migration, so that the API can add a job before a worker has ever run. Each job carries its own options (retries, heartbeat, expiry), and the worker writes the same ones to the queues when it starts. A new queue needs a migration.
 - One command, `db:migrate`, still prepares the whole database, also in the tests.
 - An update of pg-boss can need a migration by hand. The test says so.
 - pg-boss stores what a failed job threw, with every property of the error. A failed Drizzle query carries its parameters, and with them the user's prompt. So only errors without private data may leave a job handler.
