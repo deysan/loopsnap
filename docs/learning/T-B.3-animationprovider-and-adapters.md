@@ -57,11 +57,29 @@ flowchart LR
 Нічого: у курсі немає Motion.
 
 ## Де це в нашому коді
-<!-- заповнює ship-ticket -->
+Усе лежить в `apps/backend/src/animations/`.
+
+| Файл | Що там |
+|---|---|
+| `providers/animation.provider.ts` | Інтерфейс `AnimationProvider`, його типи та `AnimationProviderError` з полем `kind` |
+| `providers/animation-providers.ts` | `AnimationProviders`: `choose(preset)` для нової анімації, `get(name)` для збереженої |
+| `providers/animation-presets.ts` | Таблиця «стиль → хто робить» і `isFalPreset` |
+| `providers/mock-animation.provider.ts` | Підробка. Слова на кшталт `test:slow` у тексті запиту змінюють її поведінку |
+| `providers/ffmpeg-animation.provider.ts`, `ffmpeg-recipes.ts`, `run-ffmpeg.ts` | Завдання ffmpeg, рецепти «Slow zoom» і «Parallax», запуск програми |
+| `providers/fal-animation.provider.ts`, `fal-models.ts` | Запити до fal, рахунок, дві моделі та їхні найвищі ціни |
+| `providers/testing/animation-provider.contract.ts` | `describeAnimationProvider`: спільні тести для всіх адаптерів |
+| `providers/testing/fake-fal.ts` | Підроблений сервер fal |
+| `live-check/live-check.ts`, `live-check/ledger.ts` | Платна перевірка вручну та її журнал з лімітом $0.50 |
+
+Тести зі справжнім ffmpeg — у `apps/backend/test/ffmpeg-animation.int.test.ts`. Налаштування — у `apps/backend/src/config/env.ts`. Як запускати платну перевірку, описано в `docs/runbooks/motion-live-check.md`.
+
+Жоден застосунок ще не імпортує цей модуль: першим буде воркер у T-B.4.
 
 ## Типові помилки
 - Повторити `submit` після тайм-ауту. Так платять двічі.
 - Вважати порожній рахунок нулем. Порожній означає «не знаємо».
+- Питати про завдання ffmpeg з іншого процесу. Воно живе в пам'яті того, хто його запустив, тож інший процес відповість неправду.
+- Не вказати кольори відео. Без позначки BT.709 плеєр вгадує, і зелений виходить темнішим, ніж на фото.
 - Брати модель із налаштування, коли питаємо про старе завдання. Налаштування могло змінитися, модель завдання — ні.
 
 ## Питання для самоперевірки
