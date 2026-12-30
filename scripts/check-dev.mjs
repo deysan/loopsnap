@@ -155,10 +155,18 @@ function start(apps, [program = '', ...args], root, env) {
 
 /** @param {{ url: string, text: string }} page @param {AbortSignal} signal */
 async function openPage({ url, text }, signal) {
-  const response = await fetch(url, { signal, redirect: 'manual' });
-  const body = await response.text();
-  if (response.status !== 200 || !body.includes(text)) {
-    throw new Error(`${url} answered ${response.status}, expected 200 with ${text}`);
+  let status;
+  let body;
+  try {
+    const response = await fetch(url, { signal, redirect: 'manual' });
+    status = response.status;
+    body = await response.text();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`no answer from ${url}: ${reason}`, { cause: error });
+  }
+  if (status !== 200 || !body.includes(text)) {
+    throw new Error(`${url} answered ${status}, expected 200 with ${text}`);
   }
 }
 
@@ -233,11 +241,14 @@ export async function checkDev({
     send(-pid, 'SIGINT');
     let left = ours();
     let open = await takenPorts(apps);
-    while ((left.length > 0 || open.length > 0) && Date.now() - sentAt < limits.stop) {
+    // One empty look is not enough: a process can start its successor and end while we read the list.
+    let emptyLooks = 0;
+    while (emptyLooks < 2 && Date.now() - sentAt < limits.stop) {
       signal.throwIfAborted();
       await delay(LOOK_EVERY_MS);
       left = ours();
       open = await takenPorts(apps);
+      emptyLooks = left.length > 0 || open.length > 0 ? 0 : emptyLooks + 1;
     }
     const seconds = ((Date.now() - sentAt) / 1000).toFixed(1);
     if (left.length > 0 || open.length > 0) {
@@ -256,7 +267,11 @@ export async function checkDev({
   }
 
   const stopped = await cleanUp(ours, limits.cleanup);
-  if (stopped > 0) log(`cleanup: stopped ${stopped} processes that this check had started`);
+  if (stopped.length > 0) {
+    // Whatever was said before: what the cleanup finds was left after Ctrl+C.
+    if (passed) passed = failed(`still running after all: ${names(stopped)}`);
+    log(`cleanup: stopped what this check had started, ${stopped.length} in number`);
+  }
   const rest = ours();
   if (rest.length > 0) passed = failed(`could not stop: ${names(rest)}`);
   // A process that is ending loses its environment, and so its mark, just before its sockets close.
@@ -280,7 +295,7 @@ export async function checkDev({
  * SIGTERM, then SIGKILL.
  * @param {() => Process[]} ours
  * @param {number} graceMs
- * @returns {Promise<number>} how many were running
+ * @returns {Promise<Process[]>} what was running
  */
 async function cleanUp(ours, graceMs) {
   const found = ours();
@@ -293,7 +308,7 @@ async function cleanUp(ours, graceMs) {
     for (const { pid } of ours()) send(pid, 'SIGKILL');
     await delay(LOOK_EVERY_MS);
   }
-  return found.length;
+  return found;
 }
 
 /**

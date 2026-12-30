@@ -70,13 +70,13 @@ const leftovers = () =>
     });
 
 /**
- * The command line, with an app that never gets ready.
- * @param {{ command: string[], limits: object, env: NodeJS.ProcessEnv }} options
+ * The command line, with one app. Without `ready` it never gets ready.
+ * @param {{ command: string[], limits: object, env: NodeJS.ProcessEnv, ready?: string }} options
  */
-function spawnMain({ command, limits, env }) {
+function spawnMain({ command, limits, env, ready = 'never' }) {
   const code = `import { main } from ${JSON.stringify(SCRIPT)};
     await main({ command: ${JSON.stringify(command)}, root: ${JSON.stringify(root)},
-      limits: ${JSON.stringify(limits)}, apps: [{ name: 'web', ready: /never/ }] });`;
+      limits: ${JSON.stringify(limits)}, apps: [{ name: 'web', ready: /${ready}/ }] });`;
   return spawn(process.execPath, ['--input-type=module', '-e', code], { env });
 }
 
@@ -156,7 +156,7 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
       expect(lines.join('\n')).toMatch(
         new RegExp(`FAILED {2}.*after Ctrl\\+C: still running: .*still listening on port ${port}`),
       );
-      expect(lines.at(-1)).toMatch(/^cleanup: stopped \d processes/);
+      expect(lines.at(-1)).toMatch(/^cleanup: stopped .*, \d in number$/);
       expect(leftovers()).toEqual([]);
     },
   );
@@ -165,6 +165,57 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
     expect(await checkDev(setup({ name: 'web', mode: 'detach' }))).toBe(false);
     expect(lines.join('\n')).toMatch(/still running: \d+ .*left-behind/);
     expect(leftovers()).toEqual([]);
+  });
+
+  it('fails when a process shows up only after the last look', async () => {
+    const options = setup({ name: 'web' });
+    let path = '';
+    const log = (/** @type {string} */ line) => {
+      lines.push(line);
+      if (line.startsWith('ok      ready')) {
+        const variables = readFileSync(`/proc/${leftovers()[0]}/environ`, 'utf8').split('\0');
+        path = variables.find((one) => one.startsWith('PATH='))?.slice('PATH='.length) ?? '';
+      }
+      if (line.startsWith('ok      Ctrl+C')) {
+        const env = { ...options.env, PATH: path };
+        spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'late'], { env });
+      }
+    };
+    expect(await checkDev({ ...options, log })).toBe(false);
+    expect(lines.join('\n')).toMatch(/FAILED {2}still running after all: \d+ .*late/);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('leaves a server alone that took the port during the run', async () => {
+    const port = await freePort();
+    const options = setup({ name: 'web' });
+    const foreign = createServer((_, response) => response.end('mine'));
+    const log = (/** @type {string} */ line) => {
+      lines.push(line);
+      if (line.startsWith('ok      the ports')) foreign.listen(port);
+    };
+    const apps = options.apps.map((app) => ({ ...app, port }));
+    expect(await checkDev({ ...options, apps, log })).toBe(false);
+    expect(lines.at(-1)).toContain(`port ${port} is taken by a process that this check did not`);
+    expect(await (await fetch(`http://localhost:${port}`)).text()).toBe('mine');
+    foreign.close();
+  });
+
+  it('names the page that never answers, at the limit', async () => {
+    const port = await freePort();
+    const options = setup({ name: 'web', port, mode: 'hang' });
+    expect(await checkDev({ ...options, limits: { ...LIMITS, start: 1_500 } })).toBe(false);
+    expect(lines.join('\n')).toContain(`FAILED  no answer from http://localhost:${port}/: `);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('exits with 0 after a pass', async () => {
+    const check = spawnMain({ ...setup({ name: 'web' }), ready: '^web:dev: Ready' });
+    let output = '';
+    check.stdout.on('data', (chunk) => (output += chunk));
+    const [exitCode] = await once(check, 'close');
+    expect(output).toMatch(/A2\.3 PASSED in \d+ s\n$/);
+    expect(exitCode).toBe(0);
   });
 
   it('refuses a taken port, starts nothing and leaves its owner alone', async () => {

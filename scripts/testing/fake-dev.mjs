@@ -3,6 +3,7 @@
 // An app: { name, port?, mode?, text? }. Modes:
 //   ok        says ready, answers, ends at SIGINT
 //   silent    never says ready
+//   hang      takes connections, but never answers
 //   deaf      ignores SIGINT
 //   stubborn  ignores SIGINT and SIGTERM
 //   crash     ends at once
@@ -48,6 +49,7 @@ function runApp({ name, port, mode = 'ok', text = 'hello' }) {
   }
   // /env shows what the app got, so that a test can read it.
   createServer((request, response) => {
+    if (mode === 'hang') return;
     response.end(request.url === '/env' ? JSON.stringify(process.env) : text);
   }).listen(port, ready);
 }
