@@ -28,6 +28,10 @@ export class LoopError extends Error {
 const ASK_EVERY_MS: Record<AnimationProviderName, number> = { fal: 3_000, ffmpeg: 500, mock: 500 };
 const SAVE_AGAIN_MS = 1_000;
 
+/** Only for a job that no later run could find. The pauses double: 1, 2, 4 and 8 seconds. */
+const CANCEL_TRIES = 5;
+const CANCEL_AGAIN_MS = 1_000;
+
 /** Warn the human when this many of the last finished loops of one model have failed. */
 const FAILS_OFTEN = { failures: 3, of: 5 };
 
@@ -78,13 +82,10 @@ export class LoopRunner {
       case 'processing':
         return this.goOn(loop, signal);
       case 'canceled':
-        // The worker that waited for it may have died before it could tell the provider.
-        if (loop.providerJobId !== null) {
-          await this.providers.get(loop.provider).cancel(jobOf(loop, loop.providerJobId));
-        }
-        return;
+      case 'failed':
+        return this.cleanUp(loop);
       default:
-        return; // over, or deleted with its user
+        return; // succeeded, or deleted with its user
     }
   }
 
@@ -92,15 +93,19 @@ export class LoopRunner {
   async giveUp(id: string): Promise<void> {
     const loop = await this.store.find(id);
     if (!loop) return;
-    if (await this.fail(loop, 'gave_up', { isUnused: true }, 'queued')) return;
-    if (!(await this.fail(loop, 'gave_up')) || loop.providerJobId === null) return;
-    try {
-      // Fails, too, when this process does not have the provider: the setting was changed.
-      const provider = this.providers.get(loop.provider);
-      await provider.cancel(jobOf(loop, loop.providerJobId));
-    } catch (error) {
-      this.logCancelFailed(loop, error);
+    if (!(await this.fail(loop, 'gave_up', { isUnused: true }, 'queued'))) {
+      await this.fail(loop, 'gave_up');
     }
+    const ended = await this.store.find(id);
+    if (ended?.status === 'failed' || ended?.status === 'canceled') await this.cleanUp(ended);
+  }
+
+  /**
+   * For a loop that ended without a clip. The worker that had it may have died before it could tell the
+   * provider, or got no answer. A cancel too many does no harm.
+   */
+  private async cleanUp(loop: Animation): Promise<void> {
+    if (loop.providerJobId !== null) await this.cancel(loop, jobOf(loop, loop.providerJobId));
   }
 
   private async start(loop: Animation, signal: AbortSignal): Promise<void> {
@@ -150,10 +155,10 @@ export class LoopRunner {
     }
     // First of all: if the database is gone, this is the only trace of a paid request.
     this.logger.log(`Loop ${loop.id} is at ${provider.name}: ${job.id}`);
-    const status = await this.saveJob(loop, provider, job);
+    const status = await this.saveJob(loop, job);
     if (status === 'processing') return this.follow(loop, provider, job, signal, isRestarted);
-    // Canceled or given up while the request was on its way.
-    await provider.cancel(job);
+    // Canceled, given up or deleted while the request was on its way.
+    await this.cancel(loop, job);
   }
 
   private async onNotSubmitted(
@@ -182,7 +187,6 @@ export class LoopRunner {
   /** Tries until the time limit, because without the id the job is lost, and it may be a paid one. */
   private async saveJob(
     loop: Animation,
-    provider: AnimationProvider,
     job: AnimationJob,
   ): Promise<Animation['status'] | undefined> {
     for (;;) {
@@ -191,7 +195,7 @@ export class LoopRunner {
       } catch (error) {
         this.logger.error(`Loop ${loop.id}: job ${job.id} is not stored. ${describeError(error)}`);
         if (this.now() >= this.deadlineOf(loop)) {
-          await this.tryToCancel(loop, provider, job);
+          await this.cancel(loop, job, false).catch(() => undefined); // it is in the log
           throw new LoopError('job_not_stored');
         }
         await this.sleep(SAVE_AGAIN_MS);
@@ -218,12 +222,10 @@ export class LoopRunner {
       case 'succeeded':
         return this.finish(loop, outcome.result);
       case 'unwanted':
-        // The user canceled. When this fails, the next run finds the canceled loop and tries again.
-        await provider.cancel(job);
-        return;
+        return this.cancel(loop, job);
       case 'timed_out':
         await this.fail(loop, outcome.failure ?? 'time_limit', outcome);
-        if (outcome.failure === undefined) await this.tryToCancel(loop, provider, job);
+        if (outcome.failure === undefined) await this.cancel(loop, job);
         return;
       case 'failed':
         if (outcome.reason !== 'job_lost' || !provider.canRestart) {
@@ -282,16 +284,37 @@ export class LoopRunner {
     }
   }
 
-  private async tryToCancel(
-    loop: Animation,
-    provider: AnimationProvider,
-    job: AnimationJob,
-  ): Promise<void> {
+  /**
+   * Fails when the provider does not answer. Then the queue calls `run` again, which finds the job in the
+   * row. Without a row, or without the job in it, this is the last chance, so it tries a few times.
+   */
+  private async cancel(loop: Animation, job: AnimationJob, isJobStored = true): Promise<void> {
+    let provider: AnimationProvider;
     try {
-      await provider.cancel(job);
+      provider = this.providers.get(loop.provider);
     } catch (error) {
+      // The setting was changed, so another try would not help.
       this.logCancelFailed(loop, error);
+      return;
     }
+    for (let tries = 1; ; tries += 1) {
+      try {
+        await provider.cancel(job);
+        return;
+      } catch (error) {
+        this.logCancelFailed(loop, error);
+        if (tries === CANCEL_TRIES || (isJobStored && (await this.hasRow(loop.id)))) throw error;
+      }
+      await this.sleep(CANCEL_AGAIN_MS * 2 ** (tries - 1));
+    }
+  }
+
+  /** False also when the database does not answer: nobody knows whether a later run finds the row. */
+  private hasRow(id: string): Promise<boolean> {
+    return this.store.statusOf(id).then(
+      (status) => status !== undefined,
+      () => false,
+    );
   }
 
   private logCancelFailed({ id, provider }: Animation, error: unknown): void {

@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 
 import { Logger } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -30,6 +31,7 @@ import { cut, FakeFal, FILE_URL, json } from '../src/animations/providers/testin
 import { LoopFiles } from '../src/animations/worker/loop-files.js';
 import { LoopRunner, type LoopRunnerParts } from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
+import { user } from '../src/database/schema.js';
 import { LoopWorld, SECRET } from './support/loops.js';
 
 // Every rule of the worker for one loop, with a real database and real files, and without a queue.
@@ -472,14 +474,22 @@ describe('the time limit', () => {
     expect(await world.files()).toEqual([]);
   });
 
-  it('does not depend on whether the job can be canceled', async () => {
+  it('ends the loop also when fal does not answer the cancel, and the next run cancels again', async () => {
     fal.on('status', json(200, { status: 'IN_PROGRESS' })).on('cancel', cut);
     const id = await addFalLoop();
 
-    await createRunner().run(id, never);
+    await expect(createRunner().run(id, never)).rejects.toMatchObject({ kind: 'unavailable' });
 
     expect(fal.sent('cancel')).toHaveLength(1);
-    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'time_limit' });
+    const failed = { status: 'failed', error: 'time_limit', reservedCostUsd: 0.16 };
+    expect(await world.loop(id)).toMatchObject(failed);
+
+    fal.on('cancel', json(200, {}));
+    await createRunner().run(id, never);
+
+    expect(fal.sent('cancel')).toHaveLength(2);
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject(failed);
   });
 
   it('cancels the job also when the query for the warning fails', async () => {
@@ -608,6 +618,92 @@ describe('a canceled loop', () => {
     await createRunner().run(id, never);
 
     expect(fal.sent('cancel')).toHaveLength(2);
+  });
+});
+
+describe('a late job that must be canceled', () => {
+  const deleteUserOf = async (id: string) => {
+    const { userId } = await world.loop(id);
+    await world.db.delete(user).where(eq(user.id, userId));
+  };
+  /** fal answers the cancel only at this try. */
+  const answerCancelAt = (count: number) =>
+    fal.on('cancel', (response, request) =>
+      (fal.sent('cancel').length < count ? cut : json(200, {}))(response, request),
+    );
+
+  it('is canceled by the next run when the loop has failed and fal did not answer', async () => {
+    fal.on('cancel', cut);
+    const id = await addFalLoop();
+    const submit = holdSubmit();
+    const first = createRunner().run(id, never);
+    await submit.arrived();
+    await createRunner().run(id, never);
+    submit.answer('late-job');
+    await expect(first).rejects.toMatchObject({ kind: 'unavailable' });
+
+    fal.on('cancel', json(200, {}));
+    await createRunner().run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(fal.sent('cancel').map(({ url }) => url)).toEqual([
+      expect.stringContaining('/late-job/'),
+      expect.stringContaining('/late-job/'),
+    ]);
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'submit_lost' });
+  });
+
+  it('is canceled in the same run when the user was deleted during the request', async () => {
+    answerCancelAt(3);
+    const id = await addFalLoop();
+    const submit = holdSubmit();
+    const run = createRunner().run(id, never);
+    await submit.arrived();
+    await deleteUserOf(id);
+    submit.answer('request-1');
+    await run;
+
+    expect(fal.sent('cancel')).toHaveLength(3);
+  });
+
+  it('is canceled in the same run when the user was deleted while the worker waits', async () => {
+    answerCancelAt(3);
+    fal.on('status', json(200, { status: 'IN_PROGRESS' }));
+    const id = await addFalLoop();
+    const deleteLater = async (ms: number) => {
+      if (time === START) await deleteUserOf(id);
+      await sleep(ms);
+    };
+
+    await createRunner(undefined, { sleep: deleteLater }).run(id, never);
+
+    expect(fal.sent('cancel')).toHaveLength(3);
+  });
+
+  it('is not canceled for ever', async () => {
+    fal.on('cancel', cut);
+    const id = await addFalLoop();
+    const submit = holdSubmit();
+    const run = createRunner().run(id, never);
+    await submit.arrived();
+    await deleteUserOf(id);
+    submit.answer('request-1');
+
+    await expect(run).rejects.toMatchObject({ kind: 'unavailable' });
+
+    expect(fal.sent('cancel')).toHaveLength(5);
+  });
+
+  it('is canceled in the same run when its id could not be stored', async () => {
+    answerCancelAt(3);
+    const store = new LoopStore(world.db);
+    vi.spyOn(store, 'saveJob').mockRejectedValue(new Error('no database'));
+    const id = await addFalLoop();
+
+    const run = createRunner(undefined, { store }).run(id, never);
+    await expect(run).rejects.toMatchObject({ code: 'job_not_stored' });
+
+    expect(fal.sent('cancel')).toHaveLength(3);
   });
 });
 
@@ -757,17 +853,34 @@ describe('giveUp', () => {
     expect(fal.sent('cancel')).toHaveLength(1);
   });
 
-  it('works without the provider, and when the provider does not answer', async () => {
+  it('works without the provider', async () => {
+    const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
+
+    await createRunner(createMock()).giveUp(id);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'gave_up' });
+  });
+
+  it('fails the loop also when fal does not answer the cancel, and cancels again', async () => {
     fal.on('cancel', cut);
-    const change = { ...PROCESSING, providerJobId: 'request-1' };
-    const [foreign, silent] = [await addFalLoop(change), await addFalLoop(change)];
+    const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
 
-    await createRunner(createMock()).giveUp(foreign);
-    await createRunner().giveUp(silent);
+    await expect(createRunner().giveUp(id)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'gave_up' });
+    fal.on('cancel', json(200, {}));
+    await createRunner().giveUp(id);
 
-    for (const id of [foreign, silent]) {
-      expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'gave_up' });
-    }
+    expect(fal.sent('cancel')).toHaveLength(2);
+  });
+
+  it('does not cancel the job of a loop that succeeded', async () => {
+    const id = await addFalLoop();
+    await createRunner().run(id, never);
+
+    await createRunner().giveUp(id);
+
+    expect(fal.sent('cancel')).toEqual([]);
+    expect(await world.files()).toHaveLength(3);
   });
 
   it('leaves a loop alone that is over', async () => {
