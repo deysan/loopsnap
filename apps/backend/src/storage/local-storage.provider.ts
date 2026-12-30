@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { type StorageProvider, UPLOADS_ROUTE } from './storage.provider.js';
@@ -12,7 +12,7 @@ export class LocalStorageProvider implements StorageProvider {
     const target = this.pathOf(key);
     await mkdir(this.dir, { recursive: true });
     // Written next to the target, then renamed (atomic on one file system): the static route
-    // never serves a half-written file. Keys are random, so two uploads never share a target.
+    // never serves a half-written file, also when a file is written again under its key.
     const temp = join(this.dir, `.${randomUUID()}.tmp`);
     try {
       await writeFile(temp, data, { flag: 'wx' });
@@ -20,6 +20,10 @@ export class LocalStorageProvider implements StorageProvider {
     } finally {
       await rm(temp, { force: true });
     }
+  }
+
+  async read(key: string): Promise<Buffer> {
+    return readFile(this.pathOf(key));
   }
 
   async delete(key: string): Promise<void> {

@@ -28,6 +28,14 @@ describe('LocalStorageProvider', () => {
     expect(await readdir(dir)).toEqual(['a.webp']);
   });
 
+  it('reads a file, also after it was written again, and fails when there is none', async () => {
+    await storage.save('a.webp', Buffer.from('old'), 'image/webp');
+    await storage.save('a.webp', Buffer.from('new'), 'image/webp');
+
+    expect((await storage.read('a.webp')).toString()).toBe('new');
+    await expect(storage.read('b.webp')).rejects.toThrow(/ENOENT/);
+  });
+
   it('deletes only the file under the key, and does not mind a missing one', async () => {
     await storage.save('a.webp', Buffer.from('a'), 'image/webp');
     await storage.save('b.webp', Buffer.from('b'), 'image/webp');
@@ -44,6 +52,7 @@ describe('LocalStorageProvider', () => {
       await expect(storage.save(key, Buffer.from('x'), 'image/webp')).rejects.toThrow(
         /Not a storage key/,
       );
+      await expect(storage.read(key)).rejects.toThrow(/Not a storage key/);
       await expect(storage.delete(key)).rejects.toThrow(/Not a storage key/);
     },
   );

@@ -8,6 +8,7 @@ import { PostsService } from './posts.service.js';
 
 const storage: StorageProvider = {
   save: () => Promise.resolve(),
+  read: () => Promise.resolve(Buffer.alloc(0)),
   delete: () => Promise.resolve(),
   publicUrl: (key) => `/files/${key}`,
 };

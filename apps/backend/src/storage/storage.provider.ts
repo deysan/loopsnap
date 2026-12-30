@@ -6,6 +6,8 @@
 export interface StorageProvider {
   /** Stores `data` under `key`. Keys are bare file names (`imageKeySchema`). */
   save(key: string, data: Buffer, contentType: string): Promise<void>;
+  /** The file under `key`. Rejects when there is none. */
+  read(key: string): Promise<Buffer>;
   /** Deletes the file under `key`. A file that is not there is not an error. */
   delete(key: string): Promise<void>;
   /** The address a browser loads the file from. */
