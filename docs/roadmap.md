@@ -649,6 +649,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - **Follow-up of T-B.5**: `gif_key` is `<id>.gif`, so the file name with "ai-generated" (AB.23) has to come from the download.
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 - **Showcase clips, after this ticket** (decided by the human on 2026-12-30; the human makes them, no agent and no driver step): a few clips for the portfolio, made in the app with the real provider, for about $4 in total, some from square and 4:5 photos. They are also the real check of the points that T-B.5 leaves unproven; write the result into ADR 0011. If square photos look bad, H3 for them is the fallback.
+  - **Follow-up of T-B.5** (second review, finding 2): look for quick flashes in these clips, too. Two of them within a few frames hide each other from the check for a hard cut (ADR 0011).
   - $4 is about 14 Omni clips at $0.27. The global budget of $1 a day and the 3 loops per user stop that on the first day, so raise both settings for this run, or spread it over some days.
 
 ### T-B.8 Safety

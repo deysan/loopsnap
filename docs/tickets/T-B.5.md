@@ -1,9 +1,9 @@
 # T-B.5 — Media pipeline
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.5-media-pipeline
-PR: —
+PR: [#155](https://github.com/deysan/loopsnap/pull/155)
 Learning note: docs/learning/T-B.5-media-pipeline.md
 
 ## Roadmap entry
@@ -493,15 +493,15 @@ High risk: yes — Motion cost control: the ticket changes the picture and the p
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 2 findings, both confirmed, 1 fixed; the other is a documented gap, because its fix would refuse good clips)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-30 / 2026-12-30 (PR open)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 0 / 2 / 3 (2 minor and 2 nits in round 1, 1 nit in round 2, none in round 3; all fixed)
+- Acceptance scenarios run (passed / total): 0 / 0 (none is due: no scenario of Epic B names this ticket)
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
