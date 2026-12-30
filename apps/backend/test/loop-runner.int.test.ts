@@ -482,6 +482,24 @@ describe('the time limit', () => {
     expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'time_limit' });
   });
 
+  it('cancels the job also when the query for the warning fails', async () => {
+    fal.on('status', json(200, { status: 'IN_PROGRESS' }));
+    const store = new LoopStore(world.db);
+    vi.spyOn(store, 'countFailures').mockRejectedValue(new Error('no database'));
+    const [slow, dead] = [
+      await addFalLoop(),
+      await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' }),
+    ];
+
+    await createRunner(undefined, { store }).run(slow, never);
+    await createRunner(undefined, { store }).giveUp(dead);
+
+    expect(await world.loop(slow)).toMatchObject({ status: 'failed', error: 'time_limit' });
+    expect(await world.loop(dead)).toMatchObject({ status: 'failed', error: 'gave_up' });
+    expect(fal.sent('cancel')).toHaveLength(2);
+    expect(errors).toHaveBeenCalledTimes(2);
+  });
+
   it('is not extended by a restart', async () => {
     const provider = createMock();
     const job = await provider.submit({

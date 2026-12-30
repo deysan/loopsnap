@@ -268,14 +268,18 @@ export class LoopRunner {
     );
   }
 
-  /** Only a person switches to the other model (ADR 0011). */
+  /** Only a person switches to the other model (ADR 0011). Never fails: it is only a warning. */
   private async checkModel(model: string | null): Promise<void> {
     if (model === null) return;
-    const failures = await this.store.countFailures(model, FAILS_OFTEN.of);
-    if (failures < FAILS_OFTEN.failures) return;
-    this.logger.warn(
-      `${failures} of the last ${FAILS_OFTEN.of} loops of ${model} failed: ANIMATION_FAL_MODEL switches to another model`,
-    );
+    try {
+      const failures = await this.store.countFailures(model, FAILS_OFTEN.of);
+      if (failures < FAILS_OFTEN.failures) return;
+      this.logger.warn(
+        `${failures} of the last ${FAILS_OFTEN.of} loops of ${model} failed: ANIMATION_FAL_MODEL switches to another model`,
+      );
+    } catch (error) {
+      this.logger.error(`The failures of ${model} are not counted: ${describeError(error)}`);
+    }
   }
 
   private async tryToCancel(
