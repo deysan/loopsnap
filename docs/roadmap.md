@@ -782,6 +782,12 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Learn**: process groups and what Ctrl+C really does; how to know which processes are yours; why a cleanup must not turn a failure into a pass.
 - **Done when**: tests with small fake apps cover success, an app that never gets ready, an app that ignores SIGINT and a taken port; one real run passes in a chat, and one in a real driver step if that works without a full ticket. The PR changes owned paths, so the human merges it.
 
+### T-F.13 CI: the scripts tests after the backend tests (follow-up of T-F.12)
+- **When**: later, no ticket waits for it. The human pushes the branch, because the App cannot push changes to `.github/workflows/`.
+- **Why**: `turbo run … test` in `ci.yml` runs both at the same time, and they fight for the CPU. The scripts tests take 51 to 54 seconds when the backend tests come from the Turbo cache, and 155 to 193 seconds next to them (CI logs of December 2026). Twice this made `main` red, each time with one test over its limit of 5 seconds. The limits are higher now, but the cause is still there.
+- **Build**: run the tests of `@repo/scripts` and of `backend` one after the other in CI, with every test still in the required check `checks`. Compare the time of the whole job before and after.
+- **Done when**: a CI run without cached tests is green, the scripts tests take about as long as with a cached backend, and the job is not much slower than before.
+
 ### T-F.4 Autonomy review
 - **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.

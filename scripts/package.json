@@ -8,7 +8,7 @@
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
-    "test": "vitest run --max-concurrency=2"
+    "test": "vitest run --max-concurrency=2 --testTimeout=20000"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
