@@ -295,6 +295,8 @@ export async function main(options) {
   for (const name of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP'])) {
     process.on(name, () => interrupted.abort(new Error(`interrupted by ${name}`)));
   }
+  // When whoever reads the output is gone, the cleanup still has to run.
+  process.stdout.on('error', () => {});
   const passed = await checkDev({ ...options, signal: interrupted.signal });
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
   process.stdout.write(`A2.3 ${passed ? 'PASSED' : 'FAILED'} in ${seconds} s\n`);

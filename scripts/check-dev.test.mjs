@@ -69,6 +69,17 @@ const leftovers = () =>
       }
     });
 
+/**
+ * The command line, with an app that never gets ready.
+ * @param {{ command: string[], limits: object, env: NodeJS.ProcessEnv }} options
+ */
+function spawnMain({ command, limits, env }) {
+  const code = `import { main } from ${JSON.stringify(SCRIPT)};
+    await main({ command: ${JSON.stringify(command)}, root: ${JSON.stringify(root)},
+      limits: ${JSON.stringify(limits)}, apps: [{ name: 'web', ready: /never/ }] });`;
+  return spawn(process.execPath, ['--input-type=module', '-e', code], { env });
+}
+
 describe('devEnvironment', () => {
   it('leaves out the provider, the key and other ports, and the example wins', () => {
     const shell = {
@@ -191,10 +202,7 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
     'stops everything and exits with 1 when it gets %s itself',
     async (signal) => {
       const { command, limits, env } = setup({ name: 'web', mode: 'silent' });
-      const code = `import { main } from ${JSON.stringify(SCRIPT)};
-        await main({ command: ${JSON.stringify(command)}, root: ${JSON.stringify(root)},
-          limits: ${JSON.stringify(limits)}, apps: [{ name: 'web', ready: /never/ }] });`;
-      const check = spawn(process.execPath, ['--input-type=module', '-e', code], { env });
+      const check = spawnMain({ command, limits, env });
       let output = '';
       check.stdout.on('data', (chunk) => (output += chunk));
       // The check itself, the fake `pnpm dev` and its app.
@@ -207,4 +215,16 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
       expect(leftovers()).toEqual([]);
     },
   );
+
+  it('also cleans up when nobody reads its output any more', async () => {
+    // Stubborn: a crash after the first signal would leave it running.
+    const { command, limits, env } = setup({ name: 'web', mode: 'stubborn' });
+    const check = spawnMain({ command, limits, env });
+    await expect.poll(() => leftovers().length, { timeout: 10_000 }).toBe(3);
+    check.stdout.destroy();
+    check.kill('SIGTERM');
+    const [exitCode] = await once(check, 'close');
+    expect(leftovers()).toEqual([]);
+    expect(exitCode).toBe(1);
+  });
 });
