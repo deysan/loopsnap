@@ -68,6 +68,7 @@ interface Answer {
  */
 export class FalAnimationProvider implements AnimationProvider {
   readonly name = 'fal';
+  readonly canRestart = false;
 
   /** `fetch` is a parameter without a default, so that no test reaches fal by accident. */
   constructor(

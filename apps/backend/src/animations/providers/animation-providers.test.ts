@@ -74,6 +74,14 @@ describe('AnimationProviders.get', () => {
     expect(mock().get('mock').name).toBe('mock');
   });
 
+  it('may start only the jobs of ffmpeg again', () => {
+    const [omni, free] = [real(OMNI), mock()];
+
+    expect(omni.get('ffmpeg').canRestart).toBe(true);
+    expect(omni.get('fal').canRestart).toBe(false);
+    expect(free.get('mock').canRestart).toBe(false);
+  });
+
   it.each([
     ['fal', mock, /"fal" with ANIMATION_PROVIDER=mock/],
     ['ffmpeg', mock, /"ffmpeg" with ANIMATION_PROVIDER=mock/],

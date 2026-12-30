@@ -18,8 +18,9 @@ export interface AnimationRequest {
 
 /**
  * A job that a provider has taken: the columns `provider_job_id` and `model` of `animation`. Together
- * with the name of the provider this is all another process needs to go on with it, except for ffmpeg:
- * only the process that submitted such a job knows it.
+ * with the name of the provider this is all another process needs to go on with it, with two exceptions:
+ * only the process that submitted a job of ffmpeg knows it, and only the process that canceled a job of
+ * the mock knows about the cancel.
  */
 export interface AnimationJob {
   id: string;
@@ -56,6 +57,11 @@ export type CancelOutcome = 'canceled' | 'requested' | 'finished';
  */
 export interface AnimationProvider {
   readonly name: AnimationProviderName;
+  /**
+   * Whether the same loop may be submitted again when its job was lost. Only for a provider that costs
+   * nothing: a lost paid request may still run and be billed.
+   */
+  readonly canRestart: boolean;
   /** Hands the job over, exactly once. Fails as `refused` or `unknown`. */
   submit(request: AnimationRequest): Promise<AnimationJob>;
   /** Free, so it can be asked again. Fails as `unavailable`. */

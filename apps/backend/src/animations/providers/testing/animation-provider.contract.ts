@@ -74,6 +74,8 @@ export function describeAnimationProvider(
       const first = await provider.fetchResult(job);
       expect(isMp4(first.video)).toBe(true);
       if (first.billedCostUsd !== null) expect(first.billedCostUsd).toBeGreaterThanOrEqual(0);
+      // What may be started again must be free, every time.
+      if (provider.canRestart) expect(first.billedCostUsd).toBe(0);
       expect(await provider.fetchResult(job)).toEqual(first);
     });
 
