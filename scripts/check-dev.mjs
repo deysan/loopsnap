@@ -57,6 +57,8 @@ export const APPS = [
     port: 4000,
     page: { url: 'http://localhost:4000/api/health', text: '"status":"ok"' },
   },
+  // The worker of Motion: the same package, a process of its own, and nothing to open.
+  { name: 'worker', ready: /^backend:dev:.*\bWorker ready\b/ },
 ];
 
 /** @type {Limits} */

@@ -100,8 +100,15 @@ describe('devEnvironment', () => {
 
 describe('APPS', () => {
   it('knows the lines that the real apps print', () => {
-    const printed = ['web:dev: ✓ Ready in 278ms', 'backend:dev: Backend ready on http://localhost'];
-    expect(APPS.map(({ ready }) => printed.findIndex((line) => ready.test(line)))).toEqual([0, 1]);
+    const printed = [
+      'web:dev: ✓ Ready in 278ms',
+      'backend:dev: Backend ready on http://localhost',
+      'backend:dev: [Nest] 7 LOG [Worker] Worker ready',
+    ];
+    // Each line stands for one app, and for no other.
+    expect(
+      printed.map((line) => APPS.filter(({ ready }) => ready.test(line)).map(({ name }) => name)),
+    ).toEqual([['web'], ['backend'], ['worker']]);
   });
 });
 
