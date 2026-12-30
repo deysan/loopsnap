@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -165,7 +165,7 @@ The entry in `APPS`: `worker`, ready at `/^backend:dev:.*\bWorker ready\b/`, no 
 
 ### Tasks
 
-- [ ] Add `pg-boss` 12.43.0, the custom migration `0011_job_queue`, and an integration test: version and drift against the package, the three queues exist without a worker. Check that `db:migrate` twice and `db:generate` change nothing.
+- [x] Add `pg-boss` 12.43.0, the custom migration `0011_job_queue`, and an integration test: version and drift against the package, the three queues exist without a worker. Check that `db:migrate` twice and `db:generate` change nothing.
 - [ ] `describeError` with unit tests (Drizzle error, bare driver error, nested causes, a prompt that looks like a stack line, an ordinary error), and `StorageProvider.read` with tests (content, missing file, bad key).
 - [ ] `waitForResult` from `live-check.ts`, which lets `unavailable` through when it asks for the bill of a failed job. Use it in `live-check.ts`; tests there: a failed job whose result is cut once and then gives 422 with units, and one whose bill never comes stays open for `resume`.
 - [ ] `canRestart` in the interface, the adapters and the contract tests; correct the comments of `MockAnimationProvider` and `AnimationJob` (only the process that canceled a mock job knows about it).
