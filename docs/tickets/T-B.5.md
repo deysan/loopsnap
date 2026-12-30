@@ -1,6 +1,6 @@
 # T-B.5 — Media pipeline
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.5-media-pipeline
 PR: —
@@ -328,6 +328,62 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 2. **Fixed.** A step is compared with the second biggest of the steps around it, so two cuts no longer hide each other. That alone refused good clips that repeat frames near their start or end, so the window is now the eight nearest steps and moves inwards at the ends. Measured again on all 16 saved paid clips and 17 of ffmpeg: only coffee H3 is refused (17.3 times, 2.5 %); the highest good clip is cat Kling (5.6 times, 0.3 %). The limits stay. The table in the plan has the numbers of the old measure; ADR 0011 has the new ones. Tests: `measure-loop.test.ts` → "finds a wrong picture that flashes up", "finds nothing in a clip that shows every picture".
 3. **Fixed.** The roadmap names `ffmpeg-recipes.ts` and says that the script was deleted.
 4. **Fixed.** Both places say `checks`: that job runs the end-to-end tests in `ci.yml`.
+
+## Verification (round 2)
+
+On 2026-12-30, commits up to `96215ad`. The branch has everything from `origin/main`. Checked: what the answers to review round 1 changed (the check of ffmpeg before the claim, the new measure for a hard cut), and all automated tests.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm lint:root` | ✅ 8 of 8 tasks (7 from the Turbo cache); the root files are clean |
+| `pnpm check-types` | ✅ 6 of 6 tasks (5 from the cache); the backend again after the fix below |
+| `pnpm test`, first run | ❌ backend 1039 of 1040: `loop-runner.int.test.ts` → "is made again after a crash while ffmpeg was at work" ended as `failed`, not `succeeded`. See below |
+| `pnpm test`, after the fix | ✅ backend 1040, run now; web 496, `@repo/scripts` 887 and `@repo/trpc` 185 from the cache |
+| `pnpm build` | ✅ 4 of 4 tasks (3 from the cache). Before the fix, which changes only a test |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 54 files, no violation, no warning. After the fix, Prettier ran only on the changed file |
+| Migrations, `db:generate` | not due: no schema and no migration changed |
+| `pnpm test:e2e` | not run, not due, as in round 1: the fixes touch only the worker, and nothing can start a loop before T-B.6. CI runs the suite on the PR |
+| `node scripts/check-dev.mjs` (A2.3), A2.2, UI smoke test | not due: no `dev` script, `turbo.json`, `docker-compose.yml` or UI changed |
+| Scan of the diff | ✅ no secret, no new `any`, no disabled check, no file with a code owner, `e2e/acceptance` unchanged |
+
+### The test that failed once
+
+It is a race in the test, not in the worker. The test comes from T-B.4. Its fake clock moves 500 ms with every question to the provider, while the fake ffmpeg writes a real file. When the write is slow, the 60 fake seconds are over first, and the loop ends with `time_limit`.
+
+- **Proof**: with a write that takes 400 ms, both tests "is made again after a crash" fail each time, with `time_limit` at exactly 60,000 fake ms. The log of the first failure does not show its reason, but the state was the same: `failed`, without a bill. Alone, the file passed (72 of 72).
+- **Fix** (`96215ad`, only the test): the fake clock waits for the file. No assertion and no limit changed. With the same 400 ms, all 5 tests of "a loop of ffmpeg" pass.
+
+### By hand, with temporary tests (deleted again)
+
+**The new measure** on the 16 saved paid clips and 17 clips of ffmpeg, all originals: only `coffee-h3-8` has a hard cut (after frame 62). A picture of the cat clip put into Omni's coffee clip for 1, 2 or 3 frames is found each time, which was finding 2.
+
+**The 16 paid clips** through the real `LoopMedia`, with ffmpeg 7.1.6 of the sandbox: `coffee-h3-8` is refused as `hard_cut`. The other 15 give an MP4 of 0.26 to 1.16 MB and a GIF of 1.15 to 4.65 MB. The photo's shape was taken from the clip here. I did not look at the seams again: the blend and the encoding have not changed since round 1.
+
+**`checkFfmpeg`** with the real runner: passes with ffmpeg, and fails with `ffmpeg_missing` when `PATH` has none.
+
+### Acceptance criteria
+
+| # | | Evidence |
+|---|---|---|
+| 1–3 | ✅ | `loop-media.int.test.ts`, passed again; the sizes above |
+| 4 | ✅ | `loop-media.test.ts`, passed again; the noise clips of round 1 |
+| 5–7 | ✅ | `loop-media.int.test.ts`, `fill-frame.test.ts`, `fal-animation.provider.test.ts`, passed again |
+| 8 | ✅ | The new measure and the 16 originals above; `loop-media.int.test.ts` → "the clips of T-B.1" for the small copies |
+| 9 | ✅ | `loop-runner.int.test.ts` → "a clip that is not good", passed again |
+| 10 | ✅ | The same file → "is not blamed when ffmpeg fails", and new: "without ffmpeg" (no request, the loop stays `queued` and goes on later) |
+| 11, 12 | ✅ | `loop-media.int.test.ts` → "have no metadata", `fal-animation.provider.test.ts`, passed again; the rest as in round 1 |
+| 13 | ✅ | Not changed since round 1 |
+| 14 | ✅ | The folder is gone. `git grep` finds it outside the tickets only in the roadmap and in the learning note of T-B.1, which says that the scripts are deleted; the line of finding 3 is corrected |
+| 15 | ✅ | ADR 0011 has the numbers of the new measure and still names what is unproven |
+| 16 | ✅ | Both ledgers are unchanged since the live check of T-B.3, the tests use a local fake of fal, and no changed path is in `CODEOWNERS` |
+
+### Acceptance scenarios
+
+None is due, as in round 1: no scenario of Epic B names T-B.5 or an earlier ticket, and there is no `epic-b.spec.ts`.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
