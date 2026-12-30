@@ -227,7 +227,7 @@ None: the course has no Motion.
 
 - **The mark "AI" is built here**, although the roadmap does not list it for this ticket: the human decided it (Q5, AB.23), and the GIF is made only here.
 - The blend of 0.5 s, the size steps and the 24 fps are constants, chosen from the saved clips.
-- **For T-B.6** (goes into the roadmap): every loop now needs ffmpeg, also with the mock. The CI runners have none, so the job `e2e` must install it before a scenario can make a loop. `.github/workflows/` has a code owner, and the human has to push that change.
+- **For T-B.6** (goes into the roadmap): every loop now needs ffmpeg, also with the mock. The CI runners have none, so the job `checks` must install it before a scenario can make a loop. `.github/workflows/` has a code owner, and the human has to push that change.
 - **For T-B.7** (goes into the roadmap): `gif_key` is `<id>.gif`, so the name "ai-generated" has to come from the download.
 
 ## For the human
@@ -321,6 +321,13 @@ Summary: I read the ticket, the verification, the commit list and the diff of al
 High risk: yes — Motion cost control: the ticket changes the picture in the paid fal request and decides what happens to clips that are already paid for (refused, or fetched again). It needs the recorded second review before the merge.
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
+
+### Answers to round 1
+
+1. **Fixed.** `LoopRunner.start` runs `ffmpeg -version` (`LoopMedia.checkFfmpeg`) before the claim, so without ffmpeg nothing is sent or paid, and the loop goes on when ffmpeg is back. Not at the start of the worker: then `pnpm dev` would stop on a machine without ffmpeg. Tests: `loop-runner.int.test.ts` → "without ffmpeg", `loop-media.test.ts` → "says whether ffmpeg starts". Left as it is: if the retries run out, the loop still counts in the warning that advises another model; the log also has `ffmpeg_missing`. This replaces the point "Paid clips and ffmpeg" under Risks.
+2. **Fixed.** A step is compared with the second biggest of the steps around it, so two cuts no longer hide each other. That alone refused good clips that repeat frames near their start or end, so the window is now the eight nearest steps and moves inwards at the ends. Measured again on all 16 saved paid clips and 17 of ffmpeg: only coffee H3 is refused (17.3 times, 2.5 %); the highest good clip is cat Kling (5.6 times, 0.3 %). The limits stay. The table in the plan has the numbers of the old measure; ADR 0011 has the new ones. Tests: `measure-loop.test.ts` → "finds a wrong picture that flashes up", "finds nothing in a clip that shows every picture".
+3. **Fixed.** The roadmap names `ffmpeg-recipes.ts` and says that the script was deleted.
+4. **Fixed.** Both places say `checks`: that job runs the end-to-end tests in `ci.yml`.
 
 ## Metrics
 - Model:
