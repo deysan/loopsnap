@@ -535,3 +535,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 1 / 0.
 | polish | skipped |  | claude-opus-5-6 | 0 | 0 | 0 | 0 | 0 |
 | verify | PASS | a043aed1ff24 | claude-opus-5-6 | 22 | 11.3 | 10751 | 652614 | 0.92 |
 | review | APPROVE | a043aed1ff24 | claude-opus-5-6 | 38 | 1.5 | 10542 | 685572 | 1.84 |
+| ship | done | a043aed1ff24 | claude-opus-5-6 | 17 | 1.3 | 8150 | 655576 | 1.02 |
