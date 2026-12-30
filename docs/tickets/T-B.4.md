@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -349,6 +349,34 @@ No screenshots: the ticket changes no UI.
 Verdict: **FAIL**
 
 Only because of the one test above. The next step needs the human, so the status is `BLOCKED` and not `in-progress`.
+
+## Verification (round 2)
+
+2026-12-30, on commit `81fb32b`; `origin/main` (`7123015`) is merged in.
+
+Since the commit of round 1 (`55c7764`) only this ticket file and `scripts/agent/merge-pr.test.mjs` changed (#151, from `main`). No file of the apps, the packages, the migrations or the e2e tests did.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm test` | ✅ `@repo/scripts`: 1019 passed, run again, with the `humanGates` test that failed in round 1; from the Turbo cache, inputs unchanged: backend 910, web 496, `@repo/trpc` 185 passed |
+| `pnpm lint` | ✅ 8 of 8 tasks (7 from the Turbo cache) |
+| `pnpm check-types` | ✅ 6 of 6 tasks (5 from the Turbo cache) |
+| `pnpm build` | ✅ 4 of 4 tasks (from the Turbo cache) |
+| `pnpm format:check` | ✅ |
+| `node scripts/ci/guards.mjs` | ✅ no violations, the same two `runs-code` warnings (`apps/backend/package.json`, `turbo.json`) for the PR body |
+| `git diff origin/main...HEAD -- e2e/acceptance` | ✅ empty |
+
+Not repeated, because the fix cannot affect them: the migrations on an empty database, `db:generate`, the e2e run (246 passed), `node scripts/check-dev.mjs` (A2.3) and the killed worker by hand. Their results in round 1 stand.
+
+### Acceptance criteria and scenarios
+
+All 17 criteria ✅, with the evidence of round 1: the code and the tests behind it are the same. A2.3 ✅ (round 1). No scenario of Epic B is due.
+
+For `ship-ticket`: `merge-pr.mjs` leaves `0011_job_queue.sql` to the human, so the human merges this PR.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:

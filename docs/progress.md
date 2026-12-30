@@ -74,7 +74,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.1 | Spike: provider comparison and ADR | shipped | [#139](https://github.com/deysan/loopsnap/pull/139) |
 | Epic B | T-B.2 | Data model and contracts | shipped | [#143](https://github.com/deysan/loopsnap/pull/143) |
 | Epic B | T-B.3 | AnimationProvider and adapters | shipped | [#146](https://github.com/deysan/loopsnap/pull/146) |
-| Epic B | T-B.4 | Job queue and worker | verifying | |
+| Epic B | T-B.4 | Job queue and worker | in-review | |
 | Epic B | T-B.5 | Media pipeline | todo | |
 | Epic B | T-B.6 | API, quotas and cost control | todo | |
 | Epic B | T-B.7 | UI | todo | |
