@@ -45,7 +45,7 @@ None: beyond the course.
 ### 5. Limits (first values; adjust after the pilot)
 - Basis: 9 past sessions that were mostly one ticket used 31–63 model calls, 40–120k output tokens and 4–12M cached tokens each.
 - Turns / minutes per attempt: analyze and plan 40 / 30, implement and CI fix 120 / 90, verify 80 / 60, review 40 / 20, ship 40 / 20.
-- Per ticket, retries included: 250k output tokens, 30M cached tokens, 5 hours of running time. Counted from the event stream; the step is stopped when a limit is passed.
+- Per ticket, retries included: 250k output tokens (400k since 2026-12-31, because T-B.3 and T-B.4 each used about 190k), 30M cached tokens, 5 hours of running time. Counted from the event stream; the step is stopped when a limit is passed.
 - `--max-budget-usd` as a second brake: $5 for analyze, plan, review and ship, $8 for verify, $15 for implement and CI fix. That is about three times the list price of such a step in the past sessions (measured prices of the model: $4 for a million input tokens, $0.40 cached, $20 output). On a plan it is an estimate, not a bill.
 - At most two retries per step, each a fresh process that gets the reason. At most three rounds of verify and of review, as in `docs/workflow.md`.
 - **Usage limit**: not a retry. The driver prints the reset time and exits; the same command goes on later.

@@ -28,8 +28,8 @@ export const STEPS = {
   'fix-ci': { mode: 'work', skill: 'implement-ticket', turns: 120, minutes: 90, budgetUsd: 15 },
 };
 
-/** All attempts of all steps of one ticket. */
-export const TICKET_LIMITS = { output: 250_000, cached: 30_000_000, minutes: 300 };
+/** All attempts of all steps of one ticket. T-B.3 and T-B.4 each used about 190,000 output tokens. */
+export const TICKET_LIMITS = { output: 400_000, cached: 30_000_000, minutes: 300 };
 
 const SEVERITIES = ['blocker', 'major', 'minor', 'nit'];
 
