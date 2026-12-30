@@ -268,6 +268,32 @@ describe('the worker', { timeout: TIMEOUT_MS }, () => {
     await waitForStatus(waiting, 'succeeded');
   });
 
+  it('waits for a request on its way when it stops, and keeps its job meanwhile', async () => {
+    // Longer than the 10 seconds that pg-boss got at first, and than the heartbeat of this job.
+    const SUBMIT_MS = 11_000;
+    const submit = mock.submit.bind(mock);
+    const sent = vi.spyOn(mock, 'submit').mockImplementation(async (request) => {
+      await delay(SUBMIT_MS);
+      return submit(request);
+    });
+    const id = await createLoop();
+    await retryAtOnce(id);
+    await world.db.execute(sql`update pgboss.job set heartbeat_seconds = 4 where id = ${id}`);
+    const first = await startWorker();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalled(), WAIT);
+
+    // The other worker looks for dead ones all the time.
+    await startWorker();
+    await first.onModuleDestroy();
+
+    const { status, providerJobId } = await world.loop(id);
+    expect(status).not.toBe('failed');
+    expect(providerJobId).not.toBeNull();
+    await waitForStatus(id, 'succeeded');
+    expect(await world.loop(id)).toMatchObject({ providerJobId });
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the parameters and the row of a failed query out of the log and the queue', async () => {
     const id = await createLoop();
     await retryAtOnce(id, 0);

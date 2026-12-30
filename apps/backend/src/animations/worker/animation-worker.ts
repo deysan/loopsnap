@@ -4,6 +4,7 @@ import type { ConstructorOptions, Job, PgBoss } from 'pg-boss';
 import type { Database } from '../../database/database.tokens.js';
 import { describeError } from '../../database/describe-error.js';
 import { AnimationProviderError } from '../providers/animation.provider.js';
+import { REQUEST_TIMEOUT_MS } from '../providers/fal-animation.provider.js';
 import {
   createBoss,
   DEAD_LOOPS,
@@ -23,8 +24,11 @@ const AT_ONCE: Record<QueueName, number> = {
   [DEAD_LOOPS]: 1,
 };
 
-/** For a request on its way: its answer has the id of a paid job. */
-const STOP_TIMEOUT_MS = 10_000;
+/**
+ * For a request on its way: its answer has the id of a paid job, which must be stored. The host has to
+ * wait longer than this before it kills the process.
+ */
+const STOP_TIMEOUT_MS = REQUEST_TIMEOUT_MS + 15_000;
 
 const OPTIONS: Partial<ConstructorOptions> = {
   // How often it looks for workers that are gone, in this and in all other processes.
