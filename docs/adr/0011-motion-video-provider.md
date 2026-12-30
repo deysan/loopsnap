@@ -40,6 +40,7 @@ Five photos and one clip per photo are a reasoned choice, not a benchmark. The p
 - **ffmpeg (D)** makes the styles "Slow zoom" and "Parallax", always. The style decides between ffmpeg and fal, not the setting.
 - **"Parallax" is a floating card** (decided by the human on 2026-12-29, see below) and is treated exactly like "Slow zoom": free, no consent, goes on when fal is down or the global budget is used up, counts for the user's 3 loops, and stops only when the budget is set to 0.
 - **When fal is down**, H3 does not help, because it runs there as well. A person switches the fal styles off by a setting, the user sees that they are not available now, and "Slow zoom" and "Parallax" go on working (decided by the human on 2026-12-29). ffmpeg never replaces another style in silence: a user who asked for moving water should not get a zoom.
+- **No paid generation just for tests** (decided by the human on 2026-12-30). T-B.4 to T-B.9 use `mock`, `ffmpeg`, the fake fal server and the clips already paid for. The points marked **unproven** below stay so until the human makes the showcase clips after T-B.7, for about $4, some from square and 4:5 photos.
 - **The global budget starts at $1 a day**, about 3 Omni loops. It is a setting (`ANIMATION_DAILY_BUDGET_USD`).
 
 ### "Parallax" is a floating card
@@ -62,15 +63,15 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - a lost result does not count for the user's daily limit (AB.9);
    - it stays in the global budget of that day at the highest price. Its bill comes with the result, so the worker will never learn it; only a person can look at the dashboard of fal and correct it;
    - the file is copied to our own storage at once: we ask fal to delete it after a day.
-2. **Only 9:16 and 16:9**, but AB.24 wants the shape of the photo. Proposal for T-B.5, **not tried**:
+2. **Only 9:16 and 16:9**, but AB.24 wants the shape of the photo. T-B.5 builds this; how the real model treats it is **unproven**:
    - put the photo in the middle of the frame, 9:16 or 16:9, that needs less filling, and fill the rest with a blurred copy of its edges;
    - ask for a camera that does not move, and send this picture as first and last frame;
    - cut the filling off the finished clip. From 720 × 1280 a square photo gives 720 × 720 and a 4:5 photo 720 × 900, enough for the feed.
-   - Risks: things move in from the filling or out into it, and the camera may move all the same. The price does not change. T-B.5 tries it with a few paid clips first (a budget for the human to approve). If it looks bad: H3 for these photos. It got no shape from us and answered in about the 9:16 of our photo; other shapes were not tried with it either.
+   - Risks: things move in from the filling or out into it, and the camera may move all the same. The price does not change. T-B.5 tests only the geometry, with ffmpeg; the showcase clips are the real check. If it looks bad: H3 for these photos. It got no shape from us and answered in about the 9:16 of our photo; other shapes were not tried with it either.
 3. **Sound is always there.** T-B.5 removes the track, not only its volume.
 4. **Loops can jump before the end.** In the coffee clip both models cut back to the first picture: Omni at 2.9 seconds, where steam and swirls vanish from one frame to the next, and H3 at 2.6 seconds. Omni's cut is smaller and later, but it is the same fault.
-   - The end frame alone does not make a good loop. `scripts/spike/motion/measure.mjs` finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. It needs more clips to set it, and is not enough alone.
-   - Proposal for T-B.5, not tried: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse only very hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
+   - The end frame alone does not make a good loop. `scripts/spike/motion/measure.mjs` finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. T-B.5 sets it on all saved clips; whether it is right for other clips is **unproven**. It is not enough alone.
+   - T-B.5 builds this, how it looks on new clips is **unproven**: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse only very hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
 5. **The photo goes to Google as a partner of fal**, and both have rules on age. T-B.8 has to settle this before a real user's photo is sent:
    - [fal](https://fal.ai/legal/terms-of-service) wants users of our app to be 18 or older. The [Gemini API terms](https://ai.google.dev/gemini-api/terms) also forbid apps that people under 18 are likely to use. A line in our terms is probably not enough for the second one;
    - Google's page on [Omni](https://ai.google.dev/gemini-api/docs/omni) says that uploading and editing images with minors is not supported in the EEA, Switzerland and the UK, and neither are "certain recognizable people" anywhere. Family photos may be refused. Whether the same holds through fal is not known;
@@ -81,11 +82,12 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - the user must be told, before the first loop, that the photo goes to fal and Google, and agree;
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.
 6. **Files can be bigger than our limit.** Three of the four Omni clips and four of the five H3 clips are over the 2 MB of AB.24, so T-B.5 encodes every clip again.
+7. **It can add things that are not in the photo.** In the live check of T-B.3 a bird flew through the lake clip. T-B.5 adds to the prompts of the preset styles that nothing new appears. Whether the model follows that is **unproven**.
 
 ## Consequences
 - T-B.3 builds one fal adapter that serves both models, next to `mock` and `ffmpeg`. The model is a setting.
 - The price is known only roughly before a request: fal gives no estimate for Omni, and its input tokens add about 1.5 cents. The bill is the billed units (`X-Fal-Billable-Units`) times the base price. This matched the dashboard for all three models. The budget reserves $0.27 for an Omni clip and $0.16 for one of H3.
-- Canceling a job at fal was not tried, so nobody knows what a canceled one costs. It keeps its highest price until a bill is known.
+- Canceling a job at fal was not tried, so nobody knows what a canceled one costs, and we do not test it (decided by the human on 2026-12-30). It counts at its highest price until a bill is known.
 - $1 a day is used up by one user who makes all 3 of their loops. That is acceptable for a portfolio, and the message for a used-up budget will be seen often.
 - fal wants prepaid credit, $10 at least. Without automatic top-up it is the last limit on spending: at zero, Motion stops.
 - Look again when: more than a few percent of the jobs get no result, the price changes, fal or Google changes its rules on age, or option E is worth a second account.

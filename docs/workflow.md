@@ -210,7 +210,7 @@ Rules:
 
 | Kind | Default limit per ticket | Notes |
 |---|---|---|
-| Paid AI calls (Motion) | $1 (spike T-B.1: $5) | Tests and local dev use the `mock` and `ffmpeg` providers, which cost nothing |
+| Paid AI calls (Motion) | $0 (decided by the human on 2026-12-30) | Tests, CI, driver steps and checks by hand use `mock`, `ffmpeg`, the fake fal server and the clips already paid for. The human makes the showcase clips after T-B.7 (about $4) |
 | AWS | Free tier or under $5/month new recurring cost | Always state the monthly estimate in the ticket before asking for apply |
 
 ## Branches, commits, PRs
