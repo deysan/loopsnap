@@ -437,6 +437,68 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 - `node scripts/check-dev.mjs` (A2.3): exit code 0, nothing left 0.9 s after Ctrl+C.
 - Not run here: the full suite and e2e. The driver runs them.
 
+## Verification (round 3)
+
+2026-12-30, on commit `068ef22`; `origin/main` has nothing that this branch lacks. After the fixes for both reviews everything ran again.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | ✅ 8 of 8 tasks (from the Turbo cache) |
+| `pnpm check-types` | ✅ 6 of 6 tasks (from the Turbo cache) |
+| `pnpm test` | ✅ backend 938, `@repo/scripts` 1019, web 496, `@repo/trpc` 185 passed (3 of 5 tasks from the Turbo cache) |
+| `pnpm build` | ✅ 4 of 4 tasks (3 from the Turbo cache) |
+| `pnpm format:check` | ✅ |
+| `node scripts/ci/guards.mjs` | ✅ no violations. The same two `runs-code` warnings (`apps/backend/package.json`, `turbo.json`) for the PR body |
+| Migrations on an empty database (throwaway project, port 5434) | ✅ 12 applied; the second `db:migrate` left the same 12 and the same 321 columns; three queues, schema version 49 |
+| `db:generate` | ✅ "No schema changes", no new file |
+| `ACCEPTANCE_TICKETS=T-B.4 pnpm test:e2e` | ✅ 246 passed, no retry: `--shard=1/2` in this checkout (129), `--shard=2/2` in a temporary detached worktree with its own servers and database (117). The worktree is removed |
+| `node scripts/check-dev.mjs` | ✅ exit code 0: web, backend and worker ready, both pages answered, nothing left 0.9 s after Ctrl+C |
+| Scan of the diff | ✅ no secret, no new `any`, no disabled check, no env file except the example, no file with a code owner; `git diff origin/main...HEAD -- e2e/acceptance` is empty |
+
+### Killed worker, by hand
+
+Repeated, because the fixes changed the runner and how a job is added. The built `worker.js` on the throwaway database, one `test:slow` loop, a temporary script outside the repo:
+
+- The loop waited as `queued` without a worker. The first worker stored the job id, then got `kill -9`.
+- The second worker finished it after 36.5 s: `succeeded`, the same provider job id, the same `started_at`, three files, `retry_count` 1.
+- The prompt was neither in the log nor in `pgboss.job`. After SIGTERM the idle worker ended at once.
+
+### Acceptance criteria
+
+The tests named in round 1 passed again, except those that the fixes replaced. New evidence, in `apps/backend/test/` unless a path is given:
+
+| # | | Evidence |
+|---|---|---|
+| 1, 2 | ✅ | As in round 1; also `animations.service.int`: "needs no second connection, also in an API that has just started" |
+| 3, 4 | ✅ | The crash tests of `loop-runner.int` ("is paid for once at most") and the killed worker above; `animation-worker.int`: "waits for a request on its way when it stops, and keeps its job meanwhile" |
+| 5 | ✅ | `loop-runner.int`, "the time limit", with "does not throw away a clip that was ready while no worker ran" and "is not extended for a job that still runs after it"; `wait-for-result.test.ts`: "waits only a short time for the last answer". That last answer may take up to 15 s more than the limit |
+| 6 | ✅ | `loop-runner.int`, "a canceled loop" and "a late job that must be canceled" |
+| 7 | ✅ | As in round 1 |
+| 8 | ✅ | As in round 1, with the new cases of "giveUp" |
+| 9 | ✅ | As in round 1 |
+| 10 | ✅ | As in round 1; the worker now asks for 30 seconds: `wait-for-result.test.ts`: "asks for the bill of a failed job only as long as it may" |
+| 11 | ✅ | As in round 1; `loop-runner.int`: "cancels the job also when the query for the warning fails" |
+| 12 | ✅ | As in round 1, and seen in the killed worker above |
+| 13 | ✅ | `check-dev.mjs`: a process of its own. That the API answers without a worker was seen in round 1 and not repeated: `main.ts` did not change. The speed of the API during a heavy ffmpeg loop was not measured |
+| 14 | ✅ | The migration checks above; `job-queue.int`: "are those of the installed package" |
+| 15 | ✅ | `check-dev.mjs`, exit code 0 |
+| 16 | ✅ | ADR 0012, the queue row in `technology-choices.md` (now _Built_), the Redis line in `README.md` |
+| 17 | ✅ | No file of `.github/CODEOWNERS` in the diff. The checks used the mock, ffmpeg and the fake fal server only |
+
+### Acceptance scenarios
+
+- Epic B: no scenario names T-B.4 or an earlier ticket, so none is due. The scenarios of the shipped epics passed in the e2e run.
+- A2.3 — ✅ — `node scripts/check-dev.mjs`, exit code 0.
+- A2.2 — not due: `docker-compose.yml` did not change, and `pnpm dev` starts the database no differently.
+
+No screenshots: the ticket changes no UI.
+
+For `ship-ticket`: `merge-pr.mjs` leaves `0011_job_queue.sql` to the human, so the human merges this PR.
+
+Verdict: **PASS**
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2026-12-30, 7 findings, all fixed)
