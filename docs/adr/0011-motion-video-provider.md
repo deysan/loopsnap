@@ -88,7 +88,7 @@ What happens by itself: asking again for a status or a result (free), and sendin
 Without a paid request, on the 16 paid clips we have and 12 of ffmpeg:
 - **Shape**: a square or 4:5 photo is filled up to 9:16 and a 3:2 photo to 16:9, with the photo itself, mirrored at its edges and blurred. The filling is cut off the clip again, with 2 pixels of the photo on each side. H3 still gets the photo as it is.
 - **Seam**: the last half second fades into the first one, so a clip of 3 seconds becomes one of 2.5.
-- **Hard cut**: a clip is refused when one step between two frames is at least 9 times the steps around it and at least 1 % of the way from black to white. The cut of H3 has 14.6 times and 2.5 %. The good clip with the highest number, Omni's lake, has 5.7 times and 0.3 %. Only this one clip is refused.
+- **Hard cut**: a clip is refused when one step between two frames is at least 9 times the steps around it and at least 1 % of the way from black to white. It is compared with the eight nearest steps, and the biggest of them does not count, because a picture that flashes up for a moment makes two cuts, which would hide each other. Measured like this, the cut of H3 has 17.3 times and 2.5 %. The good clip with the highest number, Kling's cat, has 5.6 times and 0.3 %. Only this one clip is refused.
 - **A refused clip** ends its loop with a reason of its own. Its bill stays in the budget, and nothing is sent again.
 - **Nothing new**: the prompts of the preset styles ask for no new people, animals or objects. The user's own text is not changed, so it does not ask for a still camera either.
 

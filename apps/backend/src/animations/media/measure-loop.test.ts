@@ -43,6 +43,22 @@ describe('findHardCut', () => {
     expect(findHardCut([0, 0, 0, 0, 200, 200, 200, 200].map(frame))).toBe(4);
   });
 
+  it.each([1, 2, 3])('finds a wrong picture that flashes up for %i frames', (length) => {
+    const cutsAt = (at: number) =>
+      still(12, 0.1)
+        .with(at, 5)
+        .with(at + length, 5);
+    for (const at of [0, 4, 11 - length]) {
+      expect(findHardCut(framesOf(cutsAt(at)))).toBe(at + 1);
+    }
+  });
+
+  it.each([2, 3])('finds nothing in a clip that shows every picture %i times', (times) => {
+    const steps = still(20).map((_, at) => (at % times === 0 ? 2 : 0));
+    expect(findHardCut(framesOf(steps))).toBeUndefined();
+    expect(findHardCut(framesOf(steps.reverse()))).toBeUndefined();
+  });
+
   it('refuses at the ratio, and not below it', () => {
     const cut = (ratio: number) => findHardCut(framesOf(still(9, 0.4).with(4, 0.4 * ratio)));
     expect(cut(CUT_RATIO + 0.1)).toBe(5);
