@@ -34,7 +34,8 @@ const START = ['plan', 'implement', 'verify', 'review'];
 
 describe
   .runIf(process.platform === 'linux')
-  .concurrent('run: the polish step', { timeout: 60_000 }, () => {
+  // Up to 35 seconds in CI, where the backend tests run at the same time.
+  .concurrent('run: the polish step', { timeout: 120_000 }, () => {
     it('fixes minor findings of round 1 once, then verifies and reviews the new code', async ({
       expect,
     }) => {
