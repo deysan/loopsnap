@@ -126,6 +126,52 @@ Acceptance scenarios: A2.3 ✅ (the real run). `e2e/acceptance/` is unchanged on
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Reviewed `git diff main...HEAD` at `ee58758`. I ran `checkDev` only with inline fake commands, never `pnpm dev`. I did not rerun the test suite.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | `scripts/check-dev.mjs:258-259` | **Exit code 0 although something was left after Ctrl+C.** `passed` becomes `true` at line 251. `cleanUp` then looks again, and if it finds marked processes it stops them and logs the count, but `passed` stays `true`. The loop at 234-241 trusts a single empty look. `processesWith` lists `/proc` first and reads each `environ` afterwards, so a process that forks a detached successor and ends in between is missed, and so is its successor. Next.js does this kind of handover at Ctrl+C. I confirmed the logic with a fake whose marked successor appears late. The output was `ok Ctrl+C: no process and no listener left after 0.1 s`, then `cleanup: stopped 1 processes that this check had started`, and `checkDev` returned `true`. I widened the gap artificially with a blocking `log`. Without that, 68 runs of a fast handover chain gave no wrong pass, so the window is narrow. It still breaks the requirement "anything left after SIGINT is a failure even if it is then cleaned up" and criteria 5 and 6. | Make it an invariant: when `stopped > 0` and `passed` is true, set `passed = failed(...)` with the names of what was found. Asking for two empty looks in a row before the `ok` line also closes most of the window. Add a test in which a process shows up only after the last look; it must return `false`. |
+| 2 | minor | `scripts/check-dev.test.mjs:170-178`, `scripts/check-dev.mjs:264-273` | "Never touches a foreign process" is tested only for the refusal before the start. No test has a foreign listener that appears after the port check, so the branch at 269-273 is untested, and a cleanup changed to kill by port would pass every test. The code is right today: in my manual run the script failed and the foreign server still answered. | Add a test: a server in the test process starts to listen on the app's port during the run. Expect `false`, the message "did not start", and that the server still answers. |
+| 3 | minor | `scripts/check-dev.mjs:158, 227` | A page that accepts the connection and never answers does end at the start limit (confirmed: 2.0 s with a 2 s limit). The output is only `FAILED  The operation was aborted due to timeout`, without the URL, so the evidence does not say which app hung. This path has no test, although it is what keeps the page checks inside the hard limit. | Catch the error in `openPage` and name the URL, keeping the reason of an interrupt. Add a fake mode that never answers. |
+| 4 | minor | `scripts/check-dev.test.mjs:201-229` | `main()` is tested only for exit code 1. If it always exited with 1, or never reached a pass, only the manual real run would show it. "Exit code 0 only when every point passed" is the contract that the driver step reads. | Add a `spawnMain` test with a fake that passes: exit code 0 and `A2.3 PASSED`. `spawnMain` needs its app list as a parameter for that. |
+| 5 | minor | `.claude/skills/verify-change/SKILL.md:40` | The skill says the script takes up to 5 minutes, but not to set a timeout for the command. The Bash tool's default is 2 minutes, so a slow first start could be cut off, or moved to the background, before the script's own limit applies. The step prompt has a general rule for long commands; a chat session has only this line. | Add "with a timeout of at least 360000 ms". |
+| 6 | nit | `scripts/check-dev.mjs:259` | The log says "stopped 1 processes". | "stopped 1 process(es)", or list the names. |
+| 7 | nit | `docs/progress.md:94` | The board says `in-progress`, the ticket file says `in-review`. | Align them when the ticket is handed over. |
+
+**Checked, no finding**
+- **Foreign processes**: signals go only to the script's own process group, while `state.ended` is still empty, and to pids whose `PATH` carries the random mark. Each cleanup signal follows a fresh look.
+- **Time limit**: start and pages share one deadline, and stop, cleanup and the wait for the ports are all bounded. The total stays below 5 minutes.
+- **Servers left behind**: failure, timeout, SIGINT, SIGTERM, SIGHUP and a closed output all reach the cleanup. SIGKILL to the script, and a process that drops the mark and has no port, are documented as risks.
+- **Environment**: `LEFT_OUT` together with `.env.example` covers every variable in `dev.passThroughEnv`. A root env file is refused without being read.
+- **Port taken between the check and the start**: a foreign server could answer the page check, but its port is still open after SIGINT, so the run fails.
+- **Extension for T-B.4**: an entry without port and page works and is tested.
+- **Scope**: `e2e/acceptance/**` is unchanged. The step prompt still forbids a bare `pnpm dev`, and no other driver rule changed. `answers` in `e2e-stack.mjs` is only exported.
+
+Verdict: **CHANGES REQUESTED**. Finding 1 is a small fix, but it is the one way I found to get exit code 0 wrongly. Findings 2 to 5 are cheap to fix in the same round.
+
+## Verification (round 2)
+Run on 2026-12-30 at `d009d6d`, after the fixes for review round 1.
+
+- `pnpm turbo run lint check-types test build`: ✅ 19 of 19 tasks, scripts 1017 tests. `check-dev.test.mjs`: 19 of 19, three runs at a time.
+- `pnpm format:check`, `guards.mjs`: ✅.
+- Findings 1 to 7 are fixed. 1: whatever the cleanup finds is a failure, and "nothing left" needs two empty looks in a row; the new test fails without it. 2, 3 and 4 have a test each. 5: the skill names the timeout. 6 and 7: done.
+- The real run, exit code 0:
+
+```
+ok      the ports are free
+ok      ready: web, backend
+ok      http://localhost:3000/login answers 200 with Sign in to your account
+ok      http://localhost:4000/api/health answers 200 with "status":"ok"
+ok      Ctrl+C: no process and no listener left after 0.9 s (exit code 0)
+A2.3 PASSED in 7 s
+```
+
+Criteria 1 to 9: ✅, with the evidence of round 1 and the new tests. A2.3 ✅.
+
+Verdict: **PASS**
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
