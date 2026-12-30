@@ -271,7 +271,7 @@ flowchart TD
 - **Any other error**, for example a full disk, is not the clip's fault: the queue repeats the run, which fetches the same clip again for free.
 - **No ffmpeg, no request**: the worker starts `ffmpeg -version` before it claims a loop. If that fails, nothing is sent and nothing is paid, and the queue tries again until the loop ends as `gave_up`.
 - **One clip at a time** in each worker, because encoding takes all cores.
-- **The limits for a hard cut** (`media/measure-loop.ts`) were set on 28 clips, of which one has a cut. What is unproven stands in [ADR 0011](adr/0011-motion-video-provider.md).
+- **The limits for a hard cut** (`media/measure-loop.ts`) were set on 33 clips, of which one has a cut. What is unproven stands in [ADR 0011](adr/0011-motion-video-provider.md).
 
 #### The queue and the worker
 

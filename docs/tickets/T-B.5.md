@@ -213,6 +213,8 @@ By hand in `verify-change`: a temporary test runs the pipeline on all 16 saved p
   - whether the blended seam looks good, and the limit for a hard cut is right, on clips that were not used to set it.
 - **A custom prompt can move the camera**, because its text is not changed. With a square or 4:5 photo the filling could then come into the picture. If the showcase clips show it, the human decides: H3 for these photos, or a fixed sentence after the user's text.
 - **A small cut stays unnoticed**, like the one in Omni's coffee clip. The blend hides it only in the last half second.
+- **Two quick flashes stay unnoticed** (second review, finding 2): three or more hard cuts within a few frames hide each other. The rule that finds them also refuses good clips with one quick movement, so the check stays as it is (ADR 0011).
+- **A good clip with very few pictures can be refused**: when every picture is shown four times or more (6 a second or fewer). None of the saved clips is like that.
 - **A good clip is refused** when the limit is wrong: the user loses the wait, we lose about $0.26. The warning after 3 of 5 failures shows it.
 - **Paid clips and ffmpeg**: a worker without ffmpeg would pay for clips and then fail them. T-B.10 builds the image with it; until then only the human turns `real` on.
 - **Going back**: revert the PR. No data changes, and no user has a loop yet.
@@ -399,9 +401,41 @@ High risk: yes — Motion cost control: the ticket changes the picture and the p
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
 
+### Answer to round 2
+
+1. **Fixed.** ADR 0011 says 17 clips of ffmpeg and `architecture.md` says 33 clips, as in the last measurement.
+
+## Second review
+
+`/code-review high`, 2026-12-30, on commit `cded317`. 2 findings, both important, both reproduced with a failing test first.
+
+| # | Severity | File | Finding | Answer |
+|---|---|---|---|---|
+| 1 | important | `media-recipes.ts` | When the video track starts later than the sound, the check counts copies of the first picture that the MP4 does not have. The blend breaks off, and the loop jumps | **Fixed** |
+| 2 | important | `measure-loop.ts` | Two quick flashes, or a flash next to a cut, hide each other, so the clip is accepted | **Confirmed, not changed**: a documented gap |
+
+1. **Late video track.** The new integration test gave an MP4 of 62 frames (0.125 s late) and 66 frames (0.25 s late), not 60. Now both graphs count from the first picture (`setpts=PTS-STARTPTS` before `fps`). The MP4 has 60 frames and exactly the pictures of the same clip without the delay. For all 33 saved clips the check gets the same frames, byte for byte, as before the fix. Test: `loop-media.int.test.ts` → "is the same when the video starts … later than the sound".
+2. **Two flashes.** The unit test found no cut with two wrong pictures 1 or 2 frames apart. It is not in the repo, because the code stays as it is. Rules tried: the 2nd to 5th biggest step among the 8 to 32 nearest ones. The best simple one was the 4th biggest of 24:
+
+| | Rule we have (2nd of 8) | 4th of 24 |
+|---|---|---|
+| coffee H3, the hard cut | 17.3 times, 2.5 % | 15.4 times, 2.5 % |
+| highest good clip of the 16 paid and 17 of ffmpeg | 5.6 times, 0.25 % (cat Kling) | 2.9 times, 0.07 % (person Kling) |
+| highest good clip with steps of 1 % or more | 1.1 times | 1.1 times |
+| the same, every picture shown 2 / 3 times | 1.3 / 2.4 times | 1.4 / 1.7 times |
+| the same, every picture shown 4 times | refused | 2.0 times |
+| two flashes | not found | found |
+| still, then 3 or 4 quick steps, then still: made from real pictures of good clips, where the steps reach 1 % | 0 of 20 refused | **20 of 20 refused** |
+
+   The last row decides. Two flashes are four big steps in a row, and so is one quick movement, such as a blink or a flick of a tail. No limit on the size of the steps tells them apart, and a wrongly refused clip costs money. The gap is in ADR 0011 and under Risks.
+
+All 16 paid clips went through the real `LoopMedia` again after the fix, with ffmpeg of the sandbox: only `coffee-h3-8` was refused (`hard_cut`, after frame 62). The other 15 gave an MP4 of 0.26 to 1.16 MB and a GIF of 1.15 to 4.65 MB. No paid request was made.
+
+Also changed: `seed.int.test.ts` has a limit of 20 s for each test, because it took 4.2 s of 5 s in CI. Its checks are the same.
+
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 2 findings, both confirmed, 1 fixed; the other is a documented gap, because its fix would refuse good clips)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
