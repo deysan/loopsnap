@@ -2,7 +2,7 @@
 //
 // A request is written here with its highest price BEFORE it is sent, and stays counted whatever comes
 // back. So a crash or a lost answer can only make the ledger too high. When something is unclear, the
-// ledger refuses. The same idea as in the spike (scripts/spike/motion/ledger.mjs), with fewer rules.
+// ledger refuses. The same idea as in the spike T-B.1, with fewer rules.
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
