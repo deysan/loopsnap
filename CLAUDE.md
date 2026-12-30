@@ -27,7 +27,7 @@ Scripts are in the `package.json` files. This is what they do not tell you:
 - Node and pnpm versions are pinned: run `nvm use` (`.nvmrc`) first.
 - `docker compose up -d --wait` starts the local PostgreSQL with the values from the root `.env`, which only the human creates. Without one, pass `--env-file .env.example`.
 - `docker compose down -v` wipes the human's development data. When you need an empty database, use a throwaway compose project (`verify-change` has the commands).
-- `pnpm dev` runs web (3000) and backend (4000). The browser talks only to 3000, which forwards `/api/*`. The human often has it running already: if `curl localhost:3000/api/health` answers, reuse it. Stop the servers you started before you end the session (`verify-change → Servers`); never stop a process you did not start.
+- `pnpm dev` runs web (3000), backend (4000) and the worker of Motion (no port). The browser talks only to 3000, which forwards `/api/*`. The human often has it running already: if `curl localhost:3000/api/health` answers, reuse it. Stop the servers you started before you end the session (`verify-change → Servers`); never stop a process you did not start.
 - The backend reads the root `.env`; variables from the shell win. The web app does not read that file: its `API_URL` comes from the shell and is fixed at build time.
 - `pnpm test` needs Docker running (backend integration tests use Testcontainers). `pnpm --filter backend test --project unit` does not.
 - `pnpm --filter <app> …` uses the last build of `@repo/trpc`, so after a change in `packages/trpc/src` it checks the old code. Run the task through Turbo, which builds it first: `pnpm turbo run test --filter=<app>`.
