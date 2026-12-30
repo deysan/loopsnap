@@ -520,6 +520,22 @@ No scenario names T-B.3, and there is no `epic-b.spec.ts`.
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: No blocker and no major finding: two minor and one nit. **What I read:** all code, tests, config and docs in the diff. I read the ticket file directly instead of its part of the diff. I compared the fal adapter with `scripts/spike/motion/fal.mjs`, "Slow zoom" with `local.mjs`, the endpoints and base prices with `models.mjs`, the mock's words with `epic-b.md`, and the changed paths with CODEOWNERS. **Earlier findings (round 1):** - 1 (ffmpeg without file descriptors): fixed. The listeners are attached before `stderr` is touched, a missing `stderr` is tolerated, and there is a test. - 2 (jobs known only to one process): fixed for ffmpeg in comments, architecture and roadmap. The part about the mock is still open, see the second finding. - 3 (id shown before the ledger is written) and 4 (function name in the learning note): fixed. **Fixes of the second review:** - Unrounded units of fal are now read as a bill, and senseless ones stay unknown. - An entry without a known bill blocks every further paid request. - The BT.709 options are the only difference from the chosen recipes, and a test compares the exact arguments. **Money and key:** `submit` sends one request with the five headers of the spike. Everything that is not a sure refusal is `unknown`. The highest price is on the disk before the request is sent. The live check refuses in CI and in a driver step. **Scope:** nothing under `e2e/acceptance/` or `scripts/spike/motion/` is in the diff, and no changed path has a code owner. **Not checked, because I could not run commands:** - I ran no test, lint, type check, build or guard. I rely on verification round 3 for those. - I did not see the clips, their seams or their colours, and did not check the digest of the test image. - I did not check fal's current API, prices, bills or cancel answers. Only the live check can confirm them, and it is still open.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/live-check/live-check.ts:276 | When fal reports a failed job, `billOfFailure` asks for the bill exactly once and turns every error into null, including a transient `unavailable` (cut connection, status 5xx). `finish` then stores the final state `failed` without a bill. `resume` only looks at `submitted` entries, so it never asks again, and the new `unbilled` rule in ledger.ts refuses every later request. One lost free answer, or a failure that fal does not bill (for example its start timeout), therefore ends the live check for good. The runbook offers no legal way on: it says to compare with the dashboard, and also not to edit the ledger. No money is at risk, because it fails closed, but criterion 12 can then not be met without breaking the runbook. | Let an `unavailable` without a known bill pass through, so that the loop in `waitForResult` asks again until its deadline and the entry stays `submitted` for `resume`. Add a test with status `COMPLETED` plus an error, and a result that is cut once and then gives 422 with units. Also say in the runbook what the human does when the dashboard shows that a failed request cost nothing. |
+| 2 | minor | apps/backend/src/animations/providers/mock-animation.provider.ts:35 | This is the open half of finding 2 of round 1, and the ticket gives no reason for leaving it. A canceled mock job is remembered only in the `canceled` set of one instance. If the API process cancels a `test:slow` or `test:hang` job, the worker still sees `processing` and then `completed` with a clip. The comment of the class ("a restarted process sees the same job") and the one on `AnimationJob` ("all another process needs ... except for ffmpeg") say the opposite. The follow-ups for T-B.4 and T-B.6 in docs/roadmap.md name only ffmpeg. | Say in the class comment and in the `AnimationJob` comment that a cancel of the mock is known only to the process that made it, and write "ffmpeg and mock" in the T-B.4 and T-B.6 follow-ups. |
+| 3 | nit | docs/architecture.md:239 | "The key goes only to `queue.fal.run`" is not exact: the live check also sends it to `api.fal.ai` for the price list (`PRICES` in live-check.ts), as criterion 7 and the test "sends the key only to fal: its queue and its price list" say. | Add "and, in the live check, to `api.fal.ai`". |
+
+High risk: yes — Motion cost control: the change adds the adapter that sends paid requests to fal, the reserved prices, the handling of FAL_KEY and a script that spends real money under a $0.50 limit. The second review is recorded in the ticket's Metrics (/code-review high, 4 findings, all fixed). The live check for H3 and Omni (criterion 12) is still open and must pass before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
+
 ## Metrics
 
 - Model:
@@ -543,3 +559,4 @@ Verdict: **PASS**
 | review | APPROVE | af16f2bd08a2 | claude-opus-5-6 | 19 | 1.1 | 7837 | 402220 | 1.44 |
 | polish | skipped |  | claude-opus-5-6 | 0 | 0 | 0 | 0 | 0 |
 | verify | PASS | b962fe7af973 | claude-opus-5-6 | 21 | 3 | 8816 | 645613 | 0.91 |
+| review | APPROVE | b962fe7af973 | claude-opus-5-6 | 20 | 1.1 | 7442 | 385913 | 1.51 |
