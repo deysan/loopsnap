@@ -19,6 +19,8 @@ export interface FalModel {
   maxCostUsd: number;
   /** The base price in the price list of fal. The bill is the billed units times this. */
   unitPriceUsd: number;
+  /** The model makes only 9:16 and 16:9, so other photos are filled up to the nearer one. */
+  hasFixedFrame: boolean;
   /** The body of the request: always 3 seconds, with the photo as the first and the last frame. */
   input: (input: FalInput) => Record<string, unknown>;
 }
@@ -30,11 +32,11 @@ export const FAL_MODELS: Record<FalModelId, FalModel> = {
     endpoint: 'google/gemini-omni-flash/v1.2/image-to-video',
     maxCostUsd: 0.27,
     unitPriceUsd: 0.0273,
+    hasFixedFrame: true,
     input: ({ prompt, image, isWide }) => ({
       prompt,
       image_url: image,
       end_image_url: image,
-      // The model has only these two. T-B.5 fills other photos up.
       aspect_ratio: isWide ? '16:9' : '9:16',
       resolution: '720p',
       duration: 3,
@@ -45,6 +47,7 @@ export const FAL_MODELS: Record<FalModelId, FalModel> = {
     endpoint: 'minimax/h3-max-turbo/image-to-video',
     maxCostUsd: 0.16,
     unitPriceUsd: 0.025,
+    hasFixedFrame: false,
     input: ({ prompt, image }) => ({
       prompt,
       image_url: image,
@@ -62,11 +65,13 @@ export function falModel(id: string | null): FalModel | undefined {
   return known && FAL_MODELS[known];
 }
 
+/** The live check of T-B.3 got a bird that is not in the photo. Whether the models obey is unproven. */
+const NOTHING_NEW =
+  'Nothing new appears in the picture: no new people, animals or objects. The camera does not move.';
+
 const PROMPTS: Record<Exclude<FalPreset, 'custom_prompt'>, string> = {
-  subtle_motion:
-    'The scene comes gently to life: whatever can move in it moves a little, slowly and naturally. The camera does not move.',
-  water_and_sky:
-    'The water ripples and flows gently, and the clouds drift slowly across the sky. Everything else stays still. The camera does not move.',
+  subtle_motion: `The scene comes gently to life: whatever can move in it moves a little, slowly and naturally. ${NOTHING_NEW}`,
+  water_and_sky: `The water ripples and flows gently, and the clouds drift slowly across the sky. Everything else stays still. ${NOTHING_NEW}`,
 };
 
 /** The text for the model. A user's own text is not changed; without one there is no prompt. */

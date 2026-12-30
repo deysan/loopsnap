@@ -56,6 +56,7 @@ export interface FfmpegProviderOptions {
 export class FfmpegAnimationProvider implements AnimationProvider {
   readonly name = 'ffmpeg';
   readonly canRestart = true;
+  readonly makesLoops = true;
   private readonly logger = new Logger(FfmpegAnimationProvider.name);
   private readonly jobs = new Map<string, LocalJob>();
   private readonly run: RunFfmpeg;

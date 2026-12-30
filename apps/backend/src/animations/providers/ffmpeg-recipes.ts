@@ -15,22 +15,22 @@ export interface Size {
   height: number;
 }
 
-const FPS = 24;
+export const FPS = 24;
 /** One full wave of the movement, so the frame after the last one is the first one: no jump. */
 const FRAMES = 3 * FPS;
 
 /** The clip fits into this. */
 export const MAX_CLIP: Size = { width: 720, height: 1280 };
 /** Below this the edge and the blur of "Parallax" have no room. Only for extremely long photos. */
-const MIN_EDGE = 32;
+export const MIN_EDGE = 32;
 
 /**
  * Players take HD video as BT.709, but ffmpeg converts RGB with BT.601 and writes neither into the
  * file, so greens would look too dark. `TO_BT709` belongs to the `scale` that leaves RGB, and
  * `YUV_BT709` ends the chain with the tags.
  */
-const TO_BT709 = 'out_color_matrix=bt709:out_range=tv';
-const YUV_BT709 =
+export const TO_BT709 = 'out_color_matrix=bt709:out_range=tv';
+export const YUV_BT709 =
   'format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
 
 const OUTPUT = ['-an', '-c:v', 'libx264', '-crf', '20', '-movflags', '+faststart'];

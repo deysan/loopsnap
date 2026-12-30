@@ -1,6 +1,6 @@
 # T-B.5 — Media pipeline
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.5-media-pipeline
 PR: —

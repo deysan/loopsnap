@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { z } from 'zod';
 
 import { isFalPreset } from './animation-presets.js';
@@ -13,6 +14,7 @@ import {
   safeReason,
 } from './animation.provider.js';
 import { type FalModel, falModel, falPrompt } from './fal-models.js';
+import { fillFrame } from './fill-frame.js';
 import { openPhoto } from './photo.js';
 
 export type Fetch = typeof globalThis.fetch;
@@ -70,6 +72,7 @@ interface Answer {
 export class FalAnimationProvider implements AnimationProvider {
   readonly name = 'fal';
   readonly canRestart = false;
+  readonly makesLoops = false;
 
   /** `fetch` is a parameter without a default, so that no test reaches fal by accident. */
   constructor(
@@ -206,19 +209,21 @@ async function inputOf(
   const text = falPrompt(preset, { prompt });
   if (text === undefined) throw new AnimationProviderError('refused', 'no_prompt');
   try {
-    const { picture, width, height } = await openPhoto(image);
-    const jpeg = await picture
-      .resize({
-        width: MAX_PHOTO_EDGE,
-        height: MAX_PHOTO_EDGE,
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .jpeg({ quality: 90 })
-      .toBuffer();
+    const photo = await openPhoto(image);
+    const isWide = photo.width > photo.height;
+    const filled = model.hasFixedFrame ? await fillFrame(photo, isWide) : undefined;
+    const picture = filled
+      ? sharp(filled)
+      : photo.picture.resize({
+          width: MAX_PHOTO_EDGE,
+          height: MAX_PHOTO_EDGE,
+          fit: 'inside',
+          withoutEnlargement: true,
+        });
+    const jpeg = await picture.jpeg({ quality: 90 }).toBuffer();
     // Inside the request, not uploaded first, so that no copy stays in the storage of fal.
     const address = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
-    return model.input({ prompt: text, image: address, isWide: width > height });
+    return model.input({ prompt: text, image: address, isWide });
   } catch {
     throw new AnimationProviderError('refused', 'bad_image');
   }
