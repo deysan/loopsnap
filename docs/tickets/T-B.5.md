@@ -305,6 +305,23 @@ No scenario of Epic B names T-B.5 or an earlier ticket, and there is no `epic-b.
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the ticket, the verification, the commit list and the diff of all new and changed code, tests and docs. Of the deleted spike scripts I saw only the start; I searched for code that still refers to them and found none. I also read the full loop runner, loop store, worker, queue, wait-for-result, fal and ffmpeg adapters, recipes and ffmpeg runner. What I checked by reading: - Money: a refused clip ends as `failed` with its bill or reserved price, and the run ends well, so nothing is sent again. An ffmpeg error leaves the row in `processing` with its job id, so the next run only fetches the clip again. This also works after the time limit, because `waitForResult` asks at least once. - Cancel, stop and two workers: files are deleted only when the loop ended without a clip. The signal ends ffmpeg, the clips that wait do not start, and the temporary folder is always deleted. - The pipeline: the crop follows the shape of the photo with a border, the blend puts neighbouring source frames at the seam, the frame count is even, and the size steps end in `too_large`. - Privacy: ffmpeg output goes only to the log, the queue gets short codes, and metadata is removed. - The filling is used only for Omni, H3 still gets the photo as it is, and the user's own prompt is unchanged. - The tests cover the test plan and would fail if the behaviour broke. The changed-file list has no file under `e2e/acceptance` and no migration. There is no blocker and no major finding. The two minor findings can be fixed now or become follow-ups. What I could not check without running a command: the tests, lint, types and build (I rely on the verification of commit 0c82ca0); the real output of ffmpeg, so the seams, colours, sizes and the crop on real clips; the 16 saved paid clips, which are not in git; the content and metadata of the three binary fixtures; the two ledgers that show no paid request; and the CODEOWNERS match, which I took from the verification. What Omni does with a filled photo stays unproven, as the ticket and ADR 0011 say.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/worker/loop-runner.ts:135 | `start` says that everything that can fail for free comes before the claim. This ticket makes ffmpeg necessary for every fal loop, but nothing checks for it before the paid request. A worker with ANIMATION_PROVIDER=real and no ffmpeg in PATH submits and pays (up to $0.27), then fails with `ffmpeg_missing` in all 6 runs and ends the loop as `gave_up`. It repeats this for each loop until the budget is used up. After 3 failures `checkModel` also advises switching the model, which is the wrong cause. The ticket's Risks accept this until T-B.10, but the roadmap entry of T-B.10 lists only the image, not a check. | Check ffmpeg once when the worker starts (for example `ffmpeg -version` through the runner) and refuse to start without it, or check it before `store.claim`. If it is not done here, add it to T-B.10 in the roadmap as a follow-up. |
+| 2 | minor | apps/backend/src/animations/media/measure-loop.ts:29 | Two hard cuts within three frames hide each other, because each one is in the other's `around`. With steps of 0.1, 0.1, 5, 5, 0.1, 0.1 % (one wrong frame that flashes up, or a cut away and back), both ratios are 1. `findHardCut` returns undefined, and the clip with a visible flash is accepted. No test covers this, and neither the ticket's Risks nor ADR 0011 names it. They mention only small cuts. | Either compare with a measure that one other outlier cannot raise (for example the second largest or the median of the six neighbours) and check the decision again on the 16 saved clips, or name the gap in ADR 0011 next to the unproven limit. |
+| 3 | nit | docs/roadmap.md:553 | The roadmap still says that "Slow zoom" is in `scripts/spike/motion/local.mjs`, in the present tense. This branch deletes that file, and criterion 14 says that nothing points to the folder as if it existed. | Point to `apps/backend/src/animations/providers/ffmpeg-recipes.ts`, or say that the script was deleted in T-B.5. |
+| 4 | nit | docs/tickets/T-B.5.md:230 | The follow-up for T-B.6 names the CI job `e2e` as the one that must install ffmpeg, but the roadmap entry made from it (docs/roadmap.md, under T-B.6) names the job `checks`. Whoever does T-B.6 finds two different answers. | Use the real name of the job in both places. |
+
+High risk: yes — Motion cost control: the ticket changes the picture in the paid fal request and decides what happens to clips that are already paid for (refused, or fetched again). It needs the recorded second review before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -322,3 +339,4 @@ Verdict: **PASS**
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 33 | 5.6 | 33102 | 2174417 | 2.73 |
 | implement | done | 12bbea49a019 | claude-opus-5-6 | 46 | 15.2 | 65797 | 4299284 | 4.08 |
 | verify | PASS | 12bbea49a019 | claude-opus-5-6 | 33 | 4.7 | 16846 | 1123847 | 1.52 |
+| review | APPROVE | 12bbea49a019 | claude-opus-5-6 | 24 | 1.3 | 9038 | 393425 | 1.47 |
