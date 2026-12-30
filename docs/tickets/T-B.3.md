@@ -3,7 +3,7 @@
 Status: shipped
 Lane: full
 Branch: feat/T-B.3-animationprovider-and-adapters
-PR: [#146](https://github.com/deysan/loopsnap/pull/146) (not to be merged before the live check has passed)
+PR: [#146](https://github.com/deysan/loopsnap/pull/146) (the live check passed on 2026-12-30)
 Learning note: docs/learning/T-B.3-animationprovider-and-adapters.md
 
 ## Roadmap entry
@@ -280,6 +280,21 @@ Follow-ups to write into the roadmap (task 8):
 
 Not a task of the implement step, and no step of the driver does it. In a chat session, after the human's yes and with their key: first H3, then Omni. **The PR is not merged before both have passed**, although autonomy is HIGH. The result goes into this file. `ship-ticket` writes this condition into the PR.
 
+**Result: passed on 2026-12-30.** One request for each model, both answered at the first try. No `resume`, no lost answer.
+
+| | H3 Max Turbo | Omni Flash 1.2 |
+|---|---|---|
+| Sent (UTC) | 2026-12-30 09:39:14 | 2026-12-30 09:40:10 |
+| Time until the clip was stored | 8 s | 41 s |
+| Size | 2.9 MB (3,055,734 bytes) | 2.2 MB (2,257,806 bytes) |
+| Clip | 768×1344, 73 frames at 24 fps, no sound | 720×1280, 72 frames at 24 fps, with a sound track |
+| Bill | $0.1200 (highest price $0.16) | $0.2542 (highest price $0.27) |
+| Request id | `01a2c651-74dd-7cb1-bd65-16c4545675f8` | `01a2c652-5008-76f0-bccf-a7cc431dcfe8` |
+
+- **Total: $0.3742** billed, $0.43 of the $0.50 counted. The human compared the bills with the dashboard of fal: about $3.28 in total, as expected (the spike's $2.904 and this check).
+- Photo: the lake of the spike, style "Subtle motion". Both clips show it, and the ripples in the reflection move, but only faintly, like the spike's clips of the same photo.
+- Omni added a bird that is not in the photo. It flies in and leaves before the end, so the seam is fine. Follow-up in T-B.5.
+
 ### Test plan
 
 Contract, the same cases for `mock`, `ffmpeg` and `fal`:
@@ -386,7 +401,7 @@ The tests of the animations and the settings were run a second time, only to lis
 | 9 | ✅ | "has stopped the process and deleted the folder when a cancel returns"; the same with the real process |
 | 10 | ✅ | "sends H3, then Omni, and counts their highest prices"; "has the price on the disk before the request arrives"; "never sends again after a lost answer"; "refuses Omni before H3", "refuses a full limit"; "sends and asks nothing when LOOPSNAP_FACTORY_RUN / CI is set"; refused by hand in this step |
 | 11 | ✅ | The real ffmpeg of the tests runs in a container without a network, and fal is a local fake server. No changed path has a code owner, and `scripts/spike/motion/` has no diff |
-| 12 | open, not part of this step | The live check, in a chat before the merge |
+| 12 | ✅ (after this step) | The live check passed in a chat on 2026-12-30: "After the PR is open: the live check" |
 
 ### Acceptance scenarios
 
@@ -437,7 +452,7 @@ Run on 2026-12-30 at `05c7953`. Since round 1 (`ab128f1`) only this file has cha
 
 ### Acceptance criteria
 
-1 to 11: ✅, with the evidence of round 1. 12 is still open and not part of this step: the live check for H3 and Omni must pass in a chat **before the merge**.
+1 to 11: ✅, with the evidence of round 1. 12 was not part of this step: the live check for H3 and Omni passed later, in a chat on 2026-12-30.
 
 Verdict: **PASS**
 
@@ -509,7 +524,7 @@ The tests of the animations and the settings ran a second time, only to list the
 | 9 | ✅ | "cancels a running job, which then has no clip"; the cancel by hand with the real process |
 | 10 | ✅ | "sends H3, then Omni, and counts their highest prices"; "has the price on the disk before the request arrives"; "never sends again after a lost answer"; "refuses Omni before H3", "refuses a full limit"; "sends and asks nothing when LOOPSNAP_FACTORY_RUN / CI is set" |
 | 11 | ✅ | The tests use ffmpeg in a container and a local fake of fal. No changed path has a code owner, and `scripts/spike/motion/` has no diff |
-| 12 | open, not part of this step | The live check for H3 and Omni must pass in a chat **before the merge** |
+| 12 | ✅ (after this step) | The live check for H3 and Omni passed in a chat on 2026-12-30: "After the PR is open: the live check" |
 
 ### Acceptance scenarios
 
@@ -540,9 +555,9 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 4 important, all confirmed and fixed, each with a test: the bill of fal with more than 12 decimals was read as unknown; ffmpeg that cannot start for lack of file descriptors ended the whole process, also finding 1 of review round 1; after a request without a known bill the live check could send another paid one; the ffmpeg clips had the colours of BT.601 without a tag, now BT.709 with tags, movement and edge unchanged). Fixed with them: findings 2 to 4 of review round 1
-- Started / shipped: 2026-12-29 / 2026-12-30 (PR open; the live check, criterion 12, is still to come)
+- Started / shipped: 2026-12-29 / 2026-12-30 (PR open; the live check, criterion 12, passed on 2026-12-30)
 - Review rounds: 2
-- Findings (blocker / major / minor / nit): 0 / 0 / 4 / 3 (2 minor and 2 nits in round 1, 2 minor and 1 nit in round 2). Round 1 is fixed, except the mock half of finding 2, which is finding 2 of round 2. Of round 2 the nit is fixed in the ship step, and so is the part of finding 2 in the docs. Open in the code, as follow-ups in T-B.4: finding 1 (best fixed before the live check) and the two comments of finding 2
+- Findings (blocker / major / minor / nit): 0 / 0 / 4 / 3 (2 minor and 2 nits in round 1, 2 minor and 1 nit in round 2). Round 1 is fixed, except the mock half of finding 2, which is finding 2 of round 2. Of round 2 the nit is fixed in the ship step, and so is the part of finding 2 in the docs. Open in the code, as follow-ups in T-B.4: finding 1 (the live check passed without meeting it) and the two comments of finding 2
 - Acceptance scenarios run (passed / total): 1 / 1 (A2.3, by hand in a chat session); none is tagged with this ticket
 - CI runs until green: 1
 - Rescue interventions (count, reasons): 1 (verification round 1 was blocked: A2.3 needs `pnpm dev`, which a driver step must not start, so the human had it run in a chat session)
