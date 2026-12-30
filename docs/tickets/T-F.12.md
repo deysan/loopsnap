@@ -1,6 +1,6 @@
 # T-F.12 — Scenario A2.3 as a script that a driver step can run
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: chore/T-F.12-dev-scenario
 PR: —
@@ -50,7 +50,7 @@ A listener on our port without the mark is reported and left alone.
 - [x] 1. The script and its tests with fake apps
 - [x] 2. A real run in this chat
 - [x] 3. Step prompt, `verify-change`, `docs/workflow.md`
-- [ ] 4. A run inside a real headless step of the driver
+- [x] 4. A run inside a real headless step of the driver
 - [ ] 5. `checked-elsewhere.md` on a `test/` branch, learning note
 
 ### Test plan
@@ -81,6 +81,50 @@ Real processes on free ports, with a small fake of `pnpm dev`:
 
 ### Deviations from course
 None: beyond the course.
+
+## Verification (round 1)
+Run on 2026-12-30 at `9473adc`, in a chat session.
+
+| Command | Result |
+|---|---|
+| `pnpm turbo run lint check-types test build` | ✅ 19 of 19 tasks; scripts 1013 tests, backend 817, web 496, trpc 185 |
+| `pnpm format:check`, `node scripts/ci/guards.mjs` | ✅ no violation, no warning |
+| `check-dev.test.mjs`, six more runs, three at a time | ✅ 15 of 15 each |
+| `pnpm test:e2e` | not run here: no file of an app changed, and `e2e-stack.mjs` only exports a function that it had. CI runs it |
+
+**Real run**, `node scripts/check-dev.mjs`, exit code 0:
+
+```
+ok      the ports are free
+ok      ready: web, backend
+ok      http://localhost:3000/login answers 200 with Sign in to your account
+ok      http://localhost:4000/api/health answers 200 with "status":"ok"
+ok      Ctrl+C: no process and no listener left after 0.8 s (exit code 0)
+A2.3 PASSED in 7 s
+```
+
+**In a real headless step**: `runClaude` of the driver with its tools, settings, deny rules, step environment and the rules of the step prompt; only the task was cut down to "check A2.3". Claude chose the script from the skill, ran it once, and it passed. The driver judged the step `ok`: no background work and no process left. A whole `run.mjs` was not started, because that needs a ticket.
+
+**Found while testing**
+- The first version said "no process left" while the detached telemetry process of Next.js was running. Found with a separate `ps`. Now the mark in `PATH` finds it, and there is a test.
+- When nobody read the output any more, the script crashed before its cleanup was complete. The new test fails without the fix.
+- One test failed once: a process loses its environment just before its sockets close (7 of 60 tries in a separate measurement), so the cleanup could end while the port was still open. The script now waits for the ports, too.
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | The real run; "fails when an app never gets ready, and leaves nothing" |
+| 2 | ✅ | "refuses a taken port, starts nothing and leaves its owner alone"; "refuses a root env file, …" |
+| 3 | ✅ | "leaves out the provider, the key and other ports, and the example wins"; "gives the apps the example values and no provider or key" |
+| 4 | ✅ | Every failing test looks for leftovers by a mark of its own; "stops everything and exits with 1 when it gets SIGTERM / SIGINT itself"; "also cleans up when nobody reads its output any more" |
+| 5 | ✅ | "fails when an app is deaf / stubborn to Ctrl+C, then stops it"; "finds a process that detached itself while its parent ended" |
+| 6 | ✅ | The exit codes of the real run and of the signal tests |
+| 7 | ✅ | "passes when every app starts, answers and stops, also one without a port" |
+| 8 | ✅ | `steps.mjs`, `verify-change`, `docs/workflow.md` |
+| 9 | ✅ | See above |
+
+Acceptance scenarios: A2.3 ✅ (the real run). `e2e/acceptance/` is unchanged on this branch.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model: claude-opus-5-6
