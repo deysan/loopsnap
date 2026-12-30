@@ -57,10 +57,13 @@ let fal: FakeFal;
 let time: number;
 let warned: MockInstance<Logger['warn']>;
 let errors: MockInstance<Logger['error']>;
+/** The file that "ffmpeg" writes. Real work, so the clock waits for it. */
+let writing: Promise<void>;
 
 const never = new AbortController().signal;
-/** Moves the clock instead of waiting. */
+/** Moves the clock instead of waiting. On a busy machine it would reach the time limit before the clip. */
 const sleep = async (ms: number) => {
+  await writing;
   time += ms;
   await new Promise((resolve) => setImmediate(resolve));
 };
@@ -113,6 +116,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   time = START;
+  writing = Promise.resolve();
   fal = await FakeFal.start();
   fal.on('result', clip('4.8'));
   fal.on('cancel', json(200, {}));
@@ -1025,7 +1029,7 @@ describe('a loop of ffmpeg', () => {
   const createFfmpeg = () => {
     const provider = new FfmpegAnimationProvider({
       root: world.scratch,
-      run: (args) => world.writeClip(args.at(-1) ?? ''),
+      run: (args) => (writing = world.writeClip(args.at(-1) ?? '')),
       now: () => time,
     });
     onTestFinished(() => provider.close());
