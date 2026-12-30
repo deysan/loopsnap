@@ -592,9 +592,16 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
   - When: in a chat session, after the driver has opened the PR and before the merge, and only after the human's yes. The human provides the fal key. The PR is not merged before the check has passed.
 
 ### T-B.4 Job queue and worker
-- ADR: BullMQ + Redis (recommended: retries, backoff, rate limits, good NestJS support) vs pg-boss (no new infrastructure) vs SQS.
-- Separate worker process (`apps/worker` or a Nest standalone app) so long jobs never block the API. Retries with backoff, timeout, idempotency key per request, dead-letter handling, provider polling or webhook.
-- Redis added to `docker compose`.
+- **Queue** (decided by the human on 2026-12-30): **pg-boss on our PostgreSQL**, not BullMQ with Redis. No extra service to pay for, secure and monitor; the loop and its job are saved in one transaction; our load is small. The price: load on the main database, and tables of its own next to our migrations. Look again with many more jobs per second, or when something else needs Redis, too.
+- Write the ADR with these reasons (options: pg-boss, BullMQ + Redis, SQS), and update the queue row in [`docs/technology-choices.md`](technology-choices.md): built, with a link to the ADR. Also update the line about Redis and BullMQ in the README.
+- Separate worker process, a second entry point inside `apps/backend` (a new `apps/worker` would need its own ESLint and Vitest configs, which have a code owner and would stop the driver), so long jobs never block the API. Retries with backoff, timeout, idempotency key per request, dead-letter handling, provider polling or webhook.
+- **Rules for the queue and the worker** (decided by the human on 2026-12-30):
+  - The loop and its job are saved in one transaction.
+  - The job holds only the id of the loop, never the prompt or the photo.
+  - A retry of the queue, or a worker that died, must never send a paid request a second time. The state in our `animation` table decides, not the queue. Test a crash before, during and after the request: before it, the request may still be sent; during it, nobody knows whether fal took it, so it is never sent again; after it, the worker goes on with the stored job id of the provider.
+  - pg-boss keeps its tables in a schema of its own. The ADR says how they are created and upgraded next to our Drizzle migrations, and `db:generate` stays clean.
+  - `pnpm dev` starts the worker, too, and the worker becomes an entry in `APPS` of `scripts/check-dev.mjs`. So scenario A2.3 is due in `verify-change`.
+  - Tests use `mock`, `ffmpeg` and the fake fal server only. No file with a code owner changes.
 - **Follow-up of T-B.1**: each job has a time limit, also when the provider says "completed" but has no result (1 of 5 Omni requests). It then fails, does not count for the user (AB.9), and stays in the global budget of the day at the highest price, because its bill never arrives. A canceled fal job also counts at its highest price until a bill is known; what it really costs is not tested (decided by the human on 2026-12-30). Never send a request again when its answer was lost. Count failures per model and warn the human: the switch to H3 is made by hand.
 - **Follow-up of T-B.2**: the worker never logs the message, the stack or the detail of a failed query on `animation`, because they can hold the user's prompt; only the error code, the constraint and a stack without the parameters (`docs/architecture.md`, "Motion").
 - **Follow-up of T-B.3**: import `AnimationProvidersModule`, store the answer of `choose` with the loop, and act on the `kind` of an error (`docs/architecture.md`, "Who makes the clips"): `unknown` is never sent again, `job_lost` of ffmpeg may be started again. Status, result and cancel of an ffmpeg job must go through the worker process that submitted it: any other process answers `job_lost` or `canceled` while ffmpeg goes on. A cancel of a mock job must go through the worker, too: only the process that made it remembers it. One "Parallax" at a time: it takes all cores for some seconds, and the adapter does not limit it. Warn when a bill is over the reserved price, because the prices are constants in `fal-models.ts`. Integration tests that start the app must set `ANIMATION_PROVIDER=mock`, because a developer's root env file may say `real`. The words `test:lost` ("completed", but no result) and `test:hang` of the mock test the time limit.
@@ -643,7 +650,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - A vision model suggests a short motion prompt from the photo (structured output). Compare the suggested prompts with the prompts of the preset styles on the spike photos, as text, without generating clips, and record the result.
 
 ### T-B.10 Deploy Motion
-- Worker image to ECR, Redis in the cloud (ElastiCache or a serverless Redis free tier, per ADR), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
+- Worker image to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
 - **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square. The worker image needs ffmpeg 7.1.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
@@ -778,10 +785,15 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 
 ### T-P.1 README and architecture
 - README: what it is, live demo link, screenshots and a Motion GIF, one-command local start, architecture diagram (Mermaid), tech stack, testing and CI/CD overview.
+- Keep the section "What we deliberately did not use" and take its rows from [`docs/technology-choices.md`](technology-choices.md). Check first that the table is still true.
 
 ### T-P.2 Agentic development case study
 - `docs/case-study.md`: how the agents worked (skills, gates, ticket files, acceptance holdout, guards, independent review in a fresh context), real numbers from `docs/agent-metrics.md`, what humans still had to do (rescue vs learning interventions kept apart), what went wrong and how the process changed.
+- Use [`docs/technology-choices.md`](technology-choices.md) for the tools we decided against, with the downsides.
 
 ### T-P.3 CV and LinkedIn material
 - Draft 3–4 CV bullets and a LinkedIn project entry from real metrics. Short, plain wording. No claims the metrics do not support.
+- Use [`docs/technology-choices.md`](technology-choices.md): name the well-known tools we decided against and why, and never list them as tools we used.
 - Demo account with seeded data and a low Motion quota.
+
+**Epic P gate**: the final report of the project (`docs/tickets/EPIC-P-report.md`), with a section about what we did not use and why, taken from [`docs/technology-choices.md`](technology-choices.md).

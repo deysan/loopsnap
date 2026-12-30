@@ -225,6 +225,8 @@ Rules:
 
 Write an ADR (`docs/templates/adr.md`) when the choice is hard to reverse or affects several modules: queue technology, video provider, hosting (Elastic Beanstalk vs ECS), auth or storage strategy. Keep them short: context, options with trade-offs, decision, consequences.
 
+When an ADR rejects a well-known tool, add or update its row in [`docs/technology-choices.md`](technology-choices.md) in the same PR: recruiters and interviewers read that table.
+
 ## Metrics for the case study
 
 `ship-ticket` appends one row per ticket to `docs/agent-metrics.md`: lane, model, whether a second review ran, dates, review rounds, findings by severity, CI runs until green, interventions, lines changed. This data backs the claims in the README and CV, so keep it honest.

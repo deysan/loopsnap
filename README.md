@@ -1,8 +1,21 @@
 # Loopsnap
 
-An Instagram-style social app where photos can come alive: post photos and stories, like, comment, follow, save, and turn a photo into a short AI-animated loop.
+An Instagram-style social app: post photos and stories, like, comment, follow and save.
 
-Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turborepo monorepo, deployed on AWS and Vercel, and developed mostly by AI agents through a ticket workflow with automated verification and independent review.
+**In progress:** Motion, which turns a photo into a short AI-animated loop. The data model and the adapters for the video providers exist; the queue, the API and the UI do not, so it cannot be used in the app yet.
+
+**Not deployed yet:** the app runs locally. AWS for the API and Vercel for the web app are planned.
+
+Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turborepo monorepo, and developed mostly by AI agents through a ticket workflow with automated verification and independent review.
+
+## What we deliberately did not use
+
+- **Redis and BullMQ**: the queue for Motion will be pg-boss on the PostgreSQL we already have. No extra service to pay for, secure and monitor, and a loop and its job are saved in one transaction. Decided, not built yet.
+- **Radix**: our shadcn/ui components use Base UI, shadcn's current default, which new components and docs target first.
+- **Jest**: we use Vitest, the default of NestJS 12 for new ESM projects.
+- **fal.ai's client library**: it repeats requests by itself, and every request for a clip costs money, so our adapter uses plain `fetch` and sends each one once.
+
+The downsides, what would change our mind, and more tools: [docs/technology-choices.md](docs/technology-choices.md).
 
 ## Quick start
 
