@@ -42,20 +42,23 @@ export class OwnBackend {
   output = '';
 
   readonly #root: string;
+  readonly #entry: string;
   #process: ChildProcess | undefined;
   /** Settles when the process has ended and all its output is read. */
   #closed: Promise<unknown> = Promise.resolve();
   /** For a worker that ends before the test could clean up. */
   readonly #kill = () => this.#process?.kill('SIGKILL');
 
-  private constructor(root: string, port: number) {
+  private constructor(root: string, port: number, entry: string) {
     this.#root = root;
+    this.#entry = entry;
     this.port = port;
     this.url = `http://localhost:${port}`;
     process.once('exit', this.#kill);
   }
 
-  static async create(): Promise<OwnBackend> {
+  /** `worker` is the process that makes the loops of Motion. It listens on no port. */
+  static async create(entry: 'main' | 'worker' = 'main'): Promise<OwnBackend> {
     const built = join(ROOT, 'apps/backend');
     if (!existsSync(join(built, 'dist/main.js'))) throw new Error('the backend is not built');
     const port = await freePort();
@@ -65,7 +68,7 @@ export class OwnBackend {
     cpSync(join(built, 'dist'), join(copy, 'dist'), { recursive: true });
     cpSync(join(built, 'package.json'), join(copy, 'package.json'));
     symlinkSync(join(built, 'node_modules'), join(copy, 'node_modules'), 'junction');
-    return new OwnBackend(root, port);
+    return new OwnBackend(root, port, `dist/${entry}.js`);
   }
 
   /** Settings with which it works, on the database of this run. */
@@ -86,7 +89,7 @@ export class OwnBackend {
   start(settings: Settings): void {
     if (this.isRunning) throw new Error('the backend is running already');
     this.output = '';
-    this.#process = spawn(process.execPath, ['dist/main.js'], {
+    this.#process = spawn(process.execPath, [this.#entry], {
       cwd: join(this.#root, 'apps/backend'),
       env: { NO_COLOR: '1', PORT: String(this.port), ...settings },
       stdio: ['ignore', 'pipe', 'pipe'],

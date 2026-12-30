@@ -22,3 +22,32 @@ The introduction of `epic-2.md` already leaves A2.1, A2.2, A2.8 and A2.9 outside
 - **A2.6, A2.7, A3.3 and A3.10** use a second copy of the built backend on a free port, not the one on port 4000. It gets its settings as variables, not from an env file.
 - **A4.14** gives the browser the answer of a web app that cannot reach its backend (500, plain text) instead of stopping the backend.
 - **A4.18**, last line: the test runs in the required job `checks`, like every test here.
+
+# Scenarios of Epic B without a Playwright test
+
+Epic B has 36 scenarios. 33 have a test in `epic-b.spec.ts`; the 3 below have none. "Due in" is the ticket that has to write the check: its backend tests do not exist yet.
+
+| Scenario | Why no test here | What checks it |
+|---|---|---|
+| AB.16 The limits start again the next day | A browser cannot make a day pass on the server | Backend tests with a fake clock. Due in T-B.6 |
+| AB.28 Every check and every price is on record | It is about records and logs that no user sees | Backend tests on the stored rows and the log. Due in T-B.8 |
+| AB.31 A loop that is not shared is deleted after 24 hours | It needs a clock that moves by 24 hours, and the scheduled cleanup | Backend tests with a fake clock. Due in T-B.6 (cleanup, sharing too late) and T-B.7 (what the open preview says; a component test) |
+
+## Parts of the other Epic B scenarios
+
+| Scenario | Part without a test here | Why | What checks it |
+|---|---|---|---|
+| AB.18, AB.26, AB.34, AB.36 | Nothing was handed to the safety check or the provider, and the global budget did not change | No answer of the app says so | Backend tests. Due in T-B.6, for the safety check in T-B.8 |
+| AB.27, AB.34, AB.36 | A request that is refused earlier is not an attempt | The count of attempts is not shown anywhere | Backend tests. Due in T-B.8 |
+| AB.27 | After 10 minutes she can create a loop; the refused request does not make the wait longer | A test cannot wait 10 minutes | Backend tests with a fake clock. Due in T-B.8 |
+| AB.34 | The stored date and version; the change of the companies, also with a consent to the old version | The companies and the version are part of the code. The test here only sends a version that never existed | Backend tests. Due in T-B.6 |
+| AB.33 | "As long as the companies are the same": the dialog after a change | As above | A component test. Due in T-B.7 |
+| AB.23 | The mark "AI" can be read on a light and on a dark photo; the video has no mark | The fake makes the same clip from every photo. The test here checks the mark in every picture of that GIF, and that the still picture has none | `apps/backend/test/loop-media.int.test.ts`: 'has the mark "AI" in every picture of a … GIF, and nowhere else', on a light and a dark clip |
+| AB.24 | What is in the picture is not stretched | The fake clip does not show the photo. The test here checks the shape of the video, and that the page does not stretch it | The same file, "the shape" |
+| AB.29 | There is still one report after the second one | No answer of the app says so. The test here reads the message | Backend tests. Due in T-B.8 |
+
+## Tests of Epic B that use something in place of the real thing
+
+- **AB.17, AB.18, AB.35 and AB.36** start a second copy of the built app (`helpers/second-app.ts`): backend, worker, web app and a new database, which is deleted afterwards. It needs a fresh `pnpm build`, also on a developer's machine. A small server in front of it sends `/api/*` to the second backend, because that address is fixed when the web app is built.
+- **AB.21** changes `play()` in the page to act like a browser that lets no video start by itself: Chromium has no such setting for a video without sound.
+- **AB.10, AB.23, AB.29, AB.30 and AB.33**: where a scenario says that the server answers with an error or a file cannot be loaded, the browser gets that answer from the test.
