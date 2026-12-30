@@ -560,3 +560,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 | polish | skipped |  | claude-opus-5-6 | 0 | 0 | 0 | 0 | 0 |
 | verify | PASS | b962fe7af973 | claude-opus-5-6 | 21 | 3 | 8816 | 645613 | 0.91 |
 | review | APPROVE | b962fe7af973 | claude-opus-5-6 | 20 | 1.1 | 7442 | 385913 | 1.51 |
+| ship | done | b962fe7af973 | claude-opus-5-6 | 14 | 1.5 | 9187 | 572749 | 0.98 |
