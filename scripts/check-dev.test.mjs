@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { APPS, checkDev, devEnvironment } from './check-dev.mjs';
+import { APPS, checkDev, cleanUp, devEnvironment } from './check-dev.mjs';
 import { answers } from './e2e-stack.mjs';
 
 const FAKE = fileURLToPath(new URL('./testing/fake-dev.mjs', import.meta.url));
@@ -183,6 +183,17 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
     };
     expect(await checkDev({ ...options, log })).toBe(false);
     expect(lines.join('\n')).toMatch(/FAILED {2}still running after all: \d+ .*late/);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('reports a process that only a later look of the cleanup finds', async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      env: testEnv(),
+    });
+    const late = { pid: child.pid ?? 0, command: 'late' };
+    let looks = 0;
+    const ours = () => (looks++ === 0 || leftovers().length === 0 ? [] : [late]);
+    expect(await cleanUp(ours, 1_000)).toEqual([late]);
     expect(leftovers()).toEqual([]);
   });
 

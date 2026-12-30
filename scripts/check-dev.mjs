@@ -162,7 +162,9 @@ async function openPage({ url, text }, signal) {
     status = response.status;
     body = await response.text();
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    // "fetch failed" alone says nothing: the cause has the reason.
+    const { message, cause } = /** @type {Error} */ (error);
+    const reason = cause instanceof Error ? `${message} (${cause.message})` : message;
     throw new Error(`no answer from ${url}: ${reason}`, { cause: error });
   }
   if (status !== 200 || !body.includes(text)) {
@@ -251,12 +253,14 @@ export async function checkDev({
       emptyLooks = left.length > 0 || open.length > 0 ? 0 : emptyLooks + 1;
     }
     const seconds = ((Date.now() - sentAt) / 1000).toFixed(1);
-    if (left.length > 0 || open.length > 0) {
+    if (emptyLooks < 2) {
       const what = [
         left.length > 0 && `still running: ${names(left)}`,
         open.length > 0 && `still listening on port ${open.join(' and ')}`,
       ].filter(Boolean);
-      throw new Error(`${seconds} s after Ctrl+C: ${what.join('; ')}`);
+      throw new Error(
+        `${seconds} s after Ctrl+C: ${what.join('; ') || 'the last processes were just ending'}`,
+      );
     }
     ok(`Ctrl+C: no process and no listener left after ${seconds} s (${state.ended})`);
     passed = true;
@@ -297,18 +301,26 @@ export async function checkDev({
  * @param {number} graceMs
  * @returns {Promise<Process[]>} what was running
  */
-async function cleanUp(ours, graceMs) {
-  const found = ours();
-  for (const { pid } of found) send(pid, 'SIGTERM');
+export async function cleanUp(ours, graceMs) {
+  /** @type {Map<number, Process>} everything that any look has seen */
+  const found = new Map();
+  const look = () => {
+    const now = ours();
+    for (const one of now) {
+      if (!found.has(one.pid)) send(one.pid, 'SIGTERM');
+      found.set(one.pid, one);
+    }
+    return now;
+  };
   const killAt = Date.now() + graceMs;
-  while (ours().length > 0 && Date.now() < killAt) await delay(LOOK_EVERY_MS);
+  while (look().length > 0 && Date.now() < killAt) await delay(LOOK_EVERY_MS);
   // Again and again: a process can start another one between the look and the signal.
   const giveUpAt = Date.now() + graceMs;
-  while (ours().length > 0 && Date.now() < giveUpAt) {
-    for (const { pid } of ours()) send(pid, 'SIGKILL');
+  for (let left = look(); left.length > 0 && Date.now() < giveUpAt; left = look()) {
+    for (const { pid } of left) send(pid, 'SIGKILL');
     await delay(LOOK_EVERY_MS);
   }
-  return found;
+  return [...found.values()];
 }
 
 /**
