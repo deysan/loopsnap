@@ -4,7 +4,7 @@ Holdout set for Epic B (T-B.6 … T-B.9; the user sees nothing of T-B.1 … T-B.
 
 Scope: in the "Create new post" dialog a user turns the photo into a short loop: they choose a style or write a prompt, wait, look at the result, and share or discard it. The feed and the post dialog play the loop, and it can be downloaded as a GIF. Limits per user and for the whole app keep the cost under control, and photos and prompts are checked before anything is paid for. Out of scope: Motion in stories and profile pictures, animating a post that is already shared, sound, editing or trimming a loop, buying more loops, and tools for the person who reads the reports.
 
-No Playwright spec yet: this file comes first, and `epic-b.spec.ts` follows on a `test/*` branch after the human has approved the scenarios. Until then nothing runs these scenarios in CI.
+The tests are in `epic-b.spec.ts`. CI runs those of a ticket once it is shipped. What a browser cannot check is in [`checked-elsewhere.md`](checked-elsewhere.md).
 
 **Product decisions.** The roadmap left some product questions open. The human decided them in the review of this file (2026-12-28) and after the provider spike T-B.1 (2026-12-29); a line that depends on one of them ends with its number, like "(Q3)". The table with the decisions is at the end of this file.
 
@@ -20,7 +20,7 @@ One loop at a time (Q4): a user has at most one loop that is being made or waits
 
 An animated post: a post whose photo is a loop. It has the label "AI-generated", the buttons "Pause loop" (while it plays) or "Play loop" (while it does not), "Download GIF" and, on somebody else's post, "Report".
 
-The API scenarios are seen by a developer who sends plain HTTP requests through the web app. The routes are those of the roadmap: `animations.create`, `animations.get`, `animations.list` and `animations.cancel` under `/api/trpc/`. The status of a loop is `queued`, `processing`, `succeeded`, `failed` or `canceled`. The names of the other fields are fixed together with the spec.
+The API scenarios are seen by a developer who sends plain HTTP requests through the web app. The routes are those of the roadmap: `animations.create`, `animations.get`, `animations.list` and `animations.cancel` under `/api/trpc/`. The status of a loop is `queued`, `processing`, `succeeded`, `failed` or `canceled`. The names of the other fields are fixed together with the spec: they are at the top of `helpers/motion.ts`.
 
 ## What counts as an attempt
 
