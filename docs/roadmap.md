@@ -749,6 +749,16 @@ Not in order: the human starts these at an epic gate, after the retro shows a ne
 - **Build**: go back to the ticket's branch before the undo, when a polish left another one checked out. Remember in the state that an undo is due, so that it is also done after the driver died or GitHub did not answer.
 - **Done when**: tests for both cases fail on the old code. The PR changes owned paths, so the human merges it.
 
+### T-F.12 Scenario A2.3 as a script that a driver step can run (follow-up of T-B.3)
+- **When**: before T-B.4, which adds a worker process to `pnpm dev`. Decided by the human on 2026-12-30: T-B.3 stopped as `BLOCKED`, because its verify step may not run `pnpm dev`.
+- **Build**:
+  - One script that runs scenario A2.3 in the foreground with a hard time limit. It refuses when port 3000 or 4000 is taken, starts `pnpm dev` with the example values and without any `ANIMATION_*` variable or `FAL_KEY`, waits until both apps are ready, checks `/login` and `/api/health`, sends Ctrl+C (SIGINT), and checks that no process and no listener is left.
+  - It stops only processes that it started, also after a failure, a timeout or a signal. Anything left after SIGINT fails the scenario, even if the script then cleans it up.
+  - Exit code 0 only when every point passed. Short output that can be used as evidence. A new process of `pnpm dev`, such as the worker of T-B.4, is one more entry in a list.
+  - The driver's step prompt, `verify-change`, `docs/workflow.md` and `checked-elsewhere.md` (in its own `test/` PR) name the script. A bare `pnpm dev` stays forbidden in a step.
+- **Learn**: process groups and what Ctrl+C really does; how to know which processes are yours; why a cleanup must not turn a failure into a pass.
+- **Done when**: tests with small fake apps cover success, an app that never gets ready, an app that ignores SIGINT and a taken port; one real run passes in a chat, and one in a real driver step if that works without a full ticket. The PR changes owned paths, so the human merges it.
+
 ### T-F.4 Autonomy review
 - **When**: at the Epic 9 gate, when more tickets have run on HIGH autonomy. Split from T-F.2, because the guard protection should not wait for the metrics.
 - **Build**: from `docs/agent-metrics.md` (and the T-F.3 dashboard if it exists), count rescue interventions, review findings by severity and CI runs to green per epic, before and after the switch to HIGH (2026-12-20); propose keeping HIGH or going back to MEDIUM in the epic report with the numbers. The human decides.

@@ -69,7 +69,7 @@ You run without a chat: nobody can answer a question. These rules win over the s
 - The branch is checked out. Do not switch, create, rebase or force-push branches. If you need the latest main, merge origin/main into the branch.
 - Do only this step, then stop. Another process does the next one.
 - Every command runs in the foreground. A long one (the full e2e run takes 8 to 9 minutes) gets a timeout of up to 1800000 ms. Never leave a process running: no "&", nohup or setsid. The driver throws the step away if something is still running at its end.
-- Do not run "pnpm dev". For a smoke test in the browser write a temporary Playwright test, as verify-change → "Extra worktree" says, run it and delete it.
+- Do not run "pnpm dev" yourself. When scenario A2.3 is due, run "node scripts/check-dev.mjs": it starts and stops the servers itself. For a smoke test in the browser write a temporary Playwright test, as verify-change → "Extra worktree" says, run it and delete it.
 - Do not merge, and do not post to Slack: the driver posts.
 - Files with a code owner (.github/CODEOWNERS) are not yours to change, except those that the ticket names as its own output. If the work needs one, write BLOCKED.
 - Leave the table "Steps run by the driver" and the Metrics line "Second review" in the ticket file alone.
