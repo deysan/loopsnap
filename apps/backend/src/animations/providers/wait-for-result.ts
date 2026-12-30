@@ -94,7 +94,9 @@ async function orAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> 
   let onAbort = () => {};
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(new Error('aborted'));
-    signal.addEventListener('abort', onAbort, { once: true });
+    // No event comes any more for a signal that is already aborted.
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
   });
   try {
     return await Promise.race([work, aborted]);

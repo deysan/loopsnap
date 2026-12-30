@@ -139,6 +139,18 @@ describe('waitForResult', () => {
     await expect(wait({ signal: controller.signal })).rejects.toThrow('stopped');
   });
 
+  it('ends at once when it was aborted just before the question', { timeout: 1_000 }, async () => {
+    const { provider, wait } = setup([]);
+    const controller = new AbortController();
+    provider.getStatus = () => new Promise(() => undefined);
+    const isWanted = () => {
+      controller.abort(new Error('stopped'));
+      return Promise.resolve(true);
+    };
+
+    await expect(wait({ signal: controller.signal, isWanted })).rejects.toThrow('stopped');
+  });
+
   it('passes an unknown error on', async () => {
     const { wait } = setup([new TypeError('a bug')]);
 
