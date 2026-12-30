@@ -378,6 +378,23 @@ For `ship-ticket`: `merge-pr.mjs` leaves `0011_job_queue.sql` to the human, so t
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the ticket, the verification results, the commits and the diff, except the generated Drizzle snapshot (0011_snapshot.json) and the ticket file's part of the diff, which I read as a file. For context I read the fal and ffmpeg adapters, the provider interface, the animation schema with its checks, the pool, `withTimeout` and `main.ts`, and I searched the installed pg-boss code for its heartbeat and abort handling. Checked against the plan: the loop and its job in one transaction; only the id in the job; the claim before the request; crashes before, during and after the request; two workers at once; refused, retryable and unknown answers; `job_lost` of ffmpeg; the time limit, also after a restart; bills of failed jobs, also in the live check; cancel at every stage; dead letters; stopping; what is logged and what pg-boss stores; `pnpm dev`, `turbo.json` and `check-dev`. I found no path that sends a paid request twice, and no path that puts the prompt into the log or into pg-boss. The tests check behaviour and count the requests that reach the fake fal server. The file list has nothing in `e2e/acceptance`. Four findings, none of them blocking: two minor (a cancel that is skipped when the query for a warning fails, and files left behind by a loop that fails late) and two nits. Not checked, because I cannot run commands: the tests, lint, types and build; the migration on a real database and its comparison with pg-boss 12.43.0; `check-dev.mjs`; signals and restarts of `dev.mjs`; the killed worker by hand. For these I rely on the verification section. By its own account, the speed of the API during a heavy ffmpeg loop was not measured. I did not compare the changed files with CODEOWNERS myself. The lock file was not in the diff I got. The ticket is high-risk, so it still needs the second review, and the human merges it because of the migration.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/worker/loop-runner.ts:259 | `fail()` first writes `failed` and then awaits `checkModel()`, a second query that only serves a warning. If that query throws (database blip, pool timeout), `fail()` rejects after the row is already final. In `giveUp` (line 92 ff.) and in the `timed_out` case of `follow` (line 224) the cancel at the provider comes after `fail()`, so it is skipped. The retry of the queue then finds a `failed` row and does nothing, so the provider is never told, and a paid job runs on. The price stays reserved, so the budget is still right. | Catch and log errors of `checkModel` with `describeError` inside `fail()`, so that a failed warning never changes the course of a run. Add a test where `countFailures` rejects at the time limit and the cancel is still sent. |
+| 2 | minor | apps/backend/src/animations/worker/loop-runner.ts:239 | Files of a loop that does not succeed can stay for ever. `files.save` writes the MP4, then the GIF, then the JPG. When a later write or `store.succeed` throws, the run is repeated, and if the loop then ends as `time_limit` or `gave_up`, nobody deletes `<id>.mp4`. The same happens when `files.delete` fails after a late cancel: the next run takes the `canceled` branch, which only cancels at the provider. The row has no keys (the database check demands that), so a later cleanup that reads the keys cannot find these files, and they are in the publicly served folder. | Delete the files by the id of the loop when it ends as `failed` after a job was made, and in the `canceled` branch of `run` (deleting a missing file is not an error). Or write this down as a follow-up for T-B.5, which owns the files. Test: the second `storage.save` fails until the time limit, and no file is left. |
+| 3 | nit | apps/backend/src/animations/providers/wait-for-result.ts:92 | `orAborted` only listens for a future `abort` event. When the signal is aborted while `isWanted()` is awaited (line 56), the event is already over when the listener is added, so the question to the provider is not cut short. With a slow answer or a big download from fal, stopping then uses up the 10 s of `STOP_TIMEOUT_MS` instead of ending at once. No money is at risk, because the job id is stored. | Call `signal?.throwIfAborted()` again after `isWanted()`, or let `orAborted` reject at once when `signal.aborted` is true. |
+| 4 | nit | docs/technology-choices.md:9 | The first cells of the queue row now link to ADR 0012, but its Source column still says "the ADR comes with the ticket". The row contradicts itself. Other rows also say _Built_, and this one does not. | Replace the end of the Source cell with a link to ADR 0012, and add _Built_ to the second column. |
+
+High risk: yes — Motion cost control: the worker decides when a paid request to fal is sent, whether it may be repeated, and what stays reserved in the budget. The ticket also adds a hand-written migration with the pg-boss schema; it creates new objects only and changes no existing data.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -396,3 +413,4 @@ Verdict: **PASS**
 | implement | done | e6cde6ebfeb9 | claude-opus-5-6 | 57 | 16.1 | 92824 | 7943536 | 5.95 |
 | verify | blocked | e6cde6ebfeb9 | claude-opus-5-6 | 23 | 9.9 | 13889 | 588441 | 1.14 |
 | verify | PASS | e6cde6ebfeb9 | claude-opus-5-6 | 9 | 1.2 | 2972 | 232153 | 0.43 |
+| review | APPROVE | e6cde6ebfeb9 | claude-opus-5-6 | 27 | 1.7 | 11501 | 375688 | 1.6 |
