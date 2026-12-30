@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -24,10 +24,226 @@ Learning note: docs/learning/T-B.4-job-queue-and-worker.md
 - **Follow-up of T-B.3** (review round 2, finding 2): say in the comments of `MockAnimationProvider` and `AnimationJob` that only the process that canceled a mock job knows about it. Today they say that another process sees the same job.
 
 ## Course findings
-<!-- analyze-lesson -->
+
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+
+### Goal
+
+A loop that is stored in the database gets made by a separate worker process, survives crashes and restarts, always ends, and never costs money twice. The user sees nothing yet: T-B.6 adds the API that creates loops.
+
+### Facts checked for this plan (2026-12-30)
+
+Tried with pg-boss 12.43.0 (the newest version, 13 days old) on PostgreSQL 18.7 in a throwaway container:
+
+- Its schema can be installed and upgraded inside a Drizzle transaction, if the outer `BEGIN;` / `COMMIT;` and the word `CONCURRENTLY` are taken out ([ADR 0012](../adr/0012-job-queue.md)).
+- `send(…, { db: fromDrizzle(tx, sql) })` takes part in our transaction: after a rollback there is no job. A second `send` with the same `id` stores nothing and returns `null`.
+- It runs on our own pool (`db: fromDrizzle(db, sql)`), and `send` works on an instance that was never started. So the API needs no queue process of its own.
+- Sending to a queue that does not exist throws. `createQueue` does not change the options of an existing queue; `updateQueue` does.
+- A job whose worker is gone was handed out again after 12.5 s (heartbeat 10 s, monitor every second). After the last retry a new job with the same data is in the dead-letter queue.
+- **A failed job stores the thrown error with all its properties**, also `params` of a failed Drizzle query. So the user's prompt could get into `pgboss.job.output`.
+- NestJS 12 runs `onModuleDestroy` of the importing module before that of the imported one (read in its code). So the worker stops before `AnimationProviders` ends ffmpeg.
+
+### Scope / Out of scope
+
+In: the queue and its migration, storing a loop together with its job, the worker process, the time limit, retries and dead letters, the warnings for the human, `pnpm dev` with the worker, and the two follow-ups of T-B.3 (`live-check.ts`, comments of the mock).
+
+Out:
+
+- `animations.*` procedures, ownership of the photo, closing an expired loop, limits, budget, consent, writing `canceled`, the error log of tRPC and `StoriesCleanup`: T-B.6.
+- The real GIF and still picture, encoding, seam, size limits: T-B.5. The database accepts a finished loop only with all three files, so this ticket stores **stand-ins** made from the photo with sharp. Nobody can create a loop in the app before T-B.6, so no user ever gets one.
+- The worker image, alarms, refusing `mock` in production: T-B.10.
+
+### Design
+
+[ADR 0012](../adr/0012-job-queue.md) has the choice of the queue and how its tables are created. All paths below are in `apps/backend/`.
+
+#### Data
+
+Migration `0011_job_queue`, custom: the schema `pgboss` and its three queues (`select pgboss.create_queue(…)`), so that the API can send before a worker has ever run. No column of ours changes. If the generated name differs, keep the content.
+
+| Queue | For | At once per worker |
+|---|---|---|
+| `animation` | loops of `fal` and `mock`: the worker mostly waits | 5 |
+| `animation-ffmpeg` | loops of `ffmpeg`: it takes all cores | 1 |
+| `animation-dead` | jobs whose retries ran out | 1 |
+
+The options are constants in the code, and the worker writes them with `updateQueue` when it starts: 5 retries, delay from 5 s with backoff up to 60 s, heartbeat 30 s (monitor every 15 s), and an expiry of 65 minutes. The expiry is only the last resort: it is longer than the longest allowed time limit, and the heartbeat finds a dead worker much earlier. `animation-dead` retries more often (20 times), because nothing comes after it.
+
+The job is `{ animationId }`, checked with Zod when it is read. **Its id is the id of the loop**: this is the idempotency key, so a loop never has two jobs.
+
+#### Parts
+
+| File in `src/` | What it does |
+|---|---|
+| `animations/queue/animation-queue.ts` | `AnimationQueue`: the names and options of the queues, and `add(tx, loop)`. Never starts, changes or creates anything |
+| `animations/animations.service.ts` | `create(tx, input)`: `choose(preset)`, insert (`on conflict (user_id) where <open> do nothing`), `queue.add`, all in the caller's transaction. Returns the id, or `undefined` when there is an open loop. T-B.6 puts its checks around it |
+| `animations/worker/loop-store.ts` | Every change of a row by the worker, each one a single update with a condition on the old status |
+| `animations/worker/loop-runner.ts` | `run(id, signal)` and `giveUp(id)`: the rules below. Knows nothing about pg-boss, so the tests call it directly |
+| `animations/worker/loop-files.ts` | Stores the three files as `<loop id>.mp4`, `.gif`, `.jpg`, so a second try overwrites the first. The stand-ins; T-B.5 replaces them |
+| `animations/worker/animation-worker.ts` | Connects pg-boss with the runner: start, stop, errors |
+| `animations/providers/wait-for-result.ts` | Asks a provider until there is a result, a failure or the deadline. Shared by the runner and `live-check.ts` |
+| `database/describe-error.ts` | What may be logged about an error |
+| `worker.module.ts`, `worker.ts` | The second entry point: an application context without HTTP. Logs `Worker ready` |
+
+`StorageProvider` gets `read(key)`. `AnimationProvider` gets `readonly canRestart: boolean`: whether the same loop may be submitted again when the job is lost. Only `ffmpeg` says yes. `mock` says no, so that the tests with it follow the rules for money.
+
+#### What the worker does with a job
+
+It reads the row first, every time:
+
+| The row | What happens |
+|---|---|
+| does not exist (the user was deleted), `succeeded`, `failed` | Nothing |
+| `canceled` | With a job id: `provider.cancel`. Otherwise nothing |
+| `queued` | Read the photo, then claim: `queued → processing` with `started_at`, in one update that needs `queued`. Only who wins it submits |
+| `processing`, no job id | `canRestart`: submit again. Otherwise `failed` (`submit_lost`), the reserved price stays. **Never sent again** |
+| `processing`, with a job id | Go on asking |
+
+```mermaid
+sequenceDiagram
+  participant Q as pg-boss
+  participant W as Worker
+  participant DB as animation
+  participant P as Provider
+  Q->>W: job (id of the loop)
+  W->>DB: queued → processing, started_at
+  Note over W,DB: crash before this: may still be sent
+  W->>P: submit
+  Note over W,P: crash here: nobody knows, never sent again
+  P-->>W: job id
+  W->>DB: provider_job_id
+  Note over W,DB: crash after this: go on with the id
+  loop until a result or the time limit
+    W->>DB: canceled meanwhile?
+    W->>P: getStatus, fetchResult
+  end
+  W->>DB: succeeded, files, bill
+  W-->>Q: done
+```
+
+The answers of `submit`:
+
+| Answer | Row | Reserved price |
+|---|---|---|
+| a job | Store the id, whatever the status is by now, and write it to the log first. When the update fails, try it again until the time limit. If the row is no longer `processing`, cancel the job at the provider | stays |
+| `refused`, `retryable` | Back to `queued`, `started_at` empty; the handler throws, and the queue tries later | stays, it will be sent |
+| `refused` | `failed` with the reason | 0 |
+| `unknown`, or any other error | `failed` with the reason | stays |
+
+While it waits:
+
+- It asks every 3 s (fal) or 0.5 s (ffmpeg, mock). `unavailable` means: ask again.
+- **Canceled**: T-B.6 only writes `canceled` into the row. The worker sees that at its next look and calls `provider.cancel`: this is the process that submitted the job, as ffmpeg and mock need it.
+- **Time limit**: `ANIMATION_TIME_LIMIT_SECONDS`, counted from `started_at`, so a restart does not extend it. It also ends "completed" without a result. Then `provider.cancel` (its failure changes nothing) and `failed` (`time_limit`). The reserved price stays; a bill that was seen on the way is stored.
+- **The provider failed**: ask for the bill of the failed job. When that answer is lost, ask again until the time limit. Then `failed` with the reason and the bill, or without a bill.
+- `job_lost` of ffmpeg: submit once more in this run. A second loss ends the run with an error, so the retries of the queue are the limit.
+- **A result**: store the files, then `processing → succeeded` with keys and bill. If the row is no longer `processing` (canceled meanwhile), delete the files again.
+
+`giveUp(id)`, for a dead letter: `queued` → `failed` (`gave_up`), the reserved price goes to 0, because nothing was sent. `processing` → `failed` (`gave_up`), the price stays, and `provider.cancel` if there is a job id. A provider that this process does not have (the setting was changed) does not stop it.
+
+**Stopping** (SIGTERM, Ctrl+C): fetch no more jobs and end the waiting. A `submit` on its way gets up to 10 s, so that its id is stored. The jobs go back to the queue, and the next worker goes on. The whole stop must fit into the 15 s of `check-dev.mjs`.
+
+#### Errors and logs
+
+- `describeError(error)`: when a failed query is anywhere in the chain of causes, only the code, the constraint and the lines of the stack below the message. Never the message or the detail, also not of the driver's error, because PostgreSQL quotes values there. The message is cut off the stack by its length, not by a pattern, because a prompt can look like a line of a stack. If that is not possible, no stack.
+- The handler catches everything, logs `describeError`, and throws a new error with only a short code and no cause: pg-boss stores what it gets. The same for its `error` event.
+- **For the human**, as warnings in the log of the worker (alarms: T-B.10):
+  - after a loop of a fal model failed: when at least 3 of the last 5 finished loops of this model failed, with the model, the count and `ANIMATION_FAL_MODEL` as the switch. Counted from `animation`, no new state;
+  - when a bill is higher than the reserved price: loop id, model, both amounts, and that the prices are in `fal-models.ts`.
+
+#### Config
+
+`ANIMATION_TIME_LIMIT_SECONDS`: whole number, 5 to 3600, default 300. Omni took up to 61 s in T-B.1, so this leaves five times that. It goes into `env.ts`, `.env.example` and `passThroughEnv` in `turbo.json`.
+
+#### `pnpm dev`
+
+`nest start --watch` compiles once and restarts one program. That program becomes `apps/backend/dev.mjs`, which starts `dist/main.js` and `dist/worker.js`, each with `node --watch-path` as today. A second `nest start --watch` would delete the `dist` of the first. `dev.mjs` ends when both have ended, passes SIGTERM on, and does not die at the first SIGINT, because the terminal sends it to all. A worker that crashes must not stop the API.
+
+The entry in `APPS`: `worker`, ready at `/^backend:dev:.*\bWorker ready\b/`, no port, no page.
+
+### Tasks
+
+- [ ] Add `pg-boss` 12.43.0, the custom migration `0011_job_queue`, and an integration test: version and drift against the package, the three queues exist without a worker. Check that `db:migrate` twice and `db:generate` change nothing.
+- [ ] `describeError` with unit tests (Drizzle error, bare driver error, nested causes, a prompt that looks like a stack line, an ordinary error), and `StorageProvider.read` with tests (content, missing file, bad key).
+- [ ] `waitForResult` from `live-check.ts`, which lets `unavailable` through when it asks for the bill of a failed job. Use it in `live-check.ts`; tests there: a failed job whose result is cut once and then gives 422 with units, and one whose bill never comes stays open for `resume`.
+- [ ] `canRestart` in the interface, the adapters and the contract tests; correct the comments of `MockAnimationProvider` and `AnimationJob` (only the process that canceled a mock job knows about it).
+- [ ] `ANIMATION_TIME_LIMIT_SECONDS` in `env.ts` (with tests), `.env.example` and `turbo.json`; `ANIMATION_PROVIDER=mock` in `test/setup/database-url.ts`, so that no integration test can meet a developer's `real`.
+- [ ] `AnimationQueue` and `AnimationsService.create` with integration tests: loop and job together, both gone after a rollback, second open loop, the right queue, only the id in the job.
+- [ ] `LoopStore` and `LoopFiles` with integration tests: each change only from the right status, two claims at once, all database checks accepted.
+- [ ] `LoopRunner` with integration tests for every row of the tables above, with the fake fal server and the mock: crash before, during and after the request, cancel, time limit, bills, `giveUp`.
+- [ ] `AnimationWorker`, `worker.module.ts`, `worker.ts` and the script `start:worker`, with integration tests through pg-boss: a loop from `create` to `succeeded`, a job taken over from a dead worker, dead letter, one ffmpeg loop at a time, stopping, nothing private in log and `pgboss.job`.
+- [ ] The two warnings for the human, with tests at their limits.
+- [ ] `dev.mjs`, the `dev` script and the entry in `APPS` of `scripts/check-dev.mjs`, with its test.
+- [ ] Docs: `architecture.md` (overview, Motion with the new edge `processing → queued`, how the queue's tables are upgraded, the rules for T-B.5 and T-B.6), `stack.md` (pg-boss), the queue row in `technology-choices.md` (built, link to the ADR), `README.md` (Redis line, "In progress"), and the comment of the bill in the runbook of the live check.
+
+### Test plan
+
+No test sends anything to a provider: `mock`, `ffmpeg` in its container, and the fake fal server only. A crash is a run that never gets its answer (the test holds it) while a second runner gets the same loop.
+
+Unit: `describeError`, `waitForResult` with a fake clock, env, `canRestart` in the contract tests, `APPS`.
+
+Integration, each file with its own database, because the worker takes every job it finds:
+
+- **Money**, with the fake fal server; each case counts the requests that arrived:
+  - crash before the claim: one request, `succeeded`;
+  - crash after the claim, and while the answer is held: no second request, `failed` (`submit_lost`), reserved price unchanged; when the held answer comes after all, its id is stored and the job is canceled;
+  - crash after the id was stored: no second request, `succeeded`;
+  - two runners with the same loop at once: one request;
+  - `submit` cut, or status 500: `failed`, price stays, never sent again;
+  - 422: `failed`, price 0. 429: `queued` again, then sent once and `succeeded`;
+  - storing the id fails once: stored at the next try, no second request.
+- **Time limit** (fake clock): `test:hang`, `test:lost`, a job that was started long ago and is taken over. `test:slow` and `test:hiccup` succeed.
+- **Bills**: over the reserved price (stored, warning), unknown, 422 with units, the same after one cut, never.
+- **Cancel**: before the claim, while `submit` runs, while waiting, just before `succeeded` (no files left).
+- **ffmpeg**: after a restart `job_lost` is made again and succeeds; two loops never run at the same time, while a mock loop goes on beside them.
+- **Queue**: the cases of the task above; a storage that fails until the retries run out ends as `failed` with price 0.
+- **Privacy**: a query on `animation` that fails with a prompt in its parameters, and one that breaks a check. The prompt is neither in the log nor in `pgboss.job`.
+
+By hand in `verify-change`: `node scripts/check-dev.mjs`, and `kill -9` of a real worker process with a `test:slow` loop, then a new worker that finishes it.
+
+### Acceptance criteria
+
+1. The loop and its job are saved in one transaction: after a rollback neither exists.
+2. The job holds only the id of the loop, and that id is also the id of the job.
+3. A request to fal is sent at most once for each loop, unless fal surely refused it. Shown for a crash before, during and after the request, and for two workers at once.
+4. After a crash before the request the loop is made; during it, it ends as `failed` with its price reserved; after it, the worker goes on with the stored job id.
+5. Every loop that was started ends within the time limit plus the time to notice a dead worker, also when the provider says "completed" and has no result. It is then `failed`, and stays in the budget at the highest price unless a bill is known.
+6. A canceled loop is canceled at the provider by the worker that submitted it. Its price stays reserved.
+7. Errors are treated by their `kind`: `unknown` is never sent again, `refused` gives the price back, a retryable one is tried again with backoff, `unavailable` is asked again, `job_lost` of ffmpeg is made again.
+8. When the retries run out, the loop is `failed` and does not block its user.
+9. At most one ffmpeg loop runs at a time, and it does not hold up the others.
+10. The bill of a failed job is asked for again when the answer was lost, in the worker and in the live check.
+11. The human is warned when a fal model fails often and when a bill is over the reserved price.
+12. The prompt, the message, the detail and the parameters of a failed query are neither in the log nor in the tables of pg-boss.
+13. The worker is a process of its own: a long loop does not slow the API, and the API runs without it.
+14. `pgboss` is created by `db:migrate`; a second run and `db:generate` change nothing; a pg-boss without its migration fails a test.
+15. `pnpm dev` starts the worker, and scenario A2.3 passes with it (`node scripts/check-dev.mjs`, exit code 0).
+16. The ADR, `technology-choices.md` and the README say that pg-boss is built.
+17. No paid request was made, and no file with a code owner changed.
+
+**Epic B scenarios**: this ticket makes none of them pass; they need the API (T-B.6) and the UI (T-B.7). It prepares AB.9 (criteria 5 and 7), the cancel in AB.4 (6) and AB.10. The time limit is a setting, as AB.9 asks; T-B.6 sets a short one for the test run (more than the 10 s of `test:slow`).
+
+### Risks
+
+- **A worker that is alive but looks dead** (blocked for more than 30 s): a second one takes the loop. The claim keeps the money safe. If the first is just submitting, the loop is lost, not paid twice.
+- **A loop without a job** stays open and blocks its user: for example when nobody runs a worker for 14 days, and the queue deletes the waiting job. Accepted: the user can cancel it (T-B.6).
+- **pg-boss updates** can need a migration by hand. The drift test finds that; Dependabot PRs for it will fail until somebody adds the migration.
+- **`dev.mjs`** is the least tried part: signals, restarts and leftover processes. `check-dev.mjs` shows it. If Nest cannot run it through `--exec`, start the worker as a second script that waits for `dist/worker.js`, but never compile twice into `dist`.
+- **Going back**: nothing in the app creates loops yet, so reverting the PR is enough. The schema `pgboss` can stay or be dropped in a new migration.
+
+### Deviations from course
+
+None: the course has no Motion.
+
+### Assumptions, and open points for the human
+
+- The time limit of 5 minutes is an assumption. It is a setting.
+- "Fails often" means 3 of the last 5. It is a constant.
+- **Open, does not stop this ticket**: what the runbook of the live check allows when the dashboard shows that a failed request cost nothing. The runbook keeps its rule (nothing more can be sent) until the human decides.
+- `CLAUDE.md` says that `pnpm dev` runs web and backend. The human may add the worker there; the file has a code owner.
+- This ticket is Motion cost control, so it is high-risk and needs the second review.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
