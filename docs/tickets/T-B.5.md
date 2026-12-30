@@ -1,6 +1,6 @@
 # T-B.5 — Media pipeline
 
-Status: in-review
+Status: verifying
 Lane: full
 Branch: feat/T-B.5-media-pipeline
 PR: —
@@ -347,3 +347,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 | implement | done | 12bbea49a019 | claude-opus-5-6 | 46 | 15.2 | 65797 | 4299284 | 4.08 |
 | verify | PASS | 12bbea49a019 | claude-opus-5-6 | 33 | 4.7 | 16846 | 1123847 | 1.52 |
 | review | APPROVE | 12bbea49a019 | claude-opus-5-6 | 24 | 1.3 | 9038 | 393425 | 1.47 |
+| polish | done | fb169771ae2a | claude-opus-5-6 | 23 | 6.1 | 18414 | 1290227 | 1.57 |
