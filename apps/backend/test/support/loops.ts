@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,6 +10,7 @@ import { Logger } from '@nestjs/common';
 import sharp from 'sharp';
 
 import type { Animation, NewAnimation } from '../../src/animations/animations.schema.js';
+import { MOCK_CLIP } from '../../src/animations/providers/mock-clip.js';
 import { createPool } from '../../src/database/database.pool.js';
 import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
@@ -28,19 +29,26 @@ export class LoopWorld {
     readonly url: string,
     readonly pool: Pool,
     readonly db: Database,
-    readonly dir: string,
+    private readonly root: string,
     readonly storage: LocalStorageProvider,
   ) {}
 
   static async create(): Promise<LoopWorld> {
     const database = await createFreshDatabase();
     const pool = createPool(database.url, new Logger('TestPool'));
-    const dir = await mkdtemp(join(tmpdir(), 'loopsnap-loops-'));
+    // On macOS the temp folder is a link, which Docker does not follow.
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'loopsnap-loops-')));
+    await mkdir(join(root, 'scratch'));
     const db = drizzle(pool, { schema });
-    const storage = new LocalStorageProvider(dir);
-    const world = new LoopWorld(database.drop, database.url, pool, db, dir, storage);
+    const storage = new LocalStorageProvider(join(root, 'files'));
+    const world = new LoopWorld(database.drop, database.url, pool, db, root, storage);
     await world.savePhoto();
     return world;
+  }
+
+  /** For ffmpeg. */
+  get scratch(): string {
+    return join(this.root, 'scratch');
   }
 
   async savePhoto(): Promise<void> {
@@ -87,9 +95,14 @@ export class LoopWorld {
       .where(eq(animation.id, id));
   }
 
+  /** Stands in for ffmpeg. */
+  async writeClip(file: string): Promise<void> {
+    await writeFile(file, MOCK_CLIP);
+  }
+
   /** The files of the loops, without the photo. */
   async files(): Promise<string[]> {
-    return (await readdir(this.dir)).filter((name) => name !== PHOTO).sort();
+    return (await readdir(join(this.root, 'files'))).filter((name) => name !== PHOTO).sort();
   }
 
   /** Deletes every loop and its files. */
@@ -101,6 +114,6 @@ export class LoopWorld {
   async close(): Promise<void> {
     await this.pool.end();
     await this.drop();
-    await rm(this.dir, { recursive: true, force: true });
+    await rm(this.root, { recursive: true, force: true });
   }
 }

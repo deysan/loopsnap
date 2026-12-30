@@ -172,7 +172,7 @@ The entry in `APPS`: `worker`, ready at `/^backend:dev:.*\bWorker ready\b/`, no 
 - [x] `ANIMATION_TIME_LIMIT_SECONDS` in `env.ts` (with tests), `.env.example` and `turbo.json`; `ANIMATION_PROVIDER=mock` in `test/setup/database-url.ts`, so that no integration test can meet a developer's `real`.
 - [x] `AnimationQueue` and `AnimationsService.create` with integration tests: loop and job together, both gone after a rollback, second open loop, the right queue, only the id in the job.
 - [x] `LoopStore` and `LoopFiles` with integration tests: each change only from the right status, two claims at once, all database checks accepted.
-- [ ] `LoopRunner` with integration tests for every row of the tables above, with the fake fal server and the mock: crash before, during and after the request, cancel, time limit, bills, `giveUp`.
+- [x] `LoopRunner` with integration tests for every row of the tables above, with the fake fal server and the mock: crash before, during and after the request, cancel, time limit, bills, `giveUp`.
 - [ ] `AnimationWorker`, `worker.module.ts`, `worker.ts` and the script `start:worker`, with integration tests through pg-boss: a loop from `create` to `succeeded`, a job taken over from a dead worker, dead letter, one ffmpeg loop at a time, stopping, nothing private in log and `pgboss.job`.
 - [ ] The two warnings for the human, with tests at their limits.
 - [ ] `dev.mjs`, the `dev` script and the entry in `APPS` of `scripts/check-dev.mjs`, with its test.
