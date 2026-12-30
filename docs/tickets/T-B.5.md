@@ -480,6 +480,18 @@ None is due: no scenario of Epic B names T-B.5 or an earlier ticket, and there i
 
 Verdict: **PASS**
 
+## Review (round 3)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the ticket, the verification, the commit list and the diff of all new and changed code, tests and docs. I also read the full loop runner, loop store, worker, queue, wait-for-result, photo helper, ffmpeg runner and ffmpeg recipes, and CODEOWNERS. I did not read the diff of the deleted spike scripts. A search outside the tickets finds their path only in the roadmap and in the learning note of T-B.1, which says they are deleted. I found nothing new to report. Earlier findings: - Round 1: all four are fixed. ffmpeg is checked before the claim, two cuts next to each other no longer hide each other, the roadmap line is corrected, and both places name the job `checks`. - Round 2: the nit is fixed. The ADR says 16 paid clips and 17 of ffmpeg, and architecture.md says 33. - Second review, finding 1 (late video track): fixed. The check and the MP4 now share one filter that counts from the first picture. The new test compares the pictures with those of the same clip without the delay. - Second review, finding 2 (two quick flashes hide each other), confirmed but not changed: I accept the reason. By the author's measurements, the best simple rule tried also refuses clips with one quick movement, and a wrongly refused clip costs money. The gap is in ADR 0011 and under Risks. Checked by reading: - Money: a refused clip ends as `failed` with its bill or reserved price, and the run ends well, so nothing is sent again. After an ffmpeg error the job id stays in the row, so the next run only fetches the clip, also after the deadline. - Stop and cancel: the signal kills ffmpeg, waiting clips do not start, the temporary folder is deleted, and files of a canceled loop are removed. - Pipeline: crop inside the border, blend order at the seam, even frame count, and size steps that end in `too_large`. - Privacy: ffmpeg output goes only to the log, the queue gets short codes, and the recipes strip metadata. - The longer time limit of the seed tests changes no assertion. - No changed path is under `e2e/acceptance`, is a migration, or matches CODEOWNERS. Not checked, because I cannot run commands: - Tests, lint, types, build and guards: I rely on the verification up to 81235c6. The two later commits are described as ticket records only; I did not see their separate diffs. - The real output of ffmpeg: seams, colours, sizes, and the pictures of a late track. - The 16 paid clips, which are not in git, and so the measured numbers (17.3, 5.6, and the table of rules in the second review). - The content and metadata of the three binary fixtures. - The ledgers that show no paid request. - The e2e suite, which was not run locally and is left to CI. Still unproven, as the ticket and ADR 0011 say: what Omni does with a filled photo, whether it adds new things, and whether the blend and the cut limit suit new clips.
+
+No findings.
+
+High risk: yes — Motion cost control: the ticket changes the picture and the preset prompts in the paid fal request, adds an ffmpeg check before a paid loop is claimed, and decides what happens to clips that are already paid for (refused with the bill kept, or fetched again). The second review ran on 2026-12-30 and is recorded in the ticket with 2 findings: 1 fixed, 1 documented as a gap.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 2 findings, both confirmed, 1 fixed; the other is a documented gap, because its fix would refuse good clips)
@@ -502,3 +514,4 @@ Verdict: **PASS**
 | verify | PASS | b2c83bde537d | claude-opus-5-6 | 23 | 4.6 | 11443 | 778929 | 1.11 |
 | review | APPROVE | b2c83bde537d | claude-opus-5-6 | 20 | 0.8 | 5661 | 326175 | 1.18 |
 | verify | PASS | 49c7dfdd8966 | claude-opus-5-6 | 12 | 2.7 | 6650 | 362590 | 0.74 |
+| review | APPROVE | 49c7dfdd8966 | claude-opus-5-6 | 22 | 0.8 | 4921 | 344176 | 1.29 |
