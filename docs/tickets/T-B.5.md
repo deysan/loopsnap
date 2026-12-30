@@ -385,6 +385,20 @@ None is due, as in round 1: no scenario of Epic B names T-B.5 or an earlier tick
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the ticket, the verification, the commit list and the diff of all new and changed code, tests and docs. I did not read the deleted spike scripts line by line; a search finds no code that still uses them. I also read the full loop runner, loop store, worker, wait-for-result, photo, ffmpeg runner and ffmpeg recipes. Round 1 findings, all four fixed: 1. `LoopRunner.start` runs `ffmpeg -version` before the claim. If it fails, the loop stays `queued` and nothing is sent. When the retries run out, `giveUp` ends it from `queued` with the reserved price released. Doing this per loop and not at worker start is a fair choice, because `pnpm dev` would otherwise stop without ffmpeg. The warning that still advises another model is only a log line, next to `ffmpeg_missing`. 2. `findHardCut` ignores the biggest neighbour and uses the eight nearest steps, so the two cuts of a flash no longer hide each other. The tests cover flashes of 1 to 3 frames at the start, middle and end, and clips with repeated frames. 3. The roadmap line about "Slow zoom" is corrected. 4. The ticket and the roadmap both name the job `checks`. Also checked by reading: - Money: a refused clip ends as `failed` with its bill or reserved price, and the run ends well, so nothing is sent again. An ffmpeg error leaves the job id in the row, so the next run only fetches the clip, also after the deadline. - Stop and cancel: the signal kills ffmpeg, waiting clips do not start, the temporary folder is deleted, and no files stay for a canceled loop. - Pipeline: crop with a border, blend order at the seam, even frame count, size steps that end in `too_large`. - Privacy: ffmpeg output goes only to the log, the queue gets short codes, and metadata is removed. - Commit 96215ad changes only the fake clock of the test; no assertion or limit became weaker. - No changed path is under `e2e/acceptance`, matches CODEOWNERS, or is a migration. One nit is left, about a number in the docs. Not checked, because I cannot run commands: tests, lint, types, build and guards (I rely on the verification up to 96215ad); the real output of ffmpeg (seams, colours, sizes); the 16 paid clips, which are not in git, and so the new numbers 17.3 and 5.6; the content and metadata of the three binary fixtures; the ledgers that show no paid request. The e2e suite was not run locally and is left to CI. What Omni does with a filled photo, whether it adds new things, and whether the cut limit fits new clips stay unproven, as the ticket and ADR 0011 say.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | docs/adr/0011-motion-video-provider.md:88 | The section "What T-B.5 built" says its numbers come from "the 16 paid clips we have and 12 of ffmpeg", and docs/architecture.md says the limits "were set on 28 clips". But the numbers given there (17.3 and 5.6 times) are from the new measure of review round 1, which the ticket and the verification say was run on 16 paid clips and 17 of ffmpeg. A reader who wants to repeat the measurement finds two different sets. | Write 17 clips of ffmpeg in the ADR and 33 clips in architecture.md, or leave the total out of architecture.md and point to the ADR. |
+
+High risk: yes — Motion cost control: the ticket changes the picture and the preset prompts in the paid fal request, adds a check before the claim of a paid loop, and decides what happens to clips that are already paid for (refused with the bill kept, or fetched again). The second review must be recorded before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -405,3 +419,4 @@ Verdict: **PASS**
 | review | APPROVE | 12bbea49a019 | claude-opus-5-6 | 24 | 1.3 | 9038 | 393425 | 1.47 |
 | polish | done | fb169771ae2a | claude-opus-5-6 | 23 | 6.1 | 18414 | 1290227 | 1.57 |
 | verify | PASS | b2c83bde537d | claude-opus-5-6 | 23 | 4.6 | 11443 | 778929 | 1.11 |
+| review | APPROVE | b2c83bde537d | claude-opus-5-6 | 20 | 0.8 | 5661 | 326175 | 1.18 |
