@@ -15,6 +15,8 @@ Well-known tools that we looked at and deliberately left out, with the price we 
 | Calls to fal.ai | **Plain `fetch`** in our own adapter. _Built_ | **fal's own client library** | It repeats requests by itself, and every request for a clip costs money. Our adapter sends each one once | We write and test the handling of requests and errors ourselves | No condition written down | [Stack, Video for Motion](stack.md) |
 | A program that runs AI agents through a ticket, step by step | **Our own script around `claude -p`**. _Built_ | **Claude Agent SDK** | It starts the same program, would be a second version to pin, and its callbacks would be a second set of rules next to our guard hook | We read a text protocol that can change with every version of the CLI, so our checks have to run again after an upgrade | A step that needs a server in the background, or tickets that run at the same time | [ADR 0010](adr/0010-ticket-driver.md) |
 
+**What we did not compare.** Drizzle, tRPC and Better Auth came with the course that this project follows, and we kept them. We did not compare them with Prisma, GraphQL or Auth.js.
+
 ## Not decided yet
 
 - **Hosting of the API** (T-13.0): Elastic Beanstalk, or containers on ECS Express Mode / Fargate. AWS App Runner is out, because it is closed to new customers since April 2026.
