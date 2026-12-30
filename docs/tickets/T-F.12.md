@@ -1,6 +1,6 @@
 # T-F.12 — Scenario A2.3 as a script that a driver step can run
 
-Status: planned
+Status: verifying
 Lane: full
 Branch: chore/T-F.12-dev-scenario
 PR: —
@@ -28,7 +28,7 @@ A verify step can prove by itself that `pnpm dev` starts and stops all apps, so 
 - Starting or migrating the database: the scenario says that it is running.
 
 ### Design
-`scripts/check-dev.mjs`, only Node built-ins and `ps`.
+`scripts/check-dev.mjs`, only Node built-ins, Linux only like the ticket driver.
 
 **1. The list.** `APPS` has one entry per process of `pnpm dev`: a name, the line that says "ready", and, when it has them, a port and a page with the text that must be on it. The worker of T-B.4 has no port, so both are optional.
 
@@ -36,16 +36,20 @@ A verify step can prove by itself that `pnpm dev` starts and stops all apps, so 
 
 **3. Ctrl+C.** A terminal sends SIGINT to its foreground process group, not to one process. So `pnpm dev` gets a group of its own and the script signals that group. It is not a real terminal: `pnpm dev` sees no TTY.
 
-**4. Which processes are ours.** Turbo hides unknown variables from the apps, so a mark in the environment, as the driver uses, does not reach them. Killing by name or port could hit the human's servers. Instead the script reads the process list several times a second. A process is ours when it was ours in the last list, when its parent is ours, or when it is in a process group of ours. A process whose parent has died stays known. A listener on our port that is not in this set is reported and left alone.
+**4. Which processes are ours.** Killing by name or port could hit the human's servers. The driver finds the processes of a step by a variable of its own, but Turbo hides unknown variables from the apps. It always passes `PATH`, so the script adds a folder with a unique name, which does not exist, to its end. Every process inherits it, and `/proc/<pid>/environ` shows it.
+
+The first version followed parents and process groups in `ps` instead. Its first real run reported "no process left" while one was: at Ctrl+C Next.js starts a detached process for its telemetry, whose parent ends at once, so it was never seen with a parent. It ends by itself after about a second, and the script now waits for it.
+
+A listener on our port without the mark is reported and left alone.
 
 **5. Time.** Start and pages together 4 minutes, stopping after SIGINT 15 seconds, cleanup 4 seconds after SIGTERM and then SIGKILL. A signal to the script skips to the cleanup, which fits into the 10 seconds that the driver gives a step.
 
 **6. No code owner** for the script: T-B.4 has to add its worker, and the driver stops a ticket that changes an owned path. The PR is reviewed by the human anyway.
 
 ### Tasks
-- [ ] 1. The script and its tests with fake apps
-- [ ] 2. A real run in this chat
-- [ ] 3. Step prompt, `verify-change`, `docs/workflow.md`, ADR 0010
+- [x] 1. The script and its tests with fake apps
+- [x] 2. A real run in this chat
+- [x] 3. Step prompt, `verify-change`, `docs/workflow.md`
 - [ ] 4. A run inside a real headless step of the driver
 - [ ] 5. `checked-elsewhere.md` on a `test/` branch, learning note
 
@@ -54,7 +58,7 @@ Real processes on free ports, with a small fake of `pnpm dev`:
 - all apps ready, stopped by SIGINT: passed, nothing left; an entry without port and page works;
 - an app that never gets ready: failed after the limit, nothing left;
 - an app that ignores SIGINT: failed, named in the output, then cleaned up;
-- an app in a process group of its own whose parent has ended: found and cleaned up;
+- a process that detaches itself while its parent ends: found and cleaned up;
 - a taken port: refused before anything starts, and its owner still answers;
 - `pnpm dev` ends early; a page with the wrong answer;
 - SIGTERM to the script: failed, nothing left;
@@ -72,7 +76,7 @@ Real processes on free ports, with a small fake of `pnpm dev`:
 9. A real run passes here and inside a headless step, or the ticket says why not.
 
 ### Risks
-- A process that detaches completely between two looks at the process list is not known to the script. If it listens on a port, the check of the ports still fails the run.
+- A process that starts with a clean `PATH` loses the mark. If it listens on a port, the check of the ports still fails the run.
 - SIGKILL to the script itself leaves the servers. The driver sends SIGTERM first.
 
 ### Deviations from course
