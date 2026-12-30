@@ -280,3 +280,4 @@ Where the code says more than the plan, or does it in another order:
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 34 | 6.5 | 37570 | 1578766 | 2.58 |
+| implement | done | e6cde6ebfeb9 | claude-opus-5-6 | 57 | 16.1 | 92824 | 7943536 | 5.95 |
