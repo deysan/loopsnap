@@ -1,6 +1,6 @@
 # T-B.5 — Media pipeline
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.5-media-pipeline
 PR: —
@@ -137,17 +137,24 @@ Any other error (ffmpeg is missing or fails, the disk is full) is not the fault 
 
 ### Tasks
 
-- [ ] Prompts of the two preset styles, with the unit test of the texts (and that the user's own text stays as it is).
-- [ ] `measure-loop.ts` with unit tests: the cases of `measure.test.mjs` that still apply, both limits at their edges, a generated good clip with high numbers like the lake (6 times, but 0.3 %), a cut in the first and in the last frames, a clip without movement.
-- [ ] Fixtures: `apps/backend/test/fixtures/motion/` with coffee H3, coffee Omni and cat Omni at 180 pixels wide (14 to 40 KB each), without sound and metadata, and a `README.md` with the source, the licence (CC0 photos, commercial use of the clips; `docs/tickets/T-B.1.md`) and the command that made them.
-- [ ] `fillFrame` and `hasFixedFrame`, used by the fal adapter. Unit tests: size and place of the photo for square, 4:5, 3:2 and extreme shapes, no change for 9:16; the fake fal server gets a filled picture as first and last frame for Omni and an unfilled one for H3.
-- [ ] `media-recipes.ts` and `LoopMedia` for the MP4 and the still picture: crop, check, blend, encoding, size steps, time limit, one at a time, deleted folder. `makesLoops` in the interface, the adapters and the contract tests. Unit tests with a fake `RunFfmpeg`.
-- [ ] The GIF with its palette, its size steps and the mark "AI", with tests.
-- [ ] `test/loop-media.int.test.ts` with ffmpeg in its container: the integration tests of the test plan.
-- [ ] `LoopFiles` stores the three real files, and `worker.module.ts` creates `LoopMedia`. The stand-ins are gone. The existing worker tests get a fake `LoopMedia`, so they do not become slower; one test in `loop-runner.int.test.ts` uses the real one.
-- [ ] The refused clip in `LoopRunner`, and the errors that the queue repeats, with integration tests that count the requests at the fake fal server.
-- [ ] Delete `scripts/spike/motion/`, and correct the places that point to it (`live-check/ledger.ts`, ADR 0011, the learning note of T-B.1).
-- [ ] Docs: `architecture.md` (Motion: the files, the refused clip, the filling, `makesLoops`), ADR 0011 (what was built, the limits, the three unproven points), `stack.md` and the README (the worker now needs ffmpeg for every loop, also with `mock`), and the follow-ups below in the roadmap.
+- [x] Prompts of the two preset styles, with the unit test of the texts (and that the user's own text stays as it is).
+- [x] `measure-loop.ts` with unit tests: the cases of `measure.test.mjs` that still apply, both limits at their edges, a generated good clip with high numbers like the lake (6 times, but 0.3 %), a cut in the first and in the last frames, a clip without movement.
+- [x] Fixtures: `apps/backend/test/fixtures/motion/` with coffee H3, coffee Omni and cat Omni at 180 pixels wide (14 to 40 KB each), without sound and metadata, and a `README.md` with the source, the licence (CC0 photos, commercial use of the clips; `docs/tickets/T-B.1.md`) and the command that made them.
+- [x] `fillFrame` and `hasFixedFrame`, used by the fal adapter. Unit tests: size and place of the photo for square, 4:5, 3:2 and extreme shapes, no change for 9:16; the fake fal server gets a filled picture as first and last frame for Omni and an unfilled one for H3.
+- [x] `media-recipes.ts` and `LoopMedia` for the MP4 and the still picture: crop, check, blend, encoding, size steps, time limit, one at a time, deleted folder. `makesLoops` in the interface, the adapters and the contract tests. Unit tests with a fake `RunFfmpeg`.
+- [x] The GIF with its palette, its size steps and the mark "AI", with tests.
+- [x] `test/loop-media.int.test.ts` with ffmpeg in its container: the integration tests of the test plan.
+- [x] `LoopFiles` stores the three real files, and `worker.module.ts` creates `LoopMedia`. The stand-ins are gone. The existing worker tests get a fake `LoopMedia`, so they do not become slower; one test in `loop-runner.int.test.ts` uses the real one.
+- [x] The refused clip in `LoopRunner`, and the errors that the queue repeats, with integration tests that count the requests at the fake fal server.
+- [x] Delete `scripts/spike/motion/`, and correct the places that point to it (`live-check/ledger.ts`, ADR 0011, the learning note of T-B.1).
+- [x] Docs: `architecture.md` (Motion: the files, the refused clip, the filling, `makesLoops`), ADR 0011 (what was built, the limits, the three unproven points), `stack.md` and the README (the worker now needs ffmpeg for every loop, also with `mock`), and the follow-ups below in the roadmap.
+
+**Changed while coding** (small, and why):
+- The mark "AI" is at most a third of the width *and* of the height, not of the shorter side, and at least 22 × 14 pixels where that leaves room. Otherwise it had 3 × 2 pixels on a very narrow GIF, and nobody could read it.
+- The GIF uses ordered dithering (`bayer`). The default noise changes with every frame and made the files up to twice as big (4.3 against 2.2 MB for the lake).
+- The steps next to a possible cut are only those inside the clip, without the seam, because the seam says nothing about the movement. The decision is the same for all saved clips.
+- `makesLoops` is checked in `animation-providers.test.ts`, not in the contract: the contract cannot look into a clip without ffmpeg. That a clip of ffmpeg closes and has the shape of the photo is in `ffmpeg-animation.int.test.ts`.
+- The smallest fixture has 12 KB, not 14.
 
 ### Test plan
 
