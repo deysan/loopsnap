@@ -75,18 +75,51 @@ describe('waitForResult', () => {
     expect(await hanging.wait()).toEqual({ state: 'timed_out', billedCostUsd: null });
   });
 
-  it('does not ask after the deadline', async () => {
-    const { getStatus, wait } = setup([{ state: 'completed' }]);
+  it('asks once when it starts after the deadline, as the clip may be ready', async () => {
+    const ready = setup([{ state: 'completed' }]);
+    expect(await ready.wait({ deadline: 500 })).toEqual({ state: 'succeeded', result: RESULT });
 
-    expect(await wait({ deadline: 1_000 })).toEqual({ state: 'timed_out', billedCostUsd: null });
-    expect(getStatus).not.toHaveBeenCalled();
+    const running = setup([{ state: 'processing' }]);
+    expect(await running.wait({ deadline: 500 })).toEqual({
+      state: 'timed_out',
+      billedCostUsd: null,
+    });
+    expect(running.getStatus).toHaveBeenCalledTimes(1);
+    expect(running.sleep).not.toHaveBeenCalled();
+  });
+
+  it('asks a last time at the deadline', async () => {
+    const processing = { state: 'processing' } as const;
+    // At 1, 4, 7, 10 and 11 seconds.
+    const { getStatus, wait } = setup([
+      ...Array.from({ length: 4 }, () => processing),
+      { state: 'completed' },
+    ]);
+
+    expect(await wait()).toEqual({ state: 'succeeded', result: RESULT });
+    expect(getStatus).toHaveBeenCalledTimes(5);
+  });
+
+  it('waits only a short time for the last answer', async () => {
+    const { provider, wait } = setup([]);
+    const getStatus = vi.fn(() => new Promise<never>(() => undefined));
+    provider.getStatus = getStatus;
+
+    const outcome = await wait({ deadline: 500, lastAnswerMs: 30 });
+
+    expect(outcome).toEqual({ state: 'timed_out', billedCostUsd: null });
+    expect(getStatus).toHaveBeenCalledTimes(1);
   });
 
   it('does not wait longer for an answer than until the deadline', async () => {
     const { provider, wait } = setup([]);
     provider.getStatus = () => new Promise(() => undefined);
 
-    const outcome = await wait({ now: Date.now, deadline: Date.now() + 30 });
+    const outcome = await wait({
+      now: Date.now,
+      deadline: Date.now() + 30,
+      lastAnswerMs: 30,
+    });
 
     expect(outcome).toEqual({ state: 'timed_out', billedCostUsd: null });
   });

@@ -6,9 +6,14 @@ import {
   type AnimationResult,
 } from './animation.provider.js';
 
+/** For the last question. A clip that is ready must also be downloaded in this time. */
+const LAST_ANSWER_MS = 15_000;
+
 export interface WaitOptions {
-  /** On the clock of `now`. */
+  /** On the clock of `now`. The last question comes at the deadline, or at once when it is over. */
   deadline: number;
+  /** How long the last answer may take. */
+  lastAnswerMs?: number;
   askEveryMs: number;
   now: () => number;
   sleep: (ms: number, signal?: AbortSignal) => Promise<unknown>;
@@ -28,12 +33,21 @@ export type WaitOutcome =
 
 /**
  * Asks a provider about a job until there is a clip, a failure with its bill, or the deadline.
- * Asking is free, so a lost answer is asked for again.
+ * Asking is free, so a lost answer is asked for again. It asks at least once, also after the deadline:
+ * the clip may have become ready while nobody waited for it, and it is paid for.
  */
 export async function waitForResult(
   provider: AnimationProvider,
   job: AnimationJob,
-  { deadline, askEveryMs, now, sleep, isWanted, signal }: WaitOptions,
+  {
+    deadline,
+    lastAnswerMs = LAST_ANSWER_MS,
+    askEveryMs,
+    now,
+    sleep,
+    isWanted,
+    signal,
+  }: WaitOptions,
 ): Promise<WaitOutcome> {
   let failure: string | undefined;
   let billedCostUsd: number | null = null;
@@ -51,12 +65,16 @@ export async function waitForResult(
     return { state: 'failed', reason: failure, billedCostUsd: bill };
   };
 
-  while (now() < deadline) {
+  for (;;) {
     signal?.throwIfAborted();
     if (isWanted && !(await isWanted())) return { state: 'unwanted' };
+    const timeLeft = deadline - now();
     try {
       // An answer can take longer than the time that is left.
-      const outcome = await withTimeout(orAborted(ask(), signal), deadline - now());
+      const outcome = await withTimeout(
+        orAborted(ask(), signal),
+        timeLeft > 0 ? timeLeft : lastAnswerMs,
+      );
       if (outcome) return outcome;
     } catch (error) {
       signal?.throwIfAborted();
@@ -69,9 +87,9 @@ export async function waitForResult(
         throw error;
       }
     }
+    if (timeLeft <= 0) return { state: 'timed_out', failure, billedCostUsd };
     await sleep(Math.max(0, Math.min(askEveryMs, deadline - now())), signal);
   }
-  return { state: 'timed_out', failure, billedCostUsd };
 }
 
 /** A failed job can have a bill, too, and only its result has it. */

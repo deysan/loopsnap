@@ -527,6 +527,34 @@ describe('the time limit', () => {
     expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'time_limit' });
   });
 
+  it('does not throw away a clip that was ready while no worker ran', async () => {
+    const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
+    time = START + 6 * TIME_LIMIT_MS;
+
+    await createRunner().run(id, never);
+
+    expect(await world.loop(id)).toMatchObject({
+      status: 'succeeded',
+      startedAt: new Date(START),
+      billedCostUsd: 0.12,
+    });
+    expect(await world.files()).toHaveLength(3);
+    expect(fal.sent('submit')).toEqual([]);
+  });
+
+  it('is not extended for a job that still runs after it', async () => {
+    fal.on('status', json(200, { status: 'IN_PROGRESS' }));
+    const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
+    time = START + 6 * TIME_LIMIT_MS;
+
+    await createRunner().run(id, never);
+
+    expect(time).toBe(START + 6 * TIME_LIMIT_MS);
+    expect(fal.sent('status')).toHaveLength(1);
+    expect(fal.sent('cancel')).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'time_limit' });
+  });
+
   it.each(['test:slow', 'test:hiccup', ''])('leaves a loop with "%s" alone', async (word) => {
     const id = await world.addLoop({ prompt: `${SECRET} ${word}` });
 
