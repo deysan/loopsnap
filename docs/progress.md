@@ -92,6 +92,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic F | T-F.10 | Driver: polish step, and merge-pr.mjs can be read (follow-up of T-F.1) | shipped | [#134](https://github.com/deysan/loopsnap/pull/134) |
 | Epic F | T-F.11 | Driver: undo a polish also after a broken end (follow-up of T-F.10) | todo | |
 | Epic F | T-F.12 | Scenario A2.3 as a script that a driver step can run (follow-up of T-B.3) | shipped | [#147](https://github.com/deysan/loopsnap/pull/147) |
+| Epic F | T-F.13 | CI: the scripts tests after the backend tests (follow-up of T-F.12) | todo | |
 | Epic F | T-F.4 | Autonomy review | shipped | [#124](https://github.com/deysan/loopsnap/pull/124) |
 | Epic P | T-P.1 | README and architecture | todo | |
 | Epic P | T-P.2 | Agentic development case study | todo | |
