@@ -1,6 +1,6 @@
 # T-B.4 — Job queue and worker
 
-Status: verifying
+Status: BLOCKED: let `0011_job_queue.sql` out of the test "lets every migration so far through" in `scripts/agent/merge-pr.test.mjs` on `main` (it has a code owner; patch in the ticket, Verification round 1), then merge `main` into the branch and verify again
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
 PR: —
@@ -259,11 +259,96 @@ Where the code says more than the plan, or does it in another order:
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+2026-12-30, on commit `55c7764`; `origin/main` has nothing that this branch lacks.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | ✅ 8 of 8 tasks (from the Turbo cache) |
+| `pnpm check-types` | ✅ 6 of 6 tasks (from the Turbo cache) |
+| `pnpm test` | ❌ 1 test failed. `@repo/scripts`: 1017 passed, 1 failed; backend: 910 passed; web: 496 passed; `@repo/trpc`: 185 passed |
+| `pnpm build` | ✅ 4 of 4 tasks (from the Turbo cache) |
+| Migrations on an empty database (throwaway project, port 5434) | ✅ 12 applied; the second `db:migrate` left the same 12 and the same columns; three queues, schema version 49 |
+| `db:generate` | ✅ "No schema changes", no new file |
+| `ACCEPTANCE_TICKETS=T-B.4 pnpm test:e2e` | ✅ 246 passed: `--shard=1/2` in this checkout (129), `--shard=2/2` in a temporary detached worktree with its own servers and database (117). The worktree is removed |
+| `node scripts/check-dev.mjs` | ✅ exit code 0: web, backend and worker ready, both pages answered, nothing left 1.0 s after Ctrl+C |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ no violations. Two `runs-code` warnings (`apps/backend/package.json`, `turbo.json`): say in the PR body what changed there |
+| Scan of the diff | ✅ no secret, no new `any`, no disabled check, nothing in `e2e/acceptance` |
+
+### The failure
+
+`scripts/agent/merge-pr.test.mjs` → `humanGates` → "lets every migration so far through: none of them loses data":
+
+```
+0011_job_queue.sql: expected [ Array(1) ] to deeply equal []
++ "the migration apps/backend/drizzle/0010_x.sql may lose data: SET LOCAL lock_timeout = 30000"
+```
+
+- **Cause**: the merge gate knows a short list of safe statements (`SAFE_SQL` in `merge-pr.mjs`). The SQL of pg-boss has others (`SET LOCAL`, `SELECT`, `CREATE FUNCTION` with `DELETE` and `DROP TABLE` in its body, `INSERT`), so the gate leaves this migration to the human. The gate is right. The test assumes that no migration ever needs that.
+- All older migrations pass: the test reads them in order, and 0011 is the last one.
+- **This branch cannot fix it.** Taking out the `SET LOCAL` lines is not enough, because the functions stay. Moving the SQL out of the migration would go around the gate and against ADR 0012. The test file has a code owner (`/scripts/agent/`), and the ticket does not name it.
+- **What the human must do**: a `chore(factory)` change on `main` that takes this one migration out of the list in the test, for example:
+
+  ```js
+  // The tables of pg-boss (ADR 0012): the gate leaves this one to the human.
+  const FOR_THE_HUMAN = ['0011_job_queue.sql'];
+  const names = readdirSync(folder).filter(
+    (name) => name.endsWith('.sql') && !FOR_THE_HUMAN.includes(name),
+  );
+  ```
+
+  `SAFE_SQL` should stay as it is. This suggestion was not run. Then merge `main` into this branch and repeat `pnpm test`.
+- **Also for later**: `merge-pr.mjs` will refuse the PR of this ticket for the same reason, so the human merges it.
+
+### Acceptance criteria
+
+Test files are in `apps/backend/test/` unless a path is given; all of them passed.
+
+| # | | Evidence |
+|---|---|---|
+| 1 | ✅ | `animations.service.int`: "stores neither when the transaction is rolled back" |
+| 2 | ✅ | `animations.service.int`: "stores the loop and its job, which holds only the id"; seen in `pgboss.job` in the check by hand |
+| 3 | ✅ | `loop-runner.int`, "is paid for once at most": crash before the claim, after it, during the request and after the answer; two workers at once; `loop-store.int`: many claims at once |
+| 4 | ✅ | The same crash tests, and the check by hand below |
+| 5 | ✅ | `loop-runner.int`, "the time limit": `test:hang`, `test:lost`, "is not extended by a restart"; "that was seen before the time ran out" for the bill |
+| 6 | ✅ | `loop-runner.int`, "a canceled loop": five cases |
+| 7 | ✅ | `loop-runner.int`: "that fal refuses" (price back; 429 goes back to the queue), "is paid for once at most" (unknown), "a loop of ffmpeg" (`job_lost`); `wait-for-result.test.ts`: "asks again when an answer was lost" |
+| 8 | ✅ | `animation-worker.int`: "gives up when the retries run out, and nothing was paid"; `loop-runner.int`, "giveUp" |
+| 9 | ✅ | `animation-worker.int`: "makes one loop of ffmpeg at a time, and others beside it" |
+| 10 | ✅ | `loop-runner.int`: "although it failed, also when that answer was cut once"; `live-check.test.ts`: "asks again for the bill of a failed job when the answer was cut" |
+| 11 | ✅ | `loop-runner.int`: "warns the human at 3 of the last 5, and not before", "that is over the highest price", "of exactly the highest price: no warning" |
+| 12 | ✅ | `animation-worker.int`: "keeps the parameters and the row of a failed query out of the log and the queue"; `describe-error.test.ts` |
+| 13 | ✅ | By hand: `/api/health` answered 200 before any worker had run, and in 5 ms just after the worker was killed. The worker is a process of its own. The speed of the API during a heavy ffmpeg loop was not measured |
+| 14 | ✅ | The migration checks above; `job-queue.int`: "are those of the installed package" |
+| 15 | ✅ | `check-dev.mjs`, exit code 0 |
+| 16 | ✅ | ADR 0012, the queue row in `technology-choices.md`, the Redis line in `README.md` |
+| 17 | ✅ | No file of `.github/CODEOWNERS` in the diff. The checks used the mock, ffmpeg and the fake fal server only |
+
+### Killed worker, by hand
+
+The built `main.js` and `worker.js` on a throwaway database, one `test:slow` loop, a temporary script (deleted):
+
+- The loop waited as `queued` without a worker. The first worker took it and stored the job id, then got `kill -9`.
+- A second worker finished it 40 s later: `succeeded`, the same provider job id, the same `started_at`, three files, `retry_count` 1.
+- The prompt was neither in the log nor in `pgboss.job`. After SIGTERM the idle worker ended at once.
+
+### Acceptance scenarios
+
+- Epic B: no scenario names T-B.4 or an earlier ticket, so none is due. The scenarios of the shipped epics passed in the e2e run.
+- A2.3 — ✅ — `node scripts/check-dev.mjs`, exit code 0.
+- A2.2 — not due: `docker-compose.yml` did not change, and `pnpm dev` starts the database no differently.
+
+No screenshots: the ticket changes no UI.
+
+Verdict: **FAIL**
+
+Only because of the one test above. The next step needs the human, so the status is `BLOCKED` and not `in-progress`.
 
 ## Metrics
 - Model:
