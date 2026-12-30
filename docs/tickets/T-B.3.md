@@ -458,6 +458,68 @@ High risk: yes — Motion cost control: the change adds the adapter that sends p
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 
+## Verification (round 3)
+
+Run on 2026-12-30 at `79d5497`. After round 2 the second review and review round 1 led to fixes in the code (bill of fal, start of ffmpeg, live check, colours of the clips), so all checks ran again. `origin/main` has nothing that the branch lacks.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm lint:root` | ✅ 8 of 8 tasks, no warnings |
+| `pnpm check-types` | ✅ 6 of 6 tasks |
+| `pnpm format:check` | ✅ |
+| `pnpm test` | ✅ trpc 185, web 496, backend 817 (12 more than in round 1), scripts 998 tests |
+| `pnpm build` | ✅ 4 of 4 tasks |
+| `node scripts/ci/guards.mjs` | ✅ no violations, the same 2 warnings as before (`apps/backend/package.json`, `turbo.json`: explain both in the PR body) |
+| `git diff origin/main...HEAD -- e2e/acceptance scripts/spike/motion` | ✅ empty |
+| Migrations | not due: no schema and no migration changed |
+| `pnpm test:e2e`, UI smoke test | not due: no UI, auth, upload or other user flow changed, and no app imports the new module |
+| Scan of the diff | ✅ no secret (the keys in the tests are made up), no env file except the example, no transcript, no new `any`, no disabled check. The one `skipIf` for Windows is that of round 1 |
+
+The tests of the animations and the settings ran a second time, only to list their names: 264 unit tests and 19 with the real ffmpeg 7.1 in a container, all passed.
+
+### The fixes since round 2
+
+| Fix | Result | Evidence |
+|---|---|---|
+| Bill of fal in full precision | ✅ | "computes the bill of …" for `1.7999999999999998`, `5.920000000000001` and `0.30000000000000004` units; `1.`, `1.7.9` and 21 decimals stay unknown |
+| ffmpeg that cannot be started | ✅ | "fails, and does not end our process, when no file descriptor is left" (with a replaced `spawn`) |
+| No paid request after one without a known bill | ✅ | "refuses H3 after a clip without a bill", "refuses Omni after an older request without a bill"; a refused request does not block the next one |
+| The id of a paid request is shown before the ledger is written | ✅ | "shows the id of a paid request also when the ledger cannot be written" |
+| Colours in BT.709, with tags | ✅ | "shows the colours of the photo, as BT.709" for both recipes; `ffprobe` on two clips made by hand says `tv`, `bt709` |
+
+### Tried by hand
+
+- The compiled ffmpeg adapter with the ffmpeg 7.1.6 of this sandbox: the running process has only `PATH` in its environment, although `FAL_KEY` was set to a made-up value. After `cancel` no process and no folder was left, and none after `close`. At 720 × 1280 "Slow zoom" took 0.5 s and "Parallax" 7.8 s, 72 frames each. The first try used old files in the ignored folder `build/`, which `pnpm build` does not write (it writes `dist/`); the results here are from after compiling `build/` again.
+- The compiled live check with an empty home folder: without a command it shows the plan and sends nothing. `h3 … --spend` and `omni … --spend` are refused in this step (exit code 1) and write no ledger. No paid request was made and no key was opened.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | The 7 contract cases pass for the mock, for fal, and for ffmpeg with a fake and with the real program |
+| 2 | ✅ | "never gives an empty clip when the job is completed without a result", in all four runs |
+| 3 | ✅ | "takes the mock without any setting"; "needs a key for the real providers"; "stops startup on a bad fal key without printing it". The start by hand is from round 1: the settings have not changed since |
+| 4 | ✅ | The tests of `AnimationProviders.choose`; "asks about a job at its own model" for both models |
+| 5 | ✅ | "sends the headers that keep the photo private and the price fixed"; "sends once and calls the answer lost after …"; "takes status … for a sure refusal" |
+| 6 | ✅ | "computes the bill of …" for 9.48933 units of Omni and 4.8 of H3, and the cases above; senseless units give null |
+| 7 | ✅ | "sends the key only to fal: its queue and its price list"; "gives the code of a refusal, not its text"; the contract looks for the prompt in the errors; the environment of the real process |
+| 8 | ✅ | "makes slow_zoom / parallax as the human chose it" (the recipe plus only the BT.709 settings); "makes a loop in the shape of a … photo" (8 cases); "closes in its full size and real quality" for both |
+| 9 | ✅ | "cancels a running job, which then has no clip"; the cancel by hand with the real process |
+| 10 | ✅ | "sends H3, then Omni, and counts their highest prices"; "has the price on the disk before the request arrives"; "never sends again after a lost answer"; "refuses Omni before H3", "refuses a full limit"; "sends and asks nothing when LOOPSNAP_FACTORY_RUN / CI is set" |
+| 11 | ✅ | The tests use ffmpeg in a container and a local fake of fal. No changed path has a code owner, and `scripts/spike/motion/` has no diff |
+| 12 | open, not part of this step | The live check for H3 and Omni must pass in a chat **before the merge** |
+
+### Acceptance scenarios
+
+No scenario names T-B.3, and there is no `epic-b.spec.ts`.
+
+- A2.2 — not due: `docker-compose.yml` did not change.
+- A2.3 — ✅ — not run in this step, which must not start `pnpm dev`. The evidence is the note at the end of round 1 (passed at `1db880f`). Since then `turbo.json`, the `package.json` files with the `dev` scripts and `docker-compose.yml` have not changed, and no app imports the code that has.
+
+Verdict: **PASS**
+
 ## Metrics
 
 - Model:
