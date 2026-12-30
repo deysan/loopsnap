@@ -104,8 +104,9 @@ jobs:
       # The compose database stays up for the end-to-end tests below; the backend integration tests
       # start their own PostgreSQL container and do not touch it.
       - run: pnpm turbo run lint check-types test build
-      # End-to-end: Playwright starts the built backend and web app (`start`) against the migrated
-      # compose database and drives Chromium through them. Inside `checks`, so it is a required check.
+      # End-to-end: Playwright starts the built backend, its worker and the web app (`start`) against
+      # the migrated compose database and drives Chromium through them. Inside `checks`, so it is a
+      # required check.
       - name: Read the Playwright version
         id: playwright
         run: echo "version=$(pnpm --filter @repo/e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -121,6 +122,10 @@ jobs:
       - name: Install Chromium's system libraries
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @repo/e2e exec playwright install-deps chromium
+      # The worker makes every loop with ffmpeg, and the runner has none. Pinned in the script, which
+      # also checks the version, the encoders and the filters.
+      - name: Install ffmpeg
+        run: node scripts/ci/install-ffmpeg.mjs "$RUNNER_TEMP/ffmpeg"
       # The backend reads real variables here (there is no root env file in CI). Public, test-only
       # values; NODE_ENV stays development because production requires https addresses.
       - name: End-to-end tests

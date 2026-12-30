@@ -2,10 +2,13 @@
 // can run them at the same time.
 //
 // - The main checkout keeps the usual ports (3000, 4000), the compose project of docker-compose.yml
-//   and the root env file. A running `pnpm dev` is reused, but only when it belongs to this checkout.
+//   and the root env file.
 // - An extra worktree (`git worktree add`) gets its own ports, compose project and database, computed
 //   from its path. They win over the shell and the root env file, which hold the values of the main
-//   checkout. Nothing is reused.
+//   checkout.
+//
+// Both always start their own servers, with the settings in `MOTION`. A running `pnpm dev` is never
+// reused: nobody can see from outside whether it makes loops with the real provider, which costs money.
 //
 // e2e/playwright.config.ts and e2e/support/urls.ts import this file. As a CLI, in an extra worktree:
 //   node scripts/e2e-stack.mjs up     delete its data, start and migrate an empty database (the
@@ -36,7 +39,7 @@ import { parseEnv } from 'node:util';
  * @property {number} webPort
  * @property {number} apiPort
  * @property {string | null} project the compose project of an extra worktree
- * @property {Record<string, string>} env what the servers get on top of the shell; empty in the main checkout
+ * @property {Record<string, string>} env what the servers get on top of the shell and the root env file
  */
 
 export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
@@ -46,6 +49,19 @@ const FIRST_WEB_PORT = 21_000;
 const FIRST_API_PORT = 22_000;
 const FIRST_DB_PORT = 23_000;
 const SLOTS = 1_000;
+
+/** Motion in every end-to-end run, whatever the shell or the root env file says. */
+export const MOTION = {
+  // Free, and sends nothing.
+  ANIMATION_PROVIDER: 'mock',
+  // `test:hang` ends here. Longer than `test:slow`, which takes 10 seconds.
+  ANIMATION_TIME_LIMIT_SECONDS: '20',
+  // Out of reach: the mock sets $0.27 aside for a loop, and one database can see many runs a day.
+  // The backend knows this setting from T-B.6 on; before that it has no effect.
+  ANIMATION_DAILY_BUDGET_USD: '1000',
+  // Not a key. It hides a real one in the root env file, so even a mistake could not pay.
+  FAL_KEY: 'end-to-end-tests-have-no-key',
+};
 
 /**
  * In a worktree made by `git worktree add`, `.git` is a file that points into the main repository.
@@ -71,7 +87,7 @@ export function loadStack(root = ROOT) {
       webUrl: 'http://localhost:3000',
       apiUrl: 'http://localhost:4000',
       project: null,
-      env: {},
+      env: { ...MOTION },
     };
   }
 
@@ -109,6 +125,7 @@ export function loadStack(root = ROOT) {
     apiUrl,
     project: `loopsnap-e2e-${name}-${hash.toString('hex').slice(0, 8)}`,
     env: {
+      ...MOTION,
       POSTGRES_USER: valueOf('POSTGRES_USER'),
       POSTGRES_PASSWORD: valueOf('POSTGRES_PASSWORD'),
       POSTGRES_DB: valueOf('POSTGRES_DB'),
@@ -220,15 +237,20 @@ function listenerFolders(port) {
   return process.platform === 'linux' ? listenerFoldersLinux(port) : listenerFoldersLsof(port);
 }
 
-/** @param {Stack} stack @param {number} port @param {string[]} folders */
+/**
+ * @param {Stack} stack
+ * @param {number} port
+ * @param {string[]} folders of the processes that listen there
+ */
 function taken(stack, port, folders) {
   const foreign = folders.find((folder) => checkoutOf(folder) !== stack.root) ?? folders[0];
   const owner = foreign
     ? `a process that runs in ${foreign}`
     : 'a process whose folder cannot be read';
   return new Error(
-    `Port ${port} is taken by ${owner}. The end-to-end tests of ${stack.root} do not use it, ` +
-      'because it may run other code on another database. Stop that process, then run the tests again.',
+    `Port ${port} is taken by ${owner}. The end-to-end tests of ${stack.root} do not use it: it may ` +
+      'run other code on another database, or make loops that cost money. Stop that process (for ' +
+      'example `pnpm dev`), then run the tests again.',
   );
 }
 
@@ -237,15 +259,13 @@ const allOurs = (stack, folders) =>
   folders.length > 0 && folders.every((folder) => checkoutOf(folder) === stack.root);
 
 /**
- * Before the servers start. Stops the run when a port holds something the tests must not use: in
- * the main checkout a server of another checkout, in an extra worktree anything at all.
+ * Before the servers start. Stops the run when anything listens on one of its ports, also our own
+ * `pnpm dev`.
  * @param {Stack} stack
  */
 export async function assertPortsAreFree(stack) {
   for (const port of [stack.webPort, stack.apiPort]) {
-    if (!(await answers(port))) continue;
-    const folders = listenerFolders(port);
-    if (stack.isExtraWorktree || !allOurs(stack, folders)) throw taken(stack, port, folders);
+    if (await answers(port)) throw taken(stack, port, listenerFolders(port));
   }
 }
 
@@ -266,7 +286,7 @@ export function assertServersAreOurs(
   for (const port of [stack.webPort, stack.apiPort]) {
     const folders = foldersOf(port);
     // Linux always shows the owner of a server this run has started. Elsewhere "unknown" can be our
-    // own server, for example on Windows. The first check has found the port free or ours.
+    // own server, for example on Windows. The first check has found the port free.
     if (folders.length === 0 && platform !== 'linux') {
       warn(`e2e-stack: cannot read which checkout the server on port ${port} belongs to.\n`);
       continue;

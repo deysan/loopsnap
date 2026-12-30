@@ -25,11 +25,13 @@ const startDatabase = stack.isExtraWorktree ? 'node ../scripts/e2e-stack.mjs up 
 
 /**
  * End-to-end tests against the real stack: the web app, the backend and a migrated PostgreSQL
- * (the compose database locally, the same container in CI). Playwright starts both servers.
+ * (the compose database locally, the same container in CI), and the worker that makes the loops of
+ * Motion. Playwright starts all three and never reuses a running one (scripts/e2e-stack.mjs).
  *
- * CI runs the build from the Turbo step (`start`). Locally it runs the dev servers, and the main
- * checkout reuses its own running `pnpm dev`. The backend reads the root env file locally and real
- * variables in CI. An extra git worktree has its own ports and database (scripts/e2e-stack.mjs).
+ * The backend and the worker run from the build: CI has it from the Turbo step, locally it is made
+ * here. The web app is a build in CI and a dev server locally. The backend reads the root env file
+ * locally and real variables in CI; `stack.env` wins over both. An extra git worktree has its own
+ * ports and database.
  */
 export default defineConfig({
   globalSetup: './support/global-setup.ts',
@@ -64,16 +66,25 @@ export default defineConfig({
   webServer: [
     {
       name: 'backend',
-      // Locally the shared package is built here, not before Playwright: a build restarts a backend
-      // that is already running, and Playwright could then take it for missing.
+      // Locally it is built here, not before Playwright: a build would restart a running `pnpm dev`,
+      // and only now is it sure that there is none.
       command: inCI
         ? 'pnpm --filter backend start'
-        : `${startDatabase}pnpm -w exec turbo run build --filter=@repo/trpc && pnpm --filter backend dev`,
+        : `${startDatabase}pnpm -w exec turbo run build --filter=backend && pnpm --filter backend start`,
       // 200 only when the database answers too.
       url: `${API_URL}/api/health`,
       env: stack.env,
-      reuseExistingServer: !inCI && !stack.isExtraWorktree,
+      reuseExistingServer: false,
       timeout: 120_000,
+    },
+    {
+      // Playwright starts one server after the other, so the build and the database are ready here.
+      name: 'worker',
+      command: 'pnpm --filter backend start:worker',
+      // It listens on no port.
+      wait: { stdout: /Worker ready/ },
+      env: stack.env,
+      timeout: 60_000,
     },
     {
       name: 'web',
@@ -82,7 +93,7 @@ export default defineConfig({
         : `pnpm --filter web exec next dev --port ${stack.webPort}`,
       url: `${WEB_URL}/login`,
       env: stack.env,
-      reuseExistingServer: !inCI && !stack.isExtraWorktree,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],

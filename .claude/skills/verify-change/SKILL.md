@@ -49,7 +49,7 @@ When the ticket changes UI, start the app (`pnpm dev`, see Servers below) and wa
 
 `pnpm test:e2e` stops the servers it started. Only `pnpm dev`, or a run that was killed, can leave some behind.
 
-1. **Before you start one**, look at the ports: `ss -ltnp | grep -E ':(3000|4000) '`. Something already listens there: it is the human's, or another session's, so leave it running at the end. Reuse it if `/api/health` answers; if not, tell the human.
+1. **Before you start one**, look at the ports: `ss -ltnp | grep -E ':(3000|4000) '`. Something already listens there: it is the human's, or another session's, so leave it running at the end. Reuse it if `/api/health` answers; if not, tell the human. `pnpm test:e2e` never reuses it and stops with "Port … is taken": then run the tests in an extra worktree.
 2. **Start it** as a background task of its own (`run_in_background`), not with `&` inside another command: `echo "sid $$"; pnpm dev`. The task owns every process that belongs to it, and the printed session id proves later which ones are yours.
 3. **Stop it** with `TaskStop` as soon as you no longer need it, at the latest before you end the session, also when you stop at `BLOCKED` or hand over to the human. After that, a server on the port is not yours: the human may have started one in the meantime.
 4. **Only when a run of yours was killed, or you used `&`**, servers can be left. `pnpm dev` starts more than 20 processes, and killing only the listener leaves the rest, so stop their whole session. Look first, once per port:
