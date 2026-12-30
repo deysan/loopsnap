@@ -1,6 +1,6 @@
 # T-B.5 — Media pipeline
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.5-media-pipeline
 PR: —
@@ -233,11 +233,77 @@ None: the course has no Motion.
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+On 2026-12-30, commit `0c82ca0`. The branch has everything from `origin/main`.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm lint:root` | ✅ 8 of 8 tasks (6 from the Turbo cache); the root files are clean |
+| `pnpm check-types` | ✅ 6 of 6 tasks (4 from the cache) |
+| `pnpm test` | ✅ backend 1033, `@repo/scripts` 887, both run now; web 496 and `@repo/trpc` 185 from the cache |
+| `pnpm build` | ✅ 4 of 4 tasks (3 from the cache) |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 54 files, no violation, no warning |
+| Migrations, `db:generate` | not due: no schema and no migration changed |
+| `pnpm test:e2e` | not run, not due: no UI, auth, upload or other user flow changed. Of the changed code the API process loads only `fal-models.ts` (followed the imports from `main.ts`), and nothing can start a loop before T-B.6. CI runs the suite on the PR |
+| `node scripts/check-dev.mjs` (A2.3), A2.2 | not due: no `dev` script, `turbo.json` or `docker-compose.yml` changed |
+| UI smoke test | not due: no UI |
+| Scan of the diff | ✅ no secret, no new `any`, no disabled check, no env file except the example, no file with a code owner, `e2e/acceptance` unchanged |
+
+### By hand, with temporary tests (deleted again)
+
+**All 16 saved paid clips** through the real `LoopMedia`, with ffmpeg 7.1.6 of the sandbox. Only `coffee-h3-8` was refused (`hard_cut`, after frame 62). The other 15:
+- MP4 0.26 to 1.18 MB, 60 frames; GIF 1.15 to 4.65 MB, 480 × 853, 30 pictures, repeats for ever.
+- The seam is 0.09 to 0.90 % of the way from black to white. For 12 clips that is at most 2 times the biggest step around it. Three are above: lake Kling 2.8, cat Kling 2.6 and lake Omni 2.2. Their seams are all under 0.3 %, so this is a tiny step in a clip that hardly moves.
+- I looked at the 4 frames before and after the seam of coffee, cat and lake (Omni): no jump. The steam fades, the tail of the cat goes on with a faint double edge, the lake looks the same. I saw single frames, not the playing video.
+- The mark "AI" is easy to read in the GIF of the coffee clip.
+
+**The size steps with a real ffmpeg** (the unit tests use a fake one):
+
+| Clip | MP4 tries | Result |
+|---|---|---|
+| light noise | `crf` 18, 26 | MP4 0.62 MB, GIF 4.05 MB |
+| medium noise | `crf` 18, 26, 32 at half size | 360 × 640, MP4 0.06 MB, GIF 1.22 MB |
+| strong noise | `crf` 18, 26, 32 at half size | 360 × 640, MP4 0.44 MB, GIF 5.42 MB |
+| photo of 6 × 6 | `crf` 18 | 720 × 720, MP4 0.76 MB, GIF 0.82 MB |
+
+The smaller steps of the GIF and `too_large` did not come up with a real ffmpeg: only the unit tests cover them.
+
+**The real `WorkerModule`** with its own `LoopMedia`, the mock provider and a real queue: `succeeded` after 2 seconds, three files stored, MP4 of 720 × 1280 with 60 frames, the prompt in none of them.
+
+### Acceptance criteria
+
+`media` is `loop-media.int.test.ts`, `runner` is `loop-runner.int.test.ts`; both use ffmpeg in its container where they need it.
+
+| # | | Evidence |
+|---|---|---|
+| 1 | ✅ | `media`: "are an MP4 for the web", "is 4 seconds at most", "is as good in the full size and real quality"; the 15 clips above |
+| 2 | ✅ | `media`: "are a GIF that repeats for ever", "has the mark "AI" in every picture" (light and dark); the palette is in `media-recipes.test.ts`; sizes above |
+| 3 | ✅ | `media`: "are a still picture that is the first frame of the MP4" |
+| 4 | ✅ | `loop-media.test.ts`: both size steps, and "refuses" with `too_large`; noise with a real ffmpeg above |
+| 5 | ✅ | `media`: seven shapes without a trace of magenta, corners of four shapes, "does not get wider or narrower"; the 6 × 6 photo above |
+| 6 | ✅ | `fal-animation.provider.test.ts`: "asks Omni for the nearest shape", "sends H3 a square photo as it is"; `fill-frame.test.ts` |
+| 7 | ✅ | `media`: the three tests of "the seam"; the seams above |
+| 8 | ✅ | The 16 originals above; `media`: "the clips of T-B.1" for the small copies |
+| 9 | ✅ | `runner`: "a clip that is not good", with and without a bill: one request, no files, a second run sends nothing |
+| 10 | ✅ | `runner`: "is not blamed when ffmpeg fails": one request, the clip fetched twice; "the worker can stop" |
+| 11 | ✅ | `media`: "have no metadata" (title and GPS position in the clip); ffprobe on real results shows only the tags of the encoder; the prompt is not in the files of the worker above |
+| 12 | ✅ | `fal-animation.provider.test.ts`: "asks for nothing new and a still camera", "does not change the user's own text" |
+| 13 | ✅ | `test/fixtures/motion/`: three clips and a `README.md` with source and licence, no lake; ffprobe: one video stream each, no metadata of the source |
+| 14 | ✅ | The folder is gone. The remaining mentions are tickets, the roadmap and the learning note of T-B.1, which says that the scripts are deleted |
+| 15 | ✅ | ADR 0011, "Still unproven with the real model", and "Risks" here |
+| 16 | ✅ | Both ledgers have no entry after the live check of T-B.3 (2026-12-30, 09:40), and the tests use a local fake of fal. No changed path is in `CODEOWNERS` |
+
+### Acceptance scenarios
+
+No scenario of Epic B names T-B.5 or an earlier ticket, and there is no `epic-b.spec.ts`, so none is due.
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
