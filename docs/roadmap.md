@@ -652,6 +652,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 ### T-B.10 Deploy Motion
 - Worker image to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
 - **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square. The worker image needs ffmpeg 7.1.
+- **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
 

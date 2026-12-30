@@ -395,9 +395,51 @@ High risk: yes — Motion cost control: the worker decides when a paid request t
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 
+## Fixes after the reviews
+
+2026-12-30. Two reviews: round 1 above, and the second review (`/code-review high`). The human checked the seven findings of the second one against the code and confirmed all of them. Every code fix has a test that failed on the old code.
+
+### Round 1
+
+| # | Answer |
+|---|---|
+| 1 | Fixed in `51e91c8`: `checkModel` catches and logs its own error |
+| 2 | Fixed in `d5b0c73`: the files are deleted by the id of the loop when it fails, and in the `canceled` branch of `run` |
+| 3 | Fixed in `d899986`: `orAborted` also ends for a signal that is already aborted |
+| 4 | Fixed with the docs of this section: the queue row says _Built_, and its source is ADR 0012 |
+
+### Second review
+
+| # | Finding | Answer |
+|---|---|---|
+| 1 | A failed query for a warning skips the cancel (the same as 1 of round 1) | Fixed in `51e91c8` |
+| 2 | An unanswered cancel is not tried again for a failed or deleted loop | Fixed in `dbf307c`: the run fails, so the queue repeats it, and `run` and `giveUp` cancel for a `failed` loop, too. Without a row, or when the job id could not be stored, the same run tries up to 5 times |
+| 3 | A clip that is ready is thrown away after the time limit | Fixed in `013ece1`: the last question comes at the limit, or at once after it, and has 15 seconds for its answer |
+| 4 | Stopping gives up on a request that fal accepts slowly | Fixed in `c0667e1`: 75 seconds, 15 more than a request may take. The grace period of the host is a follow-up in T-B.10 |
+| 5 | Files of a loop that failed stay (the same as 2 of round 1) | Fixed in `d5b0c73`. Only a row that is `failed`, `canceled` or gone allows it, so the files of a loop that another worker finished stay |
+| 6 | A failed loop stays `processing` while its bill cannot be read | Fixed in `e94cec2`: 30 seconds, then `failed` with an unknown bill, and the reserved price stays. The live check waits as before |
+| 7 | Adding a job needs a second connection | Fixed in `f1a7b96`: a pg-boss for each call, on the transaction of the caller |
+
+### What changed against the plan
+
+- Stopping: up to 75 s for a `submit` on its way, not 10 s. So the stop fits into the 15 s of `check-dev.mjs` only when no request is on its way, as in A2.3.
+- `run` for a `failed` loop cancels its job and deletes its files; for a deleted one it deletes the files. The plan said "nothing".
+- A cancel that gets no answer makes the run fail, also at the time limit and in `giveUp`. The row is final before that, so the user does not wait for it.
+- `waitForResult` asked nothing after the deadline. Now it asks once.
+- The bill of a failed job is asked for 30 seconds, not until the time limit.
+- Four tests expected the old behaviour of the last three points, so they now expect the new one: the unanswered cancel at the time limit and in `giveUp`, the question after the deadline, and the bill that never comes.
+
+### Checked
+
+`mock`, the fake `ffmpeg` and the fake fal server only; no paid request.
+
+- `loop-runner.int` (64 tests, with all crash tests: each counts the requests that arrived), `animation-worker.int`, `animations.service.int`, `job-queue.int`, `wait-for-result`, `live-check`: passed.
+- `node scripts/check-dev.mjs` (A2.3): exit code 0, nothing left 0.9 s after Ctrl+C.
+- Not run here: the full suite and e2e. The driver runs them.
+
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2026-12-30, 7 findings, all fixed)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):

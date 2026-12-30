@@ -272,15 +272,17 @@ sequenceDiagram
   W->>DB: succeeded, files, bill
 ```
 
-- **Parts** (`apps/backend/src/animations/`): `queue/animation-queue.ts` adds jobs, in the transaction that stores the loop. `worker/animation-worker.ts` takes them out and gives them to `worker/loop-runner.ts`, which has all the rules and knows nothing about pg-boss. `worker/loop-store.ts` has every change of a row, each with a condition on the old status.
+- **Parts** (`apps/backend/src/animations/`): `queue/animation-queue.ts` adds jobs, in the transaction that stores the loop and only on its connection. `worker/animation-worker.ts` takes them out and gives them to `worker/loop-runner.ts`, which has all the rules and knows nothing about pg-boss. `worker/loop-store.ts` has every change of a row, each with a condition on the old status.
 - **Queues**: `animation` (fal and mock, 5 at once in each worker), `animation-ffmpeg` (one at a time, because it takes all cores) and `animation-dead` (retries ran out: the loop fails as `gave_up`, so that it does not block its user).
 - **A dead worker** is noticed by its missing heartbeat, 30 to 60 seconds later. After a short pause its job goes to another one.
-- **The time limit** (`ANIMATION_TIME_LIMIT_SECONDS`, 5 minutes) counts from `started_at`, so a restart does not extend it. A request that is just being sent is not cut off, because its answer has the id of a paid job; the fal adapter ends it after a minute.
+- **The time limit** (`ANIMATION_TIME_LIMIT_SECONDS`, 5 minutes) counts from `started_at`, so a restart does not extend it. The last question comes at the limit, or at once when a worker finds the loop after it, and gets 15 seconds for its answer: the clip may have become ready while no worker ran, and it is paid for. A request that is just being sent is not cut off, because its answer has the id of a paid job; the fal adapter ends it after a minute.
 - **What the reserved price does**: it goes back to 0 only when nothing was sent, or fal refused the request. After a lost answer, the time limit or a cancel it stays, unless a bill is known.
-- **Warnings for the human**, in the log of the worker: 3 of the last 5 finished loops of a fal model failed, or a bill is over its reserved price. Alarms come in T-B.10.
+- **A failure without a bill**: the worker asks for the bill for 30 seconds, then the loop fails with an unknown bill, because its user can make no other one meanwhile. The live check asks until its own limit of 15 minutes.
+- **What a loop without a clip leaves behind** is cleaned up when it ends, and again by each later run for it: its job is canceled at the provider, and its files are deleted by the id of the loop, because its row has no keys. When fal does not answer, the run fails and the queue repeats it. When the user was deleted, or the job id could not be stored, no later run would find the job, so the same run tries 5 times. The files of a loop that succeeded are never deleted here.
+- **Warnings for the human**, in the log of the worker: 3 of the last 5 finished loops of a fal model failed, or a bill is over its reserved price. When their query fails, that is only logged. Alarms come in T-B.10.
 - **Nothing private in the queue**: a job holds only an id, and the worker gives pg-boss only a short code when a job fails, because pg-boss stores an error with all its properties.
 - **The tables of pg-boss** are in the schema `pgboss`, made by our migration `0011_job_queue`. After an update of pg-boss, `test/job-queue.int.test.ts` says whether they changed. Then: `pnpm --filter backend exec drizzle-kit generate --custom --name=<name>`, and put in the SQL of `getMigrationPlans('pgboss', <old version>)` without `BEGIN;`, `COMMIT;` and the word `CONCURRENTLY`.
-- **Starting it**: `pnpm dev` runs it next to the API (`apps/backend/dev.mjs`). Alone, after a build: `pnpm --filter backend start:worker`. On SIGTERM it takes no more jobs, waits up to 10 seconds for a request on its way, and leaves its loops to the next worker.
+- **Starting it**: `pnpm dev` runs it next to the API (`apps/backend/dev.mjs`). Alone, after a build: `pnpm --filter backend start:worker`. On SIGTERM it takes no more jobs, waits up to 75 seconds for a request on its way (a request may take 60), and leaves its loops to the next worker.
 
 ## CI (GitHub Actions)
 
