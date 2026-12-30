@@ -433,6 +433,53 @@ All 16 paid clips went through the real `LoopMedia` again after the fix, with ff
 
 Also changed: `seed.int.test.ts` has a limit of 20 s for each test, because it took 4.2 s of 5 s in CI. Its checks are the same.
 
+## Verification (round 3)
+
+On 2026-12-30, commits up to `81235c6`. The branch has everything from `origin/main`. Checked: what the second review changed (the late video track, the time limit of the seed tests), and all automated tests.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm lint:root` | ✅ 8 of 8 tasks (7 from the Turbo cache); the root files are clean |
+| `pnpm check-types` | ✅ 6 of 6 tasks (5 from the cache) |
+| `pnpm test` | ✅ backend 1042, run now; web 496, `@repo/scripts` 887 and `@repo/trpc` 185 from the cache |
+| `pnpm build` | ✅ 4 of 4 tasks (3 from the cache) |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 55 files, no violation, no warning |
+| Migrations, `db:generate` | not due: no schema and no migration changed |
+| `pnpm test:e2e` | not run, not due, as in rounds 1 and 2: the fix touches only the ffmpeg arguments of the worker, and nothing can start a loop before T-B.6. CI runs the suite on the PR |
+| `node scripts/check-dev.mjs` (A2.3), A2.2, UI smoke test | not due: no `dev` script, `turbo.json`, `docker-compose.yml` or UI changed |
+| Scan of the diff | ✅ no secret, no new `any`, no disabled check, no file with a code owner, `e2e/acceptance` unchanged |
+
+### By hand, with a temporary test (deleted again)
+
+Through the real `LoopMedia`, with ffmpeg of the sandbox:
+- **The 16 saved paid clips**: only `coffee-h3-8` is refused (`hard_cut`, after frame 62). The other 15 are accepted, each MP4 under 2 MB and each GIF under 8 MB (checked by the test; I did not note the single sizes). The photo's shape was taken from the clip.
+- **A late video track on a real clip**: Omni's coffee clip, with its video 0.25 s later than an added sound, gives an MP4 with exactly the same pictures as without the delay.
+- I did not look at the seams again: the blend and the encoding are the same as in round 1.
+
+### Acceptance criteria
+
+| # | | Evidence |
+|---|---|---|
+| 1–3 | ✅ | `loop-media.int.test.ts`, passed again |
+| 4 | ✅ | `loop-media.test.ts`, passed again; the noise clips of round 1 |
+| 5, 6 | ✅ | `loop-media.int.test.ts`, `fill-frame.test.ts`, `fal-animation.provider.test.ts`, passed again |
+| 7 | ✅ | `loop-media.int.test.ts` → the tests of the seam, and new: "is the same when the video starts … later than the sound"; the late clip above |
+| 8 | ✅ | The 16 originals above; `loop-media.int.test.ts` → "the clips of T-B.1" for the small copies |
+| 9, 10 | ✅ | `loop-runner.int.test.ts` → "a clip that is not good", "is not blamed when ffmpeg fails", "without ffmpeg", passed again |
+| 11, 12 | ✅ | `loop-media.int.test.ts` → "have no metadata", `fal-animation.provider.test.ts`, passed again; the rest as in round 1 |
+| 13 | ✅ | Not changed since round 1 |
+| 14 | ✅ | The folder is gone. `git grep` finds its path only in tickets, the roadmap and the learning note of T-B.1, as in round 2 |
+| 15 | ✅ | ADR 0011 and "Risks" name what is unproven, and the gap with two quick flashes |
+| 16 | ✅ | Both ledgers are unchanged since the live check of T-B.3 (last written 2026-12-30, 09:40), the tests use a local fake of fal, and no changed path is in `CODEOWNERS` |
+
+### Acceptance scenarios
+
+None is due: no scenario of Epic B names T-B.5 or an earlier ticket, and there is no `epic-b.spec.ts`.
+
+Verdict: **PASS**
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high, 2026-12-30, 2 findings, both confirmed, 1 fixed; the other is a documented gap, because its fix would refuse good clips)
