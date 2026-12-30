@@ -414,3 +414,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 2.
 | verify | blocked | e6cde6ebfeb9 | claude-opus-5-6 | 23 | 9.9 | 13889 | 588441 | 1.14 |
 | verify | PASS | e6cde6ebfeb9 | claude-opus-5-6 | 9 | 1.2 | 2972 | 232153 | 0.43 |
 | review | APPROVE | e6cde6ebfeb9 | claude-opus-5-6 | 27 | 1.7 | 11501 | 375688 | 1.6 |
+| polish | skipped |  | claude-opus-5-6 | 0 | 0 | 0 | 0 | 0 |
