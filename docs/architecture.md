@@ -268,7 +268,8 @@ flowchart TD
 - **The filling**: Omni makes only 9:16 and 16:9, so `providers/fill-frame.ts` puts other photos into the middle of such a frame. `LoopMedia` cuts every clip in the middle to the shape of the photo, so it need not know whether the photo was filled.
 - **Too big**: the MP4 is encoded again with more loss, then at half the size. The GIF gets 360 and then 240 pixels wide.
 - **A refused clip** (`ClipRefusedError`: `hard_cut`, `too_short`, `too_large`) ends the loop as `failed` with that reason. The bill, or the reserved price, stays in the global budget, and nothing is sent again.
-- **Any other error**, for example a missing ffmpeg, is not the clip's fault: the queue repeats the run, which fetches the same clip again for free.
+- **Any other error**, for example a full disk, is not the clip's fault: the queue repeats the run, which fetches the same clip again for free.
+- **No ffmpeg, no request**: the worker starts `ffmpeg -version` before it claims a loop. If that fails, nothing is sent and nothing is paid, and the queue tries again until the loop ends as `gave_up`.
 - **One clip at a time** in each worker, because encoding takes all cores.
 - **The limits for a hard cut** (`media/measure-loop.ts`) were set on 28 clips, of which one has a cut. What is unproven stands in [ADR 0011](adr/0011-motion-video-provider.md).
 

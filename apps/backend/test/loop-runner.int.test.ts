@@ -472,7 +472,10 @@ describe('a loop of fal', () => {
 
 describe('a clip that is not good', () => {
   const refuse = (reason: RefusedReason) =>
-    world.createFiles({ make: () => Promise.reject(new ClipRefusedError(reason)) });
+    world.createFiles({
+      ...world.media,
+      make: () => Promise.reject(new ClipRefusedError(reason)),
+    });
 
   it.each([
     ['with a bill', '4.8', 0.12],
@@ -510,7 +513,7 @@ describe('a clip that is not good', () => {
 
   it('is not blamed when ffmpeg fails: the next run fetches the clip again', async () => {
     const make = vi.fn(world.media.make).mockRejectedValueOnce(new FfmpegError('ffmpeg_failed'));
-    const files = world.createFiles({ make });
+    const files = world.createFiles({ ...world.media, make });
     const id = await addFalLoop();
 
     const run = createRunner(undefined, { files }).run(id, never);
@@ -524,10 +527,31 @@ describe('a clip that is not good', () => {
   });
 });
 
+describe('without ffmpeg', () => {
+  it('nothing is sent, and the loop goes on when ffmpeg is back', async () => {
+    const checkFfmpeg = vi
+      .fn(world.media.checkFfmpeg)
+      .mockRejectedValueOnce(new FfmpegError('ffmpeg_missing'));
+    const runner = createRunner(undefined, {
+      files: world.createFiles({ ...world.media, checkFfmpeg }),
+    });
+    const id = await addFalLoop();
+
+    await expect(runner.run(id, never)).rejects.toMatchObject({ reason: 'ffmpeg_missing' });
+    expect(fal.requests).toEqual([]);
+    expect(await world.loop(id)).toMatchObject({ status: 'queued', startedAt: null });
+    await runner.run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded' });
+  });
+});
+
 describe('while the files are made', () => {
   it('the user can cancel, and no files stay', async () => {
     const id = await addFalLoop();
     const files = world.createFiles({
+      ...world.media,
       make: async (...args) => {
         await world.cancel(id);
         return world.media.make(...args);
@@ -546,8 +570,9 @@ describe('while the files are made', () => {
     // The real `LoopMedia`, with an ffmpeg that only ends when it is stopped.
     const media = new LoopMedia({
       root: world.scratch,
-      run: (_args, signal) =>
-        new Promise((_resolve, reject) => {
+      run: (args, signal) =>
+        new Promise((resolve, reject) => {
+          if (args[0] === '-version') return resolve();
           signal.addEventListener('abort', () => reject(new FfmpegError('ffmpeg_failed')));
           stopping.abort(new Error('stopped'));
         }),

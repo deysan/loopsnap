@@ -145,6 +145,7 @@ describe('LoopFiles', () => {
 
   it('stores nothing from a clip that is refused', async () => {
     const files = world.createFiles({
+      ...world.media,
       make: () => Promise.reject(new ClipRefusedError('hard_cut')),
     });
     const saved = files.save(

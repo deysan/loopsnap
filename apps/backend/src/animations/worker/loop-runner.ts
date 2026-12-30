@@ -136,6 +136,7 @@ export class LoopRunner {
     // Everything that can fail for free comes before the claim.
     const provider = this.providers.get(loop.provider);
     const image = await this.photoOf(loop);
+    await this.files.checkReady(signal);
     signal.throwIfAborted();
 
     const startedAt = new Date(this.now());

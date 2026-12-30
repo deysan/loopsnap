@@ -8,8 +8,13 @@ import type { LoopFileKeys } from './loop-store.js';
 export class LoopFiles {
   constructor(
     private readonly storage: StorageProvider,
-    private readonly media: Pick<LoopMedia, 'make'>,
+    private readonly media: Pick<LoopMedia, 'make' | 'checkFfmpeg'>,
   ) {}
+
+  /** Fails when no files could be made from any clip. */
+  checkReady(signal: AbortSignal): Promise<void> {
+    return this.media.checkFfmpeg(signal);
+  }
 
   /**
    * Makes the MP4, the GIF and the still picture from the clip of a provider and stores them.

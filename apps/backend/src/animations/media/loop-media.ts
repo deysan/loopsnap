@@ -72,6 +72,11 @@ export class LoopMedia {
     this.timeoutMs = options.timeoutMs ?? MEDIA_TIMEOUT_MS;
   }
 
+  /** Fails with an `FfmpegError` when ffmpeg does not start. Ask before you pay for a clip. */
+  checkFfmpeg(signal: AbortSignal): Promise<void> {
+    return this.ffmpeg(['-version'], signal);
+  }
+
   /**
    * @param photo The size of the upright photo: it gives the files their shape.
    * @param options `isLoop`: the clip closes and has that shape already (`makesLoops`).
@@ -179,7 +184,7 @@ export class LoopMedia {
       signal.throwIfAborted();
       const known = error instanceof FfmpegError ? error : new FfmpegError('ffmpeg_failed');
       const reason = timeout.aborted ? 'ffmpeg_timeout' : known.reason;
-      this.logger.error(`ffmpeg made no file (${reason}): ${known.output}`);
+      this.logger.error(`ffmpeg did not work (${reason}): ${known.output}`);
       throw new FfmpegError(reason);
     }
   }

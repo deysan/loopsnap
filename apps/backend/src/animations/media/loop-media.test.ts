@@ -147,6 +147,17 @@ describe('LoopMedia', () => {
     expect(logged.mock.calls[0]?.[0]).toContain('some output');
   });
 
+  it('says whether ffmpeg starts', async () => {
+    const run = vi.fn<RunFfmpeg>().mockResolvedValueOnce();
+    const media = create(run);
+
+    await expect(media.checkFfmpeg(never)).resolves.toBeUndefined();
+    run.mockRejectedValueOnce(new FfmpegError('ffmpeg_missing'));
+    await expect(media.checkFfmpeg(never)).rejects.toMatchObject({ reason: 'ffmpeg_missing' });
+
+    expect(run.mock.calls.map(([given]) => given)).toEqual([['-version'], ['-version']]);
+  });
+
   /** An ffmpeg that only ends when it is stopped. */
   const hang: RunFfmpeg = (_args, signal) =>
     new Promise((_resolve, reject) => {

@@ -103,7 +103,8 @@ export class LoopWorld {
   }
 
   /** Stands in for ffmpeg: the clip as it is, and two pictures. */
-  readonly media: Pick<LoopMedia, 'make'> = {
+  readonly media: Pick<LoopMedia, 'make' | 'checkFfmpeg'> = {
+    checkFfmpeg: () => Promise.resolve(),
     make: (mp4) =>
       Promise.resolve({ mp4, gif: Buffer.from('a GIF'), poster: Buffer.from('a JPEG') }),
   };
