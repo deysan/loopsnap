@@ -146,6 +146,46 @@ describe('waitForResult', () => {
     expect(await wait()).toEqual({ state: 'timed_out', failure: 'canceled', billedCostUsd: null });
   });
 
+  it('asks for the bill of a failed job only as long as it may', async () => {
+    const lost = setup([{ state: 'processing' }, { state: 'canceled' }], [unavailable()]);
+    expect(await lost.wait({ deadline: 900_000, billWaitMs: 30_000 })).toEqual({
+      state: 'timed_out',
+      failure: 'canceled',
+      billedCostUsd: null,
+    });
+    // It started at 1 second, and heard of the failure at 4 seconds.
+    expect(lost.now()).toBe(34_000);
+
+    const late = setup([{ state: 'canceled' }], [unavailable(), unavailable(), failed(0.1)]);
+    expect(await late.wait({ deadline: 900_000, billWaitMs: 30_000 })).toEqual({
+      state: 'failed',
+      reason: 'canceled',
+      billedCostUsd: 0.1,
+    });
+  });
+
+  it('does not wait longer than that for an answer with the bill', async () => {
+    const { provider, wait } = setup([{ state: 'canceled' }]);
+    provider.fetchResult = () => new Promise(() => undefined);
+
+    const outcome = await wait({
+      now: Date.now,
+      deadline: Date.now() + 60_000,
+      billWaitMs: 30,
+      lastAnswerMs: 30,
+    });
+
+    expect(outcome).toEqual({ state: 'timed_out', failure: 'canceled', billedCostUsd: null });
+  });
+
+  it('never waits for the bill until after the deadline', async () => {
+    const { wait, now } = setup([{ state: 'canceled' }], [unavailable()]);
+
+    await wait({ billWaitMs: 30_000 });
+
+    expect(now()).toBe(11_000);
+  });
+
   it('fails when the result says so', async () => {
     const { wait } = setup([{ state: 'completed' }], [failed(0.25)]);
 

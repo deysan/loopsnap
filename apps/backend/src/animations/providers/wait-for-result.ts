@@ -14,6 +14,8 @@ export interface WaitOptions {
   deadline: number;
   /** How long the last answer may take. */
   lastAnswerMs?: number;
+  /** How long to ask for the bill of a failed job, at most until the deadline. Without it, until then. */
+  billWaitMs?: number;
   askEveryMs: number;
   now: () => number;
   sleep: (ms: number, signal?: AbortSignal) => Promise<unknown>;
@@ -42,6 +44,7 @@ export async function waitForResult(
   {
     deadline,
     lastAnswerMs = LAST_ANSWER_MS,
+    billWaitMs = Infinity,
     askEveryMs,
     now,
     sleep,
@@ -49,26 +52,30 @@ export async function waitForResult(
     signal,
   }: WaitOptions,
 ): Promise<WaitOutcome> {
-  let failure: string | undefined;
+  /** With a `failure` the job has failed, and until `end` only its bill is asked for. */
+  const known: { failure?: string; end: number } = { end: deadline };
   let billedCostUsd: number | null = null;
 
   const ask = async (): Promise<WaitOutcome | undefined> => {
-    if (failure === undefined) {
+    if (known.failure === undefined) {
       const status = await provider.getStatus(job);
       if (status.state === 'queued' || status.state === 'processing') return undefined;
       if (status.state === 'completed') {
         return { state: 'succeeded', result: await provider.fetchResult(job) };
       }
-      failure = status.state === 'failed' ? status.reason : 'canceled';
+      known.failure = status.state === 'failed' ? status.reason : 'canceled';
+      known.end = Math.min(deadline, now() + billWaitMs);
+      return undefined;
     }
     const bill = await billOfFailure(provider, job);
-    return { state: 'failed', reason: failure, billedCostUsd: bill };
+    return { state: 'failed', reason: known.failure, billedCostUsd: bill };
   };
 
   for (;;) {
     signal?.throwIfAborted();
     if (isWanted && !(await isWanted())) return { state: 'unwanted' };
-    const timeLeft = deadline - now();
+    const hadFailed = known.failure !== undefined;
+    const timeLeft = known.end - now();
     try {
       // An answer can take longer than the time that is left.
       const outcome = await withTimeout(
@@ -87,8 +94,10 @@ export async function waitForResult(
         throw error;
       }
     }
-    if (timeLeft <= 0) return { state: 'timed_out', failure, billedCostUsd };
-    await sleep(Math.max(0, Math.min(askEveryMs, deadline - now())), signal);
+    // Its first question about the bill comes at once, also after the deadline.
+    if (!hadFailed && known.failure !== undefined) continue;
+    if (timeLeft <= 0) return { state: 'timed_out', failure: known.failure, billedCostUsd };
+    await sleep(Math.max(0, Math.min(askEveryMs, known.end - now())), signal);
   }
 }
 

@@ -389,22 +389,29 @@ describe('a loop of fal', () => {
       });
     });
 
-    it('that never comes for a failed job: the price stays', async () => {
-      reportFailure();
-      fal.on('result', cut);
-      const id = await addFalLoop();
+    it.each([
+      ['is cut', cut],
+      ['is an error of fal', json(504, {})],
+    ])(
+      'that never comes for a failed job, as its answer %s: the price stays',
+      async (_name, on) => {
+        reportFailure();
+        fal.on('result', on);
+        const id = await addFalLoop();
 
-      await createRunner().run(id, never);
+        await createRunner(undefined, { timeLimitMs: 10 * TIME_LIMIT_MS }).run(id, never);
 
-      expect(time).toBe(START + TIME_LIMIT_MS);
-      expect(fal.sent('cancel')).toEqual([]);
-      expect(await world.loop(id)).toMatchObject({
-        status: 'failed',
-        error: 'bad_input',
-        reservedCostUsd: 0.16,
-        billedCostUsd: null,
-      });
-    });
+        // Not until the time limit: the user could make no other loop.
+        expect(time).toBe(START + 30_000);
+        expect(fal.sent('cancel')).toEqual([]);
+        expect(await world.loop(id)).toMatchObject({
+          status: 'failed',
+          error: 'bad_input',
+          reservedCostUsd: 0.16,
+          billedCostUsd: null,
+        });
+      },
+    );
 
     it('that was seen before the time ran out', async () => {
       fal.on('file', cut);

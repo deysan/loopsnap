@@ -27,6 +27,8 @@ export class LoopError extends Error {
 
 const ASK_EVERY_MS: Record<AnimationProviderName, number> = { fal: 3_000, ffmpeg: 500, mock: 500 };
 const SAVE_AGAIN_MS = 1_000;
+/** The user can make no other loop while the worker asks for the bill of a failed one. */
+const BILL_WAIT_MS = 30_000;
 
 /** Only for a job that no later run could find. The pauses double: 1, 2, 4 and 8 seconds. */
 const CANCEL_TRIES = 5;
@@ -233,6 +235,7 @@ export class LoopRunner {
   ): Promise<void> {
     const outcome = await waitForResult(provider, job, {
       deadline: this.deadlineOf(loop),
+      billWaitMs: BILL_WAIT_MS,
       askEveryMs: ASK_EVERY_MS[provider.name],
       now: this.now,
       sleep: this.sleep,
