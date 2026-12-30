@@ -27,6 +27,7 @@ describe('envSchema', () => {
       UPLOAD_DIR: DEFAULT_UPLOAD_DIR,
       ANIMATION_PROVIDER: 'mock',
       ANIMATION_FAL_MODEL: 'gemini-omni-flash-1.2',
+      ANIMATION_TIME_LIMIT_SECONDS: 300,
     });
   });
 
@@ -53,6 +54,18 @@ describe('envSchema', () => {
 
   it.each(['abc', '0', '70000', '4000.5'])('rejects PORT=%s', (port) => {
     expect(issuePaths({ ...valid, PORT: port })).toEqual(['PORT']);
+  });
+
+  it('takes a time limit for a loop from 5 seconds to an hour', () => {
+    const parse = (limit: string) => ({ ...valid, ANIMATION_TIME_LIMIT_SECONDS: limit });
+
+    for (const limit of ['5', '3600']) {
+      const parsed = envSchema.parse(parse(limit));
+      expect(parsed.ANIMATION_TIME_LIMIT_SECONDS).toBe(Number(limit));
+    }
+    for (const limit of ['', '4', '3601', '30.5', '5m']) {
+      expect(issuePaths(parse(limit))).toEqual(['ANIMATION_TIME_LIMIT_SECONDS']);
+    }
   });
 
   it('rejects an unknown NODE_ENV', () => {

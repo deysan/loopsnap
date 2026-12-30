@@ -1,0 +1,146 @@
+import { randomUUID } from 'node:crypto';
+
+import sharp from 'sharp';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import type { NewAnimation } from '../src/animations/animations.schema.js';
+import { LoopFiles } from '../src/animations/worker/loop-files.js';
+import { LoopStore } from '../src/animations/worker/loop-store.js';
+import { LoopWorld, PHOTO } from './support/loops.js';
+
+const START = new Date('2026-12-30T10:00:00.000Z');
+const END = new Date('2026-12-30T10:01:00.000Z');
+const KEYS = { mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.jpg' };
+
+const STATES = {
+  queued: {},
+  processing: { status: 'processing', startedAt: START },
+  succeeded: { status: 'succeeded', startedAt: START, finishedAt: END, ...KEYS },
+  failed: { status: 'failed', error: 'x', finishedAt: END },
+  canceled: { status: 'canceled', finishedAt: END },
+} satisfies Record<string, Partial<NewAnimation>>;
+const ALL = Object.keys(STATES) as (keyof typeof STATES)[];
+
+let world: LoopWorld;
+let store: LoopStore;
+
+beforeAll(async () => {
+  world = await LoopWorld.create();
+  store = new LoopStore(world.db);
+});
+afterEach(() => world.clear());
+afterAll(() => world.close());
+
+describe('LoopStore', () => {
+  /** Tries a change on a loop in every state. Returns the states in which the loop changed. */
+  async function changedFrom(change: (id: string) => Promise<unknown>): Promise<string[]> {
+    const changed: string[] = [];
+    for (const state of ALL) {
+      const id = await world.addLoop(STATES[state]);
+      const before = await world.loop(id);
+      await change(id);
+      const after = await world.loop(id);
+      if (JSON.stringify(after) !== JSON.stringify(before)) changed.push(state);
+    }
+    return changed;
+  }
+
+  it('changes a loop only from the right status', async () => {
+    expect(await changedFrom((id) => store.claim(id, END))).toEqual(['queued']);
+    expect(await changedFrom((id) => store.release(id))).toEqual(['processing']);
+    expect(await changedFrom((id) => store.succeed(id, KEYS, 0.25, END))).toEqual(['processing']);
+    expect(await changedFrom((id) => store.fail(id, 'queued', 'why', END))).toEqual(['queued']);
+    expect(await changedFrom((id) => store.fail(id, 'processing', 'why', END))).toEqual([
+      'processing',
+    ]);
+    expect(await changedFrom((id) => store.saveJob(id, 'job-1'))).toEqual(ALL);
+  });
+
+  it('gives a loop to only one of many that claim it at once', async () => {
+    const id = await world.addLoop();
+
+    const claims = await Promise.all(Array.from({ length: 8 }, () => store.claim(id, START)));
+
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'processing', startedAt: START });
+  });
+
+  it('never puts a loop back into the queue that has a job at the provider', async () => {
+    const id = await world.addLoop({ ...STATES.processing, providerJobId: 'job-1' });
+
+    await store.release(id);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'processing', providerJobId: 'job-1' });
+  });
+
+  it('says which status a loop has when its job is stored', async () => {
+    expect(await store.saveJob(await world.addLoop(STATES.processing), 'job-1')).toBe('processing');
+    expect(await store.saveJob(await world.addLoop(STATES.canceled), 'job-2')).toBe('canceled');
+    expect(await store.saveJob(randomUUID(), 'job-3')).toBeUndefined();
+  });
+
+  it('keeps the reserved price of a failed loop, unless nothing was sent', async () => {
+    const [sent, unused, billed] = [
+      await world.addLoop(STATES.processing),
+      await world.addLoop(STATES.processing),
+      await world.addLoop(STATES.processing),
+    ];
+
+    expect(await store.fail(sent, 'processing', 'time_limit', END)).toBe(true);
+    await store.fail(unused, 'processing', 'bad_image', END, { isUnused: true });
+    await store.fail(billed, 'processing', 'no_file', END, { billedCostUsd: 0.12 });
+
+    expect(await world.loop(sent)).toMatchObject({
+      status: 'failed',
+      error: 'time_limit',
+      finishedAt: END,
+      reservedCostUsd: 0.27,
+      billedCostUsd: null,
+    });
+    expect(await world.loop(unused)).toMatchObject({ reservedCostUsd: 0, billedCostUsd: null });
+    expect(await world.loop(billed)).toMatchObject({ reservedCostUsd: 0.27, billedCostUsd: 0.12 });
+  });
+
+  it('counts the failures among the last finished loops of a model', async () => {
+    const finished = (state: 'succeeded' | 'failed' | 'canceled', second: number, model = 'h3') =>
+      world.addLoop({ ...STATES[state], model, finishedAt: new Date(END.getTime() + second) });
+    // Too old, of another model, or without a say.
+    await finished('failed', 1);
+    await finished('failed', 7, 'omni');
+    await finished('canceled', 8);
+    await finished('succeeded', 2);
+    await finished('failed', 3);
+    await finished('failed', 4);
+
+    expect(await store.countFailures('h3', 3)).toBe(2);
+    expect(await store.countFailures('h3', 5)).toBe(3);
+  });
+});
+
+describe('LoopFiles', () => {
+  it('stores the three files under the id of the loop, again and again, and deletes them', async () => {
+    const files = new LoopFiles(world.storage);
+    const id = randomUUID();
+
+    await files.save({ id, sourceImage: PHOTO }, Buffer.from('first'));
+    const keys = await files.save({ id, sourceImage: PHOTO }, Buffer.from('second'));
+
+    expect(keys).toEqual({ mp4Key: `${id}.mp4`, gifKey: `${id}.gif`, posterKey: `${id}.jpg` });
+    expect(await world.files()).toEqual(Object.values(keys).sort());
+    expect((await world.storage.read(keys.mp4Key)).toString()).toBe('second');
+    for (const [key, format] of [
+      [keys.gifKey, 'gif'],
+      [keys.posterKey, 'jpeg'],
+    ] as const) {
+      const {
+        format: actual,
+        width,
+        height,
+      } = await sharp(await world.storage.read(key)).metadata();
+      expect({ actual, width, height }).toEqual({ actual: format, width: 90, height: 160 });
+    }
+
+    await files.delete(id);
+    expect(await world.files()).toEqual([]);
+  });
+});

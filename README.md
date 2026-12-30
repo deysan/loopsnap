@@ -2,7 +2,7 @@
 
 An Instagram-style social app: post photos and stories, like, comment, follow and save.
 
-**In progress:** Motion, which turns a photo into a short AI-animated loop. The data model and the adapters for the video providers exist; the queue, the API and the UI do not, so it cannot be used in the app yet.
+**In progress:** Motion, which turns a photo into a short AI-animated loop. The data model, the adapters for the video providers, the job queue and the worker process exist; the API and the UI do not, so it cannot be used in the app yet.
 
 **Not deployed yet:** the app runs locally. AWS for the API and Vercel for the web app are planned.
 
@@ -10,7 +10,7 @@ Built with Next.js, NestJS, tRPC, Better Auth, Drizzle and PostgreSQL in a Turbo
 
 ## What we deliberately did not use
 
-- **Redis and BullMQ**: the queue for Motion will be pg-boss on the PostgreSQL we already have. No extra service to pay for, secure and monitor, and a loop and its job are saved in one transaction. Decided, not built yet.
+- **Redis and BullMQ**: the queue for Motion is pg-boss on the PostgreSQL we already have. No extra service to pay for, secure and monitor, and a loop and its job are saved in one transaction ([ADR 0012](docs/adr/0012-job-queue.md)).
 - **Radix**: our shadcn/ui components use Base UI, shadcn's current default, which new components and docs target first.
 - **Jest**: we use Vitest, the default of NestJS 12 for new ESM projects.
 - **fal.ai's client library**: it repeats requests by itself, and every request for a clip costs money, so our adapter uses plain `fetch` and sends each one once.

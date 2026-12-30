@@ -32,10 +32,13 @@ interface MockJob {
 
 /**
  * Makes the same small clip from every photo, at once, for nothing: for tests, CI and development.
- * What a job does is part of its id, so a restarted process sees the same job.
+ * What a job does is part of its id, so another process sees the same job, for example after a restart.
+ * But only the process that canceled a job knows about that: for any other one the job goes on.
  */
 export class MockAnimationProvider implements AnimationProvider {
   readonly name = 'mock';
+  /** It is free, but it stands for a provider that is not, so tests with it see the rules for money. */
+  readonly canRestart = false;
   private readonly canceled = new Set<string>();
   private readonly hiccuped = new Set<string>();
 

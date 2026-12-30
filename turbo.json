@@ -37,6 +37,7 @@
         "UPLOAD_DIR",
         "ANIMATION_PROVIDER",
         "ANIMATION_FAL_MODEL",
+        "ANIMATION_TIME_LIMIT_SECONDS",
         "FAL_KEY",
         "API_URL"
       ]

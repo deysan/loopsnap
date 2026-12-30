@@ -22,7 +22,8 @@ const QUEUE = 'https://queue.fal.run';
 /** Where fal stores results. */
 const FILE_HOST = /(^|\.)fal\.media$/;
 
-const REQUEST_TIMEOUT_MS = 60_000;
+/** Also for `submit`: the worker must be able to wait that long when it stops. */
+export const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_ANSWER_BYTES = 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /** Longest edge of the photo we send. The clips are 720p, so more is only a bigger request. */
@@ -68,6 +69,7 @@ interface Answer {
  */
 export class FalAnimationProvider implements AnimationProvider {
   readonly name = 'fal';
+  readonly canRestart = false;
 
   /** `fetch` is a parameter without a default, so that no test reaches fal by accident. */
   constructor(

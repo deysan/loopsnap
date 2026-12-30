@@ -49,7 +49,7 @@ The clips and the ledger are in `~/loopsnap-live-check/`.
 | Message | What to do |
 |---|---|
 | `the answer to request … was lost`, `got no answer` | It is never sent again, because it may be running. Look for it in the dashboard of fal. The human decides how to go on |
-| `no result in 15 minutes`, `is not finished` | `pnpm --filter backend motion:live-check resume` asks for the result again, without a new request |
+| `no result in 15 minutes`, `is not finished` | `pnpm --filter backend motion:live-check resume` asks for the result again, without a new request. Also for a request that failed and whose bill did not arrive: it stays open until fal says what it billed |
 | `fal refused the request` | It is not counted. Repair the cause (credit, key, photo) and start the same command again |
 | `the price list of fal does not say …` | Nothing was sent. The price has changed: update `fal-models.ts` and the prices in ADR 0011 first |
 | `the bill is over the highest price`, `did not say what it billed`, `the bill of request … is unknown` | Nothing more can be sent, also after a request that made no clip. Compare with the dashboard: the reserved price in `fal-models.ts` may be too low |
