@@ -14,6 +14,11 @@ import { answers } from './e2e-stack.mjs';
 const FAKE = fileURLToPath(new URL('./testing/fake-dev.mjs', import.meta.url));
 const SCRIPT = new URL('./check-dev.mjs', import.meta.url).href;
 const LIMITS = { start: 20_000, stop: 1_500, cleanup: 1_000 };
+/**
+ * For tests that start apps several times or wait for the limits above. On a busy CI runner they took
+ * 3.9 to 5.0 seconds, and Vitest stops a test after 5.
+ */
+const SLOW = { timeout: 20_000 };
 
 /** @type {string} */
 let root;
@@ -131,7 +136,8 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
     expect(leftovers()).toEqual([]);
   });
 
-  it('gives the apps the example values and no provider or key', async () => {
+  // Three runs of the apps, one after the other.
+  it('gives the apps the example values and no provider or key', SLOW, async () => {
     const port = await freePort();
     const options = setup({ name: 'web', port });
     const env = { ...options.env, DATABASE_URL: 'mine', ANIMATION_PROVIDER: 'real', FAL_KEY: 'k' };
@@ -157,6 +163,7 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
 
   it.each(['deaf', 'stubborn'])(
     'fails when an app is %s to Ctrl+C, then stops it',
+    SLOW,
     async (mode) => {
       const port = await freePort();
       expect(await checkDev(setup({ name: 'web' }, { name: 'backend', port, mode }))).toBe(false);
@@ -204,7 +211,7 @@ describe.runIf(process.platform === 'linux')('checkDev', () => {
     expect(leftovers()).toEqual([]);
   });
 
-  it('leaves a server alone that took the port during the run', async () => {
+  it('leaves a server alone that took the port during the run', SLOW, async () => {
     const port = await freePort();
     const options = setup({ name: 'web' });
     const foreign = createServer((_, response) => response.end('mine'));
