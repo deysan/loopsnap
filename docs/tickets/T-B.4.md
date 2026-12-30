@@ -499,6 +499,20 @@ For `ship-ticket`: `merge-pr.mjs` leaves `0011_job_queue.sql` to the human, so t
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: Round 2. I read the ticket with both earlier reviews, the verification, the commits and the diff, except the generated snapshot 0011_snapshot.json; the ticket file I read as a file. For context I read the fal and ffmpeg adapters, the animation schema, the pool, `withTimeout`, CODEOWNERS and parts of the installed pg-boss (start and stop, heartbeat, how a job is failed). Earlier findings: all four of round 1 and the seven of the second review are answered in the code. None was rejected. The cancel no longer depends on the warning query, files are deleted by the id of the loop only after a check of its status, an already aborted signal ends the question, and the queue row in technology-choices.md is consistent. The fix for unanswered cancels has one gap left, which is the only finding (minor): when another worker has already completed the queue job, no later run repeats the cancel. Also checked: the loop and its job in one transaction and on one connection; only the id in the job; the claim before the request; crashes before, during and after the request; refused, retryable and unknown answers; the last question after the time limit; the 30 seconds for the bill of a failed job; the 75 seconds for stopping against the 60 seconds of a request; dead letters; what is logged and what pg-boss stores; `pnpm dev`, turbo.json and check-dev. I found no path that sends a paid request twice and none that puts the prompt into the log or the queue. By the file list, nothing in e2e/acceptance and no file with a code owner changed. Not checked, because I cannot run commands: tests, lint, types and build; the migration on a real database and its comparison with pg-boss 12.43.0; check-dev.mjs; signals and restarts of dev.mjs; the killed worker by hand. For these I rely on verification round 3. I traced the finding in the code and did not reproduce it. The speed of the API during a heavy ffmpeg loop was not measured, as the verification says. The lock file was not in the diff I got. The second review for a high-risk ticket is recorded as done, but it ran before these fixes. The human merges this PR because of the migration.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/worker/loop-runner.ts:184 | For a late job, the cancel relies on a next run that usually does not exist. Case: worker A is submitting and is taken for dead. Worker B gets the job, finds `processing` without a job id, writes `failed` (`submit_lost`) and returns normally, so pg-boss marks the queue job as completed. Then A gets its answer, stores the id and calls `cleanUp(loop, job)`. If fal does not answer that one cancel, `cancel` throws after the first try, because `isJobStored` is true and the row exists. A's failure cannot bring the queue job back: `failJobsById` in pg-boss only touches rows with `state < 'completed'`. So nobody cancels again and the paid job runs to its end. The budget stays right, because the price stays reserved. The test 'is canceled by the next run when the loop has failed and fal did not answer' hides this, because it calls `run` by hand. The comment on `cancel` and the cleanup rule in docs/architecture.md also promise a repeat that does not come here. | In the late branch of `make` (the status after `saveJob` is not `processing`), use the in-run tries, as for a deleted user: pass `isJobStored = false` through `cleanUp` to `cancel`. Let the test expect several cancels in the same run, and correct the comment and the sentence in docs/architecture.md. |
+
+High risk: yes — Motion cost control: the worker decides when a paid request to fal is sent, whether it may be repeated, when it is canceled and what stays reserved in the budget. The ticket also adds a hand-written migration with the pg-boss schema; it only creates new objects and changes no existing data.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 1 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2026-12-30, 7 findings, all fixed)
@@ -520,3 +534,4 @@ Verdict: **PASS**
 | review | APPROVE | e6cde6ebfeb9 | claude-opus-5-6 | 27 | 1.7 | 11501 | 375688 | 1.6 |
 | polish | skipped |  | claude-opus-5-6 | 0 | 0 | 0 | 0 | 0 |
 | verify | PASS | a043aed1ff24 | claude-opus-5-6 | 22 | 11.3 | 10751 | 652614 | 0.92 |
+| review | APPROVE | a043aed1ff24 | claude-opus-5-6 | 38 | 1.5 | 10542 | 685572 | 1.84 |
