@@ -29,6 +29,10 @@ const PUBLIC_SECRET_PREFIXES = ['dev-only', 'test-only'];
 /** The shape of a fal key. Also keeps out a line break, which would end the header it is sent in. */
 export const FAL_KEY_PATTERN = /^[\w:.-]{20,300}$/;
 
+/** The longest `ANIMATION_TIME_LIMIT_SECONDS`. A job in the queue must live longer than this. */
+export const MAX_TIME_LIMIT_SECONDS = 3600;
+const TIME_LIMIT_HINT = `must be a whole number between 5 and ${MAX_TIME_LIMIT_SECONDS}`;
+
 // A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
 export const envSchema = z
   .object({
@@ -86,6 +90,16 @@ export const envSchema = z
     ANIMATION_FAL_MODEL: z
       .enum(FAL_MODEL_IDS, { error: `must be one of ${FAL_MODEL_IDS.join(', ')}` })
       .default('gemini-omni-flash-1.2'),
+    /**
+     * How long a loop may take, from the moment the worker starts it (T-B.4). Then it has failed, also
+     * when the provider says that it is still at work. The slowest loop of T-B.1 took 75 seconds.
+     */
+    ANIMATION_TIME_LIMIT_SECONDS: z.coerce
+      .number({ error: TIME_LIMIT_HINT })
+      .int({ error: TIME_LIMIT_HINT })
+      .min(5, { error: TIME_LIMIT_HINT })
+      .max(MAX_TIME_LIMIT_SECONDS, { error: TIME_LIMIT_HINT })
+      .default(300),
     FAL_KEY: z
       .string()
       .regex(FAL_KEY_PATTERN, { error: 'must be one fal key, without spaces or quotes' })

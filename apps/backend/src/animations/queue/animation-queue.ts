@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { type ConstructorOptions, fromDrizzle, PgBoss, type QueueOptions } from 'pg-boss';
 import { z } from 'zod';
 
+import { MAX_TIME_LIMIT_SECONDS } from '../../config/env.js';
 import { DATABASE, type Database, type Transaction } from '../../database/database.tokens.js';
 import type { Animation } from '../animations.schema.js';
 
@@ -12,8 +13,6 @@ export const LOOPS = 'animation';
 export const FFMPEG_LOOPS = 'animation-ffmpeg';
 /** Jobs whose retries ran out. */
 export const DEAD_LOOPS = 'animation-dead';
-
-export const MAX_TIME_LIMIT_SECONDS = 3600;
 
 const COMMON = {
   retryDelay: 5,

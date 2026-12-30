@@ -169,7 +169,7 @@ The entry in `APPS`: `worker`, ready at `/^backend:dev:.*\bWorker ready\b/`, no 
 - [x] `describeError` with unit tests (Drizzle error, bare driver error, nested causes, a prompt that looks like a stack line, an ordinary error), and `StorageProvider.read` with tests (content, missing file, bad key).
 - [x] `waitForResult` from `live-check.ts`, which lets `unavailable` through when it asks for the bill of a failed job. Use it in `live-check.ts`; tests there: a failed job whose result is cut once and then gives 422 with units, and one whose bill never comes stays open for `resume`.
 - [x] `canRestart` in the interface, the adapters and the contract tests; correct the comments of `MockAnimationProvider` and `AnimationJob` (only the process that canceled a mock job knows about it).
-- [ ] `ANIMATION_TIME_LIMIT_SECONDS` in `env.ts` (with tests), `.env.example` and `turbo.json`; `ANIMATION_PROVIDER=mock` in `test/setup/database-url.ts`, so that no integration test can meet a developer's `real`.
+- [x] `ANIMATION_TIME_LIMIT_SECONDS` in `env.ts` (with tests), `.env.example` and `turbo.json`; `ANIMATION_PROVIDER=mock` in `test/setup/database-url.ts`, so that no integration test can meet a developer's `real`.
 - [ ] `AnimationQueue` and `AnimationsService.create` with integration tests: loop and job together, both gone after a rollback, second open loop, the right queue, only the id in the job.
 - [ ] `LoopStore` and `LoopFiles` with integration tests: each change only from the right status, two claims at once, all database checks accepted.
 - [ ] `LoopRunner` with integration tests for every row of the tables above, with the fake fal server and the mock: crash before, during and after the request, cancel, time limit, bills, `giveUp`.
