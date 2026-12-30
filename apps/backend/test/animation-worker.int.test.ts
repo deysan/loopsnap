@@ -16,14 +16,15 @@ import {
 } from 'vitest';
 
 import { AnimationsService } from '../src/animations/animations.service.js';
+import { LoopMedia } from '../src/animations/media/loop-media.js';
 import { AnimationProviders } from '../src/animations/providers/animation-providers.js';
 import {
   MOCK_SLOW_MS,
   MockAnimationProvider,
 } from '../src/animations/providers/mock-animation.provider.js';
+import { FfmpegError } from '../src/animations/providers/run-ffmpeg.js';
 import { AnimationQueue, createBoss, LOOPS } from '../src/animations/queue/animation-queue.js';
 import { AnimationWorker } from '../src/animations/worker/animation-worker.js';
-import { LoopFiles } from '../src/animations/worker/loop-files.js';
 import { LoopRunner } from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import { createPool } from '../src/database/database.pool.js';
@@ -93,7 +94,7 @@ async function jobOf(id: string) {
 const createRunner = () =>
   new LoopRunner({
     store: new LoopStore(world.db),
-    files: new LoopFiles(world.storage),
+    files: world.createFiles(),
     storage: world.storage,
     providers: { get: () => mock },
     timeLimitMs: 60_000,
@@ -142,6 +143,8 @@ describe('the worker', { timeout: TIMEOUT_MS }, () => {
       .useFactory({ factory: () => createPool(world.url, new Logger('TestPool')) })
       .overrideProvider(STORAGE_PROVIDER)
       .useValue(world.storage)
+      .overrideProvider(LoopMedia)
+      .useValue(world.media)
       .compile();
     await moduleRef.init();
     try {
@@ -292,6 +295,25 @@ describe('the worker', { timeout: TIMEOUT_MS }, () => {
     await waitForStatus(id, 'succeeded');
     expect(await world.loop(id)).toMatchObject({ providerJobId });
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the queue only the code when ffmpeg fails, and tries again', async () => {
+    const id = await createLoop();
+    await retryAtOnce(id);
+    const run = vi
+      .fn<Runner['run']>()
+      .mockRejectedValueOnce(new FfmpegError('ffmpeg_timeout', 'what ffmpeg wrote'))
+      .mockImplementation(async () => {
+        expect(await jobOf(id)).toMatchObject({ output: { message: 'ffmpeg_timeout' } });
+      });
+
+    await startWorker({ run, giveUp: () => Promise.reject(new Error('nothing may fail')) });
+
+    await vi.waitFor(
+      async () => expect(await jobOf(id)).toMatchObject({ state: 'completed', retry_count: 1 }),
+      WAIT,
+    );
+    expect(JSON.stringify(await allJobs())).not.toContain('what ffmpeg wrote');
   });
 
   it('keeps the parameters and the row of a failed query out of the log and the queue', async () => {

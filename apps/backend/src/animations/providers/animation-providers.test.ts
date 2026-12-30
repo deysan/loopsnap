@@ -82,6 +82,14 @@ describe('AnimationProviders.get', () => {
     expect(free.get('mock').canRestart).toBe(false);
   });
 
+  it('knows that only the clips of ffmpeg are loops already', () => {
+    const [omni, free] = [real(OMNI), mock()];
+
+    expect(omni.get('ffmpeg').makesLoops).toBe(true);
+    expect(omni.get('fal').makesLoops).toBe(false);
+    expect(free.get('mock').makesLoops).toBe(false);
+  });
+
   it.each([
     ['fal', mock, /"fal" with ANIMATION_PROVIDER=mock/],
     ['ffmpeg', mock, /"ffmpeg" with ANIMATION_PROVIDER=mock/],

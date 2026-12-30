@@ -1,7 +1,9 @@
+import { readdir } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 
 import { Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import {
   afterAll,
   afterEach,
@@ -17,8 +19,14 @@ import {
 
 import type { NewAnimation } from '../src/animations/animations.schema.js';
 import {
+  ClipRefusedError,
+  LoopMedia,
+  type RefusedReason,
+} from '../src/animations/media/loop-media.js';
+import {
   type AnimationProvider,
   AnimationProviderError,
+  isMp4,
 } from '../src/animations/providers/animation.provider.js';
 import { FalAnimationProvider } from '../src/animations/providers/fal-animation.provider.js';
 import { FfmpegAnimationProvider } from '../src/animations/providers/ffmpeg-animation.provider.js';
@@ -28,10 +36,11 @@ import {
   MockAnimationProvider,
 } from '../src/animations/providers/mock-animation.provider.js';
 import { cut, FakeFal, FILE_URL, json } from '../src/animations/providers/testing/fake-fal.js';
-import { LoopFiles } from '../src/animations/worker/loop-files.js';
+import { FfmpegError } from '../src/animations/providers/run-ffmpeg.js';
 import { LoopRunner, type LoopRunnerParts } from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import { user } from '../src/database/schema.js';
+import { containerRunner, pullFfmpeg } from './support/ffmpeg-container.js';
 import { LoopWorld, SECRET } from './support/loops.js';
 
 // Every rule of the worker for one loop, with a real database and real files, and without a queue.
@@ -48,10 +57,13 @@ let fal: FakeFal;
 let time: number;
 let warned: MockInstance<Logger['warn']>;
 let errors: MockInstance<Logger['error']>;
+/** The file that "ffmpeg" writes. Real work, so the clock waits for it. */
+let writing: Promise<void>;
 
 const never = new AbortController().signal;
-/** Moves the clock instead of waiting. */
+/** Moves the clock instead of waiting. On a busy machine it would reach the time limit before the clip. */
 const sleep = async (ms: number) => {
+  await writing;
   time += ms;
   await new Promise((resolve) => setImmediate(resolve));
 };
@@ -63,7 +75,7 @@ function createRunner(
 ): LoopRunner {
   return new LoopRunner({
     store: new LoopStore(world.db),
-    files: new LoopFiles(world.storage),
+    files: world.createFiles(),
     storage: world.storage,
     providers: {
       get: (name) => {
@@ -104,6 +116,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   time = START;
+  writing = Promise.resolve();
   fal = await FakeFal.start();
   fal.on('result', clip('4.8'));
   fal.on('cancel', json(200, {}));
@@ -461,6 +474,146 @@ describe('a loop of fal', () => {
   });
 });
 
+describe('a clip that is not good', () => {
+  const refuse = (reason: RefusedReason) =>
+    world.createFiles({
+      ...world.media,
+      make: () => Promise.reject(new ClipRefusedError(reason)),
+    });
+
+  it.each([
+    ['with a bill', '4.8', 0.12],
+    ['without a bill', undefined, null],
+  ])('%s: the loop fails for good, and its price stays', async (_name, units, billedCostUsd) => {
+    fal.on('result', clip(units));
+    const id = await addFalLoop();
+
+    // The run ends well, so the queue does not repeat it. A second one would change nothing.
+    await createRunner(undefined, { files: refuse('hard_cut') }).run(id, never);
+    const asked = fal.sent('result').length;
+    await createRunner().run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(fal.sent('result')).toHaveLength(asked);
+    expect(await world.loop(id)).toMatchObject({
+      status: 'failed',
+      error: 'hard_cut',
+      reservedCostUsd: 0.16,
+      billedCostUsd,
+      mp4Key: null,
+    });
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('counts for the warning about the model', async () => {
+    const files = refuse('too_large');
+    for (let i = 0; i < 3; i += 1) {
+      time += 1_000;
+      await createRunner(undefined, { files }).run(await addFalLoop(), never);
+    }
+
+    expect(warned.mock.calls.at(-1)?.[0]).toContain(`3 of the last 5 loops of ${MODEL} failed`);
+  });
+
+  it('is not blamed when ffmpeg fails: the next run fetches the clip again', async () => {
+    const make = vi.fn(world.media.make).mockRejectedValueOnce(new FfmpegError('ffmpeg_failed'));
+    const files = world.createFiles({ ...world.media, make });
+    const id = await addFalLoop();
+
+    const run = createRunner(undefined, { files }).run(id, never);
+    await expect(run).rejects.toMatchObject({ reason: 'ffmpeg_failed' });
+    expect(await world.loop(id)).toMatchObject({ status: 'processing' });
+    await createRunner(undefined, { files }).run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(fal.sent('file')).toHaveLength(2);
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded', billedCostUsd: 0.12 });
+  });
+});
+
+describe('without ffmpeg', () => {
+  it('nothing is sent, and the loop goes on when ffmpeg is back', async () => {
+    const checkFfmpeg = vi
+      .fn(world.media.checkFfmpeg)
+      .mockRejectedValueOnce(new FfmpegError('ffmpeg_missing'));
+    const runner = createRunner(undefined, {
+      files: world.createFiles({ ...world.media, checkFfmpeg }),
+    });
+    const id = await addFalLoop();
+
+    await expect(runner.run(id, never)).rejects.toMatchObject({ reason: 'ffmpeg_missing' });
+    expect(fal.requests).toEqual([]);
+    expect(await world.loop(id)).toMatchObject({ status: 'queued', startedAt: null });
+    await runner.run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded' });
+  });
+});
+
+describe('while the files are made', () => {
+  it('the user can cancel, and no files stay', async () => {
+    const id = await addFalLoop();
+    const files = world.createFiles({
+      ...world.media,
+      make: async (...args) => {
+        await world.cancel(id);
+        return world.media.make(...args);
+      },
+    });
+
+    await createRunner(undefined, { files }).run(id, never);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'canceled', mp4Key: null });
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('the worker can stop, and the next one finishes the loop with the same job', async () => {
+    const id = await addFalLoop();
+    const stopping = new AbortController();
+    // The real `LoopMedia`, with an ffmpeg that only ends when it is stopped.
+    const media = new LoopMedia({
+      root: world.scratch,
+      run: (args, signal) =>
+        new Promise((resolve, reject) => {
+          if (args[0] === '-version') return resolve();
+          signal.addEventListener('abort', () => reject(new FfmpegError('ffmpeg_failed')));
+          stopping.abort(new Error('stopped'));
+        }),
+    });
+
+    const run = createRunner(undefined, { files: world.createFiles(media) });
+    await expect(run.run(id, stopping.signal)).rejects.toThrow('stopped');
+    const { status, providerJobId } = await world.loop(id);
+    expect(status).toBe('processing');
+    expect(await readdir(world.scratch)).toEqual([]);
+    await createRunner().run(id, never);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded', providerJobId });
+  });
+});
+
+describe('with the real ffmpeg', () => {
+  beforeAll(pullFfmpeg, 5 * 60_000);
+
+  it('makes the three files in the shape of the photo', { timeout: 60_000 }, async () => {
+    const media = new LoopMedia({ root: world.scratch, run: containerRunner(world.scratch) });
+    const id = await addFalLoop();
+
+    await createRunner(undefined, { files: world.createFiles(media) }).run(id, never);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded' });
+    const read = (type: string) => world.storage.read(`${id}.${type}`);
+    // The photo has 90 × 160.
+    expect(await sharp(await read('jpg')).metadata()).toMatchObject({ width: 720, height: 1280 });
+    expect(await sharp(await read('gif')).metadata()).toMatchObject({ width: 480, pages: 30 });
+    const mp4 = await read('mp4');
+    expect(isMp4(mp4)).toBe(true);
+    expect(mp4).not.toEqual(MOCK_CLIP);
+  });
+});
+
 describe('the time limit', () => {
   it.each(['test:hang', 'test:lost'])('ends a loop with %s', async (word) => {
     const provider = createMock();
@@ -624,7 +777,7 @@ describe('a canceled loop', () => {
   });
 
   it('leaves no files when it was canceled at the last moment', async () => {
-    const files = new LoopFiles(world.storage);
+    const files = world.createFiles();
     const save = files.save.bind(files);
     const id = await addFalLoop();
     vi.spyOn(files, 'save').mockImplementation(async (...args) => {
@@ -826,7 +979,7 @@ describe('the files of a loop without a clip', () => {
 
 describe('two workers with the same job of a provider', () => {
   it('do not delete the files of each other', async () => {
-    const files = new LoopFiles(world.storage);
+    const files = world.createFiles();
     const save = files.save.bind(files);
     const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
     // The other worker is faster: it finishes the loop while this one stores its files.
@@ -876,7 +1029,7 @@ describe('a loop of ffmpeg', () => {
   const createFfmpeg = () => {
     const provider = new FfmpegAnimationProvider({
       root: world.scratch,
-      run: (args) => world.writeClip(args.at(-1) ?? ''),
+      run: (args) => (writing = world.writeClip(args.at(-1) ?? '')),
       now: () => time,
     });
     onTestFinished(() => provider.close());

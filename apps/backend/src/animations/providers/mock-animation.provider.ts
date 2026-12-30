@@ -39,6 +39,8 @@ export class MockAnimationProvider implements AnimationProvider {
   readonly name = 'mock';
   /** It is free, but it stands for a provider that is not, so tests with it see the rules for money. */
   readonly canRestart = false;
+  /** Its clip closes, but it has a shape of its own. So tests with it take the whole way of a paid clip. */
+  readonly makesLoops = false;
   private readonly canceled = new Set<string>();
   private readonly hiccuped = new Set<string>();
 

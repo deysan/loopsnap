@@ -6,7 +6,7 @@ export type RunFfmpeg = (args: string[], signal: AbortSignal) => Promise<void>;
 
 export class FfmpegError extends Error {
   constructor(
-    readonly reason: 'ffmpeg_failed' | 'ffmpeg_missing',
+    readonly reason: 'ffmpeg_failed' | 'ffmpeg_missing' | 'ffmpeg_timeout',
     /** The end of what ffmpeg wrote, for the log. */
     readonly output = '',
   ) {

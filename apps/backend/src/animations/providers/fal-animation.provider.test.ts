@@ -120,17 +120,42 @@ describe('FalAnimationProvider.submit', () => {
   ])('asks Omni for the nearest shape of a %s photo', async (_name, width, height, ratio) => {
     await provider.submit({ ...request, image: await draw(width, height) });
 
-    expect(bodyOf(fal.requests[0]).aspect_ratio).toBe(ratio);
+    const [sent] = fal.requests;
+    expect(bodyOf(sent).aspect_ratio).toBe(ratio);
+    // Filled up to that shape, for both frames.
+    const { width: w, height: h } = await sharp(pictureOf(sent)).metadata();
+    expect([w, h]).toEqual(ratio === '16:9' ? [1280, 720] : [720, 1280]);
+    expect(bodyOf(sent).end_image_url).toBe(bodyOf(sent).image_url);
+  });
+
+  it.each([
+    ['Omni a photo that has its shape', OMNI, 900, 1600, [720, 1280]],
+    ['H3 a square photo', H3, 600, 600, [600, 600]],
+  ])('sends %s as it is', async (_name, model, width, height, size) => {
+    await provider.submit({ ...request, model, image: await draw(width, height) });
+
+    const { width: w, height: h } = await sharp(pictureOf(fal.requests[0])).metadata();
+    expect([w, h]).toEqual(size);
   });
 
   it.each(['subtle_motion', 'water_and_sky'] as const)(
-    'has a fixed prompt with a still camera for %s',
+    'asks for nothing new and a still camera with %s',
     async (preset) => {
       await provider.submit({ ...request, preset, prompt: null });
 
-      expect(bodyOf(fal.requests[0]).prompt).toMatch(/\w.* The camera does not move\.$/);
+      expect(bodyOf(fal.requests[0]).prompt).toMatch(
+        /\w\. Nothing new appears in the picture: no new people, animals or objects\. The camera does not move\.$/,
+      );
     },
   );
+
+  it("does not change the user's own text", async () => {
+    const prompt = '  A bird flies in,\nand the camera follows it ';
+
+    await provider.submit({ ...request, prompt });
+
+    expect(bodyOf(fal.requests[0]).prompt).toBe(prompt);
+  });
 
   it('sends the headers that keep the photo private and the price fixed', async () => {
     await provider.submit(request);
@@ -159,7 +184,7 @@ describe('FalAnimationProvider.submit', () => {
     expect({ format, width, height, exif }).toEqual({
       format: 'jpeg',
       width: 1280,
-      height: 640,
+      height: 720,
       exif: undefined,
     });
     expect((await sharp(picture).stats()).channels.map(({ min }) => min)).toEqual([255, 255, 255]);

@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import type { NewAnimation } from '../src/animations/animations.schema.js';
-import { LoopFiles } from '../src/animations/worker/loop-files.js';
+import { ClipRefusedError } from '../src/animations/media/loop-media.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import { LoopWorld, PHOTO } from './support/loops.js';
 
@@ -119,28 +118,44 @@ describe('LoopStore', () => {
 
 describe('LoopFiles', () => {
   it('stores the three files under the id of the loop, again and again, and deletes them', async () => {
-    const files = new LoopFiles(world.storage);
+    const files = world.createFiles();
     const id = randomUUID();
 
-    await files.save({ id, sourceImage: PHOTO }, Buffer.from('first'));
-    const keys = await files.save({ id, sourceImage: PHOTO }, Buffer.from('second'));
+    const save = (clip: string) =>
+      files.save(
+        { id, sourceImage: PHOTO },
+        Buffer.from(clip),
+        { isLoop: false },
+        new AbortController().signal,
+      );
+
+    await save('first');
+    const keys = await save('second');
 
     expect(keys).toEqual({ mp4Key: `${id}.mp4`, gifKey: `${id}.gif`, posterKey: `${id}.jpg` });
     expect(await world.files()).toEqual(Object.values(keys).sort());
-    expect((await world.storage.read(keys.mp4Key)).toString()).toBe('second');
-    for (const [key, format] of [
-      [keys.gifKey, 'gif'],
-      [keys.posterKey, 'jpeg'],
-    ] as const) {
-      const {
-        format: actual,
-        width,
-        height,
-      } = await sharp(await world.storage.read(key)).metadata();
-      expect({ actual, width, height }).toEqual({ actual: format, width: 90, height: 160 });
-    }
+    const read = async (key: string) => (await world.storage.read(key)).toString();
+    expect(await read(keys.mp4Key)).toBe('second');
+    expect(await read(keys.gifKey)).toBe('a GIF');
+    expect(await read(keys.posterKey)).toBe('a JPEG');
 
     await files.delete(id);
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('stores nothing from a clip that is refused', async () => {
+    const files = world.createFiles({
+      ...world.media,
+      make: () => Promise.reject(new ClipRefusedError('hard_cut')),
+    });
+    const saved = files.save(
+      { id: randomUUID(), sourceImage: PHOTO },
+      Buffer.from('a clip'),
+      { isLoop: false },
+      new AbortController().signal,
+    );
+
+    await expect(saved).rejects.toThrow(ClipRefusedError);
     expect(await world.files()).toEqual([]);
   });
 });

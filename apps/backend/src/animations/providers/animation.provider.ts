@@ -62,6 +62,11 @@ export interface AnimationProvider {
    * nothing: a lost paid request may still run and be billed.
    */
   readonly canRestart: boolean;
+  /**
+   * Whether every clip closes by itself and has the shape of the photo. The clips of the others are cut
+   * to that shape, checked for a hard cut, and their end is blended into their start.
+   */
+  readonly makesLoops: boolean;
   /** Hands the job over, exactly once. Fails as `refused` or `unknown`. */
   submit(request: AnimationRequest): Promise<AnimationJob>;
   /** Free, so it can be asked again. Fails as `unavailable`. */

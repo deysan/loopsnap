@@ -70,7 +70,7 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - Risks: things move in from the filling or out into it, and the camera may move all the same. The price does not change. T-B.5 tests only the geometry, with ffmpeg; the showcase clips are the real check. If it looks bad: H3 for these photos. It got no shape from us and answered in about the 9:16 of our photo; other shapes were not tried with it either.
 3. **Sound is always there.** T-B.5 removes the track, not only its volume.
 4. **Loops can jump before the end.** In the coffee clip both models cut back to the first picture: Omni at 2.9 seconds, where steam and swirls vanish from one frame to the next, and H3 at 2.6 seconds. Omni's cut is smaller and later, but it is the same fault.
-   - The end frame alone does not make a good loop. `scripts/spike/motion/measure.mjs` finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. T-B.5 sets it on all saved clips; whether it is right for other clips is **unproven**. It is not enough alone.
+   - The end frame alone does not make a good loop. The measurement of the spike finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. T-B.5 sets it on all saved clips; whether it is right for other clips is **unproven**. It is not enough alone.
    - T-B.5 builds this, how it looks on new clips is **unproven**: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse only very hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
 5. **The photo goes to Google as a partner of fal**, and both have rules on age. T-B.8 has to settle this before a real user's photo is sent:
    - [fal](https://fal.ai/legal/terms-of-service) wants users of our app to be 18 or older. The [Gemini API terms](https://ai.google.dev/gemini-api/terms) also forbid apps that people under 18 are likely to use. A line in our terms is probably not enough for the second one;
@@ -83,6 +83,21 @@ What happens by itself: asking again for a status or a result (free), and sendin
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.
 6. **Files can be bigger than our limit.** Three of the four Omni clips and four of the five H3 clips are over the 2 MB of AB.24, so T-B.5 encodes every clip again.
 7. **It can add things that are not in the photo.** In the live check of T-B.3 a bird flew through the lake clip. T-B.5 adds to the prompts of the preset styles that nothing new appears. Whether the model follows that is **unproven**.
+
+## What T-B.5 built (2026-12-30)
+Without a paid request, on the 16 paid clips we have and 17 of ffmpeg:
+- **Shape**: a square or 4:5 photo is filled up to 9:16 and a 3:2 photo to 16:9, with the photo itself, mirrored at its edges and blurred. The filling is cut off the clip again, with 2 pixels of the photo on each side. H3 still gets the photo as it is.
+- **Seam**: the last half second fades into the first one, so a clip of 3 seconds becomes one of 2.5.
+- **Hard cut**: a clip is refused when one step between two frames is at least 9 times the steps around it and at least 1 % of the way from black to white. It is compared with the eight nearest steps, and the biggest of them does not count, because a picture that flashes up for a moment makes two cuts, which would hide each other. Measured like this, the cut of H3 has 17.3 times and 2.5 %. The good clip with the highest number, Kling's cat, has 5.6 times and 0.3 %. Only this one clip is refused.
+- **Known gap of that check**: two wrong pictures that flash up within a few frames of each other, or one right next to a real cut, are not found, because three or more big steps hide each other. We tried to compare with the fourth biggest of the 24 nearest steps. That finds two flashes and still refuses only the clip of H3 (15.4 times; the highest good clip has 2.9). But it also refuses a good clip in which something moves quickly for three or four frames and is still otherwise: made from real pictures of 20 of our good clips, it refused all 20, and the rule we have refuses none. The size of the steps alone cannot tell the two apart. A wrongly refused clip costs about $0.26 and none of our clips has two flashes, so the rule stays.
+- **Repeated pictures**: a good clip that shows every picture two or three times is accepted. With four times or more (6 pictures a second or fewer) it can be refused. None of our clips is like that.
+- **A refused clip** ends its loop with a reason of its own. Its bill stays in the budget, and nothing is sent again.
+- **Nothing new**: the prompts of the preset styles ask for no new people, animals or objects. The user's own text is not changed, so it does not ask for a still camera either.
+
+**Still unproven with the real model**, until the showcase clips after T-B.7:
+1. what Omni does with a filled photo: whether things move in from the filling or out into it, and whether the camera stays still;
+2. whether "nothing new appears" keeps birds and other things out;
+3. whether the blended seam looks good, and the limit for a hard cut is right, on clips that were not used to set it. Only one clip has a hard cut, so that limit is a careful guess.
 
 ## Consequences
 - T-B.3 builds one fal adapter that serves both models, next to `mock` and `ffmpeg`. The model is a setting.

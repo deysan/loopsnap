@@ -19,6 +19,9 @@ import { createFreshDatabase, type FreshDatabase } from './support/fresh-databas
 
 // `pnpm db:seed` against PostgreSQL, in databases of its own, and what the app shows afterwards.
 
+// The tests fill whole databases, and in CI that took 4.2 s of the usual limit of 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The keys of the pictures that were stored. Drawing them is tested in `pictures.test.ts`. */

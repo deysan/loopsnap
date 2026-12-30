@@ -210,7 +210,7 @@ The database checks refuse states that contradict each other. They cannot see ev
 - **The worker** writes `processing` and `started_at` in one update, before it sends the request.
 - **Creating a loop (T-B.6)** is one transaction: `requireOwnUpload`, close a loop that has waited for 24 hours as `expired`, then `AnimationsService.create(tx, …)`, which stores the loop and its job. `undefined` means that there is an open loop.
 - **Canceling (T-B.6)** only writes `canceled` and `finished_at` into the row. The worker sees that at its next look and tells the provider.
-- **The files (T-B.5)**: `LoopFiles` stores the clip as it came, and a GIF and a still picture that are only stand-ins, made from the photo. T-B.5 replaces them before any user can make a loop.
+- **The files**: `LoopFiles` stores the MP4, the GIF and the still picture that `LoopMedia` makes from the clip (see "From the clip to the files").
 - **Sharing (T-B.6)** is one transaction: `requireOwnUpload` for the photo of the loop, so that `StoriesCleanup` cannot delete it meanwhile, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
 - **Times come from the app's clock**, not from the default in SQL, so that tests can move it over midnight and the 24 hours.
 - **Never log the message, the stack or the detail of a failed query on `animation`**: the user's prompt is private. Drizzle puts the parameters of the query into the message, which the stack repeats, and PostgreSQL puts the whole row into the detail of a check error. The error code and the name of the constraint are safe: `describeError` (`database/describe-error.ts`) gives only those and the place in the code. `TrpcErrorLogger` still logs the message and the stack; T-B.6 changes that before `animations.create` exists.
@@ -246,6 +246,32 @@ Every failure is an `AnimationProviderError`. Its `kind` says what the caller ma
 - **What stays out of errors and logs**: the key, the prompt, the photo and the text of an answer, because an answer can quote the prompt. `reason` is always a short code. ffmpeg gets only `PATH` from our environment.
 - **The key goes only to `queue.fal.run`**, and in the live check also to `api.fal.ai` for the price list. Files come from `*.fal.media`, without the key and without following redirects.
 - **The live check** (`animations/live-check/`) sends real requests under a limit of $0.50 over all runs. Only a person starts it: [runbook](runbooks/motion-live-check.md).
+
+#### From the clip to the files
+
+`animations/media/loop-media.ts` turns the clip of a provider into three files, with ffmpeg in a folder of its own. **So the worker needs ffmpeg for every loop, also with `mock`.**
+
+```mermaid
+flowchart TD
+  C[clip of the provider] --> L{makesLoops?}
+  L -- "yes: ffmpeg" --> E
+  L -- "no: fal, mock" --> S["cut to the shape of the photo, 24 fps"]
+  S --> M{too short or a hard cut?}
+  M -- yes --> X[refused]
+  M -- no --> B[blend the last half second into the first]
+  B --> E["MP4 under 2 MB: H.264, no sound, no metadata"]
+  E --> G["GIF under 8 MB: 12 fps, own palette, mark AI"]
+  E --> P["still picture: the first frame"]
+```
+
+- **`makesLoops`** of a provider says that its clips close and have the shape of the photo. Such a clip is only encoded again.
+- **The filling**: Omni makes only 9:16 and 16:9, so `providers/fill-frame.ts` puts other photos into the middle of such a frame. `LoopMedia` cuts every clip in the middle to the shape of the photo, so it need not know whether the photo was filled.
+- **Too big**: the MP4 is encoded again with more loss, then at half the size. The GIF gets 360 and then 240 pixels wide.
+- **A refused clip** (`ClipRefusedError`: `hard_cut`, `too_short`, `too_large`) ends the loop as `failed` with that reason. The bill, or the reserved price, stays in the global budget, and nothing is sent again.
+- **Any other error**, for example a full disk, is not the clip's fault: the queue repeats the run, which fetches the same clip again for free.
+- **No ffmpeg, no request**: the worker starts `ffmpeg -version` before it claims a loop. If that fails, nothing is sent and nothing is paid, and the queue tries again until the loop ends as `gave_up`.
+- **One clip at a time** in each worker, because encoding takes all cores.
+- **The limits for a hard cut** (`media/measure-loop.ts`) were set on 33 clips, of which one has a cut. What is unproven stands in [ADR 0011](adr/0011-motion-video-provider.md).
 
 #### The queue and the worker
 
