@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { describeError } from '../../database/describe-error.js';
 import type { StorageProvider } from '../../storage/storage.provider.js';
 import type { Animation } from '../animations.schema.js';
+import { ClipRefusedError } from '../media/loop-media.js';
 import {
   type AnimationJob,
   type AnimationProvider,
@@ -15,7 +16,7 @@ import {
 import type { AnimationProviders } from '../providers/animation-providers.js';
 import { waitForResult, type WaitOptions } from '../providers/wait-for-result.js';
 import type { LoopFiles } from './loop-files.js';
-import type { LoopCost, LoopStore } from './loop-store.js';
+import type { LoopCost, LoopFileKeys, LoopStore } from './loop-store.js';
 
 /** Ends a run that the queue should repeat. Its message is only a short code: pg-boss stores it. */
 export class LoopError extends Error {
@@ -244,7 +245,7 @@ export class LoopRunner {
     });
     switch (outcome.state) {
       case 'succeeded':
-        return this.finish(loop, outcome.result);
+        return this.finish(loop, provider, outcome.result, signal);
       case 'unwanted':
         return this.cleanUp(loop, job);
       case 'timed_out':
@@ -262,8 +263,21 @@ export class LoopRunner {
     }
   }
 
-  private async finish(loop: Animation, { video, billedCostUsd }: AnimationResult): Promise<void> {
-    const keys = await this.files.save(loop, video);
+  private async finish(
+    loop: Animation,
+    { makesLoops: isLoop }: AnimationProvider,
+    { video, billedCostUsd }: AnimationResult,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let keys: LoopFileKeys;
+    try {
+      keys = await this.files.save(loop, video, { isLoop }, signal);
+    } catch (error) {
+      // Any other error may not be the fault of the clip: the next run fetches it again, for free.
+      if (!(error instanceof ClipRefusedError)) throw error;
+      // The clip is paid for, and a new one would be, too. So it is not sent again.
+      return this.end(loop, error.reason, { billedCostUsd });
+    }
     if (await this.store.succeed(loop.id, keys, billedCostUsd, new Date(this.now()))) {
       this.logger.log(`Loop ${loop.id} is ready`);
       this.checkBill(loop, billedCostUsd);

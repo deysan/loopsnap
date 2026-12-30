@@ -10,7 +10,9 @@ import { Logger } from '@nestjs/common';
 import sharp from 'sharp';
 
 import type { Animation, NewAnimation } from '../../src/animations/animations.schema.js';
+import type { LoopMedia } from '../../src/animations/media/loop-media.js';
 import { MOCK_CLIP } from '../../src/animations/providers/mock-clip.js';
+import { LoopFiles } from '../../src/animations/worker/loop-files.js';
 import { createPool } from '../../src/database/database.pool.js';
 import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
@@ -98,6 +100,16 @@ export class LoopWorld {
   /** Stands in for ffmpeg. */
   async writeClip(file: string): Promise<void> {
     await writeFile(file, MOCK_CLIP);
+  }
+
+  /** Stands in for ffmpeg: the clip as it is, and two pictures. */
+  readonly media: Pick<LoopMedia, 'make'> = {
+    make: (mp4) =>
+      Promise.resolve({ mp4, gif: Buffer.from('a GIF'), poster: Buffer.from('a JPEG') }),
+  };
+
+  createFiles(media = this.media): LoopFiles {
+    return new LoopFiles(this.storage, media);
   }
 
   /** The files of the loops, without the photo. */

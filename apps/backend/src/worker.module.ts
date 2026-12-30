@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
+import { LoopMedia } from './animations/media/loop-media.js';
 import { AnimationProviders } from './animations/providers/animation-providers.js';
 import { AnimationProvidersModule } from './animations/providers/animation-providers.module.js';
 import { AnimationWorker } from './animations/worker/animation-worker.js';
@@ -25,25 +26,28 @@ import { StorageModule } from './storage/storage.module.js';
     AnimationProvidersModule,
   ],
   providers: [
+    // A provider of its own, so that a test can replace it: it needs ffmpeg.
+    { provide: LoopMedia, useFactory: () => new LoopMedia() },
     {
       provide: AnimationWorker,
       useFactory: (
         db: Database,
         storage: StorageProvider,
         providers: AnimationProviders,
+        media: LoopMedia,
         config: ConfigService<Env, true>,
       ) =>
         new AnimationWorker(
           db,
           new LoopRunner({
             store: new LoopStore(db),
-            files: new LoopFiles(storage),
+            files: new LoopFiles(storage, media),
             storage,
             providers,
             timeLimitMs: config.get('ANIMATION_TIME_LIMIT_SECONDS', { infer: true }) * 1_000,
           }),
         ),
-      inject: [DATABASE, STORAGE_PROVIDER, AnimationProviders, ConfigService],
+      inject: [DATABASE, STORAGE_PROVIDER, AnimationProviders, LoopMedia, ConfigService],
     },
   ],
 })

@@ -5,6 +5,7 @@ import type { Database } from '../../database/database.tokens.js';
 import { describeError } from '../../database/describe-error.js';
 import { AnimationProviderError } from '../providers/animation.provider.js';
 import { REQUEST_TIMEOUT_MS } from '../providers/fal-animation.provider.js';
+import { FfmpegError } from '../providers/run-ffmpeg.js';
 import {
   createBoss,
   DEAD_LOOPS,
@@ -114,5 +115,6 @@ export class AnimationWorker implements OnApplicationBootstrap, OnModuleDestroy 
 
 function codeOf(error: unknown): string {
   if (error instanceof LoopError) return error.code;
-  return error instanceof AnimationProviderError ? error.reason : 'internal_error';
+  if (error instanceof AnimationProviderError || error instanceof FfmpegError) return error.reason;
+  return 'internal_error';
 }
