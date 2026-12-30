@@ -45,6 +45,13 @@ apt_install() { sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"; 
 step 'System packages'
 sudo apt-get update -q
 apt_install libatomic1 # Node 26 needs it, the image does not have it
+# For Motion. The tests run ffmpeg in a container of version 7.1, so an older one here is not tested.
+apt_install ffmpeg
+ffmpeg_version="$(ffmpeg -version | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9][0-9.]*\).*/\1/p')"
+if ! printf '%s\n' 7.1 "${ffmpeg_version:-0}" | sort -V -C; then
+  echo "setup: Motion needs ffmpeg 7.1 or later, but $(command -v ffmpeg) is ${ffmpeg_version:-of an unknown version}" >&2
+  exit 1
+fi
 
 step 'Node and pnpm'
 # The image sets this variable, and nvm refuses to work with it.

@@ -611,13 +611,17 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 ### T-B.5 Media pipeline
 - ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
 - Size budget: GIF under 8 MB, MP4 under 2 MB; reject or downscale above it. Store through `StorageProvider`.
-- Worker Docker image includes ffmpeg; tests run the pipeline on a tiny fixture.
+- Tests run the pipeline on tiny fixtures. The Docker image of the worker with ffmpeg is part of T-B.10 (decided by the human on 2026-12-30).
 - Delete `scripts/spike/motion/`, but only after the live check of T-B.3 has passed. Take over `measure.mjs` first if the check of the seam needs it.
 - **Follow-up of T-B.1** ([ADR 0011](adr/0011-motion-video-provider.md)), without paid clips (see the decision at the top of this epic):
   - Shape: Omni makes only 9:16 and 16:9. Fill a square or 4:5 photo up to the nearer of the two before the request, and cut the filling off afterwards (AB.24). Test the geometry with ffmpeg: a filled photo becomes a clip, and after the cut the clip has the shape of the photo and nothing of the filling.
-  - Seam: the end frame does not guarantee a good loop. Blend the end into the start, and refuse a clip with a hard cut. The measure of the spike finds H3's cut, but not the one in Omni's coffee clip, and it gives high numbers for a good clip (Omni's lake), so set its limit on all saved clips. Tests in CI need some of them: put small copies into the repo as fixtures, after a look at the licences in `docs/tickets/T-B.1.md`.
+  - Seam: the end frame does not guarantee a good loop. Blend the end into the start, and refuse a clip with a hard cut. The measure of the spike finds H3's cut, but not the one in Omni's coffee clip, and it gives high numbers for a good clip (Omni's lake), so set its limit on all saved clips.
+  - **Fixtures and the limit** (decided by the human on 2026-12-30):
+    - Small copies of three clips go into the repo: coffee H3, coffee Omni and cat Omni, without sound and metadata, with their source and licence next to them (`docs/tickets/T-B.1.md`). Not the lake: nobody has confirmed the licence of its photo. Test its case, a good clip with high numbers, with generated frames.
+    - The limit for a hard cut is set on all original saved clips, also the lake. The small copies test only "refused" or "accepted", because shrinking a clip changes its numbers.
+  - **A refused clip** (decided by the human on 2026-12-30): the loop fails with a reason of its own, keeps its bill in the global budget and is never sent again by itself. It does not count for the user's 3 loops, like every failed loop (Q2 in `epic-b.md`).
   - Remove the sound track, and encode every clip again: three of four Omni clips were over 2 MB.
-- **Follow-up of T-B.3**: `scripts/agent/setup.sh` does not install ffmpeg, so a new sandbox has none (it has a code owner: the human adds it). The text of `custom_prompt` goes to the model unchanged, so it does not ask for a still camera, which the filling needs. The seam of an ffmpeg loop is clean, but encoding very small clips makes the first frame visibly different from the last: check the seam after encoding again.
+- **Follow-up of T-B.3**: the text of `custom_prompt` goes to the model unchanged, so it does not ask for a still camera, which the filling needs. The seam of an ffmpeg loop is clean, but encoding very small clips makes the first frame visibly different from the last: check the seam after encoding again.
 - **Follow-up of T-B.4**: the GIF and the still picture that `LoopFiles` stores are only stand-ins, made from the photo. Make them from the clip, before T-B.6 lets users create loops.
 - **Follow-up of the live check of T-B.3**: with "Subtle motion" Omni added a bird that is not in the photo. It flies in and leaves before the end, so the seam is fine, but the style must not invent things. Add to the prompts of the preset styles ("Subtle motion", "Water and sky") that nothing new appears. The user's own text in "Custom prompt" stays as it is.
 - **Unproven with the real model after this ticket.** Say so in the ticket file and in ADR 0011; the showcase clips (T-B.7) are the check:
@@ -653,8 +657,8 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - A vision model suggests a short motion prompt from the photo (structured output). Compare the suggested prompts with the prompts of the preset styles on the spike photos, as text, without generating clips, and record the result.
 
 ### T-B.10 Deploy Motion
-- Worker image to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
-- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square. The worker image needs ffmpeg 7.1.
+- Docker image of the worker with ffmpeg 7.1 (moved here from T-B.5 by the human on 2026-12-30), pushed to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
+- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
 - **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
