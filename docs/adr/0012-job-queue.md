@@ -48,7 +48,7 @@ We did not take these ways:
 ## Consequences
 - The queues are created by the migration, so that the API can add a job before a worker has ever run. Each job carries its own options (retries, heartbeat, expiry), and the worker writes the same ones to the queues when it starts. A new queue needs a migration.
 - Adding a job uses only the connection of the caller's transaction. pg-boss looks up the queue on its own connection, so each call gets a pg-boss of its own on that transaction. With a shared one, many new loops right after a start would hold all connections of the pool and wait for one more.
-- The queue is also what repeats the cleaning up. A run for a loop that has failed or was canceled cancels its job at the provider and deletes its files, and when that does not work, the run fails and the queue calls again. A second cancel does no harm.
+- The queue is also what repeats the cleaning up. A run for a loop that has failed or was canceled cancels its job at the provider and deletes its files, and when that does not work, the run fails and the queue calls again. A second cancel does no harm. This does not work when another worker has already completed the job of the queue; T-B.6 closes that gap for the cancel.
 - A worker that stops waits up to 75 seconds for a request on its way: longer than the 60 seconds that one may take. The host must give it more time than that (T-B.10).
 - One command, `db:migrate`, still prepares the whole database, also in the tests.
 - An update of pg-boss can need a migration by hand. The test says so.

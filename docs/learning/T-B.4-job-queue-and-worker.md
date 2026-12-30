@@ -1,6 +1,6 @@
 # T-B.4 — Черга завдань і воркер
 
-> Уроки курсу: немає (поза курсом) · PR: — · Статус: чернетка
+> Уроки курсу: немає (поза курсом) · PR: [#152](https://github.com/deysan/loopsnap/pull/152) · Статус: фінал
 
 ## Ідея простими словами
 Анімація робиться до хвилини. Якщо чекати на неї всередині HTTP-запиту, він зависне, а після перезапуску сервера робота зникне. Тому API лише записує «треба зробити», а окремий процес, воркер, робить це у своєму темпі.
@@ -84,7 +84,25 @@ sequenceDiagram
 Нічого: у курсі немає Motion.
 
 ## Де це в нашому коді
-_Заповнює `ship-ticket`._
+Шляхи в таблиці — від `apps/backend/`.
+
+| Файл | Що там |
+|---|---|
+| `src/animations/animations.service.ts` | `AnimationsService.create(tx, loop)`: анімація і завдання в одній транзакції |
+| `src/animations/queue/animation-queue.ts` | `AnimationQueue.add`, назви трьох черг і їхні налаштування |
+| `src/animations/worker/animation-worker.ts` | `AnimationWorker`: бере завдання з pg-boss, зупиняється за сигналом, віддає назовні лише код помилки |
+| `src/animations/worker/loop-runner.ts` | `LoopRunner`: `run(id, signal)` і `giveUp(id)`. Тут усі правила про гроші, а про pg-boss він не знає |
+| `src/animations/worker/loop-store.ts` | `LoopStore`: зміни рядка, кожна з умовою на старий стан (`claim`, `saveJob`, `succeed`, `fail`) |
+| `src/animations/worker/loop-files.ts` | `LoopFiles`: три файли анімації. GIF і картинка поки тимчасові, справжні зробить T-B.5 |
+| `src/animations/providers/wait-for-result.ts` | `waitForResult`: питає провайдера до результату, помилки або ліміту часу |
+| `src/database/describe-error.ts` | `describeError`: що можна писати в журнал про помилку |
+| `src/worker.ts`, `src/worker.module.ts` | Точка входу воркера, без HTTP |
+| `dev.mjs` | Запускає API і воркер для `pnpm dev` |
+| `drizzle/0011_job_queue.sql` | Таблиці pg-boss у схемі `pgboss` |
+
+Падіння до, під час і після запиту перевіряє `test/loop-runner.int.test.ts`: тести рахують запити, які дійшли до підробленого fal. Роботу через справжню чергу перевіряє `test/animation-worker.int.test.ts`.
+
+Одне місце ще не ідеальне. Якщо анімацію вже визнано невдалою, поки запит був у дорозі, а fal не відповів на скасування, ніхто не скасує завдання вдруге. Другого запиту не буде, і ціна лишається врахованою, але завдання доробиться даремно. Це виправить T-B.6.
 
 ## Типові помилки
 - Покладатися на чергу там, де йдеться про гроші. Вона віддасть завдання двічі, і це її нормальна поведінка.

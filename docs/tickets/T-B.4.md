@@ -1,9 +1,9 @@
 # T-B.4 — Job queue and worker
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.4-job-queue-and-worker
-PR: —
+PR: [#152](https://github.com/deysan/loopsnap/pull/152)
 Learning note: docs/learning/T-B.4-job-queue-and-worker.md
 
 ## Roadmap entry
@@ -514,15 +514,15 @@ High risk: yes — Motion cost control: the worker decides when a paid request t
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 1 / 0.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2026-12-30, 7 findings, all fixed)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
+- Started / shipped: 2026-12-30 / 2026-12-30 (PR open)
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 0 / 3 / 2 (2 minor and 2 nits in round 1, all fixed; 1 minor in round 2, open: a follow-up in T-B.6)
+- Acceptance scenarios run (passed / total): 1 / 1 (A2.3, `node scripts/check-dev.mjs`); none is tagged with this ticket
+- CI runs until green: 1
 - Rescue interventions (count, reasons): 1 (the human merged #151, because a test with a code owner did not expect a migration that waits for the human)
-- Learning interventions (count, what):
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
