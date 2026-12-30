@@ -1,9 +1,9 @@
 # T-F.12 — Scenario A2.3 as a script that a driver step can run
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: chore/T-F.12-dev-scenario
-PR: —
+PR: [#147](https://github.com/deysan/loopsnap/pull/147)
 Learning note: docs/learning/T-F.12-dev-scenario.md
 
 ## Roadmap entry
@@ -51,7 +51,7 @@ A listener on our port without the mark is reported and left alone.
 - [x] 2. A real run in this chat
 - [x] 3. Step prompt, `verify-change`, `docs/workflow.md`
 - [x] 4. A run inside a real headless step of the driver
-- [ ] 5. `checked-elsewhere.md` on a `test/` branch, learning note
+- [x] 5. `checked-elsewhere.md` on the branch `test/T-F.12-a2.3-script` (own PR), learning note
 
 ### Test plan
 Real processes on free ports, with a small fake of `pnpm dev`:
@@ -172,13 +172,70 @@ Criteria 1 to 9: ✅, with the evidence of round 1 and the new tests. A2.3 ✅.
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Reviewed `git diff main...HEAD` at `047fd31`, mainly the fixes in `d009d6d`. I ran `checkDev` only with the fake `scripts/testing/fake-dev.mjs`, never `pnpm dev`. I did not rerun the test suite.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | `scripts/check-dev.mjs:300-312, 269-274` | **The fix for finding 1 of round 1 has a small gap.** `cleanUp` returns only its first look (`found`). If that look is empty but a later one in the same function finds a marked process, the process is killed with SIGKILL. `stopped` is still empty, so `passed` stays `true` and no cleanup line is logged. The process also gets no SIGTERM first.<br><br>I confirmed the logic by hiding a late process from the first cleanup look only: it ended by SIGKILL and `checkDev` returned `true`. With nothing hidden, the same run correctly returned `false`. In a real run, two looks 100 ms apart and then the first cleanup look must all miss the process, and the next look must see it. That is far less likely than in round 1, hence minor. The comment "what the cleanup finds was left" and criteria 5 and 6 are still not strictly true. | Collect every process that any look of `cleanUp` sees, for example in a `Map` by pid, and return them all. Send SIGTERM to newly seen ones in the first loop. |
+| 2 | nit | `scripts/check-dev.mjs:165-166` | When the connection fails, `error.message` of `fetch` is only `fetch failed`. The reason, such as `ECONNREFUSED`, is in `error.cause`, which is never printed. The URL is named now, so this only costs some evidence. | Add the message or code of `error.cause` when there is one. |
+| 3 | nit | `scripts/check-dev.mjs:246` | If the stop limit is reached after only one empty look, the loop ends and the `ok` line is printed, although the comment above says one empty look is not enough. The cleanup look still follows. | Fail when `emptyLooks < 2`, or say in the comment that the limit wins. |
+
+**Findings of round 1**
+
+| # | Result |
+|---|---|
+| 1 (major) | Fixed for the case that was reported: two empty looks are needed, and what the first cleanup look finds turns the pass into a failure. The new test covers a process that shows up after the `ok` line. The remaining gap is finding 1 above. |
+| 2 | Fixed. A foreign server takes the port during the run; the test expects `false`, the message, and that the server still answers. |
+| 3 | Fixed. The URL is named, the reason is kept, and the `hang` mode has a test. |
+| 4 | Fixed. `main()` is tested for exit code 0 and `A2.3 PASSED`. |
+| 5 | Fixed. The skill names a timeout of 360000 ms. |
+| 6, 7 | Fixed. The board and the ticket both say `in-review`. |
+
+**Checked again**
+- **Exit code 0**: apart from finding 1, I found no way to pass wrongly. Errors, an early end, a wrong page, a timeout and an open port all give `false`.
+- **Foreign processes**: SIGINT goes only to the script's own group, and only while `state.ended` is empty. All other signals go to pids that carry the random mark, after a fresh look. Nothing is signalled by port or name.
+- **Time limit**: the second look adds about 100 ms and stays inside the stop limit. Page checks share the start deadline, including reading the body. The cleanup and the wait for the ports are bounded, so the total stays below 5 minutes.
+- **Servers left behind**: the changed paths all still reach the cleanup. SIGKILL to the script, and a process that drops the mark, remain documented risks.
+- **Scope**: the fixes touch only the script, its tests, the fake, the skill line and the docs. The only driver change is still the one line in the step prompt, and a bare `pnpm dev` stays forbidden. `e2e/acceptance/**` is unchanged. `checked-elsewhere.md` is still open in task 5 for its own `test/` PR, as planned.
+
+Verdict: **APPROVE**. Finding 1 is worth fixing before the merge because it is only a few lines and makes the invariant true; otherwise list it as a follow-up.
+
+### Answers to round 2
+1. Fixed: the cleanup returns everything that any of its looks has seen. New test: "reports a process that only a later look of the cleanup finds".
+2. Fixed: the cause of a failed connection is in the message.
+3. Fixed: at the stop limit, fewer than two empty looks are a failure.
+
+No third review: the fixes are a few lines each, and the verification below covers them.
+
+## Verification (round 3)
+Run on 2026-12-30 at `36464e7`, after the fixes for review round 2.
+
+- `pnpm turbo run lint check-types test build`: ✅ 19 of 19 tasks, scripts 1018 tests. `check-dev.test.mjs`: 20 of 20, three runs at a time.
+- `pnpm format:check`, `guards.mjs`: ✅.
+- The real run, exit code 0, and the same again inside a real headless step, which the driver's code judged `ok`:
+
+```
+ok      the ports are free
+ok      ready: web, backend
+ok      http://localhost:3000/login answers 200 with Sign in to your account
+ok      http://localhost:4000/api/health answers 200 with "status":"ok"
+ok      Ctrl+C: no process and no listener left after 0.9 s (exit code 0)
+A2.3 PASSED in 6 s
+```
+
+Criteria 1 to 9: ✅. A2.3 ✅.
+
+Verdict: **PASS**
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
-- Started / shipped: 2026-12-30 /
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
+- Started / shipped: 2026-12-30 / 2026-12-30 (PR open)
+- Review rounds: 2
+- Findings (blocker / major / minor / nit): 0 / 1 / 5 / 4, all fixed
+- Acceptance scenarios run (passed / total): 1 / 1 (A2.3, by the new script)
+- CI runs until green: 1
 - Rescue interventions (count, reasons): 0
 - Learning interventions (count, what): 0
