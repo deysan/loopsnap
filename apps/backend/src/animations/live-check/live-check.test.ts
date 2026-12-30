@@ -373,4 +373,32 @@ describe('the result of the live check', () => {
       { state: 'failed', problem: 'bad_input', reserved: 160_000, billed: 120_000 },
     ]);
   });
+
+  it('asks again for the bill of a failed job when the answer was cut', async () => {
+    fal.on('status', json(200, { status: 'COMPLETED', error: 'x', error_type: 'bad_input' }));
+    fal.on('result', (response, request) => {
+      fal.on('result', json(422, {}, { 'X-Fal-Billable-Units': '4.8' }));
+      cut(response, request);
+    });
+
+    await expect(send('h3')).rejects.toThrow(/made no clip: bad_input/);
+
+    expect(fal.sent('result')).toHaveLength(2);
+    expect(readEntries()).toMatchObject([
+      { state: 'failed', problem: 'bad_input', billed: 120_000 },
+    ]);
+  });
+
+  it('leaves a failed job open while its bill never comes, for "resume"', async () => {
+    fal.on('status', json(200, { status: 'COMPLETED', error: 'x', error_type: 'bad_input' }));
+    fal.on('result', cut);
+    await expect(send('h3')).rejects.toThrow(/no result in 15 minutes/);
+    expect(readEntries()).toMatchObject([{ state: 'submitted' }]);
+
+    fal.on('result', json(422, {}, { 'X-Fal-Billable-Units': '4.8' }));
+    await expect(run('resume')).rejects.toThrow(/made no clip: bad_input/);
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(readEntries()).toMatchObject([{ state: 'failed', billed: 120_000 }]);
+  });
 });

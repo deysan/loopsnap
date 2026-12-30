@@ -5,13 +5,10 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 import { FAL_KEY_PATTERN } from '../../config/env.js';
-import {
-  type AnimationJob,
-  AnimationProviderError,
-  type AnimationResult,
-} from '../providers/animation.provider.js';
+import { type AnimationJob, AnimationProviderError } from '../providers/animation.provider.js';
 import { FalAnimationProvider, type Fetch } from '../providers/fal-animation.provider.js';
 import { FAL_MODELS, type FalModelId } from '../providers/fal-models.js';
+import { waitForResult } from '../providers/wait-for-result.js';
 import {
   counted,
   type Entry,
@@ -211,21 +208,28 @@ async function finish(
 ): Promise<void> {
   const path = ledgerPath(context);
   const job = { id: entry.requestId ?? '', model: entry.model };
-  let result: AnimationResult;
-  try {
-    result = await waitForResult(context, provider, job);
-  } catch (error) {
-    if (!(error instanceof AnimationProviderError) || error.kind !== 'failed') throw error;
-    const { reason, billedCostUsd } = error;
+  const outcome = await waitForResult(provider, job, {
+    deadline: context.now() + GIVE_UP_AFTER_MS,
+    askEveryMs: ASK_EVERY_MS,
+    now: context.now,
+    sleep: context.sleep,
+  });
+  if (outcome.state === 'failed') {
+    const { reason, billedCostUsd } = outcome;
     update(path, entry.id, {
       state: 'failed',
       problem: reason,
       finishedAt: new Date(context.now()).toISOString(),
       ...(billedCostUsd !== null && { billed: micros(billedCostUsd) }),
     });
-    throw new Error(`request ${entry.id} made no clip: ${reason}`, { cause: error });
+    throw new Error(`request ${entry.id} made no clip: ${reason}`);
+  }
+  if (outcome.state !== 'succeeded') {
+    // It stays open, also when it has failed and only its bill is missing: "resume" asks for that, too.
+    throw new Error('no result in 15 minutes: "resume" asks again, without a new request');
   }
 
+  const { result } = outcome;
   const file = `${entry.model}-${entry.id}.mp4`;
   writeFileSync(join(dirname(path), file), result.video);
   const billed = result.billedCostUsd === null ? undefined : micros(result.billedCostUsd);
@@ -249,38 +253,4 @@ function billProblem({ reserved }: Entry, billed: number | undefined): string | 
   if (billed === undefined) return 'fal did not say what it billed';
   if (billed > reserved) return `the bill is over the highest price of ${formatUsd(reserved)}`;
   return undefined;
-}
-
-async function waitForResult(
-  { sleep, now }: LiveCheckContext,
-  provider: FalAnimationProvider,
-  job: AnimationJob,
-): Promise<AnimationResult> {
-  const deadline = now() + GIVE_UP_AFTER_MS;
-  for (; now() < deadline; await sleep(ASK_EVERY_MS)) {
-    try {
-      const status = await provider.getStatus(job);
-      if (status.state === 'queued' || status.state === 'processing') continue;
-      if (status.state === 'completed') return await provider.fetchResult(job);
-      const reason = status.state === 'failed' ? status.reason : 'canceled';
-      throw new AnimationProviderError('failed', reason, {
-        billedCostUsd: await billOfFailure(provider, job),
-      });
-    } catch (error) {
-      if (!(error instanceof AnimationProviderError) || error.kind !== 'unavailable') throw error;
-    }
-  }
-  throw new Error('no result in 15 minutes: "resume" asks again, without a new request');
-}
-
-/** A failed job can have a bill, too, and only its result has it. */
-async function billOfFailure(
-  provider: FalAnimationProvider,
-  job: AnimationJob,
-): Promise<number | null> {
-  try {
-    return (await provider.fetchResult(job)).billedCostUsd;
-  } catch (error) {
-    return error instanceof AnimationProviderError ? error.billedCostUsd : null;
-  }
 }
