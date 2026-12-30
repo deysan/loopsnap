@@ -2,7 +2,7 @@
 
 Epics 1–4 have 59 scenarios. 52 have a test in `epic-1.spec.ts` to `epic-4.spec.ts`. The 7 below have none: they are about commands, containers and CI itself, and running them inside the suite would stop or empty the database and the servers that the other tests use.
 
-"By hand only" means that no automated check covers it and that no step of our workflow repeats it. Whoever changes `docker-compose.yml` or the `dev` scripts has to run it again.
+CI does not cover A2.2 and A2.3. `verify-change` repeats them when a ticket changes `docker-compose.yml` or how `pnpm dev` starts the apps. "By hand only" means that there is no script for it.
 
 The introduction of `epic-2.md` already leaves A2.1, A2.2, A2.8 and A2.9 outside Playwright. A2.3 is a new addition to that list.
 
@@ -10,7 +10,7 @@ The introduction of `epic-2.md` already leaves A2.1, A2.2, A2.8 and A2.9 outside
 |---|---|---|
 | A2.1 One command starts a healthy local database | The suite needs this database before its first test | CI, job `checks`: "Start the compose database" (`docker compose up -d --wait` with the unchanged example values) and "Query the compose database" (`psql` on `localhost:5432` with the example login) |
 | A2.2 Data survives a restart; a reset gives an empty database | It stops the database and deletes its data | **By hand only.** Last run 2026-12-27, in a throwaway compose project: the row was there after `down` and `up`, no table after `down -v` and `up` |
-| A2.3 One command starts the web app and the backend together | `pnpm dev` needs the fixed ports 3000 and 4000, which the suite uses | **By hand only.** Last run 2026-12-27: both reported ready, `/login` and the backend answered, Ctrl+C ended both and freed both ports. CI does not run `pnpm dev`: it starts the built apps |
+| A2.3 One command starts the web app and the backend together | `pnpm dev` needs the fixed ports 3000 and 4000, which the suite uses | `node scripts/check-dev.mjs` runs the whole scenario; only exit code 0 is a pass. It sends SIGINT to the process group, as Ctrl+C does, but without a real terminal. Last run 2026-12-30: passed. CI does not run it: it starts the built apps |
 | A2.8 Migrations run on a fresh database | It needs an empty database | CI, job `checks`: "Apply migrations twice", on the new database of each run. It fails when either run fails. That the second run changes nothing was seen by hand on 2026-12-27 (10 applied migrations before and after) |
 | A2.9 Generating migrations with no schema change creates nothing | It is about a command and the files of the repo | CI, job `checks`: "Check migrations match the schema" (`db:generate`, then `git status` on `apps/backend/drizzle`) |
 | A3.4 Migrations create the auth tables on a fresh database | It needs an empty database | CI, job `checks`: the two steps of A2.8 and A2.9. The tables for users, sessions and accounts are also read and written in `apps/backend/test/auth-flow.http.test.ts`, on a new migrated PostgreSQL. No test names the verifications table; all four were seen by hand on 2026-12-27 |
