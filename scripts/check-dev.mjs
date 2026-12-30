@@ -259,6 +259,18 @@ export async function checkDev({
   if (stopped > 0) log(`cleanup: stopped ${stopped} processes that this check had started`);
   const rest = ours();
   if (rest.length > 0) passed = failed(`could not stop: ${names(rest)}`);
+  // A process that is ending loses its environment, and so its mark, just before its sockets close.
+  const closeBy = Date.now() + 1_000;
+  let open = await takenPorts(apps);
+  while (open.length > 0 && Date.now() < closeBy) {
+    await delay(LOOK_EVERY_MS);
+    open = await takenPorts(apps);
+  }
+  if (rest.length === 0 && open.length > 0) {
+    passed = failed(
+      `port ${open.join(' and ')} is taken by a process that this check did not start`,
+    );
+  }
   child.stdout.destroy();
   child.stderr.destroy();
   return passed;
