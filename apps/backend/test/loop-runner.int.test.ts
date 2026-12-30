@@ -707,6 +707,88 @@ describe('a late job that must be canceled', () => {
   });
 });
 
+describe('the files of a loop without a clip', () => {
+  /** The clip is stored, and then the disk is full. */
+  const fillDisk = () => {
+    const save = world.storage.save.bind(world.storage);
+    vi.spyOn(world.storage, 'save').mockImplementation((key, data) =>
+      key.endsWith('.gif') ? Promise.reject(new Error('disk full')) : save(key, data),
+    );
+  };
+  /** A loop whose clip is on the disk, and whose run ended with an error. */
+  const addHalfStored = async () => {
+    fillDisk();
+    const id = await addFalLoop();
+    await expect(createRunner().run(id, never)).rejects.toThrow('disk full');
+    expect(await world.files()).toEqual([`${id}.mp4`]);
+    return id;
+  };
+
+  it('are deleted when the retries run out', async () => {
+    const id = await addHalfStored();
+
+    await createRunner().giveUp(id);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'gave_up' });
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('are deleted at the time limit, also when fal does not answer the cancel', async () => {
+    const id = await addHalfStored();
+    fal.on('status', json(200, { status: 'IN_PROGRESS' })).on('cancel', cut);
+
+    await expect(createRunner().run(id, never)).rejects.toMatchObject({ kind: 'unavailable' });
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'time_limit' });
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('are deleted when fal says after all that it has failed', async () => {
+    const id = await addHalfStored();
+    fal.on('result', json(422, {}));
+
+    await createRunner().run(id, never);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed' });
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('are deleted when the user canceled between two runs', async () => {
+    const id = await addHalfStored();
+    await world.cancel(id);
+
+    await createRunner().run(id, never);
+
+    expect(await world.files()).toEqual([]);
+    expect(fal.sent('cancel')).toHaveLength(1);
+  });
+
+  it('are deleted when the user canceled while the next worker waits', async () => {
+    const id = await addHalfStored();
+    fal.on('status', json(200, { status: 'IN_PROGRESS' }));
+    const cancelLater = async (ms: number) => {
+      await world.cancel(id);
+      await sleep(ms);
+    };
+
+    await createRunner(undefined, { sleep: cancelLater }).run(id, never);
+
+    expect(await world.files()).toEqual([]);
+  });
+
+  it('are deleted by the next run when that failed', async () => {
+    const id = await addHalfStored();
+    await world.cancel(id);
+    const remove = vi.spyOn(world.storage, 'delete').mockRejectedValueOnce(new Error('busy'));
+
+    await expect(createRunner().run(id, never)).rejects.toThrow('busy');
+    await createRunner().run(id, never);
+
+    expect(remove).toHaveBeenCalled();
+    expect(await world.files()).toEqual([]);
+  });
+});
+
 describe('two workers with the same job of a provider', () => {
   it('do not delete the files of each other', async () => {
     const files = new LoopFiles(world.storage);
@@ -721,6 +803,29 @@ describe('two workers with the same job of a provider', () => {
     await createRunner(undefined, { files }).run(id, never);
 
     expect(await world.loop(id)).toMatchObject({ status: 'succeeded' });
+    expect(await world.files()).toHaveLength(3);
+  });
+
+  it.each([
+    ['reaches the time limit', json(200, { status: 'IN_PROGRESS' })],
+    ['hears of a failure', json(200, { status: 'COMPLETED', error_type: 'bad_input' })],
+  ])('keep the files of a loop that succeeded when the slower one %s', async (_name, status) => {
+    const id = await addFalLoop({ ...PROCESSING, providerJobId: 'request-1' });
+    const store = new LoopStore(world.db);
+    const fail = store.fail.bind(store);
+    // The other worker finishes the loop just before this one writes its failure.
+    const finished = vi.spyOn(store, 'fail').mockImplementationOnce(async (...args) => {
+      fal.on('status', json(200, { status: 'COMPLETED' }));
+      time = START;
+      await createRunner().run(id, never);
+      return fail(...args);
+    });
+    fal.on('status', status);
+
+    await createRunner(undefined, { store }).run(id, never);
+
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(await world.loop(id)).toMatchObject({ status: 'succeeded', error: null });
     expect(await world.files()).toHaveLength(3);
   });
 });
@@ -754,6 +859,18 @@ describe('a loop of ffmpeg', () => {
 
     expect(submit).toHaveBeenCalledTimes(1);
     expect(await world.loop(id)).toMatchObject({ status: 'succeeded', billedCostUsd: 0 });
+  });
+
+  it('leaves no files of an earlier run when it cannot be made again', async () => {
+    const { provider, submit } = createFfmpeg();
+    submit.mockRejectedValue(new AnimationProviderError('refused', 'bad_image'));
+    const id = await world.addLoop({ ...FFMPEG, ...PROCESSING, providerJobId: 'lost-job' });
+    await world.storage.save(`${id}.mp4`, MOCK_CLIP);
+
+    await createRunner(provider).run(id, never);
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'bad_image' });
+    expect(await world.files()).toEqual([]);
   });
 
   it('is made again only once in each run', async () => {

@@ -84,15 +84,17 @@ export class LoopRunner {
       case 'canceled':
       case 'failed':
         return this.cleanUp(loop);
+      case undefined: // deleted with its user
+        return this.deleteFiles(id);
       default:
-        return; // succeeded, or deleted with its user
+        return; // succeeded
     }
   }
 
   /** The retries of the queue ran out. The loop must not stay open, or its user can make no other. */
   async giveUp(id: string): Promise<void> {
     const loop = await this.store.find(id);
-    if (!loop) return;
+    if (!loop) return this.deleteFiles(id);
     if (!(await this.fail(loop, 'gave_up', { isUnused: true }, 'queued'))) {
       await this.fail(loop, 'gave_up');
     }
@@ -101,11 +103,30 @@ export class LoopRunner {
   }
 
   /**
-   * For a loop that ended without a clip. The worker that had it may have died before it could tell the
-   * provider, or got no answer. A cancel too many does no harm.
+   * What a loop without a clip leaves behind: a job at the provider and files. The worker that had it may
+   * have died before this, or it did not work, so a later run does it again. That does no harm.
    */
-  private async cleanUp(loop: Animation): Promise<void> {
-    if (loop.providerJobId !== null) await this.cancel(loop, jobOf(loop, loop.providerJobId));
+  private async cleanUp(
+    loop: Animation,
+    job = loop.providerJobId === null ? undefined : jobOf(loop, loop.providerJobId),
+  ): Promise<void> {
+    // Each one also when the other one fails.
+    const results = await Promise.allSettled([
+      job && this.cancel(loop, job),
+      this.deleteFiles(loop.id),
+    ]);
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  }
+
+  /**
+   * By the id, because only the row of a loop that succeeded has the keys. Another worker can have the
+   * same loop, so only when it has ended for good and without a clip: these can be its files, too.
+   */
+  private async deleteFiles(id: string): Promise<void> {
+    const status = await this.store.statusOf(id);
+    if (status === undefined || status === 'failed' || status === 'canceled') {
+      await this.files.delete(id);
+    }
   }
 
   private async start(loop: Animation, signal: AbortSignal): Promise<void> {
@@ -132,7 +153,7 @@ export class LoopRunner {
     // The worker that sent the request died before it had the answer. Nobody knows whether the
     // provider took it, so a paid one is never sent again, and its price stays reserved.
     if (!provider.canRestart) {
-      await this.fail(loop, 'submit_lost');
+      await this.end(loop, 'submit_lost');
       return;
     }
     await this.make(loop, provider, await this.photoOf(loop), signal);
@@ -158,7 +179,7 @@ export class LoopRunner {
     const status = await this.saveJob(loop, job);
     if (status === 'processing') return this.follow(loop, provider, job, signal, isRestarted);
     // Canceled, given up or deleted while the request was on its way.
-    await this.cancel(loop, job);
+    await this.cleanUp(loop, job);
   }
 
   private async onNotSubmitted(
@@ -168,12 +189,12 @@ export class LoopRunner {
   ): Promise<void> {
     if (!(error instanceof AnimationProviderError)) {
       this.logger.error(`Loop ${loop.id}: ${describeError(error)}`);
-      await this.fail(loop, 'submit_failed');
+      await this.end(loop, 'submit_failed');
       return;
     }
     const { kind, reason, retryable } = error;
     if (kind !== 'refused') {
-      await this.fail(loop, reason);
+      await this.end(loop, reason);
       return;
     }
     // Surely not taken. ffmpeg also refuses when the worker is stopping.
@@ -181,7 +202,7 @@ export class LoopRunner {
       await this.store.release(loop.id);
       throw new LoopError(reason);
     }
-    await this.fail(loop, reason, { isUnused: true });
+    await this.end(loop, reason, { isUnused: true });
   }
 
   /** Tries until the time limit, because without the id the job is lost, and it may be a paid one. */
@@ -222,15 +243,15 @@ export class LoopRunner {
       case 'succeeded':
         return this.finish(loop, outcome.result);
       case 'unwanted':
-        return this.cancel(loop, job);
+        return this.cleanUp(loop, job);
       case 'timed_out':
-        await this.fail(loop, outcome.failure ?? 'time_limit', outcome);
-        if (outcome.failure === undefined) await this.cancel(loop, job);
-        return;
+        // A job that has failed does not run any more.
+        if (outcome.failure !== undefined) return this.end(loop, outcome.failure, outcome);
+        await this.fail(loop, 'time_limit', outcome);
+        return this.cleanUp(loop, job);
       case 'failed':
         if (outcome.reason !== 'job_lost' || !provider.canRestart) {
-          await this.fail(loop, outcome.reason, outcome);
-          return;
+          return this.end(loop, outcome.reason, outcome);
         }
         // Once in each run, so the retries of the queue are the limit.
         if (isRestarted) throw new LoopError('job_lost');
@@ -245,8 +266,14 @@ export class LoopRunner {
       this.checkBill(loop, billedCostUsd);
       return;
     }
-    // Canceled meanwhile. But when another worker has finished the same loop, these are its files, too.
-    if ((await this.store.statusOf(loop.id)) !== 'succeeded') await this.files.delete(loop.id);
+    // Canceled, failed or deleted meanwhile.
+    await this.deleteFiles(loop.id);
+  }
+
+  /** Fails a loop with nothing to cancel at the provider. */
+  private async end(loop: Animation, reason: string, cost?: LoopCost): Promise<void> {
+    await this.fail(loop, reason, cost);
+    await this.deleteFiles(loop.id);
   }
 
   private async fail(
