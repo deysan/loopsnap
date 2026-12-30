@@ -366,3 +366,4 @@ Only because of the one test above. The next step needs the human, so the status
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 34 | 6.5 | 37570 | 1578766 | 2.58 |
 | implement | done | e6cde6ebfeb9 | claude-opus-5-6 | 57 | 16.1 | 92824 | 7943536 | 5.95 |
+| verify | blocked | e6cde6ebfeb9 | claude-opus-5-6 | 23 | 9.9 | 13889 | 588441 | 1.14 |
