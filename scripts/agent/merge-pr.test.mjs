@@ -549,14 +549,33 @@ describe('humanGates', () => {
     expect(gates({ ...changed(migration, 'A'), onHead: { [migration]: sql } })).toEqual([]);
   });
 
-  it('lets every migration so far through: none of them loses data', () => {
+  describe('the migrations of this repo', () => {
     const folder = join(import.meta.dirname, '../../apps/backend/drizzle');
     const names = readdirSync(folder).filter((name) => name.endsWith('.sql'));
-    expect(names.length).toBeGreaterThanOrEqual(10);
-    for (const name of names) {
+    /**
+     * Migrations that the gate rightly leaves to the human, each with the reason. A name may be here
+     * before its file is on `main`.
+     */
+    const FOR_THE_HUMAN = new Map([
+      ['0011_job_queue.sql', 'creates the tables and functions of pg-boss (ADR 0012)'],
+    ]);
+    /** @param {string} name */
+    const gatesOf = (name) => {
       const onHead = { [migration]: readFileSync(join(folder, name), 'utf8') };
-      expect(gates({ ...changed(migration, 'A'), onHead }), name).toEqual([]);
-    }
+      return gates({ ...changed(migration, 'A'), onHead });
+    };
+
+    it('lets every one through that is not listed for the human', () => {
+      const others = names.filter((name) => !FOR_THE_HUMAN.has(name));
+      expect(others.length).toBeGreaterThanOrEqual(10);
+      for (const name of others) expect(gatesOf(name), name).toEqual([]);
+    });
+
+    it('stops every listed one that exists, so the list hides no mistake', () => {
+      for (const name of names.filter((file) => FOR_THE_HUMAN.has(file))) {
+        expect(gatesOf(name), name).toEqual([expect.stringContaining('may lose data')]);
+      }
+    });
   });
 
   it.each([
