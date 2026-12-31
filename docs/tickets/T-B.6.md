@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: shipped
+Status: BLOCKED: merge a chore(factory) PR that fixes the flaky driver test in scripts/factory/testing/fake-claude.mjs (code owner; the patch is in docs/tickets/T-B.6.md, "CI is red"), then merge main into this branch
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: [#159](https://github.com/deysan/loopsnap/pull/159)
@@ -477,6 +477,44 @@ High risk: yes — Motion cost control: the daily budget and its lock, the limit
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 
+## CI is red: a flaky test of the ticket driver
+
+[Run 52951079068](https://github.com/deysan/loopsnap/actions/runs/52951079068), job `checks`: 1 of 897 tests in `scripts/` failed, `factory/run-resume.test.mjs` → "stops the step when the terminal closes, and goes on later" (`expected 16 to be 10`). The lint, type, build and other test tasks passed. The e2e tests did not run in CI, because this step comes before them.
+
+**Not caused by this ticket**: the branch changes nothing in `scripts/`, and the same code is on `main`.
+
+**Cause**: a race in the stand-in for `claude`, `scripts/factory/testing/fake-claude.mjs`. It writes its call to `calls.jsonl` first and takes its behaviour out of `queue.json` after that. The test sends the stop signal as soon as it sees the call. `writeFileSync` empties the file before it writes, so a SIGTERM between the two leaves an empty `queue.json`. Then every later start of the stand-in crashes in `JSON.parse('')`, the driver uses up its three attempts of `plan`, and ends with 16 instead of 10.
+
+**Evidence**: a temporary test (deleted) ran the same scenario with a pause of 400 ms between emptying and writing `queue.json`.
+
+| Stand-in | Pause | `queue.json` after the stop | Exit code of the second run |
+|---|---|---|---|
+| as on `main` | yes | empty | 16, "plan failed 3 times": the failure of CI |
+| with the patch | yes | whole | 10 |
+| both | no | whole | 10 |
+
+The log of CI does not show the content of `queue.json`, so that it was empty there is concluded from the same exit code and the short time (3.5 seconds).
+
+**The patch**: announce the call only after the queue is written. It is not on this branch, because `/scripts/factory/` has a code owner.
+
+```diff
+--- a/scripts/factory/testing/fake-claude.mjs
++++ b/scripts/factory/testing/fake-claude.mjs
+@@
+ const id = /T-\w+\.\d+/.exec(prompt)?.[0] ?? '';
+-appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ step, args, prompt })}\n`);
+ 
+@@
+ writeFileSync(queuePath, JSON.stringify(queue));
++// Last: a test may stop this process as soon as it sees the call, and the queue must be whole by then.
++appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ step, args, prompt })}\n`);
+```
+
+**To go on** (the human):
+1. Merge the patch to `main` in a `chore(factory)` PR.
+2. On this branch merge `origin/main`, set the status back to `shipped` here and in `docs/progress.md`, and push.
+3. Start the driver again. It waits for CI, which then also runs the e2e tests.
+
 ## Metrics
 - Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 1 minor finding, fixed)
@@ -484,8 +522,8 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 - Review rounds: 3
 - Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1 (all in round 1; the minor ones fixed, the nit accepted with a comment and a test; none in rounds 2 and 3)
 - Acceptance scenarios run (passed / total): 6 / 6 of this ticket (AB.9, AB.13, AB.15, AB.18, AB.34, AB.36); those of epics 1 to 12 passed in verification round 1
-- CI runs until green: 1
-- Rescue interventions (count, reasons): 0
+- CI runs until green: 2 (the first was red: a flaky test of the driver; the second is still to come)
+- Rescue interventions (count, reasons): 1 (the fix of the flaky driver test is in a file with a code owner)
 - Learning interventions (count, what): 0
 
 ### Steps run by the driver
