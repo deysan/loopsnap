@@ -12,6 +12,12 @@ function statusOf(error: unknown): number | undefined {
   return (error as TRPCClientError<AppRouter>).data?.httpStatus;
 }
 
+/** The request got no answer: nobody knows whether the backend has received it. */
+export function isUnanswered(error: unknown): boolean {
+  const isRequest = error instanceof TRPCClientError || error instanceof UploadImageError;
+  return isRequest && statusOf(error) === undefined;
+}
+
 /** The backend answered that nobody is signed in: the session expired, was revoked or is made up. */
 export function isUnauthorized(error: unknown): boolean {
   return statusOf(error) === 401;

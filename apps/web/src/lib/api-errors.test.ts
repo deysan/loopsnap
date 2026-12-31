@@ -10,6 +10,7 @@ import {
   isConsentMissing,
   isNotFound,
   isRefusal,
+  isUnanswered,
   isUnauthorized,
   refusalMessage,
   requestErrorMessage,
@@ -38,6 +39,13 @@ describe('API errors', () => {
   ])('classifies %s', (_name, error, unauthorized, client) => {
     expect(isUnauthorized(error)).toBe(unauthorized);
     expect(isClientError(error)).toBe(client);
+  });
+
+  it('knows a request without an answer', () => {
+    expect(isUnanswered(noAnswer)).toBe(true);
+    expect(isUnanswered(new UploadImageError('text'))).toBe(true);
+    expect(isUnanswered(answered(500, 'INTERNAL_SERVER_ERROR'))).toBe(false);
+    expect(isUnanswered(new Error('bug'))).toBe(false);
   });
 
   it('knows an answer about something that does not exist', () => {

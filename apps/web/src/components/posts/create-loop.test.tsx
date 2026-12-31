@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
-import { LOOP_FAILED, LOOP_GONE, LOOP_MAKING, LOOP_READY } from '@/lib/motion/messages';
+import {
+  LOOP_FAILED,
+  LOOP_GONE,
+  LOOP_MAKING,
+  LOOP_READY,
+  START_FAILED,
+} from '@/lib/motion/messages';
 import { OFFLINE_MESSAGE } from '@/lib/api-messages';
 import { makeLimits, makeLoop, ready } from '@/test/loops';
 import { fakeVideos } from '@/test/media';
@@ -489,16 +495,56 @@ describe('lost answers', () => {
     expect(server.loops).toHaveLength(1);
   });
 
-  it('finds it on the next try when the list could not be read either', async () => {
+  it('asks again when the list could not be read either, and still makes one loop', async () => {
     const { openMotion, create } = renderPage();
     await openMotion();
     server.lose('animations.create');
     server.refuse('animations.list', 500);
     await create();
-    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(OFFLINE_MESSAGE);
-
-    await create();
+    expect(status()).toHaveTextContent(LOOP_MAKING);
+    await poll();
     await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.count('animations.create')).toBe(2);
+    expect(server.loops).toHaveLength(1);
+  });
+
+  it('starts the loop when the connection comes back', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.isOffline = true;
+    await create();
+    await poll();
+    expect(status()).toHaveTextContent(LOOP_MAKING);
+    expect(button('Cancel')).toBeDisabled();
+    server.isOffline = false;
+    await poll();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.loops).toHaveLength(1);
+  });
+
+  it('gives up after a while without a connection, and loses nothing', async () => {
+    const { user, openMotion, chooseCustom, create } = renderPage();
+    await openMotion('Sunset');
+    await chooseCustom('Waves');
+    server.isOffline = true;
+    await create();
+    for (let round = 0; round < 6; round += 1) await poll();
+    expect(await within(dialog()).findByText(OFFLINE_MESSAGE)).toBeInTheDocument();
+    expect(prompt()).toHaveValue('Waves');
+    server.isOffline = false;
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+    expect(server.loops).toEqual([]);
+  });
+
+  it('does not take an old loop from the same photo for the new one', async () => {
+    const { startLoop, create } = renderPage();
+    await startLoop();
+    server.fail();
+    await poll();
+    server.refuse('animations.create', 500);
+    await create('Try again');
+    expect(await within(dialog()).findByText(START_FAILED)).toBeInTheDocument();
     expect(server.loops).toHaveLength(1);
   });
 

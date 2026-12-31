@@ -10,6 +10,7 @@ import {
   isConflict,
   isNotFound,
   isRefusal,
+  isUnanswered,
   isUnauthorized,
   refusalMessage,
 } from '@/lib/api-errors';
@@ -23,8 +24,29 @@ import { useLimitsCache } from './use-motion-limits';
 /** How often the page asks for a loop that is being made. */
 const POLL_MS = 2_000;
 
+/** How often a request to start a loop is sent again without an answer, and how long it waits before. */
+const MAX_RETRIES = 5;
+const RETRY_MS = 2_000;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** The loop cannot be shared any more: it was discarded in another tab, or its 24 hours are over. */
 export class LoopGoneError extends Error {}
+
+/** No loop was started, because the user has another one that is open. */
+class OtherLoopError extends Error {}
+
+/** Waits for a lost connection to come back, but not for ever. */
+async function withRetries<T>(send: () => Promise<T>): Promise<T> {
+  for (let retries = 0; ; retries += 1) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!isUnanswered(error) || retries === MAX_RETRIES) throw error;
+    }
+    await delay(RETRY_MS);
+  }
+}
 
 export type LoopRequest = {
   photo: File | UploadedImage;
@@ -94,25 +116,34 @@ export function useLoop(isActive: boolean) {
 
   const start = useMutation({
     mutationFn: async ({ photo, preset, prompt, onUploaded }: LoopRequest) => {
-      const image = photo instanceof File ? await uploadImage(photo) : photo;
+      // A photo that is stored twice does no harm: nobody sees the first one.
+      const image = photo instanceof File ? await withRetries(() => uploadImage(photo)) : photo;
       if (photo instanceof File) onUploaded(image);
-      try {
-        return await client.animations.create.mutate(
-          preset === 'custom_prompt'
-            ? { preset, prompt, image: image.key }
-            : { preset, image: image.key },
-        );
-      } catch (error) {
-        if (isClientError(error) && !isConflict(error)) throw error;
-        // The loop may have been started and only the answer was lost, now or on the try before.
-        const page = await client.animations.list.query().catch(() => undefined);
-        const newest = page?.items[0];
-        if (!newest || !isOpenLoop(newest)) throw error;
-        if (newest.imageKey === image.key) return newest;
-        // Another loop is open, for example from another tab. Now the page knows it.
-        await write(newest);
-        throw error;
-      }
+
+      const before = queryClient.getQueryData(list.queryKey)?.items[0]?.id;
+      const input =
+        preset === 'custom_prompt'
+          ? { preset, prompt, image: image.key }
+          : { preset, image: image.key };
+      const createOnce = async (): Promise<Animation> => {
+        try {
+          return await client.animations.create.mutate(input);
+        } catch (error) {
+          if (isClientError(error) && !isConflict(error)) throw error;
+          // The loop may have been started and only the answer was lost, now or on the try before.
+          const page = await client.animations.list.query().catch(() => undefined);
+          const newest = page?.items[0];
+          if (newest && newest.id !== before && newest.imageKey === image.key) return newest;
+          // Another loop is open, for example from another tab. Now the page knows it.
+          if (newest && isOpenLoop(newest)) {
+            await write(newest);
+            throw new OtherLoopError('Another loop is open', { cause: error });
+          }
+          throw error;
+        }
+      };
+      // Safe to repeat: the server makes only one loop at a time, and `createOnce` finds that one.
+      return withRetries(createOnce);
     },
     onSuccess: write,
     onSettled: limits.reset,
@@ -121,13 +152,12 @@ export function useLoop(isActive: boolean) {
   /** What to tell the user after `start` has failed. */
   const explain = async (error: unknown): Promise<string> => {
     const now = await limits.read();
-    const newest = queryClient.getQueryData(list.queryKey)?.items[0];
-    const hasOpenLoop = newest !== undefined && isOpenLoop(newest);
+    const hasOpenLoop = error instanceof OtherLoopError;
     // The same words as for a user who has only opened the Motion step. Not for a conflict without a
     // loop that we know: then the limits say nothing about the reason.
     const isExplained = hasOpenLoop || (isRefusal(error) && !isConflict(error));
     const notice = now && isExplained ? motionNotice(now, hasOpenLoop) : null;
-    return notice ?? refusalMessage(error, START_FAILED);
+    return notice ?? refusalMessage(hasOpenLoop ? error.cause : error, START_FAILED);
   };
 
   // The answer can be `succeeded`, when the click came too late. The page then shows the loop.

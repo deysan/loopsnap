@@ -26,7 +26,7 @@ export function StylePicker({ value, onChange, isAvailable }: StylePickerProps) 
         return (
           <label
             key={preset}
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 has-checked:border-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60"
           >
             <input
               type="radio"

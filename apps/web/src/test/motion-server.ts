@@ -32,6 +32,8 @@ export class MotionServer {
   limits: MotionLimits = makeLimits();
   /** Every call in the order of arrival, with its input. */
   calls: { name: string; input: Input }[] = [];
+  /** No request reaches the server. */
+  isOffline = false;
   private uploads = 0;
   private readonly rules: { name: string; rule: Rule; refusal?: Refusal; gate?: Promise<void> }[] =
     [];
@@ -75,6 +77,7 @@ export class MotionServer {
   }
 
   readonly fetch: typeof fetch = async (address, init) => {
+    if (this.isOffline) throw new TypeError('Failed to fetch');
     const url = new URL(addressOf(address), 'http://localhost');
     if (url.pathname === '/api/upload/image') return this.upload();
     const inputs = JSON.parse(
