@@ -465,6 +465,18 @@ Not repeated, because the fix changes nothing they check: the tests of `web`, `@
 
 Verdict: **PASS**
 
+## Review (round 3)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole code, test, config and docs diff against main, the ticket with both earlier rounds and the second review, and the round 3 verification. I also read the full loop runner and loop store, the animation schema, upload ownership, describeError, the provider choice and the order of refusals in epic-b.md. **New since round 2: the fix of the second review (831efd7)** - `giveBack` runs only after a `refused` error, which the provider contract defines as surely not taken. Lost answers and fal errors keep the reserved price. - Its single update needs status `canceled` or `failed`, the same `started_at`, no job id and no bill. A later claim by another worker, which may be paid, is therefore not touched. - It runs after `release` or `end`, so it also covers a cancel that lands just before them. A cancel after `release` finds the loop `queued` and sets the price to 0 itself. - Only the price changes, so a started and canceled loop still counts for the user's day. - If the database fails at this point, the price stays reserved, so the app can only spend too little. - The tests cover both kinds of refusal, cancel and failure by another worker, the two cases that keep the price, and the conditions of the update. **Earlier findings:** all three of round 1 are closed. The reason for accepting the limit of 500 loops per cleanup run holds, because every stuck loop is logged as an error in each run. **Checked again by reading** - Refusals: order and codes match epic-b.md, and a refusal rolls back the transaction. - Locks: always user, upload, budget. I found no deadlock between create, share, cancel and the cleanups. The sum is read in a statement after the budget lock and compared as `numeric`. - Ownership: every procedure takes the user from the session, and a foreign loop answers 404 like a missing one. - Sharing: a conditional update and the post insert are in one transaction. Post queries load only the three file keys, never the prompt. - Settings are checked as text, and an empty budget is refused. - Scope: the list of changed files has no migration, nothing under `e2e/acceptance` and nothing outside the ticket. I found no new problem worth reporting. **Not checked, because I could not run commands** - Tests, types, lint, build and the e2e and acceptance runs: I rely on the verification reports. Round 3 repeated the backend tests and the Epic B scenarios; the web, trpc and scripts tests and most other e2e files last ran in round 1. - Whether the generated tRPC router is current, and whether the branch is up to date with main. - How the locks behave under real load, and the query plans. - Any real provider: the report says that only the mock and a fake fal server were used.
+
+No findings.
+
+High risk: yes — Motion cost control: the daily budget and its lock, the limit per user, the switch for the fal styles, the consent gate, giving reserved prices back, and the retries when a paid job is canceled. It also adds authorization on the user's own loops. The second review is recorded in the ticket (/code-review high: 1 minor finding, fixed in 831efd7).
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 1 minor finding, fixed)
@@ -487,3 +499,4 @@ Verdict: **PASS**
 | verify | PASS | 7cfb105d6013 | claude-opus-5-6 | 15 | 5.7 | 6055 | 495630 | 0.66 |
 | review | APPROVE | 7cfb105d6013 | claude-opus-5-6 | 22 | 0.8 | 4994 | 457286 | 1.57 |
 | verify | PASS | 37f0ea0732fd | claude-opus-5-6 | 10 | 3 | 3693 | 257681 | 0.5 |
+| review | APPROVE | 37f0ea0732fd | claude-opus-5-6 | 19 | 0.7 | 4230 | 389451 | 1.46 |
