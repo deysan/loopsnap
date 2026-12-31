@@ -3,7 +3,7 @@
 
 import { expect, type Page } from '@playwright/test';
 
-import { freshEmail, openLogin, openSignup, PASSWORD } from '../support/auth.ts';
+import { currentSession, freshEmail, openLogin, openSignup, PASSWORD } from '../support/auth.ts';
 import {
   createAccount,
   ERRORS,
@@ -13,6 +13,7 @@ import {
   expectOnlyErrors,
   field,
   fill,
+  fillFields,
   LOGIN_FIELDS,
   recordSubmits,
   signIn,
@@ -21,6 +22,7 @@ import {
   tabTo,
   type FieldLabel,
 } from './helpers/auth-forms.ts';
+import { adultAtSignup, tabPastAdult } from './helpers/sign-up.ts';
 import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 1, one test per scenario in epic-1.md. They were written when the
@@ -80,6 +82,12 @@ async function expectAccepted(
     for (const label of fields) await expectNoFieldError(page, label);
   }
   await expectNoCrash(page);
+}
+
+/** The checkbox is announced as wrong, with a message that says what is missing. */
+async function expectAdultError(page: Page): Promise<void> {
+  await expect(adultAtSignup(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(adultAtSignup(page)).toHaveAccessibleDescription(/\b18\b|confirm/i);
 }
 
 test('A1.1 sign-up page shows the account creation form @T-1.3', async ({ page }) => {
@@ -302,13 +310,16 @@ test('A1.16 the forms work with the keyboard alone @T-1.3', async ({ page }) => 
   await page.context().clearCookies();
   await openSignup(page);
   await typeInOrder(signupValues('not-an-email'));
-  await page.keyboard.press('Tab');
+  const back = await tabPastAdult(page);
   await expect(createAccount(page), 'the button comes after the last field').toBeFocused();
-  await page.keyboard.press('Shift+Tab');
+  for (let presses = 0; presses < back; presses += 1) await page.keyboard.press('Shift+Tab');
+  await expect(field(page, 'Confirm Password')).toBeFocused();
   await page.keyboard.press('Enter');
   await expectOnlyErrors(page, SIGNUP_FIELDS, { Email: ERRORS.email });
   await openSignup(page);
   await typeInOrder(signupValues(freshEmail()));
+  const backAgain = await tabPastAdult(page);
+  for (let presses = 0; presses < backAgain; presses += 1) await page.keyboard.press('Shift+Tab');
   await expectAccepted(page, SIGNUP_FIELDS, () => page.keyboard.press('Enter'));
 });
 
@@ -325,4 +336,54 @@ test('A1.17 field errors are announced to assistive technology @T-1.3', async ({
     await page.getByText(label, { exact: true }).click();
     await expect(field(page, label)).toBeFocused();
   }
+});
+
+test('A1.18 sign-up asks whether the user is 18 or older @T-B.11', async ({ page }) => {
+  await openSignup(page);
+  const adult = adultAtSignup(page);
+  await expect(adult).toBeVisible();
+  await expect(adult).not.toBeChecked();
+  const box = await adult.boundingBox();
+  const above = await field(page, 'Confirm Password').boundingBox();
+  const below = await createAccount(page).boundingBox();
+  if (!box || !above || !below) throw new Error('the form is on the page');
+  expect(box.y, 'under the last field').toBeGreaterThanOrEqual(above.y + above.height);
+  expect(box.y + box.height, 'above the button').toBeLessThanOrEqual(below.y);
+
+  // An empty form shows an error here, too.
+  await submitRefused(page, createAccount, () => expectAdultError(page));
+
+  const email = freshEmail();
+  await openSignup(page);
+  await fillFields(page, signupValues(email));
+  await submitRefused(page, createAccount, async () => {
+    await expectAdultError(page);
+    await expectOnlyErrors(page, SIGNUP_FIELDS, {});
+  });
+  await expect(adult, 'the focus goes to the first wrong field').toBeFocused();
+  await expect(field(page, 'Email')).toHaveValue(email);
+  expect(await currentSession(page)).toBeNull();
+
+  // The visible text belongs to the checkbox.
+  await page.getByText('I am 18 or older', { exact: true }).click();
+  await expect(adult).toBeChecked();
+  await createAccount(page).click();
+  await expect(page).toHaveURL('/');
+});
+
+test('A1.19 the age can be confirmed with the keyboard @T-B.11', async ({ page }) => {
+  await openSignup(page);
+  await fillFields(page, signupValues(freshEmail()));
+  await page.keyboard.press('Tab');
+  await expect(adultAtSignup(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(createAccount(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expectAdultError(page);
+  await expect(adultAtSignup(page)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(adultAtSignup(page)).toBeChecked();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
 });

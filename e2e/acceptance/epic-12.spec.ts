@@ -11,7 +11,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { PASSWORD, freshEmail, registerUser } from '../support/auth.ts';
+import { PASSWORD, freshEmail } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
 import { follow, sendUsers, sessionUserId, unfollow, userId } from './helpers/api.ts';
 import { authorPicture, cardPicture, changeAvatar, expectPicture } from './helpers/avatar.ts';
@@ -72,6 +72,7 @@ import {
   sendSave,
   suggestions,
 } from './helpers/saved.ts';
+import { ADULT, registerUser } from './helpers/sign-up.ts';
 import {
   addStoryButton,
   drawnBar,
@@ -874,7 +875,7 @@ async function signUpCrowd(
   const one = async (name: string): Promise<string> => {
     const request = await requests.newContext({ baseURL: WEB_URL });
     const response = await request.post('/api/auth/sign-up/email', {
-      data: { name, email: freshEmail(), password: PASSWORD },
+      data: { name, email: freshEmail(), password: PASSWORD, ...ADULT },
       headers: { Origin: WEB_URL },
     });
     expect(response.ok()).toBe(true);

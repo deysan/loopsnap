@@ -9,7 +9,6 @@ import {
   openLogin,
   openSignup,
   PASSWORD,
-  registerUser,
   SESSION_COOKIE,
 } from '../support/auth.ts';
 import { API_URL, WEB_URL } from '../support/urls.ts';
@@ -29,6 +28,7 @@ import {
 } from './helpers/auth-forms.ts';
 import { namesOf } from './helpers/database.ts';
 import { get, signInWith } from './helpers/http.ts';
+import { registerUser } from './helpers/sign-up.ts';
 import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 4, one test per scenario in epic-4.md: a user in a browser on the web

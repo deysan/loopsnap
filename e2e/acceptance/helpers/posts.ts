@@ -14,6 +14,7 @@ import {
 
 import { PASSWORD, freshEmail } from '../../support/auth.ts';
 import { WEB_URL } from '../../support/urls.ts';
+import { ADULT } from './sign-up.ts';
 
 // Helpers shared by the acceptance specs from Epic 6 on: test images, sign-up with a chosen name,
 // and the create-post flow as a user sees it. Locators use only roles, labels and text.
@@ -39,7 +40,7 @@ export async function signUpAs(
 ): Promise<{ name: string; email: string }> {
   const email = freshEmail();
   const response = await page.request.post('/api/auth/sign-up/email', {
-    data: { name, email, password: PASSWORD },
+    data: { name, email, password: PASSWORD, ...ADULT },
     headers: { Origin: WEB_URL },
   });
   expect(response.ok()).toBe(true);

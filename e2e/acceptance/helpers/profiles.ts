@@ -230,10 +230,10 @@ export async function closeDialog(dialog: Locator): Promise<void> {
 
 // --- Editing the profile --------------------------------------------------------------------
 
-const editButton = (page: Page): Locator =>
+export const editButton = (page: Page): Locator =>
   main(page).getByRole('button', { name: /^edit (your )?profile$/i });
 
-const settingsButton = (page: Page): Locator =>
+export const settingsButton = (page: Page): Locator =>
   main(page).getByRole('button', { name: /\b(settings|options)\b/i });
 
 /** Everything on a profile that leads to editing it. */

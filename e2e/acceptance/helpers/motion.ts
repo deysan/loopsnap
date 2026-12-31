@@ -21,6 +21,7 @@ import {
   uniqueTag,
   type TestFile,
 } from './posts.ts';
+import { editButton, editControls, settingsButton } from './profiles.ts';
 import { uploadFile } from './stories.ts';
 
 // Helpers for Motion, as a user sees it in the "Create new post" dialog and on a post, and as a
@@ -30,6 +31,7 @@ import { uploadFile } from './stories.ts';
 // epic-b.md leaves the names in the API to this spec. Those of the loops are the contracts of T-B.2
 // (`@repo/trpc/schemas`). New here, and fixed by these tests:
 // - `animations.consent` takes the consent: `{ version, isAdult }`;
+// - `animations.withdrawConsent` takes the consent back. It needs no input (T-B.8);
 // - `posts.create` takes `{ animationId, caption }` and shares a loop as a post;
 // - `posts.reportPost` takes `{ postId, reason }` (T-B.8).
 
@@ -71,6 +73,11 @@ export const sendConsent = (
   request: APIRequestContext,
   data: Record<string, unknown>,
 ): Promise<APIResponse> => send(request, 'animations.consent', data);
+
+export const sendWithdrawal = (
+  request: APIRequestContext,
+  data: Record<string, unknown> = {},
+): Promise<APIResponse> => send(request, 'animations.withdrawConsent', data);
 
 /** Shares a loop as a post. */
 export const sendShare = (
@@ -124,13 +131,13 @@ export async function expectRefusal(response: APIResponse, status?: number): Pro
 
 /**
  * This user agrees that photos go to the companies of the fal styles. Which version of the text is
- * the current one does not matter to the scenarios, so this finds it.
+ * the current one does not matter to most scenarios, so this finds it. Returns that version.
  */
-export async function agree(request: APIRequestContext): Promise<void> {
+export async function agree(request: APIRequestContext): Promise<number> {
   let answer = '';
   for (let version = 1; version <= 20; version += 1) {
     const response = await sendConsent(request, { version, isAdult: true });
-    if (response.ok()) return;
+    if (response.ok()) return version;
     answer = `${response.status()} ${await response.text()}`;
   }
   throw new Error(`no version of the consent is accepted: ${answer}`);
@@ -380,6 +387,43 @@ export const adultCheckbox = (consent: Locator): Locator =>
   consent.getByRole('checkbox', { name: /18 or older/i });
 export const agreeButton = (consent: Locator): Locator => button(consent, 'Agree');
 export const notNowButton = (consent: Locator): Locator => button(consent, 'Not now');
+
+/** The line that belongs to "Agree". */
+export const RIGHTS = 'I have the right to use the photos I animate, and the people in them agree.';
+
+/** The part "Motion" in the settings of the user's own profile. */
+export const motionPart = (page: Page): Locator =>
+  page
+    .getByRole('region', { name: 'Motion', exact: true })
+    .or(page.getByRole('group', { name: 'Motion', exact: true }))
+    .or(page.getByRole('dialog', { name: 'Motion', exact: true }))
+    .last();
+
+/** Opens it, on the user's own profile page. The settings may be a menu, a dialog or "Edit profile". */
+export async function openMotionPart(page: Page): Promise<Locator> {
+  await expect(editControls(page).first()).toBeVisible();
+  const hasSettings = (await settingsButton(page).count()) > 0;
+  await (hasSettings ? settingsButton(page) : editButton(page)).click();
+  const part = motionPart(page);
+  const entry = page
+    .getByRole('menuitem', { name: 'Motion', exact: true })
+    .or(page.getByRole('tab', { name: 'Motion', exact: true }));
+  await expect(part.or(entry).first()).toBeVisible();
+  if (!(await part.isVisible())) await entry.click();
+  await expect(part).toBeVisible();
+  return part;
+}
+
+export const takeBackButton = (part: Locator): Locator => button(part, 'Take back consent');
+
+/** The question before the consent is taken back. */
+export const takeBackQuestion = (page: Page): Locator =>
+  page
+    .getByRole('alertdialog', { name: /take back/i })
+    .or(page.getByRole('dialog', { name: /take back/i }));
+
+export const confirmTakeBack = (page: Page): Locator =>
+  takeBackQuestion(page).getByRole('button', { name: /^(yes|take back)\b/i });
 
 // --- A post with a loop ---------------------------------------------------------------------
 

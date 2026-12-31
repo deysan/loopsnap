@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
 import { PASSWORD } from '../../support/auth.ts';
+import { confirmAdult } from './sign-up.ts';
 
 // The sign-up and sign-in forms as a user meets them. The scenarios describe error messages by
 // meaning, so each one is a pattern, not our exact wording.
@@ -25,7 +26,20 @@ export const createAccount = (page: Page): Locator =>
   page.getByRole('button', { name: 'Create account' });
 export const signIn = (page: Page): Locator => page.getByRole('button', { name: 'Sign in' });
 
+/**
+ * Fills in the form. For a whole sign-up it also confirms the age if the form asks for it, and does
+ * that first, so that the focus ends in the last text field.
+ */
 export async function fill(page: Page, values: Partial<Record<FieldLabel, string>>): Promise<void> {
+  if (SIGNUP_FIELDS.every((label) => label in values)) await confirmAdult(page);
+  await fillFields(page, values);
+}
+
+/** Fills in only these text fields. */
+export async function fillFields(
+  page: Page,
+  values: Partial<Record<FieldLabel, string>>,
+): Promise<void> {
   for (const [label, value] of Object.entries(values)) {
     await field(page, label as FieldLabel).fill(value);
   }

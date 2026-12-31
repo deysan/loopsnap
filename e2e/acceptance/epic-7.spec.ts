@@ -47,6 +47,7 @@ import {
   uniqueTag,
   uploadImage,
 } from './helpers/posts.ts';
+import { ADULT } from './helpers/sign-up.ts';
 import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 7, one test per scenario in epic-7.md. Locators use only roles,
@@ -514,7 +515,13 @@ test.describe('Epic 7 profile picture', () => {
     const context = await browser.newContext({ viewport: DESKTOP });
     const newcomer = await context.newPage();
     const signUp = await newcomer.request.post('/api/auth/sign-up/email', {
-      data: { name: 'Mallory', email: freshEmail(), password: PASSWORD, image: elsewhere },
+      data: {
+        name: 'Mallory',
+        email: freshEmail(),
+        password: PASSWORD,
+        image: elsewhere,
+        ...ADULT,
+      },
       headers: { Origin: WEB_URL },
     });
     expect(signUp.status()).toBeLessThan(500);

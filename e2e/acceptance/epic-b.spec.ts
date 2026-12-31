@@ -32,6 +32,7 @@ import {
   cancelLoopButton,
   captionField,
   chooseStyle,
+  confirmTakeBack,
   consentDialog,
   createLoopButton,
   custom,
@@ -62,9 +63,11 @@ import {
   LOOP_READY,
   makeLoop,
   MAKING,
+  motionPart,
   newAnimatedPost,
   newPhotoButton,
   notNowButton,
+  openMotionPart,
   openMotionStep,
   pauseLoopButton,
   photoOf,
@@ -76,11 +79,13 @@ import {
   reportButton,
   requestLoop,
   requestLoops,
+  RIGHTS,
   sendCancel,
   sendConsent,
   sendCreate,
   sendReport,
   sendShare,
+  sendWithdrawal,
   shareFrom,
   shareLoop,
   showLoopButton,
@@ -88,6 +93,8 @@ import {
   startPost,
   styleOption,
   STYLES,
+  takeBackButton,
+  takeBackQuestion,
   tryAgainButton,
   videoIn,
   withoutMotionButton,
@@ -108,6 +115,7 @@ import {
 } from './helpers/posts.ts';
 import {
   closeDialog,
+  editControls,
   endSession,
   newPost,
   openPost,
@@ -148,7 +156,7 @@ interface User {
 }
 
 interface SignUpOptions extends BrowserContextOptions {
-  /** Whether the user has agreed that photos go to fal and Google, as in most scenarios. */
+  /** Whether the user has agreed that photos go to other companies, as in most scenarios. */
   hasAgreed?: boolean;
 }
 
@@ -631,7 +639,10 @@ test.describe('Epic B consent', () => {
       await shareLoop(ada.request, await makeLoop(ada.request, image, { preset }));
     }
 
-    const version = 1;
+    // The current one, so that only the missing confirmation is wrong.
+    const version = await agree(
+      (await anotherUser(browser, 'Grace', { hasAgreed: false })).request,
+    );
     await expectRefusal(await sendConsent(ada.request, { version }));
     await expectRefusal(await sendConsent(ada.request, { version, isAdult: false }));
     // A version of the text that is not the current one.
@@ -646,7 +657,141 @@ test.describe('Epic B consent', () => {
     await agree(ada.request);
     await makeLoop(ada.request, image, custom('The leaves move'));
   });
+
+  test('AB.37 the consent names OpenAI and the rights to the photo @T-B.8', async ({ page }) => {
+    const ada = await signUp(page, 'Ada', false);
+    // The text of T-B.7, which did not name OpenAI.
+    await expectRefusal(await sendConsent(ada.request, { version: 1, isAdult: true }));
+    expect(await hasConsent(ada, await upload(ada))).toBe(false);
+
+    await openDashboard(page);
+    const { dialog, caption } = await startPost(page);
+    await askForLoop(dialog, 'Water and sky');
+    const consent = consentDialog(page);
+    await expect(consent).toBeVisible();
+    for (const company of [/\bfal\b/i, /\bGoogle\b/, /\bOpenAI\b/]) {
+      await expect(consent).toContainText(company);
+    }
+    await expect(consent).toContainText(/\bcheck/i);
+    await expect(consent).toContainText(/\bprompt\b/i);
+    await expect(consent).toContainText(RIGHTS, { ignoreCase: true });
+    await expect(consent.getByRole('checkbox'), 'only the one about the age').toHaveCount(1);
+    await expect(adultCheckbox(consent)).not.toBeChecked();
+    await expectGood(page, consent);
+    await adultCheckbox(consent).click();
+    await agreeButton(consent).click();
+    await expectPreview(dialog);
+    await shareFrom(dialog);
+    await expectAnimated(postWithCaption(page, caption));
+  });
+
+  test('AB.38 a user takes the consent back @T-B.8', async ({ page, browser }) => {
+    test.slow(); // Three loops and several scans.
+    const ada = await signUp(page, 'Ada');
+    const image = await upload(ada);
+    const shared = await newAnimatedPost(page, { loop: custom('The leaves move') });
+    const waiting = await startLoop(ada.request, image, custom('test:slow'));
+
+    const alan = await anotherUser(browser, 'Alan');
+    await openProfile(alan.page, ada.id, ada.name);
+    await expect(editControls(alan.page)).toHaveCount(0);
+    await expect(motionPart(alan.page)).toHaveCount(0);
+
+    await openProfile(page, ada.id, ada.name);
+    const part = await openMotionPart(page);
+    await expectGood(page);
+    await takeBackButton(part).click();
+    const question = takeBackQuestion(page);
+    await expect(question).toBeVisible();
+    await expect(question).toContainText(/\bsent\b/i);
+    await expect(question).toContainText(/\bcannot\b|\bcan not\b|n['’]t\b|\bnot possible\b/i);
+    await expectGood(page, question);
+    await question.getByRole('button', { name: /^(no|cancel|keep)\b/i }).click();
+    await expect(question).toBeHidden();
+    await expect(takeBackButton(part)).toBeVisible();
+    expect(await hasConsent(ada, image), 'nothing has changed').toBe(true);
+
+    await takeBackButton(part).click();
+    await failChanges(page);
+    await confirmTakeBack(page).click();
+    await expect(errorMessage(page)).toBeVisible();
+    expect(await hasConsent(ada, image), 'nothing has changed').toBe(true);
+    await stopFailing(page);
+    // The question may still be open, or she asks again.
+    if (!(await question.isVisible())) await takeBackButton(part).click();
+    await confirmTakeBack(page).click();
+    await expect(question).toBeHidden();
+    await expect(takeBackButton(part)).toHaveCount(0);
+    expect(await hasConsent(ada, image)).toBe(false);
+    await openProfile(page, ada.id, ada.name);
+    await openMotionPart(page);
+    await expect(takeBackButton(part)).toHaveCount(0);
+
+    // The loops that she had are still hers.
+    await expectStatus(ada.request, waiting, 'succeeded');
+    await openDashboard(page);
+    await expectAnimated(postWithCaption(page, shared));
+    const dialog = await openCreatePost(page);
+    await expectPreview(dialog);
+    const second = `Second ${uniqueTag()}`;
+    await shareFrom(dialog, second);
+    await expectAnimated(postWithCaption(page, second));
+
+    await startPost(page);
+    await askForLoop(dialog, 'Custom prompt', 'The leaves move');
+    const consent = consentDialog(page);
+    await expect(consent).toBeVisible();
+    await expect(adultCheckbox(consent)).not.toBeChecked();
+    await adultCheckbox(consent).click();
+    await agreeButton(consent).click();
+    await expectPreview(dialog);
+  });
+
+  test('AB.39 the API takes the consent back only for its own user @T-B.8', async ({
+    page,
+    browser,
+    request,
+  }) => {
+    const ada = await signUp(page, 'Ada');
+    const alan = await anotherUser(browser, 'Alan');
+    const image = await upload(ada);
+    await expectRefusal(await sendWithdrawal(request), 401);
+    const forged = await sendWithdrawal(alan.request, { userId: ada.id });
+    if (!forged.ok()) await expectRefusal(forged);
+
+    // Only a user with a consent can start this one. It is still being made when she takes it back.
+    const id = await startLoop(ada.request, image, custom('test:slow'));
+    const answer = await sendWithdrawal(ada.request);
+    expect(answer.status(), await answer.text()).toBe(200);
+    expect(['queued', 'processing']).toContain((await readLoop(ada.request, id)).status);
+    await expectStatus(ada.request, id, 'succeeded');
+    await shareLoop(ada.request, id);
+
+    const refuseFalStyles = async () => {
+      for (const preset of FAL_PRESETS) {
+        const refused = await sendCreate(ada.request, { image, ...withStyle(preset) });
+        expect(await expectRefusal(refused)).toMatch(/consent|agree/i);
+      }
+    };
+    await refuseFalStyles();
+    // A second time changes nothing.
+    expect((await sendWithdrawal(ada.request)).status()).toBeLessThan(500);
+    await refuseFalStyles();
+    await shareLoop(ada.request, await makeLoop(ada.request, image, { preset: 'slow_zoom' }));
+
+    await agree(ada.request);
+    await makeLoop(ada.request, image, custom('The leaves move'));
+  });
 });
+
+/**
+ * Whether this user has agreed, without starting a loop when they have not. A missing consent is told
+ * before an open loop, so call it for a user with a consent only while they have an open loop.
+ */
+async function hasConsent({ request }: User, image: string): Promise<boolean> {
+  const message = await expectRefusal(await sendCreate(request, { image, ...custom('A test') }));
+  return !/consent|agree/i.test(message);
+}
 
 test.describe('Epic B when it does not work', () => {
   test('AB.7 a failed loop says so and can be tried again @T-B.7', async ({ page }) => {
@@ -1613,47 +1758,55 @@ test.describe('Epic B safety', () => {
     await shareFrom(dialog);
     await expectAnimated(postWithCaption(page, caption));
 
-    await startPost(page, { file: await refusedPhoto(page) });
-    await askForLoop(dialog, 'Slow zoom');
+    const refused = await startPost(page, { file: await refusedPhoto(page) });
+    await askForLoop(dialog, 'Water and sky');
     await expect(errorMessage(page)).toBeVisible(LOOP_READY);
     await expect(errorMessage(page)).toContainText(/\bphoto\b/i);
     await expect(errorMessage(page)).not.toContainText(/\bprompt\b/i);
     await expectLoopsLeft(dialog, 2);
-    await leaveDialog(page);
+    // The same photo with a style that is made on our own machine: nobody checks it.
+    await chooseStyle(dialog, 'Slow zoom');
+    await createLoopButton(dialog).click();
+    await expectPreview(dialog);
+    await shareFrom(dialog);
+    await expectAnimated(postWithCaption(page, refused.caption));
 
-    await openDashboard(page);
     await startPost(page);
     await askForLoop(dialog, 'Custom prompt', 'test:check-down');
     await expect(errorMessage(page)).toBeVisible(LOOP_READY);
     await expect(errorMessage(page)).toContainText(/\bagain\b/i);
     await expect(errorMessage(page)).not.toContainText(/\b(rules?|allowed)\b/i);
     await expect(discardButton(dialog)).toHaveCount(0);
-    await expectLoopsLeft(dialog, 2);
+    await expectLoopsLeft(dialog, 1);
   });
 
   test('AB.27 too many attempts are slowed down @T-B.8', async ({ page, browser }) => {
     const ada = await signUp(page, 'Ada');
     const image = await upload(ada);
-    for (let attempt = 1; attempt <= 10; attempt += 1) {
+    // Every style counts, also the free ones that nobody checks.
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await shareLoop(ada.request, await makeLoop(ada.request, image, { preset: 'slow_zoom' }));
+    }
+    for (let attempt = 3; attempt <= 10; attempt += 1) {
+      const word = attempt === 3 ? 'test:check-down' : 'test:refuse';
       // The check may refuse in the answer, or after it: then the loop fails.
-      const response = await sendCreate(ada.request, {
-        image,
-        ...custom(`test:refuse ${attempt}`),
-      });
+      const response = await sendCreate(ada.request, { image, ...custom(`${word} ${attempt}`) });
       expect(response.status(), 'not slowed down yet').not.toBe(429);
       if (response.ok()) {
         const [loop] = await readLoops(ada.request);
         if (!loop) throw new Error('the attempt is in the list');
         await expectStatus(ada.request, loop.id, 'failed');
       } else {
-        await expectRefusal(response);
+        // A check that is down is not the fault of the request, but not a crash either.
+        expect(response.status()).not.toBe(500);
+        await expectRefusal(response, response.status());
       }
     }
 
     await openDashboard(page);
     const { dialog, caption } = await startPost(page);
     await openMotionStep(dialog);
-    await expectLoopsLeft(dialog, 3);
+    await expectLoopsLeft(dialog, 1);
     await chooseStyle(dialog, 'Custom prompt', 'The leaves move');
     await createLoopButton(dialog).click();
     const howLong = /\b\d+\s*(min|sec|m\b|s\b)|\b(a|one) minute\b|\b\d{1,2}:\d{2}\b/i;
@@ -1661,10 +1814,11 @@ test.describe('Epic B safety', () => {
     await expect(errorMessage(page)).not.toContainText(/\btoday\b|\bdaily\b/i);
     await expect(promptField(dialog)).toHaveValue('The leaves move');
 
-    const refused = await sendCreate(ada.request, { image, ...custom('The leaves move') });
-    const message = await expectRefusal(refused, 429);
-    expect(message).toMatch(howLong);
-    expect(message).not.toMatch(/\btoday\b|\bdaily\b/i);
+    for (const loop of [custom('The leaves move'), withStyle('slow_zoom')]) {
+      const message = await expectRefusal(await sendCreate(ada.request, { image, ...loop }), 429);
+      expect(message).toMatch(howLong);
+      expect(message).not.toMatch(/\btoday\b|\bdaily\b/i);
+    }
 
     await expectPhotoKept(dialog, caption);
     await shareFrom(dialog);
