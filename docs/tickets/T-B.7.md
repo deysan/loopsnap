@@ -1,9 +1,9 @@
 # T-B.7 — UI
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.7-ui
-PR: —
+PR: https://github.com/deysan/loopsnap/pull/162
 Learning note: docs/learning/T-B.7-ui.md
 
 ## Roadmap entry
@@ -682,15 +682,15 @@ High risk: no — No change to auth, authorization, upload checks, migrations, i
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 0.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): not needed
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
+- Started / shipped: 2026-12-31 / 2026-12-31 (PR open)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 2 / 7 / 0 (1 major and 3 minor in round 1, 1 major and 1 minor in round 2, all fixed; 3 minor in round 3, open: follow-ups in T-B.8)
+- Acceptance scenarios run (passed / total): 24 / 24 of this ticket (23 in the browser; AB.31 by component and integration tests). The 221 scenario tests of Epics 1–12 passed, too
+- CI runs until green: 1 (still to come)
 - Rescue interventions (count, reasons): 1 (the repair of scenario AB.21, #161: its fake browser never refused to play)
-- Learning interventions (count, what):
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
