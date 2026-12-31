@@ -7,6 +7,7 @@ import {
   animationSchema,
   MOTION_CONSENT,
   motionLimitsSchema,
+  postSchema,
 } from '@repo/trpc/schemas';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -19,6 +20,7 @@ import {
   ONE_AT_A_TIME,
   UNKNOWN_LOOP,
 } from '../src/animations/animations.service.js';
+import { ALREADY_SHARED, NOT_READY } from '../src/animations/share-loop.js';
 import { OLD_CONSENT } from '../src/animations/motion-consent.js';
 import { DATABASE, type Database } from '../src/database/database.tokens.js';
 import { animation, motionConsent, upload } from '../src/database/schema.js';
@@ -167,6 +169,33 @@ describe('animations.*', () => {
 
     expect((await listOf(grace)).map((loop) => loop.id)).toEqual([id]);
     expect(await listOf(ada)).toEqual([]);
+  });
+
+  it('shares a finished loop once, through `posts.create`', async () => {
+    const { id } = loopIn(await change('create', { image: ada.image, preset: 'slow_zoom' }, ada));
+    const share = (body: object, as?: Maker) => {
+      const call = request(app.getHttpServer())
+        .post('/api/trpc/posts.create')
+        .set('Origin', TRUSTED_ORIGIN);
+      return (as ? call.set('Cookie', as.cookie) : call).send(body);
+    };
+    expectError(await share({ animationId: id, caption: 'Hi' }, ada), 409, NOT_READY);
+    const now = new Date();
+    await db
+      .update(animation)
+      .set({
+        ...{ status: 'succeeded', startedAt: now, finishedAt: now },
+        ...{ mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' },
+      })
+      .where(eq(animation.id, id));
+
+    expectError(await share({ animationId: id, caption: 'Hi' }), 401);
+    expectError(await share({ animationId: id, caption: 'Hi' }, grace), 404, UNKNOWN_LOOP);
+    expectError(await share({ animationId: id, image: ada.image, caption: 'Hi' }, ada), 400);
+    const shared = postSchema.parse(dataOf(await share({ animationId: id, caption: 'Hi' }, ada)));
+    expect(shared.animation?.video).toBe('/api/uploads/a.mp4');
+    expectError(await share({ animationId: id, caption: 'Hi' }, ada), 409, ALREADY_SHARED);
+    expect(loopIn(await read('get', { id }, ada))).toMatchObject({ closedReason: 'shared' });
   });
 
   it('refuses a wrong photo or a wrong style with 400', async () => {

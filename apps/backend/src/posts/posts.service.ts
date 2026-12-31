@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -16,6 +15,9 @@ import type {
 import { and, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
+import type { LoopKeys } from '../animations/animation.mapper.js';
+import { animation } from '../animations/animations.schema.js';
+import { closeAsShared } from '../animations/share-loop.js';
 import { user } from '../auth/auth.schema.js';
 import { comment } from '../comments/comments.schema.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
@@ -41,19 +43,38 @@ export class PostsService {
   ) {}
 
   /**
-   * Stores a post by `author` and returns it as the API shows it.
+   * Stores a post by `author` and returns it as the API shows it. It shows a photo, or a finished loop
+   * of the author, which is closed as shared.
    *
    * @throws BadRequestException (400; `BAD_REQUEST` through tRPC, ADR 0005) when `author` did
    *   not upload `input.image`: nobody can post another user's file or a made-up key.
+   * @throws NotFoundException (404) and ConflictException (409) as `closeAsShared`.
    */
   async create(author: TrpcUser, input: CreatePostInput): Promise<Post> {
-    const { image, caption } = input;
-    if (image === undefined) throw new BadRequestException('Loops cannot be shared yet');
+    const { image, animationId, caption } = input;
     // The uploader may use one key in several posts on purpose (T-6.4 review, finding 2): file
     // cleanup must count references.
-    const [row] = await this.db.transaction(async (tx) => {
+    const { row, loop } = await this.db.transaction(async (tx) => {
+      if (animationId !== undefined) {
+        const shared = await closeAsShared(tx, author.id, animationId, new Date());
+        const [stored] = await tx
+          .insert(post)
+          .values({
+            userId: author.id,
+            image: shared.sourceImage,
+            caption,
+            mediaType: 'animation',
+            animationId,
+          })
+          .returning();
+        return { row: stored, loop: shared };
+      }
       await requireOwnUpload(tx, author.id, image);
-      return tx.insert(post).values({ userId: author.id, image, caption }).returning();
+      const [stored] = await tx
+        .insert(post)
+        .values({ userId: author.id, image, caption })
+        .returning();
+      return { row: stored, loop: null };
     });
 
     if (!row) throw new InternalServerErrorException('The post was not stored');
@@ -62,6 +83,7 @@ export class PostsService {
       row,
       author,
       { likes: 0, isLiked: false, isSaved: false, comments: 0 },
+      loop,
       this.storage,
     );
   }
@@ -160,6 +182,12 @@ export class PostsService {
         cursor: cursorOf(order),
         post,
         author: { id: user.id, name: user.name, image: user.image },
+        // Only the keys: a prompt is private, so no query of posts ever loads it.
+        loop: {
+          mp4Key: animation.mp4Key,
+          gifKey: animation.gifKey,
+          posterKey: animation.posterKey,
+        },
         likes: this.db.$count(like, eq(like.postId, post.id)),
         isLiked: sql<boolean>`${exists(ownLike)}`,
         isSaved: sql<boolean>`${exists(ownSave)}`,
@@ -167,15 +195,16 @@ export class PostsService {
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.userId))
+      .leftJoin(animation, eq(animation.id, post.animationId))
       .$dynamic();
   }
 
-  private toPost({ post: row, author, ...activity }: PostWithActivity): Post {
-    return toPost(row, author, activity, this.storage);
+  private toPost({ post: row, author, loop, ...activity }: StoredPost): Post {
+    return toPost(row, author, activity, loop, this.storage);
   }
 }
 
-type PostWithActivity = PostActivity & { post: PostRow; author: TrpcUser };
+type StoredPost = PostActivity & { post: PostRow; author: TrpcUser; loop: LoopKeys | null };
 
 /**
  * Adds a user's row for a post, or deletes it when it is there already.
