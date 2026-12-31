@@ -59,6 +59,13 @@ describe('tRPC authentication', () => {
     const paths = Object.keys(procedures);
     expect(paths).toEqual(
       expect.arrayContaining([
+        'animations.cancel',
+        'animations.consent',
+        'animations.create',
+        'animations.discard',
+        'animations.get',
+        'animations.limits',
+        'animations.list',
         'comments.create',
         'comments.delete',
         'comments.findByPostId',
