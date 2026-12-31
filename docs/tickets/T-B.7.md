@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-review
+Status: in-progress
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -445,6 +445,23 @@ The faults were put in one at a time and taken out again. A fourth one, no cance
 - Criteria 1 to 3 and 5 to 14, and all other scenarios: ✅ as in round 1. A2.2 and A2.3 are not due.
 - UI smoke test: not repeated, the screenshots of round 1 show the same app code.
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff, the ticket with both verification rounds, and the changed or related files where I needed context (`use-create-post.ts`, `use-photo-picker.ts`, `use-form-submit.ts`, `upload-image.ts`, the uses of `source_image` in the backend, and AB.1, AB.7, AB.8, AB.31, AB.32 and part of AB.33 in `epic-b.md`). Checked by reading, without a finding: consent before upload and create, retries and lost answers of create, share, cancel and discard, old answers against the two caches, resetting the limits, the player with reduced motion and a refused `play()`, the GIF download, the shared code for a new post in the feed, the extracted `ConfirmDialog`, the `imageKey` contract and the tests for it. The list of changed files has nothing under `e2e/acceptance` and no copied course material. The one major finding is lost user input after a failed loop, when the style of a second photo is changed. It is a one-line fix plus a test. The minor findings are in the same state logic of the two drafts and are cheap to fix along with it. Not checked, because I could not run commands: unit, integration and browser tests, lint, types, build and guards (I rely on the verification report; its browser and backend results are from round 1, for the same app code). I found the failures above by following the code and did not reproduce them. I also could not check the real focus behaviour of Base UI, contrast and layout at 390 pixels, video playback in real browsers, whether `trpc:generate` leaves the generated router unchanged, or loops from the real provider.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | apps/web/src/components/posts/use-create-post.ts:161 | Changing the style or prompt of the second draft makes the draft of a failed loop unreachable, so the user loses its photo, caption and prompt. This breaks acceptance criterion 7. Steps: start loop A (caption and prompt typed), click "New photo", choose a second photo, click "Animate". A fails, and the line shows LOOP_FAILED with "Show loop". Now pick any style for the second photo. `change()` runs `if (failed) setChangedAfter(failed.id)` without checking `isAtOwn`, so `failed` becomes undefined and `failedElsewhere` with it. The alert and "Show loop" disappear. A is not open, so `otherLoop` does not offer it either, and nothing else sets `current` back to A's place. "Back" only clears the second draft, and a later "New photo" clears A's draft. The existing test 'that fails while the user is at another photo is announced there' stays in the photo view and never changes a style, so it does not catch this. | Dismiss the failure only for the draft it belongs to: `if (failed && isAtOwn) setChangedAfter(failed.id)`. Add a component test: the loop fails while the second photo is in the Motion step, change the style there, then expect the alert and "Show loop" to be still there and to lead back to the first photo, prompt and caption. |
+| 2 | minor | apps/web/src/components/posts/use-create-post.ts:107 | When a waiting loop turns out to be expired (or discarded in another tab) at the next opening, and the user was last at the other draft, the LOOP_GONE message is not shown where the user is. (a) Second draft empty: `onOpenChange` calls `switchTo(loops.latest)`, which moves to the loop's draft with step `motion`. `refresh` still has the old `isAtOwn === false` in its closure, so it skips `setStep('photo')`. The preview turns into the Motion step without a word, because MotionView does not render the form's root error. (b) Second draft not empty: the error is set on the draft that is not on screen, "Show loop" disappears because the loop is closed, and that draft with its caption can no longer be reached. The test 'that has expired while the dialog was closed' covers only the case where the loop's draft is current. | In the not-shared branch, decide from the current state and not from the closure. For (a), always go to the photo view when the loop's draft is on screen after `switchTo`. For (b), keep a way back to that draft, for example by treating an own loop that expired or was discarded elsewhere like `failedElsewhere`, with the LOOP_GONE text and a button. Add a test for each case. |
+| 3 | minor | apps/web/src/components/posts/use-create-post.ts:181 | `failedElsewhere` ignores `isStarting`. If loop A failed while the user was at the second photo, and the user then clicks "Create loop" for that photo, A stays the latest loop until `create` has answered (up to about ten seconds of retries when offline). During that time the making view shows "Your loop is being made." next to the alert "The loop could not be made" and a "Show loop" button. Clicking it moves `current` to A's draft while the start goes on for the other place, so the user ends in A's Motion step and not at the loop they have just started. | Offer it only in the photo and motion views, as `otherLoop` does through `elsewhere`: `failedElsewhere: elsewhere && failed && !isAtOwn ? failed : undefined`. |
+| 4 | minor | apps/web/src/components/posts/create-post-dialog.tsx:52 | The effect that rescues the focus depends only on `[view, isBusy]`. "Show loop" for a failed loop, clicked in the Motion step of the second photo, goes from `motion` to `motion`: the draft changes and the clicked button is removed, but `view` does not change, so the effect does not run. Unless Base UI's focus trap steps in, a keyboard user is left with the focus on `body`, against the plan's focus rule. | Add something that changes with the draft to the dependencies, for example the current place returned by `useCreatePost`, and test the focus after "Show loop" from the Motion step. |
+
+High risk: no — No change to auth, authorization, upload checks, migrations, infrastructure or the server's quota and budget code. The only API change is `imageKey`, the key of the user's own upload, returned by procedures that answer only for the user of the session. The web app now repeats `animations.create` by itself after a lost answer, but the server still allows one open loop at a time and still enforces consent, daily limit and budget.
+
+Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 3 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -464,3 +481,4 @@ The faults were put in one at a time and taken out again. A fourth one, no cance
 | verify | FAIL | 4329962fabfc | claude-opus-5-6 | 32 | 19.6 | 16182 | 1278546 | 1.45 |
 | implement | done | ff16e3d335bc | claude-opus-5-6 | 13 | 2.7 | 6146 | 479348 | 0.75 |
 | verify | PASS | ff16e3d335bc | claude-opus-5-6 | 12 | 2.3 | 4377 | 341028 | 0.59 |
+| review | CHANGES REQUESTED | ff16e3d335bc | claude-opus-5-6 | 18 | 2 | 13178 | 444324 | 1.75 |
