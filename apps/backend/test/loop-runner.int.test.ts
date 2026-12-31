@@ -100,13 +100,15 @@ const clip = (units?: string) =>
 function holdSubmit() {
   const held: ServerResponse[] = [];
   fal.on('submit', (response) => void held.push(response));
+  const answerWith = (handler: ReturnType<typeof json>) => {
+    const [response] = held;
+    if (!response) throw new Error('no request is held');
+    handler(response, {} as never);
+  };
   return {
     arrived: () => vi.waitFor(() => expect(held).toHaveLength(1)),
-    answer: (id: string) => {
-      const [response] = held;
-      if (!response) throw new Error('no request is held');
-      json(200, { request_id: id })(response, {} as never);
-    },
+    answerWith,
+    answer: (id: string) => answerWith(json(200, { request_id: id })),
   };
 }
 
@@ -809,6 +811,75 @@ describe('a canceled loop', () => {
   });
 });
 
+describe('a loop that ended while its request was on its way', () => {
+  const refusal = json(422, { detail: [{ type: 'image_too_small', msg: SECRET }] });
+  const tooMany = json(429, {});
+
+  async function startRequest() {
+    const id = await addFalLoop();
+    const submit = holdSubmit();
+    const run = createRunner().run(id, never);
+    await submit.arrived();
+    return { id, submit, run };
+  }
+
+  it('gives its price back when it was canceled and fal refuses for good', async () => {
+    const { id, submit, run } = await startRequest();
+    await world.cancel(id);
+    const canceled = await world.loop(id);
+    expect(canceled).toMatchObject({ status: 'canceled', reservedCostUsd: 0.16 });
+
+    submit.answerWith(refusal);
+    await run;
+
+    // Nothing else changes: with its start, the loop still counts for the day of the user.
+    expect(await world.loop(id)).toEqual({ ...canceled, reservedCostUsd: 0 });
+  });
+
+  it('gives its price back when it was canceled and fal has too many requests', async () => {
+    const { id, submit, run } = await startRequest();
+    await world.cancel(id);
+    const canceled = await world.loop(id);
+
+    submit.answerWith(tooMany);
+    await expect(run).rejects.toMatchObject({ code: 'status_429' });
+
+    expect(await world.loop(id)).toEqual({ ...canceled, reservedCostUsd: 0 });
+    await createRunner().run(id, never);
+    expect(fal.sent('submit')).toHaveLength(1);
+  });
+
+  it.each([
+    ['refuses for good', refusal],
+    ['has too many requests', tooMany],
+  ])('gives its price back when another worker failed it and fal %s', async (_name, handler) => {
+    const { id, submit, run } = await startRequest();
+    await createRunner().run(id, never);
+    const failed = await world.loop(id);
+    expect(failed).toMatchObject({ error: 'submit_lost', reservedCostUsd: 0.16 });
+
+    submit.answerWith(handler);
+    await Promise.allSettled([run]);
+
+    expect(await world.loop(id)).toEqual({ ...failed, reservedCostUsd: 0 });
+  });
+
+  it.each([
+    ['the answer is cut', cut],
+    ['fal has an error', json(500, { detail: SECRET })],
+  ])('keeps its price when it was canceled and %s', async (_name, handler) => {
+    const { id, submit, run } = await startRequest();
+    await world.cancel(id);
+    const canceled = await world.loop(id);
+
+    submit.answerWith(handler);
+    await run;
+
+    expect(canceled.reservedCostUsd).toBe(0.16);
+    expect(await world.loop(id)).toEqual(canceled);
+  });
+});
+
 describe('a late job that must be canceled', () => {
   const deleteUserOf = async (id: string) => {
     const { userId } = await world.loop(id);
@@ -820,24 +891,41 @@ describe('a late job that must be canceled', () => {
       (fal.sent('cancel').length < count ? cut : json(200, {}))(response, request),
     );
 
-  it('is canceled by the next run when the loop has failed and fal did not answer', async () => {
-    fal.on('cancel', cut);
+  /** The first worker is taken for dead during its request, so a second one ends the loop. */
+  async function endDuringRequest() {
     const id = await addFalLoop();
     const submit = holdSubmit();
     const first = createRunner().run(id, never);
     await submit.arrived();
     await createRunner().run(id, never);
     submit.answer('late-job');
+    return { id, first };
+  }
+
+  it('is canceled in the same run when the loop has failed meanwhile', async () => {
+    answerCancelAt(3);
+    const { id, first } = await endDuringRequest();
+    await first;
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(fal.sent('cancel').map(({ url }) => url)).toEqual(
+      Array.from({ length: 3 }, () => expect.stringContaining('/late-job/') as string),
+    );
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'submit_lost' });
+  });
+
+  it('is canceled by the next run, if one comes, when fal did not answer 5 times', async () => {
+    fal.on('cancel', cut);
+    const { id, first } = await endDuringRequest();
     await expect(first).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(fal.sent('cancel')).toHaveLength(5);
 
     fal.on('cancel', json(200, {}));
     await createRunner().run(id, never);
 
     expect(fal.sent('submit')).toHaveLength(1);
-    expect(fal.sent('cancel').map(({ url }) => url)).toEqual([
-      expect.stringContaining('/late-job/'),
-      expect.stringContaining('/late-job/'),
-    ]);
+    expect(fal.sent('cancel')).toHaveLength(6);
+    expect(fal.sent('cancel').at(-1)?.url).toContain('/late-job/');
     expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'submit_lost' });
   });
 

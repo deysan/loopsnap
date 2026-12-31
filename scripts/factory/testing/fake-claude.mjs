@@ -21,7 +21,6 @@ if (prompt === '/usage') {
 
 const step = /, step "([\w-]+)"/.exec(prompt)?.[1] ?? 'review';
 const id = /T-\w+\.\d+/.exec(prompt)?.[0] ?? '';
-appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ step, args, prompt })}\n`);
 
 const queuePath = join(dir, 'queue.json');
 /** @type {import('./driver.mjs').Behaviour[]} */
@@ -30,6 +29,8 @@ const index = queue.findIndex((b) => !b.step || b.step === step);
 /** @type {import('./driver.mjs').Behaviour} */
 const behaviour = (index === -1 ? undefined : queue.splice(index, 1)[0]) ?? { do: 'work' };
 writeFileSync(queuePath, JSON.stringify(queue));
+// Last: a test may stop this process as soon as it sees the call, and the queue must be whole by then.
+appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ step, args, prompt })}\n`);
 
 /** @param {object} event */
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);

@@ -33,6 +33,9 @@ export const FAL_KEY_PATTERN = /^[\w:.-]{20,300}$/;
 export const MAX_TIME_LIMIT_SECONDS = 3600;
 const TIME_LIMIT_HINT = `must be a whole number between 5 and ${MAX_TIME_LIMIT_SECONDS}`;
 
+const MAX_DAILY_LOOPS = 1000;
+const DAILY_LOOPS_HINT = `must be a whole number between 1 and ${MAX_DAILY_LOOPS}`;
+
 // A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
 export const envSchema = z
   .object({
@@ -100,6 +103,31 @@ export const envSchema = z
       .min(5, { error: TIME_LIMIT_HINT })
       .max(MAX_TIME_LIMIT_SECONDS, { error: TIME_LIMIT_HINT })
       .default(300),
+    /**
+     * What all loops of one UTC day may cost together, in US dollars (T-B.6). When it is used up, only
+     * the styles of fal stop; 0 switches all of Motion off. Checked as text, because `Number('')` is 0:
+     * an empty value would switch Motion off without a word.
+     */
+    ANIMATION_DAILY_BUDGET_USD: z
+      .string()
+      .regex(/^\d{1,6}(\.\d{1,6})?$/, {
+        error: 'must be an amount in US dollars like 1 or 0.60; 0 switches Motion off',
+      })
+      .default('1')
+      .transform(Number),
+    /** `false` switches off only the styles that use fal, for the time when fal is down. */
+    ANIMATION_FAL_ENABLED: z
+      .enum(['true', 'false'], { error: 'must be true or false' })
+      .default('true')
+      // Not `z.coerce.boolean()`: every text that is not empty is true for it, also `false`.
+      .transform((value) => value === 'true'),
+    /** How many loops one user may make in one UTC day. */
+    ANIMATION_DAILY_LOOPS_PER_USER: z
+      .string()
+      .regex(/^\d{1,4}$/, { error: DAILY_LOOPS_HINT })
+      .default('3')
+      .transform(Number)
+      .refine((loops) => loops >= 1 && loops <= MAX_DAILY_LOOPS, { error: DAILY_LOOPS_HINT }),
     FAL_KEY: z
       .string()
       .regex(FAL_KEY_PATTERN, { error: 'must be one fal key, without spaces or quotes' })

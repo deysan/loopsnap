@@ -5,28 +5,15 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
-import { AnimationsService, type NewLoop } from '../src/animations/animations.service.js';
-import { AnimationProviders } from '../src/animations/providers/animation-providers.js';
-import { AnimationQueue, QUEUES } from '../src/animations/queue/animation-queue.js';
+import type { AnimationsService, NewLoop } from '../src/animations/animations.service.js';
+import { MOCK_FAIL_MODEL } from '../src/animations/providers/mock-animation.provider.js';
+import { QUEUES } from '../src/animations/queue/animation-queue.js';
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
 import { animation, user } from '../src/database/schema.js';
+import { createAnimations, realProviders } from './support/animations.js';
 
 // Storing a loop together with its job, in the shared database: no worker runs there.
-
-const noFetch: typeof fetch = () => Promise.reject(new Error('no request may be sent'));
-const mock = new AnimationProviders(
-  { ANIMATION_PROVIDER: 'mock', ANIMATION_FAL_MODEL: 'h3-max-turbo' },
-  noFetch,
-);
-const real = new AnimationProviders(
-  {
-    ANIMATION_PROVIDER: 'real',
-    ANIMATION_FAL_MODEL: 'h3-max-turbo',
-    FAL_KEY: 'test-key-id:0123456789abcdef',
-  },
-  noFetch,
-);
 
 let pool: Pool;
 let db: Database;
@@ -38,6 +25,7 @@ const loop = (change: Partial<NewLoop> = {}): NewLoop => ({
   sourceImage: 'photo.webp',
   preset: 'custom_prompt',
   prompt: 'my secret garden',
+  createdAt: new Date(),
   ...change,
 });
 const create = (input: NewLoop = loop(), creator = service) =>
@@ -56,7 +44,7 @@ async function jobOf(id: string | undefined) {
 beforeAll(() => {
   pool = new Pool({ connectionString: inject('databaseUrl') });
   db = drizzle(pool, { schema });
-  service = new AnimationsService(mock, new AnimationQueue());
+  service = createAnimations(db);
 });
 
 beforeEach(async () => {
@@ -131,7 +119,7 @@ describe('AnimationsService.create', () => {
     });
     try {
       const small = drizzle(onlyOne, { schema });
-      const fresh = new AnimationsService(mock, new AnimationQueue());
+      const fresh = createAnimations(small);
 
       const id = await small.transaction((tx) => fresh.create(tx, loop()));
 
@@ -161,7 +149,7 @@ describe('AnimationsService.create', () => {
   ] as const)(
     'puts a loop of %s into its queue, with its price',
     async (provider, preset, name, model, reservedCostUsd) => {
-      const creator = new AnimationsService(real, new AnimationQueue());
+      const creator = createAnimations(db, { providers: realProviders() });
 
       const id = await create(loop({ preset, prompt: null }), creator);
 
@@ -169,4 +157,40 @@ describe('AnimationsService.create', () => {
       expect(await jobOf(id)).toMatchObject({ name });
     },
   );
+
+  describe('with test:fail-once in the prompt', () => {
+    const prompt = 'Wind test:fail-once';
+    const createAndEnd = async (input: NewLoop, creator = service) => {
+      const id = await create(input, creator);
+      const [stored] = await db
+        .update(animation)
+        .set({ status: 'canceled', finishedAt: new Date() })
+        .where(sql`${animation.id} = ${id}`)
+        .returning();
+      return stored?.model;
+    };
+
+    it('lets only the first loop of the user with this prompt fail', async () => {
+      const other = 'Rain test:fail-once';
+      const grace = randomUUID();
+      await db.insert(user).values({ id: grace, name: 'Grace', email: `${grace}@example.com` });
+
+      expect(await createAndEnd(loop({ prompt }))).toBe(MOCK_FAIL_MODEL);
+      expect(await createAndEnd(loop({ prompt }))).toBeNull();
+      expect(await createAndEnd(loop({ prompt }))).toBeNull();
+      expect(await createAndEnd(loop({ prompt: other }))).toBe(MOCK_FAIL_MODEL);
+      expect(await createAndEnd(loop({ prompt, userId: grace }))).toBe(MOCK_FAIL_MODEL);
+
+      await db.execute(
+        sql`delete from pgboss.job where id in (select id from animation where user_id = ${grace})`,
+      );
+      await db.delete(user).where(sql`${user.id} = ${grace}`);
+    });
+
+    it('means nothing to the real providers', async () => {
+      const creator = createAnimations(db, { providers: realProviders() });
+
+      expect(await createAndEnd(loop({ prompt }), creator)).toBe('h3-max-turbo');
+    });
+  });
 });

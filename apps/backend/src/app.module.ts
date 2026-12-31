@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 
+import { AnimationsModule } from './animations/animations.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CommentsModule } from './comments/comments.module.js';
 import { configModuleOptions } from './config/env.js';
@@ -18,6 +19,7 @@ import { UsersModule } from './users/users.module.js';
     ConfigModule.forRoot(configModuleOptions),
     ScheduleModule.forRoot(),
     DatabaseModule,
+    AnimationsModule,
     AuthModule,
     CommentsModule,
     HealthModule,

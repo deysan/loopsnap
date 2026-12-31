@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { BadRequestException, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { DrizzleQueryError, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -212,7 +212,8 @@ describe('StoriesCleanup.deleteExpired', () => {
       await other.query('commit');
       await running;
     } finally {
-      other.release();
+      // Closes the connection: after a failure before the commit it still holds the table lock.
+      other.release(true);
     }
 
     expect(logged).not.toHaveBeenCalled();
@@ -245,7 +246,7 @@ describe('StoriesCleanup.deleteExpired', () => {
     await cleanup.deleteExpired();
 
     expect(logged).toHaveBeenCalledTimes(1);
-    expect(logged.mock.calls[0]?.[0]).toContain(stuck);
+    expect(logged.mock.calls[0]?.[0]).toContain(`${stuck}: Error: EIO`);
     expect(await storedStories()).toEqual([stuck]);
     expect(await storedUploads()).toEqual([stuck]);
     expect(await files()).toEqual([stuck]);
@@ -254,6 +255,39 @@ describe('StoriesCleanup.deleteExpired', () => {
     await cleanup.deleteExpired();
     expect(await storedStories()).toEqual([]);
     expect(await files()).toEqual([]);
+  });
+
+  it('logs a failed query without its parameters', async () => {
+    const stuck = await uploadPhoto('private-name');
+    await stories.create(ada, { image: stuck });
+    setClock(START + 24 * HOUR);
+    const secret = 'my secret garden';
+    const failing = vi
+      .spyOn(db, 'transaction')
+      .mockRejectedValue(
+        new DrizzleQueryError('select … where prompt = $1', [secret], new Error(secret)),
+      );
+
+    await cleanup.deleteExpired();
+    failing.mockRestore();
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toMatch(/private-name\.webp: Failed query: without a code\n/);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret|select/);
+  });
+
+  it('logs a failed search for expired stories without its parameters', async () => {
+    const secret = 'my secret garden';
+    const failing = vi.spyOn(db, 'selectDistinct').mockImplementation(() => {
+      throw new DrizzleQueryError('select … where prompt = $1', [secret], new Error(secret));
+    });
+
+    // A rejection would be logged as it is by the scheduler.
+    await cleanup.deleteExpired().finally(() => failing.mockRestore());
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toMatch(/expired stories: Failed query: without a code\n/);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret|select …/);
   });
 
   it('makes a post with the same photo wait, then refuses it', async () => {

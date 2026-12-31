@@ -28,6 +28,9 @@ describe('envSchema', () => {
       ANIMATION_PROVIDER: 'mock',
       ANIMATION_FAL_MODEL: 'gemini-omni-flash-1.2',
       ANIMATION_TIME_LIMIT_SECONDS: 300,
+      ANIMATION_DAILY_BUDGET_USD: 1,
+      ANIMATION_FAL_ENABLED: true,
+      ANIMATION_DAILY_LOOPS_PER_USER: 3,
     });
   });
 
@@ -188,6 +191,41 @@ describe('envSchema', () => {
     expect(issuePaths({ ...valid, BETTER_AUTH_URL: 'localhost:4000' })).toEqual([
       'BETTER_AUTH_URL',
     ]);
+  });
+});
+
+describe('the limits of Motion', () => {
+  it.each([
+    ['ANIMATION_DAILY_BUDGET_USD', '0', 0],
+    ['ANIMATION_DAILY_BUDGET_USD', '0.60', 0.6],
+    ['ANIMATION_DAILY_BUDGET_USD', '1', 1],
+    ['ANIMATION_DAILY_BUDGET_USD', '100', 100],
+    ['ANIMATION_DAILY_BUDGET_USD', '1000', 1000],
+    ['ANIMATION_DAILY_BUDGET_USD', '0.000001', 0.000001],
+    ['ANIMATION_FAL_ENABLED', 'true', true],
+    ['ANIMATION_FAL_ENABLED', 'false', false],
+    ['ANIMATION_DAILY_LOOPS_PER_USER', '1', 1],
+    ['ANIMATION_DAILY_LOOPS_PER_USER', '1000', 1000],
+  ])('takes %s=%s', (name, text, value) => {
+    expect(envSchema.parse({ ...valid, [name]: text })).toMatchObject({ [name]: value });
+  });
+
+  it.each([
+    ...['', ' ', ' 1', '1 ', '-1', '+1', '1e3', 'NaN', 'Infinity', '0x10', '1,5', '.5', '1.'].map(
+      (text) => ['ANIMATION_DAILY_BUDGET_USD', text],
+    ),
+    ['ANIMATION_DAILY_BUDGET_USD', '0.0000001'],
+    ['ANIMATION_DAILY_BUDGET_USD', '1000000'],
+    ...['', '0', '1', 'TRUE', 'False', 'yes', 'false '].map((text) => [
+      'ANIMATION_FAL_ENABLED',
+      text,
+    ]),
+    ...['', '0', '1.5', '-3', '1001', '10000', '1e2', 'three'].map((text) => [
+      'ANIMATION_DAILY_LOOPS_PER_USER',
+      text,
+    ]),
+  ] as [string, string][])('refuses %s="%s"', (name, text) => {
+    expect(issuePaths({ ...valid, [name]: text })).toEqual([name]);
   });
 });
 

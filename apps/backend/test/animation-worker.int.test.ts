@@ -15,7 +15,6 @@ import {
   vi,
 } from 'vitest';
 
-import { AnimationsService } from '../src/animations/animations.service.js';
 import { LoopMedia } from '../src/animations/media/loop-media.js';
 import { AnimationProviders } from '../src/animations/providers/animation-providers.js';
 import {
@@ -32,6 +31,7 @@ import { DATABASE_POOL } from '../src/database/database.tokens.js';
 import { animation } from '../src/database/schema.js';
 import { STORAGE_PROVIDER } from '../src/storage/storage.provider.js';
 import { WorkerModule } from '../src/worker.module.js';
+import { createAnimations } from './support/animations.js';
 import { LoopWorld, PHOTO, SECRET } from './support/loops.js';
 
 // Loops through the real queue: from `create` to their end. A database of its own, because a worker
@@ -113,7 +113,7 @@ async function startWorker(runner: Runner = createRunner()): Promise<AnimationWo
 
 /** A new user's loop, with its job. */
 async function createLoop(word = ''): Promise<string> {
-  const service = new AnimationsService(providers, new AnimationQueue());
+  const service = createAnimations(world.db, { providers });
   const userId = await world.addUser();
   const id = await world.db.transaction((tx) =>
     service.create(tx, {
@@ -121,6 +121,7 @@ async function createLoop(word = ''): Promise<string> {
       sourceImage: PHOTO,
       preset: 'custom_prompt',
       prompt: `${SECRET} ${word}`,
+      createdAt: new Date(),
     }),
   );
   if (id === undefined) throw new Error('no loop was created');

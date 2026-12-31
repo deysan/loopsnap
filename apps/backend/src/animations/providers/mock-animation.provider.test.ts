@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import type { AnimationRequest } from './animation.provider.js';
 import { MOCK_CLIP } from './mock-clip.js';
-import { MOCK_SLOW_MS, MockAnimationProvider } from './mock-animation.provider.js';
+import {
+  failsOnce,
+  MOCK_FAIL_MODEL,
+  MOCK_SLOW_MS,
+  MockAnimationProvider,
+} from './mock-animation.provider.js';
 import {
   type ContractScenario,
   describeAnimationProvider,
@@ -65,6 +70,28 @@ describe('MockAnimationProvider', () => {
       state: 'failed',
       reason: 'test_fail',
     });
+  });
+
+  it('fails every job with the model for that, also after a restart', async () => {
+    const job = await new MockAnimationProvider().submit({
+      ...request('test:fail-once'),
+      model: MOCK_FAIL_MODEL,
+    });
+
+    expect(await new MockAnimationProvider().getStatus(job)).toEqual({
+      state: 'failed',
+      reason: 'test_fail',
+    });
+  });
+
+  it.each([
+    ['test:fail-once', true],
+    ['Wind test:fail-once, please', true],
+    ['test:fail', false],
+    ['test:fail-once-more', false],
+    ['latest:fail-once', false],
+  ])('knows whether %s fails once', (prompt, isTrue) => {
+    expect(failsOnce(prompt)).toBe(isTrue);
   });
 
   it('has one short fault with test:hiccup', async () => {

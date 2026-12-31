@@ -103,6 +103,25 @@ export const motionConsentInput = z.object({
   isAdult: z.literal(true),
 });
 
+/** What `animations.consent` has stored. */
+export const motionConsentOutput = z.object({ version: z.int().positive() });
+
+export const FAL_STYLES_STATES = ['available', 'switched_off', 'budget_used_up'] as const;
+
+/** What the user can do in Motion now. Without any amount of money: that is for developers. */
+export const motionLimitsSchema = z.object({
+  /** False when all of Motion is switched off. Then the rest does not matter. */
+  isAvailable: z.boolean(),
+  /** Whether the styles that send the photo to other companies can be used. */
+  falStyles: z.enum(FAL_STYLES_STATES),
+  /** Whether the user has agreed to the current version of `MOTION_CONSENT`. */
+  hasConsent: z.boolean(),
+  loopsPerDay: z.int().positive(),
+  loopsLeft: z.int().nonnegative(),
+  /** When a new day starts, for the loops of the user and for the budget of the app. */
+  resetsAt: z.iso.datetime(),
+});
+
 export type AnimationPreset = z.infer<typeof animationPresetSchema>;
 export type AnimationStatus = z.infer<typeof animationStatusSchema>;
 export type AnimationClosedReason = z.infer<typeof animationClosedReasonSchema>;
@@ -113,3 +132,5 @@ export type AnimationFiles = z.infer<typeof animationFilesSchema>;
 export type Animation = z.infer<typeof animationSchema>;
 export type AnimationPage = z.infer<typeof animationPageSchema>;
 export type MotionConsentInput = z.infer<typeof motionConsentInput>;
+export type MotionConsentOutput = z.infer<typeof motionConsentOutput>;
+export type MotionLimits = z.infer<typeof motionLimitsSchema>;
