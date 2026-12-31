@@ -22,6 +22,14 @@ export const MOCK_BILL_USD = 0.25;
  * `test:lost` is not in that file: completed, but the result never arrives, as fal once did (T-B.1).
  */
 const WORD = /(?<![\w:-])test:(slow|fail|hiccup|hang|lost)(?![\w:-])/;
+/** `test:fail-once` depends on the user, so `AnimationsService.create` looks for it, not the mock. */
+const FAIL_ONCE = /(?<![\w:-])test:fail-once(?![\w:-])/;
+/** The model of a loop that the mock lets fail, whatever its prompt says. */
+export const MOCK_FAIL_MODEL = 'test_fail';
+
+/** Whether the first loop of a user with this prompt fails at the mock. */
+export const failsOnce = (prompt: string): boolean => FAIL_ONCE.test(prompt);
+
 const JOB_ID = /^mock_(ok|slow|fail|hiccup|hang|lost)_(paid|free)_(\d{1,15})_[\da-f-]{36}$/;
 
 interface MockJob {
@@ -47,7 +55,8 @@ export class MockAnimationProvider implements AnimationProvider {
   constructor(private readonly now: () => number = Date.now) {}
 
   submit({ preset, prompt, model }: AnimationRequest): Promise<AnimationJob> {
-    const word = preset === 'custom_prompt' ? WORD.exec(prompt ?? '')?.[1] : undefined;
+    const ownWord = preset === 'custom_prompt' ? WORD.exec(prompt ?? '')?.[1] : undefined;
+    const word = model === MOCK_FAIL_MODEL ? 'fail' : ownWord;
     const price = isFalPreset(preset) ? 'paid' : 'free';
     const id = ['mock', word ?? 'ok', price, this.now(), randomUUID()].join('_');
     return Promise.resolve({ id, model });

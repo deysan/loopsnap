@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { Logger } from '@nestjs/common';
+import { MOTION_CONSENT } from '@repo/trpc/schemas';
 import sharp from 'sharp';
 
 import type { Animation, NewAnimation } from '../../src/animations/animations.schema.js';
@@ -16,7 +17,7 @@ import { LoopFiles } from '../../src/animations/worker/loop-files.js';
 import { createPool } from '../../src/database/database.pool.js';
 import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
-import { animation, user } from '../../src/database/schema.js';
+import { animation, motionConsent, upload, user } from '../../src/database/schema.js';
 import { LocalStorageProvider } from '../../src/storage/local-storage.provider.js';
 import { createFreshDatabase } from './fresh-database.js';
 
@@ -81,6 +82,19 @@ export class LoopWorld {
     const id = randomUUID();
     await this.db.insert(user).values({ id, name: 'Ada', email: `ada+${id}@example.com` });
     return id;
+  }
+
+  /** A new user with a photo of their own, who has agreed to the styles of fal. */
+  async addMaker({ hasAgreed = true } = {}): Promise<{ id: string; image: string }> {
+    const id = await this.addUser();
+    const image = `${id.toLowerCase()}.webp`;
+    await this.db.insert(upload).values({ key: image, userId: id });
+    if (hasAgreed) {
+      await this.db
+        .insert(motionConsent)
+        .values({ userId: id, version: MOTION_CONSENT.version, agreedAt: new Date() });
+    }
+    return { id, image };
   }
 
   async loop(id: string): Promise<Animation> {
