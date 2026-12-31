@@ -77,7 +77,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.4 | Job queue and worker | shipped | [#152](https://github.com/deysan/loopsnap/pull/152) |
 | Epic B | T-B.5 | Media pipeline | shipped | [#155](https://github.com/deysan/loopsnap/pull/155) |
 | Epic B | T-B.6 | API, quotas and cost control | shipped | [#159](https://github.com/deysan/loopsnap/pull/159) |
-| Epic B | T-B.7 | UI | verifying | |
+| Epic B | T-B.7 | UI | in-progress | |
 | Epic B | T-B.8 | Safety | todo | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |

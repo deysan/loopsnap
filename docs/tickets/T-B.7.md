@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: verifying
+Status: in-progress
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -306,11 +306,97 @@ None: the course has no Motion.
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+2026-12-31, on 3bedfe8. `main` has nothing that this branch does not have.
+
+Verdict: **FAIL**
+
+No fault was found in the app: every check that exists passes. But one check that AB.33 needs was never written, although its task is ticked.
+
+### To fix
+
+1. **The consent dialog after a change of the companies has no test** (AB.33, "as long as the companies are the same"). `e2e/acceptance/checked-elsewhere.md` gives this part to "a component test. Due in T-B.7", the test plan names it, and the task "`ConsentDialog` with unit tests, one of them with changed companies" is ticked. No web test changes `MOTION_CONSENT`: all of them see `fal and Google` and version 1. Needed: a test with other companies and version 2 and `hasConsent: false`. The dialog names the new companies, nothing is sent before "Agree", and "Agree" sends version 2. From reading `consent-dialog.tsx` it should pass: names and version both come from the constant. The backend half is proven (`motion-consent.int.test.ts`, "asks again when the companies change").
+2. **Smaller, from the test plan**: "`get`: an answer from before the cancel, the discard or the share does not bring the loop back" is tested for the cancel only. Add the discard and the share, or write down why no such answer can be on its way (polling ends when the loop is ready).
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks |
+| `pnpm check-types` | pass, 6 tasks (5 from the Turbo cache) |
+| `pnpm test` | **failed at first**: web 578, trpc 198 and scripts 897 passed; backend 1213 of 1214. See below |
+| `pnpm --filter backend test --project integration test/motion-limits.int.test.ts`, after the fix | pass, 40 tests. The rest of the backend suite was not run again: only this test file changed |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| Migrations on an empty database | not due: no change of the schema or a migration |
+| `ACCEPTANCE_TICKETS=T-B.7 pnpm test:e2e`, in two parts | pass: `epic-b` 29 in the main checkout; all other files 254 in an extra worktree (31 of our own e2e tests, 2 temporary smoke tests, 221 scenarios of Epics 1–12) |
+| `node scripts/ci/guards.mjs` | pass, 64 files, no violations |
+| Scan of the diff | no secret, env file, transcript, disabled check or new `any`; no file with a code owner; no change in `e2e/acceptance` |
+
+**The failed test was wrong, not the code.** `motion-limits.int.test.ts`, "is stored with its price and its job, and shown without them", compares the whole answer, and did not know `imageKey`, which this ticket adds on purpose. The field was added to the expected answer in a commit of its own (3bedfe8). The comparison is as strict as before.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | AB.1; `motion.spec.ts`, "a photo becomes a loop that plays in the feed" |
+| 2 | ✅ | AB.3, AB.8; all scenarios of Epics 6 and 9 to 12 |
+| 3 | ✅ | AB.2, AB.14, AB.17, AB.35; `messages.test.ts`, "never mentions what only developers know" |
+| 4 | ✅ | AB.33 in the browser; `create-loop.test.tsx`, "is asked before anything is sent…" (no upload, no `create`). The change of the companies is open, see "To fix" |
+| 5 | ✅ | AB.4, AB.5, AB.10 |
+| 6 | ✅ | AB.5, AB.6 |
+| 7 | ✅ | AB.4, AB.6, AB.7, AB.17; `create-loop.test.tsx`, "keeps photo and caption when the loop is no longer kept" |
+| 8 | ✅ | AB.10, AB.11; `motion.spec.ts`, the double clicks at 390 and 1280 pixels and "a lost answer makes neither…" |
+| 9 | ✅ | AB.32 |
+| 10 | ✅ | AB.19, AB.20, AB.22 |
+| 11 | ✅ | AB.21 |
+| 12 | ✅ | AB.23, AB.3; `download-gif-button.test.tsx` |
+| 13 | ✅ | AB.25 |
+| 14 | ✅ | every e2e run uses the mock provider (`scripts/e2e-stack.mjs`); no path of `CODEOWNERS` in the diff |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.1 | ✅ | `epic-b.spec.ts` |
+| AB.2 | ✅ | `epic-b.spec.ts` |
+| AB.3 | ✅ | `epic-b.spec.ts` |
+| AB.4 | ✅ | `epic-b.spec.ts` |
+| AB.5 | ✅ | `epic-b.spec.ts` |
+| AB.6 | ✅ | `epic-b.spec.ts` |
+| AB.7 | ✅ | `epic-b.spec.ts` |
+| AB.8 | ✅ | `epic-b.spec.ts` |
+| AB.10 | ✅ | `epic-b.spec.ts` |
+| AB.11 | ✅ | `epic-b.spec.ts` |
+| AB.12 | ✅ | `epic-b.spec.ts` |
+| AB.14 | ✅ | `epic-b.spec.ts` |
+| AB.17 | ✅ | `epic-b.spec.ts` |
+| AB.19 | ✅ | `epic-b.spec.ts` |
+| AB.20 | ✅ | `epic-b.spec.ts` |
+| AB.21 | ✅ | `epic-b.spec.ts`, with the repair of #161 |
+| AB.22 | ✅ | `epic-b.spec.ts` |
+| AB.23 | ✅ | `epic-b.spec.ts` |
+| AB.24 | ✅ | `epic-b.spec.ts` |
+| AB.25 | ✅ | `epic-b.spec.ts` |
+| AB.31 | ✅ | no browser test. `create-loop.test.tsx`, "keeps photo and caption when the loop is no longer kept"; `animations.cleanup.int.test.ts` and `share-loop.int.test.ts` for the backend |
+| AB.32 | ✅ | `epic-b.spec.ts` |
+| AB.33 | ❌ | the browser test passes; the component test for changed companies is missing |
+| AB.35 | ✅ | `epic-b.spec.ts` |
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 (T-B.6) | ✅ | `epic-b.spec.ts` |
+| AB.16 (T-B.6) | ✅ | `motion-limits.int.test.ts`, "midnight UTC", with a fake clock |
+| Epics 1–12, 221 scenario tests | ✅ | `epic-1.spec.ts` to `epic-12.spec.ts` |
+| A2.2, A2.3 | not due | no change of `docker-compose.yml`, a `dev` script or `turbo.json` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) went from the photo over the style, the consent, the progress and the preview to the feed, at 1280 pixels in the light theme and at 390 pixels in the dark one. No console error or warning, no answer of 400 or above, no sideways scrolling. The mock makes the same clip from every photo.
+
+- `docs/tickets/assets/T-B.7-styles-desktop.png`
+- `docs/tickets/assets/T-B.7-preview-mobile-dark.png`
+- `docs/tickets/assets/T-B.7-feed-desktop.png`
 
 ## Metrics
 - Model:
