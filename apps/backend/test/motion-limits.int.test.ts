@@ -326,12 +326,7 @@ describe('the budget of a day', () => {
     await world.db.transaction(async (tx) => {
       await limits.lockBudget(tx);
       waiting = answerOf(ask(service, ada, 'custom_prompt')).then((value) => void (answer = value));
-      await vi.waitFor(async () => {
-        const { rows } = await world.db.execute(
-          sql`select 1 from pg_locks where locktype = 'advisory' and not granted`,
-        );
-        expect(rows).toHaveLength(1);
-      });
+      await world.waitForBlocked('advisory');
       expect(await answerOf(ask(service, grace, 'slow_zoom'))).toBe('started');
       expect(answer).toBeUndefined();
       // The price of the request before, stored while the other one waits.

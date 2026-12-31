@@ -3,12 +3,13 @@ import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { Logger } from '@nestjs/common';
 import { MOTION_CONSENT } from '@repo/trpc/schemas';
 import sharp from 'sharp';
+import { expect, vi } from 'vitest';
 
 import type { Animation, NewAnimation } from '../../src/animations/animations.schema.js';
 import type { LoopMedia } from '../../src/animations/media/loop-media.js';
@@ -108,6 +109,20 @@ export class LoopWorld {
   async cancel(id: string): Promise<void> {
     const { userId } = await this.loop(id);
     await createAnimations(this.db).cancel(userId, id);
+  }
+
+  /**
+   * Waits until a request waits for a lock. Only in this database: `pg_locks` shows the whole server,
+   * where other test files run at the same time, and has no database for a lock on a row.
+   */
+  async waitForBlocked(kind?: 'advisory'): Promise<void> {
+    await vi.waitFor(async () => {
+      const { rows } = await this.db.execute(sql`
+        select 1 from pg_locks join pg_stat_activity using (pid)
+        where datname = current_database() and not granted
+          and locktype = coalesce(${kind ?? null}, locktype)`);
+      expect(rows).toHaveLength(1);
+    });
   }
 
   /** Stands in for ffmpeg. */

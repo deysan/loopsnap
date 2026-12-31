@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { ConflictException, HttpException, NotFoundException } from '@nestjs/common';
 import { type Post, postSchema } from '@repo/trpc/schemas';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NewAnimation } from '../src/animations/animations.schema.js';
@@ -190,10 +190,7 @@ describe('sharing a loop', () => {
     await world.db.transaction(async (tx) => {
       await closeAsShared(tx, ada.id, id, new Date());
       sharing = refusalOf(share(id));
-      await vi.waitFor(async () => {
-        const { rows } = await world.db.execute(sql`select 1 from pg_locks where not granted`);
-        expect(rows).not.toHaveLength(0);
-      });
+      await world.waitForBlocked();
     });
 
     expect(await sharing).toEqual([409, ALREADY_SHARED]);
@@ -223,10 +220,7 @@ describe('sharing a loop', () => {
     await world.db.transaction(async (tx) => {
       await closeAsShared(tx, ada.id, id, new Date());
       cleaning = cleanup.deleteExpired();
-      await vi.waitFor(async () => {
-        const { rows } = await world.db.execute(sql`select 1 from pg_locks where not granted`);
-        expect(rows).not.toHaveLength(0);
-      });
+      await world.waitForBlocked();
       await tx.insert(post).values({
         userId: ada.id,
         image: ada.photo,

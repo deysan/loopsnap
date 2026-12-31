@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NewAnimation } from '../src/animations/animations.schema.js';
@@ -171,10 +171,7 @@ describe('cancel', () => {
     await world.db.transaction(async (tx) => {
       await tx.update(animation).set(processing).where(eq(animation.id, id));
       canceling = service.cancel(ada, id);
-      await vi.waitFor(async () => {
-        const { rows } = await world.db.execute(sql`select 1 from pg_locks where not granted`);
-        expect(rows).not.toHaveLength(0);
-      });
+      await world.waitForBlocked();
     });
     await canceling;
 
