@@ -443,6 +443,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - **Build**: `S3StorageProvider` selected by `STORAGE_TYPE`.
 - **Commercial bar**: the backend uses the Beanstalk instance role, not access keys in env; record the public-bucket choice as tech debt to fix in T-16.4.
 - **Follow-up of T-12.1**: `pnpm db:seed` stores its pictures through the `StorageProvider` and refuses only a database that is not local. It must also refuse to write demo pictures into a production bucket.
+- **Follow-up of T-B.7**: "Download GIF" reads the file with `fetch`. When the files are on another domain than the app, the bucket or CDN needs CORS for the origin of the web app, or the download shows an error.
 
 ### T-14.2 Custom domain and HTTPS
 - **Lessons**: 093 Custom Domain & SSL - Backend, 094 Custom Domain - UI

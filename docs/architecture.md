@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 The API and the worker are two processes of the same package. They share only the database and the storage.
-The API stores loops and their jobs, and never asks a provider. The worker makes them. The UI of Motion comes in T-B.7.
+The API stores loops and their jobs, and never asks a provider. The worker makes them. The web app asks the API for the state of a loop and plays the finished files.
 
 ## Monorepo
 
@@ -217,7 +217,7 @@ The database checks refuse states that contradict each other. They cannot see ev
 
 #### The API and the limits
 
-`animations.*` (`animations/animations.router.ts`) has `create`, `get`, `list`, `cancel`, `discard`, `consent` and `limits`, always for the user of the session. A loop of somebody else answers 404, like one that does not exist. The page is to poll `get` until a final status (T-B.7); there is no push. `posts.create` takes `{ animationId, caption }` instead of a photo and shares the loop. Every post says `animation`: the addresses of the video, the GIF and the still picture, or null. The queries of posts never load a prompt.
+`animations.*` (`animations/animations.router.ts`) has `create`, `get`, `list`, `cancel`, `discard`, `consent` and `limits`, always for the user of the session. A loop of somebody else answers 404, like one that does not exist. The page polls `get` until a final status (see "The UI" below); there is no push. `posts.create` takes `{ animationId, caption }` instead of a photo and shares the loop. Every post says `animation`: the addresses of the video, the GIF and the still picture, or null. The queries of posts never load a prompt.
 
 `create` refuses with the first of these reasons that is true. The order is fixed by `e2e/acceptance/epic-b.md`; a refused request stores nothing.
 
@@ -346,6 +346,35 @@ sequenceDiagram
 - **Nothing private in the queue**: a job holds only an id, and the worker gives pg-boss only a short code when a job fails, because pg-boss stores an error with all its properties.
 - **The tables of pg-boss** are in the schema `pgboss`, made by our migration `0011_job_queue`. After an update of pg-boss, `test/job-queue.int.test.ts` says whether they changed. Then: `pnpm --filter backend exec drizzle-kit generate --custom --name=<name>`, and put in the SQL of `getMigrationPlans('pgboss', <old version>)` without `BEGIN;`, `COMMIT;` and the word `CONCURRENTLY`.
 - **Starting it**: `pnpm dev` runs it next to the API (`apps/backend/dev.mjs`). Alone, after a build: `pnpm --filter backend start:worker`. On SIGTERM it takes no more jobs, waits up to 75 seconds for a request on its way (a request may take 60), and leaves its loops to the next worker.
+
+#### The UI (T-B.7)
+
+The "Create new post" dialog (`components/posts/create-post-dialog.tsx`) has four views. `useCreatePost` holds the state and decides which one is on screen; `useLoop` (`components/motion/`) holds the requests and the cache.
+
+```mermaid
+stateDiagram-v2
+  [*] --> photo
+  photo --> motion: Animate
+  motion --> photo: Use photo without motion
+  motion --> making: Create loop
+  making --> motion: canceled, failed or refused
+  making --> preview: ready
+  preview --> motion: discarded
+  preview --> [*]: shared
+  preview --> photo: no longer kept
+  making --> photo: New photo
+  preview --> photo: New photo
+  photo --> making: Show loop
+```
+
+- **Two drafts, and nothing is copied between them.** A loop stays with the draft it was made from; "New photo" goes to the other one. When a loop ends without a post, its draft is on screen again with everything the user typed.
+- **The view follows from the loop**, not from events: a loop that is being made or waits is shown, otherwise the step that the user chose.
+- **The open loop is found when the dialog opens** (`animations.list`), never when the page loads. The answer switches the view at most once in each opening, and only when nothing has been entered.
+- **Lost answers**: without an answer to `create`, the page reads the list, and asks again for about ten seconds. That is safe, because the server makes one loop at a time. After a failed share it reads the loop: `closedReason: 'shared'` means that the post exists.
+- **Old answers**: every change stops the requests on their way before it writes the cache, and of two answers about one loop the one further on counts (`laterOf`).
+- **What the user is told** comes from `animations.limits` through `lib/motion/messages.ts`, also after a refusal. The list of fal styles there only decides when to ask for the consent first; the server decides whether it is needed (428).
+- **`LoopPlayer`** plays a loop while at least half of it is in view, without `autoPlay`, because that ignores "reduce motion". Its button follows the events of the video, so it is right when a browser refuses to start it.
+- **"Download GIF"** loads the file with `fetch`, so that an error page is never saved. Files on another domain will need CORS (T-14.1).
 
 ## CI (GitHub Actions)
 
