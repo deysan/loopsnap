@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: —
@@ -366,6 +366,43 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 - **1 (minor)**: fixed. `StoriesCleanup.deleteExpired` catches a failed search too and logs only `describeError(error)`. New test: "logs a failed search for expired stories without its parameters".
 - **2 (minor)**: fixed. `LoopWorld.waitForBlocked` in `test/support/loops.ts` replaces the four queries and looks only at the test's own database. A temporary test with two databases showed that it ignores a lock wait in the other one, which the old query saw.
 - **3 (nit)**: fixed with the smaller suggestion. A comment at `MAX_LOOPS` accepts the limit and says why, and a new test covers it: "takes the 500 oldest loops in a run, and the next run takes the others". The limit is no parameter of `deleteFiles`, because the scheduler calls that method and may pass arguments of its own.
+
+## Verification (round 2)
+
+On 2026-12-31, commit `052f62c`. The branch has everything from `origin/main`. Since round 1 only the two cleanups (`stories.cleanup.ts`; in `animations.cleanup.ts` only a comment) and the backend tests have changed, so this round runs what they can affect.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm check-types` | ✅ 8 of 8 and 6 of 6 tasks. The backend ran now; the other packages have not changed and came from the Turbo cache |
+| `pnpm turbo run test --filter=backend` | ✅ 1206 of 1206 in 77 files, run now: the 1204 of round 1 and the 2 new ones |
+| `pnpm turbo run build --filter=backend` | ✅ run now |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 54 files, no violation. The same warning as in round 1: the PR body must say what changed in `turbo.json` |
+| `ACCEPTANCE_TICKETS=T-B.6 pnpm test:e2e … --project acceptance` | ✅ 59 of 59: `epic-b` and `epic-12` in the main checkout (40), `epic-10` in an extra worktree of the same commit (19). Epics 10 and 12 are the ones about stories |
+| Scan of the diff | ✅ since round 1: no secret, no disabled check, no new `any`, no file with a code owner. `git diff origin/main...HEAD -- e2e/acceptance` is empty |
+
+Not repeated, because nothing they check has changed since round 1: the tests of `web`, `@repo/trpc` and `@repo/scripts`, the build of `web`, the other e2e files, the migrations and `db:generate`, `trpc:generate`, A2.2 and A2.3. CI runs its full suite on the PR. No UI smoke test: no UI changed.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 11 | ✅ | `animations.cleanup.int.test.ts`, with the new "takes the 500 oldest loops in a run, and the next run takes the others" |
+| 12 | ✅ | `stories.cleanup.int.test.ts`: "logs a failed query without its parameters" and the new "logs a failed search for expired stories without its parameters", which closes finding 1 of the review |
+| 2, 5 and the cancel of 1 | ✅ | `share-loop.int.test.ts`, `motion-limits.int.test.ts` and `own-loops.int.test.ts` pass with the new `waitForBlocked`, which looks only at the test's own database (finding 2) |
+| The others | ✅ | Evidence as in round 1. Their code has not changed, and their backend tests ran again in this round |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 | ✅ | `epic-b.spec.ts`, all six ran and passed |
+| AB.16, AB.31 (the part of this ticket) | ✅ | no browser test: the integration tests named in round 1 ran again and passed |
+| Epics 10 and 12 | ✅ | `epic-10.spec.ts`, `epic-12.spec.ts` |
+| Epics 1 to 9 and 11 | ✅ in round 1 | not repeated, see above |
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
