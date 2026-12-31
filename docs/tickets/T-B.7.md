@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -397,6 +397,15 @@ A temporary Playwright test (deleted) went from the photo over the style, the co
 - `docs/tickets/assets/T-B.7-styles-desktop.png`
 - `docs/tickets/assets/T-B.7-preview-mobile-dark.png`
 - `docs/tickets/assets/T-B.7-feed-desktop.png`
+
+### Fixes after round 1
+
+Both findings were right. Only tests changed, no code of the app, so the browser tests were not run again in this step.
+
+1. **Changed companies**: `create-loop.test.tsx`, "names the new companies after a change, and agrees to that version". It runs the whole dialog with other companies, version 2 and `hasConsent: false`: the new names are shown, nothing is sent before "Agree" (no consent, no upload, no `create`), and "Agree" sends version 2.
+2. **Old answers of `get`**: "ignores a poll from before the discard" and "… the share". Such an answer can be on its way: the dialog is closed during a poll, the loop gets ready, and the dialog is opened again, so the list already shows the preview.
+
+Checked that the tests can fail: with a fixed version and fixed names in `consent-dialog.tsx` the first one fails, and with a `laterOf` that always takes the answer of `get` the other two fail. Web: 581 unit tests, `lint` and `check-types` pass.
 
 ## Metrics
 - Model:
