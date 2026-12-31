@@ -404,6 +404,18 @@ Not repeated, because nothing they check has changed since round 1: the tests of
 
 Verdict: **PASS**
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff against main, the ticket with round 1 and its answers, and the round 2 verification. I also read the loop runner and store, the animation schema, the post columns for loops, upload ownership, describeError, the provider choice, the story cleanup and the refusal order in epic-b.md. Round 1 findings, all three closed: 1. `StoriesCleanup.deleteExpired` now catches a failed search and logs only `describeError(error)`. A new test makes that search fail. 2. `LoopWorld.waitForBlocked` joins `pg_stat_activity` and filters on `current_database()`. It replaces the four server-wide queries. 3. The limit of 500 loops per cleanup run is accepted in a comment, with a reason that holds: each stuck loop is logged as an error in every run. A new test covers the limit. Checked again by reading: - Refusals: the order matches epic-b.md, and a refusal rolls back the whole transaction. - Locks: the order is user, upload, budget. I found no deadlock between create, share, cancel and the two cleanups. The sum is read in a statement after the budget lock and compared as `numeric`. - Cancel: the reserved price goes back to 0 only from `queued`, decided in the same update, so it is safe against the worker's claim. - Ownership: every procedure takes the user from the session, and a foreign loop answers 404 like a missing one. - Sharing: a conditional update and the post insert are in one transaction, backed by the unique constraint on `post.animation_id`. Post queries select only the three file keys. - Late cancel: up to 5 tries in the same run, as planned. - Scope: the list of changed files has no migration, nothing under `e2e/acceptance`, and nothing outside the ticket. I found no new problem worth reporting. Not checked, because I could not run commands: - Tests, types, lint, build and the e2e and acceptance runs: I rely on the verification report. In round 2 it repeated only what the fixes can affect; the rest was last run in round 1. - Whether the generated tRPC router is current, and whether the branch is up to date with main. - How the locks behave under real load, and the query plans. - Any real provider: the report says that only the mock and a fake fal server were used.
+
+No findings.
+
+High risk: yes — Motion cost control: the daily budget and its lock, the limit per user, the switch for the fal styles, the consent gate, and the retries when a paid job is canceled. It also adds authorization on the user's own loops. The second review must be recorded before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -424,3 +436,4 @@ Verdict: **PASS**
 | review | APPROVE | bb5c38c8ce1f | claude-opus-5-6 | 42 | 1.6 | 10632 | 776485 | 1.88 |
 | polish | done | 7cfb105d6013 | claude-opus-5-6 | 14 | 1.9 | 8670 | 507384 | 0.77 |
 | verify | PASS | 7cfb105d6013 | claude-opus-5-6 | 15 | 5.7 | 6055 | 495630 | 0.66 |
+| review | APPROVE | 7cfb105d6013 | claude-opus-5-6 | 22 | 0.8 | 4994 | 457286 | 1.57 |
