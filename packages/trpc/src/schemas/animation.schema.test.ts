@@ -10,6 +10,7 @@ import {
   listAnimationsInput,
   MOTION_CONSENT,
   motionConsentInput,
+  motionLimitsSchema,
 } from './animation.schema.js';
 
 const ID = '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f';
@@ -164,4 +165,26 @@ describe('motionConsentInput', () => {
   ])('refuses %j', (input) => {
     expect(motionConsentInput.safeParse(input).success).toBe(false);
   });
+});
+
+describe('motionLimitsSchema', () => {
+  const limits = {
+    isAvailable: true,
+    falStyles: 'budget_used_up',
+    hasConsent: false,
+    loopsPerDay: 3,
+    loopsLeft: 0,
+    resetsAt: '2026-12-30T00:00:00.000Z',
+  };
+
+  it('has no amount of money', () => {
+    expect(motionLimitsSchema.parse({ ...limits, spentUsd: 0.54, budgetUsd: 1 })).toEqual(limits);
+  });
+
+  it.each([{ loopsLeft: -1 }, { loopsPerDay: 0 }, { falStyles: 'off' }, { resetsAt: 'tomorrow' }])(
+    'refuses %j',
+    (change) => {
+      expect(motionLimitsSchema.safeParse({ ...limits, ...change }).success).toBe(false);
+    },
+  );
 });

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -46,14 +47,13 @@ export class PostsService {
    *   not upload `input.image`: nobody can post another user's file or a made-up key.
    */
   async create(author: TrpcUser, input: CreatePostInput): Promise<Post> {
+    const { image, caption } = input;
+    if (image === undefined) throw new BadRequestException('Loops cannot be shared yet');
     // The uploader may use one key in several posts on purpose (T-6.4 review, finding 2): file
     // cleanup must count references.
     const [row] = await this.db.transaction(async (tx) => {
-      await requireOwnUpload(tx, author.id, input.image);
-      return tx
-        .insert(post)
-        .values({ userId: author.id, image: input.image, caption: input.caption })
-        .returning();
+      await requireOwnUpload(tx, author.id, image);
+      return tx.insert(post).values({ userId: author.id, image, caption }).returning();
     });
 
     if (!row) throw new InternalServerErrorException('The post was not stored');

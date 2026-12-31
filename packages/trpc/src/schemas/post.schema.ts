@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { animationFilesSchema } from './animation.schema.js';
 import { imageKeySchema } from './media.schema.js';
 import { cursorSchema, pageSchema } from './page.js';
 import { requiredText } from './text.js';
@@ -19,10 +20,19 @@ export const POST_MEDIA_TYPES = ['image', 'animation'] as const;
 
 export const postMediaTypeSchema = z.enum(POST_MEDIA_TYPES);
 
-export const createPostInput = z.object({
-  image: imageKeySchema,
-  caption: captionSchema,
-});
+/** A photo, or a finished loop with the photo it was made from: never both, and none is dropped. */
+export const createPostInput = z.union([
+  z.object({
+    image: imageKeySchema,
+    caption: captionSchema,
+    animationId: z.never().optional(),
+  }),
+  z.object({
+    animationId: z.uuid(),
+    caption: captionSchema,
+    image: z.never().optional(),
+  }),
+]);
 
 const postCursorSchema = cursorSchema(z.uuid());
 
@@ -43,7 +53,10 @@ export const postAuthorSchema = z.object({
 export const postSchema = z.object({
   id: z.uuid(),
   user: postAuthorSchema,
+  /** Address of the uploaded photo, also when the post shows a loop made from it. */
   image: z.string().min(1),
+  /** The loop; null for a photo. Its prompt and its style are private to the author. */
+  animation: animationFilesSchema.nullable(),
   caption: z.string(),
   likes: z.int().nonnegative(),
   /** Whether the user who asks likes the post. */

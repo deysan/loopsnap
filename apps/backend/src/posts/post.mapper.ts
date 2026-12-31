@@ -23,6 +23,7 @@ export function toPost(
     id: row.id,
     user: { id: author.id, name: author.name, image: avatarUrl(author.image, storage) },
     image: storage.publicUrl(row.image),
+    animation: null,
     caption: row.caption,
     likes,
     isLiked,

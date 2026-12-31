@@ -25,6 +25,7 @@ describe('toPost', () => {
       id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
       user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: '/api/uploads/ada.webp' },
       image: '/api/uploads/a1b2.webp',
+      animation: null,
       caption: 'Sunset',
       likes: 3,
       isLiked: true,

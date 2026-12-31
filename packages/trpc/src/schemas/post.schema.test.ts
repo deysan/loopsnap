@@ -14,6 +14,7 @@ const validPost = {
   id: '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f',
   user: { id: 'u1JqZ8tY', name: 'Ada Lovelace', image: null },
   image: '/uploads/0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f.webp',
+  animation: null,
   caption: 'Sunset',
   likes: 0,
   isLiked: false,
@@ -80,13 +81,49 @@ describe('createPostInput', () => {
   });
 
   it('refuses an image key with a path', () => {
-    expect(createPostInput.safeParse({ image: '../a.webp', caption: 'Hi' }).success).toBe(false);
+    expect(messages(createPostInput.safeParse({ image: '../a.webp', caption: 'Hi' }))).toEqual([
+      'Invalid image',
+    ]);
   });
+
+  it('takes a loop instead of an image', () => {
+    const animationId = validPost.id;
+    expect(createPostInput.parse({ animationId, caption: ' Hi ' })).toEqual({
+      animationId,
+      caption: 'Hi',
+    });
+    expect(createPostInput.safeParse({ animationId: 'loop-1', caption: 'Hi' }).success).toBe(false);
+  });
+
+  it('refuses an image and a loop together, and neither', () => {
+    const both = { image: 'a.webp', animationId: validPost.id, caption: 'Hi' };
+    expect(createPostInput.safeParse(both).success).toBe(false);
+    expect(createPostInput.safeParse({ caption: 'Hi' }).success).toBe(false);
+  });
+
+  it.each([{ image: 'a.webp' }, { animationId: validPost.id }])(
+    'says what is wrong with the caption of %j',
+    (media) => {
+      expect(messages(createPostInput.safeParse({ ...media, caption: ' ' }))).toEqual([
+        'Write a caption',
+      ]);
+      const long = 'a'.repeat(CAPTION_MAX_LENGTH + 1);
+      expect(messages(createPostInput.safeParse({ ...media, caption: long }))).toEqual([
+        'Caption is too long',
+      ]);
+    },
+  );
 });
 
 describe('postSchema', () => {
   it('accepts a post as the API returns it', () => {
     expect(postSchema.parse(validPost)).toEqual(validPost);
+  });
+
+  it('has only the addresses of a loop, never its prompt', () => {
+    const files = { video: '/uploads/a.mp4', gif: '/uploads/a.gif', poster: '/uploads/a.webp' };
+    const animation = { ...files, id: validPost.id, prompt: 'my secret', preset: 'custom_prompt' };
+    expect(postSchema.parse({ ...validPost, animation }).animation).toEqual(files);
   });
 
   it('accepts an author with a profile picture', () => {
@@ -108,6 +145,8 @@ describe('postSchema', () => {
     ['a missing isSaved', { isSaved: undefined }],
     ['fractional comments', { comments: 1.5 }],
     ['an empty image', { image: '' }],
+    ['a missing animation', { animation: undefined }],
+    ['an animation without its files', { animation: {} }],
     ['a missing author', { user: undefined }],
     ['an author without a name', { user: { id: 'u1', image: null } }],
     ['an author picture that is undefined instead of null', { user: { id: 'u1', name: 'A' } }],
