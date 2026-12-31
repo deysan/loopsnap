@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -591,6 +591,79 @@ Both findings were right.
 Put back one at a time, the overwriting of finding 2 and the wrong announcement each made the named tests fail.
 
 **Run in this step**, on 6f760fb: all web unit tests (594), `check-types` and `lint` for web; all 29 tests of `epic-b` with `ACCEPTANCE_TICKETS=T-B.7`; `motion.spec.ts` and `create-post.spec.ts` (17) in an extra worktree (removed). All passed. A temporary browser test at 390 pixels (deleted) shared a loop beside a second photo and then that photo: no sideways scrolling in the preview, nothing in the console. The scenarios of the other epics and the backend tests were not run: that is for `verify-change`.
+
+## Verification (round 4)
+
+2026-12-31, on 23efb83. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+Since round 3 only the state of the two drafts, the status line and one new question changed (the fixes after review round 2, all in `apps/web`). So the web tests and all browser tests were run again. `apps/backend`, `packages/` and `scripts/` did not change since round 1, so their unit and integration tests were **not run again**; CI runs them on the PR.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (from the Turbo cache, for the same files) |
+| `pnpm turbo run test --filter=web --force` | pass, 49 files, 594 tests |
+| `pnpm build` | pass, 4 tasks (from the Turbo cache, for the same files) |
+| `ACCEPTANCE_TICKETS=T-B.7 pnpm test:e2e`, in three parts | pass: `epic-b` 20 in the main checkout and 9 in an extra worktree; all other files 255 in that worktree (32 of our own e2e tests, 2 temporary smoke tests, 221 scenarios of Epics 1–12). None failed or skipped |
+| Migrations on an empty database | not due: no change of the schema or a migration |
+| `node scripts/ci/guards.mjs` | pass, 68 files, no violations |
+| Scan of the changes since round 3 | no secret, env file, transcript, disabled check or new `any` |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+The first start of the `epic-b` part in the main checkout stopped before any test: this sandbox has no root env file, and the example values were not loaded. With them it ran.
+
+### The findings of review round 2
+
+Each fault was put back in the extra worktree, one at a time, and the named tests failed.
+
+| # | Fault put back | Tests in `create-loop.test.tsx` that failed |
+|---|---|---|
+| 1 | no "Show other photo" | 6, among them "leads back to the second photo after "Show loop" and cancel / discard / nothing" |
+| 1 | after a share the dialog does not open with the other draft | "leads back to the second photo after "Show loop" and share" |
+| 2 | a loop from another tab overwrites a draft without asking | "asks before a loop from another tab takes the place of a photo" |
+
+Both findings are ✅ fixed. In the browser: the smoke test below.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | AB.1; `motion.spec.ts`, "a photo becomes a loop that plays in the feed" |
+| 2 | ✅ | AB.3, AB.8; all scenarios of Epics 6 and 9 to 12 |
+| 3 | ✅ | AB.2, AB.14, AB.17, AB.35; `messages.test.ts` |
+| 4 | ✅ | AB.33; `create-loop.test.tsx`, "is asked before anything is sent…" and "names the new companies after a change…" |
+| 5 | ✅ | AB.4, AB.5, AB.10 |
+| 6 | ✅ | AB.5, AB.6 |
+| 7 | ✅ | AB.4, AB.6, AB.7, AB.17; the tests of findings 1 and 2 above; the smoke test |
+| 8 | ✅ | AB.10, AB.11; `motion.spec.ts`, the double clicks at 390 and 1280 pixels and "a lost answer makes neither…" |
+| 9 | ✅ | AB.32; the smoke test |
+| 10 | ✅ | AB.19, AB.20, AB.22 |
+| 11 | ✅ | AB.21 |
+| 12 | ✅ | AB.23, AB.3; `download-gif-button.test.tsx` |
+| 13 | ✅ | AB.25. It does not open the new question "Drop your other photo?"; that is the shared `ConfirmDialog`, which was looked at in the smoke test, without an axe run |
+| 14 | ✅ | every e2e run uses the mock provider; the guards report no violation |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.1 to AB.8, AB.10, AB.11, AB.12, AB.14, AB.17, AB.19 to AB.25, AB.32, AB.33, AB.35 | ✅ each | `epic-b.spec.ts`, this round |
+| AB.31 (no browser test) | ✅ | `create-loop.test.tsx`, "keeps photo and caption when the loop is no longer kept", this round. The backend tests are from round 1 |
+| AB.33, changed companies | ✅ | component test, see criterion 4 |
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 (T-B.6) | ✅ each | `epic-b.spec.ts`, this round |
+| AB.16 (T-B.6) | ✅ | `motion-limits.int.test.ts`, "midnight UTC", from round 1 |
+| Epics 1–12, 221 scenario tests | ✅ | `epic-1.spec.ts` to `epic-12.spec.ts`, this round |
+| A2.2, A2.3 | not due | no change of `docker-compose.yml`, a `dev` script or `turbo.json` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) at 1280 pixels in the light theme and at 390 pixels in the dark one, with two real tabs. The page holds two photos with captions while another tab ends the loop and makes a new one. "Show loop" then asks "Drop your other photo?". After "Drop photo", "Show other photo" and "Show loop" lead back and forth, and the prompt is still there. The loop is shared and plays in the feed, the next opening shows the second photo with its caption, and that photo is shared, too. No sideways scrolling. The console had one entry, the browser's own line for the expected 409 ("one loop at a time").
+
+Screenshot: `docs/tickets/assets/T-B.7-drop-photo-mobile-dark.png`. Those of round 1 are still valid for the views they show.
 
 ## Metrics
 - Model:
