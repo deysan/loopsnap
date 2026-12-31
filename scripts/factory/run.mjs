@@ -92,7 +92,7 @@ const MAX_ATTEMPTS = 3;
 const MAX_CI_FIXES = 2;
 const API_PAUSE_MS = 5 * 60_000;
 const CI_POLL_MS = 30_000;
-/** `checks` may take 25 minutes (ci.yml), and may have to wait for a runner. */
+/** `checks` may end after 30 minutes (the time limits in ci.yml), and may have to wait for a runner. */
 const CI_LIMIT_MS = 45 * 60_000;
 const BOARD = 'docs/progress.md';
 

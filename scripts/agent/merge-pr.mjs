@@ -31,7 +31,7 @@ import { OWNER, REPO } from './github-app.mjs';
 
 const REPO_PATH = `repos/${OWNER}/${REPO}`;
 const MIGRATIONS_DIR = 'apps/backend/drizzle/';
-/** `checks` may take 25 minutes (ci.yml). */
+/** A CI run may take 25 minutes: `e2e` up to 20, then `checks` up to 5 (ci.yml). */
 export const WAIT_LIMIT_MS = 30 * 60 * 1000;
 const POLL_MS = 30 * 1000;
 
