@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { postPageSchema, postSchema } from '@repo/trpc/schemas';
+import { postPageSchema, postSchema, type ReportReason } from '@repo/trpc/schemas';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppRouterHost } from 'nestjs-trpc';
@@ -10,8 +10,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { follow, like, post, savedPost, upload } from '../src/database/schema.js';
-import { UNKNOWN_POST } from '../src/posts/posts.service.js';
+import {
+  animation,
+  follow,
+  like,
+  post,
+  postReport,
+  savedPost,
+  upload,
+} from '../src/database/schema.js';
+import { NOT_A_LOOP, OWN_POST, UNKNOWN_POST } from '../src/posts/posts.service.js';
 import type { TrpcContext } from '../src/trpc/app-context.js';
 import { createApp } from './support/app.js';
 import { signUp, TRUSTED_ORIGIN } from './support/auth.js';
@@ -400,3 +408,99 @@ describe('saved posts over HTTP', () => {
     },
   );
 });
+
+describe('posts.reportPost over HTTP', () => {
+  const report = (body: object, cookie?: string) => {
+    const call = request(app.getHttpServer())
+      .post('/api/trpc/posts.reportPost')
+      .set('Origin', TRUSTED_ORIGIN);
+    return (cookie === undefined ? call : call.set('Cookie', cookie)).send(body);
+  };
+  /** A post with a loop, as `posts.create` stores it. */
+  async function createLoopPost(userId: string): Promise<string> {
+    const now = new Date();
+    const [loop] = await db
+      .insert(animation)
+      .values({
+        ...{ userId, sourceImage: 'a.webp', preset: 'slow_zoom', provider: 'mock' },
+        ...{ status: 'succeeded', startedAt: now, finishedAt: now, reservedCostUsd: 0 },
+        ...{ mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' },
+        ...{ closedAt: now, closedReason: 'shared' },
+      })
+      .returning({ id: animation.id });
+    const [row] = await db
+      .insert(post)
+      .values({
+        ...{ userId, image: 'a.webp', caption: 'Hi' },
+        ...{ mediaType: 'animation', animationId: loop?.id },
+      })
+      .returning({ id: post.id });
+    if (!row) throw new Error('no post was stored');
+    return row.id;
+  }
+  const reportsOf = (postId: string) =>
+    db
+      .select({ userId: postReport.userId, reason: postReport.reason })
+      .from(postReport)
+      .where(eq(postReport.postId, postId));
+
+  it('stores one report per user, with the first reason, and hides nothing', async () => {
+    const [grace, alan] = [await createUser('Grace'), await createUser('Alan')];
+    const postId = await createLoopPost(grace.id);
+
+    const first = await report({ postId, reason: 'violence', userId: grace.id }, alan.cookie);
+    const second = await report({ postId, reason: 'other' }, alan.cookie);
+
+    expect(first.status, first.text).toBe(200);
+    expect(first.body).toEqual({ result: { data: { wasReported: false } } });
+    expect(second.body).toEqual({ result: { data: { wasReported: true } } });
+    expect(await reportsOf(postId)).toEqual([{ userId: alan.id, reason: 'violence' }]);
+    expect(await db.$count(post, eq(post.id, postId))).toBe(1);
+    // Nothing in the answers to the author says that there is a report.
+    expect(JSON.stringify(await callerFor(grace).posts.findAll())).not.toMatch(/report|violence/);
+  });
+
+  it('stores one report for many requests at the same moment', async () => {
+    const [grace, alan] = [await createUser('Grace'), await createUser('Alan')];
+    const postId = await createLoopPost(grace.id);
+    const reason: ReportReason = 'person_without_consent';
+
+    const answers = await Promise.all(
+      Array.from({ length: 5 }, () => report({ postId, reason }, alan.cookie)),
+    );
+
+    const said = answers.map((answer) => (answer.body as Answer).result.data.wasReported);
+    expect(said.filter((wasReported) => !wasReported)).toHaveLength(1);
+    expect(await reportsOf(postId)).toEqual([{ userId: alan.id, reason }]);
+  });
+
+  it('refuses an own post, a photo, an unknown post, a wrong reason and nobody', async () => {
+    const [grace, alan] = [await createUser('Grace'), await createUser('Alan')];
+    const postId = await createLoopPost(grace.id);
+    const photo = postSchema.parse(
+      await callerFor(grace).posts.create({ image: await uploadedBy(grace.id), caption: 'Hi' }),
+    );
+    const cases = [
+      [{ postId, reason: 'other' }, grace.cookie, 403, OWN_POST],
+      [{ postId: photo.id, reason: 'other' }, alan.cookie, 400, NOT_A_LOOP],
+      [{ postId: crypto.randomUUID(), reason: 'other' }, alan.cookie, 404, UNKNOWN_POST],
+      [{ postId, reason: 'boring' }, alan.cookie, 400, undefined],
+      [{ postId }, alan.cookie, 400, undefined],
+      [{ postId, reason: 'other' }, undefined, 401, undefined],
+    ] as const;
+
+    for (const [body, cookie, status, message] of cases) {
+      const response = await report(body, cookie);
+      expect(response.status, response.text).toBe(status);
+      expect(response.type).toBe('application/json');
+      if (message !== undefined) expect(response.body).toMatchObject({ error: { message } });
+      expect(response.text).not.toMatch(/post_report|insert into|node_modules/);
+    }
+
+    expect(await db.$count(postReport)).toBe(0);
+  });
+});
+
+interface Answer {
+  result: { data: { wasReported: boolean } };
+}

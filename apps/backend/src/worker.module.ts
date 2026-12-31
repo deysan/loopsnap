@@ -4,6 +4,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoopMedia } from './animations/media/loop-media.js';
 import { AnimationProviders } from './animations/providers/animation-providers.js';
 import { AnimationProvidersModule } from './animations/providers/animation-providers.module.js';
+import { createSafetyCheck, SAFETY_CHECK } from './animations/safety/create-safety-check.js';
+import type { SafetyCheck } from './animations/safety/safety-check.js';
 import { AnimationWorker } from './animations/worker/animation-worker.js';
 import { LoopFiles } from './animations/worker/loop-files.js';
 import { LoopRunner } from './animations/worker/loop-runner.js';
@@ -29,12 +31,25 @@ import { StorageModule } from './storage/storage.module.js';
     // A provider of its own, so that a test can replace it: it needs ffmpeg.
     { provide: LoopMedia, useFactory: () => new LoopMedia() },
     {
+      provide: SAFETY_CHECK,
+      useFactory: (config: ConfigService<Env, true>) =>
+        createSafetyCheck(
+          {
+            ANIMATION_PROVIDER: config.get('ANIMATION_PROVIDER', { infer: true }),
+            OPENAI_API_KEY: config.get('OPENAI_API_KEY', { infer: true }),
+          },
+          globalThis.fetch,
+        ),
+      inject: [ConfigService],
+    },
+    {
       provide: AnimationWorker,
       useFactory: (
         db: Database,
         storage: StorageProvider,
         providers: AnimationProviders,
         media: LoopMedia,
+        safetyCheck: SafetyCheck,
         config: ConfigService<Env, true>,
       ) =>
         new AnimationWorker(
@@ -44,10 +59,18 @@ import { StorageModule } from './storage/storage.module.js';
             files: new LoopFiles(storage, media),
             storage,
             providers,
+            safetyCheck,
             timeLimitMs: config.get('ANIMATION_TIME_LIMIT_SECONDS', { infer: true }) * 1_000,
           }),
         ),
-      inject: [DATABASE, STORAGE_PROVIDER, AnimationProviders, LoopMedia, ConfigService],
+      inject: [
+        DATABASE,
+        STORAGE_PROVIDER,
+        AnimationProviders,
+        LoopMedia,
+        SAFETY_CHECK,
+        ConfigService,
+      ],
     },
   ],
 })

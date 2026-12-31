@@ -12,7 +12,7 @@ const END = new Date('2026-12-30T10:01:00.000Z');
 const KEYS = { mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.jpg' };
 
 const STATES = {
-  queued: {},
+  queued: { checkResult: 'allowed', checkedAt: START },
   processing: { status: 'processing', startedAt: START },
   succeeded: { status: 'succeeded', startedAt: START, finishedAt: END, ...KEYS },
   failed: { status: 'failed', error: 'x', finishedAt: END },
@@ -55,8 +55,38 @@ describe('LoopStore', () => {
     expect(await changedFrom((id) => store.saveJob(id, 'job-1'))).toEqual(ALL);
   });
 
-  it('gives a loop to only one of many that claim it at once', async () => {
+  it('gives nobody a loop that the safety check has not let through', async () => {
+    const refused = { checkResult: 'refused', checkedAt: START } as const;
+    const unreachable = { checkResult: 'unreachable', checkedAt: START } as const;
+    for (const check of [{}, refused, unreachable]) {
+      expect(await store.claim(await world.addLoop(check), START)).toBe(false);
+    }
+    for (const check of [STATES.queued, { checkResult: 'not_needed' } as const]) {
+      expect(await store.claim(await world.addLoop(check), START)).toBe(true);
+    }
+  });
+
+  it('refuses only a queued loop without a result, and keeps the first result', async () => {
+    const check = { checkResult: 'refused', checkedAt: END, checkCategories: ['hate'] } as const;
+    const refuse = (id: string) =>
+      store.refuse(id, 'prompt_refused', { ...check, checkCategories: ['hate'] }, END);
+    expect(await changedFrom(refuse)).toEqual([]);
     const id = await world.addLoop();
+
+    expect(await refuse(id)).toBe(true);
+    await store.saveCheck(id, { checkResult: 'allowed', checkedAt: START });
+
+    expect(await world.loop(id)).toMatchObject({
+      status: 'failed',
+      error: 'prompt_refused',
+      finishedAt: END,
+      reservedCostUsd: 0,
+      ...check,
+    });
+  });
+
+  it('gives a loop to only one of many that claim it at once', async () => {
+    const id = await world.addLoop(STATES.queued);
 
     const claims = await Promise.all(Array.from({ length: 8 }, () => store.claim(id, START)));
 
@@ -125,9 +155,15 @@ describe('LoopStore', () => {
 
   it('counts the failures among the last finished loops of a model', async () => {
     const finished = (state: 'succeeded' | 'failed' | 'canceled', second: number, model = 'h3') =>
-      world.addLoop({ ...STATES[state], model, finishedAt: new Date(END.getTime() + second) });
-    // Too old, of another model, or without a say.
+      world.addLoop({
+        ...STATES[state],
+        startedAt: START,
+        model,
+        finishedAt: new Date(END.getTime() + second),
+      });
+    // Too old, never at the model, of another model, or without a say.
     await finished('failed', 1);
+    await world.addLoop({ ...STATES.failed, model: 'h3', finishedAt: new Date(END.getTime() + 9) });
     await finished('failed', 7, 'omni');
     await finished('canceled', 8);
     await finished('succeeded', 2);

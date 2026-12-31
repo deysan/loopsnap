@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
 
 import { user } from '../auth/auth.schema.js';
 import type { Env } from '../config/env.js';
@@ -7,8 +7,14 @@ import { animation } from './animations.schema.js';
 
 type Settings = Pick<
   Env,
-  'ANIMATION_DAILY_BUDGET_USD' | 'ANIMATION_FAL_ENABLED' | 'ANIMATION_DAILY_LOOPS_PER_USER'
+  | 'ANIMATION_DAILY_BUDGET_USD'
+  | 'ANIMATION_FAL_ENABLED'
+  | 'ANIMATION_DAILY_LOOPS_PER_USER'
+  | 'ANIMATION_ATTEMPTS_PER_10_MINUTES'
 >;
+
+/** An attempt counts for this long. */
+const ATTEMPTS_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * The key of the lock for the budget. Two numbers, because PostgreSQL keeps those apart from the locks
@@ -60,6 +66,23 @@ export class MotionLimits {
       and(eq(animation.userId, userId), isOfDay(now), countsForUser()),
     );
     return Math.max(0, this.loopsPerDay - used);
+  }
+
+  /**
+   * When the user can ask for the next loop after too many attempts, or null when they can now. Every row
+   * is an attempt, whatever became of it (ADR 0015).
+   */
+  async tryAgainAt(db: Database | Transaction, userId: string, now: Date): Promise<Date | null> {
+    const windowStart = new Date(now.getTime() - ATTEMPTS_WINDOW_MS);
+    // The oldest of the attempts that use the limit up. There is a place again when it is over.
+    const [blocking] = await db
+      .select({ createdAt: animation.createdAt })
+      .from(animation)
+      .where(and(eq(animation.userId, userId), gt(animation.createdAt, windowStart)))
+      .orderBy(desc(animation.createdAt))
+      .offset(this.settings.ANIMATION_ATTEMPTS_PER_10_MINUTES - 1)
+      .limit(1);
+    return blocking ? new Date(blocking.createdAt.getTime() + ATTEMPTS_WINDOW_MS) : null;
   }
 
   /**

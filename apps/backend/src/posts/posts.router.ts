@@ -5,6 +5,8 @@ import {
   likePostOutput,
   postPageSchema,
   postSchema,
+  reportPostInput,
+  reportPostOutput,
   savedPostsInput,
   savePostInput,
   savePostOutput,
@@ -14,6 +16,8 @@ import {
   type LikePostOutput,
   type Post,
   type PostPage,
+  type ReportPostInput,
+  type ReportPostOutput,
   type SavedPostsInput,
   type SavePostInput,
   type SavePostOutput,
@@ -51,6 +55,15 @@ export class PostsRouter {
   @Mutation({ input: savePostInput, output: savePostOutput })
   savePost(@Input() input: SavePostInput, @Ctx() ctx: AuthedTrpcContext): Promise<SavePostOutput> {
     return this.postsService.savePost(ctx.user.id, input.postId);
+  }
+
+  /** Reports a loop of somebody else. A second report of the same loop changes nothing. */
+  @Mutation({ input: reportPostInput, output: reportPostOutput })
+  reportPost(
+    @Input() input: ReportPostInput,
+    @Ctx() ctx: AuthedTrpcContext,
+  ): Promise<ReportPostOutput> {
+    return this.postsService.reportPost(ctx.user.id, input);
   }
 
   /** The saved posts of the user who asks. Takes no user id: they are private. */

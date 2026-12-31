@@ -81,7 +81,7 @@ interface Sent {
   input: { type: string; text?: string; image_url?: { url: string } }[];
 }
 
-const sent = (): Sent => JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as Sent;
+const sent = (): Sent => JSON.parse(fetch.mock.calls[0]?.[1]?.body as string) as Sent;
 
 describe('the request to OpenAI', () => {
   it('has the prompt and a smaller photo without metadata', async () => {

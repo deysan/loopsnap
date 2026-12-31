@@ -1,4 +1,4 @@
-import type { Animation, AnimationFiles } from '@repo/trpc/schemas';
+import type { Animation, AnimationFailure, AnimationFiles } from '@repo/trpc/schemas';
 
 import type { StorageProvider } from '../storage/storage.provider.js';
 import type { Animation as AnimationRow } from './animations.schema.js';
@@ -22,9 +22,19 @@ export function toFiles(
   };
 }
 
+/** Codes in `animation.error` that its user can do something about. All others are `other`. */
+const FAILURES = new Map<string, AnimationFailure>([
+  ['prompt_refused', 'prompt_refused'],
+  ['photo_refused', 'photo_refused'],
+  ['photo_and_prompt_refused', 'photo_and_prompt_refused'],
+  ['check_unavailable', 'check_unavailable'],
+  // The answer of fal when Google or fal itself refuses the content.
+  ['content_policy_violation', 'refused_by_company'],
+]);
+
 /**
- * A stored loop as its author sees it (`animationSchema`). The only place that shapes one. The error,
- * the provider and the prices stay here.
+ * A stored loop as its author sees it (`animationSchema`). The only place that shapes one. The code of
+ * an error, the provider, the check and the prices stay here.
  *
  * A loop that has waited too long is `expired` at once, also when no cleanup has closed it yet.
  */
@@ -43,6 +53,7 @@ export function toAnimation(row: AnimationRow, now: Date, storage: Addresses): A
     imageKey: row.sourceImage,
     files: hasFiles ? toFiles(row, storage) : null,
     closedReason,
+    failure: row.status === 'failed' ? (FAILURES.get(row.error ?? '') ?? 'other') : null,
     createdAt: row.createdAt.toISOString(),
     expiresAt: isExpired ? null : (until?.toISOString() ?? null),
   };

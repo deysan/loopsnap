@@ -37,6 +37,7 @@ export interface AnimationsOptions {
   budgetUsd?: number;
   isFalEnabled?: boolean;
   loopsPerDay?: number;
+  attempts?: number;
   consentVersion?: number;
 }
 
@@ -48,6 +49,7 @@ export function createAnimations(
     budgetUsd = 1000,
     isFalEnabled = true,
     loopsPerDay = 3,
+    attempts = 10,
     consentVersion,
   }: AnimationsOptions = {},
 ): AnimationsService {
@@ -60,6 +62,7 @@ export function createAnimations(
       ANIMATION_DAILY_BUDGET_USD: budgetUsd,
       ANIMATION_FAL_ENABLED: isFalEnabled,
       ANIMATION_DAILY_LOOPS_PER_USER: loopsPerDay,
+      ANIMATION_ATTEMPTS_PER_10_MINUTES: attempts,
     }),
     new MotionConsents(db, consentVersion),
   );

@@ -1,9 +1,15 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 import type { Database } from '../../database/database.tokens.js';
 import { type Animation, animation } from '../animations.schema.js';
 
 export type LoopFileKeys = Record<'mp4Key' | 'gifKey' | 'posterKey', string>;
+
+/** What the safety check said: the columns of `animation`. */
+export type StoredCheck =
+  | { checkResult: 'not_needed' }
+  | { checkResult: 'allowed' | 'unreachable'; checkedAt: Date }
+  | { checkResult: 'refused'; checkedAt: Date; checkCategories: string[] };
 
 /** What a loop cost, as far as that is known when it ends. */
 export interface LoopCost {
@@ -33,12 +39,44 @@ export class LoopStore {
     return loop?.status;
   }
 
-  /** Before the request is sent. Only one caller ever gets `true`. */
+  /**
+   * The first answer stays, whatever the status is by now: a check of a loop that was canceled meanwhile
+   * belongs on record, too.
+   */
+  async saveCheck(id: string, check: StoredCheck): Promise<void> {
+    await this.db
+      .update(animation)
+      .set(check)
+      .where(and(eq(animation.id, id), isNull(animation.checkResult)));
+  }
+
+  /** Ends a loop that the safety check stopped. Nothing was sent. False when it is not queued any more. */
+  async refuse(id: string, reason: string, check: StoredCheck, finishedAt: Date): Promise<boolean> {
+    const refused = await this.db
+      .update(animation)
+      .set({ status: 'failed', error: reason, finishedAt, reservedCostUsd: 0, ...check })
+      .where(
+        and(eq(animation.id, id), eq(animation.status, 'queued'), isNull(animation.checkResult)),
+      )
+      .returning({ id: animation.id });
+    return refused.length > 0;
+  }
+
+  /**
+   * Before the request is sent. Only one caller ever gets `true`, and nobody for a loop that the safety
+   * check has not let through: this is the one place that every paid request passes.
+   */
   async claim(id: string, startedAt: Date): Promise<boolean> {
     const claimed = await this.db
       .update(animation)
       .set({ status: 'processing', startedAt })
-      .where(and(eq(animation.id, id), eq(animation.status, 'queued')))
+      .where(
+        and(
+          eq(animation.id, id),
+          eq(animation.status, 'queued'),
+          inArray(animation.checkResult, ['allowed', 'not_needed']),
+        ),
+      )
       .returning({ id: animation.id });
     return claimed.length > 0;
   }
@@ -127,12 +165,21 @@ export class LoopStore {
     return finished.length > 0;
   }
 
-  /** How many of the last `count` finished loops of a model failed. Canceled ones say nothing. */
+  /**
+   * How many of the last `count` finished loops of a model failed. Canceled ones say nothing, nor do
+   * those that never reached the model, such as one that the safety check refused.
+   */
   async countFailures(model: string, count: number): Promise<number> {
     const last = await this.db
       .select({ status: animation.status })
       .from(animation)
-      .where(and(eq(animation.model, model), inArray(animation.status, ['succeeded', 'failed'])))
+      .where(
+        and(
+          eq(animation.model, model),
+          inArray(animation.status, ['succeeded', 'failed']),
+          isNotNull(animation.startedAt),
+        ),
+      )
       .orderBy(desc(animation.finishedAt))
       .limit(count);
     return last.filter(({ status }) => status === 'failed').length;

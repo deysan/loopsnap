@@ -189,10 +189,10 @@ Photo, style, prompt and caption stay, as after any failure.
 - [x] 1. Contracts in `packages/trpc`: consent version 2, `failure`, `tryAgainAt`, `withdrawConsent` output, `reportPost` input and output, with schema tests.
 - [ ] 2. Migration `0012_motion_safety`: the three columns and `post_report`, with schema tests (constraints, unique, cascade, old rows with null).
 - [x] 3. The check: interface, OpenAI adapter and fake, both settings in `env.ts`, `turbo.json` and `.env.example`, with unit tests against a fake `fetch`.
-- [ ] 4. The worker checks before the claim; `claim` and `countFailures` get their conditions; `toAnimation` maps `failure`. Unit and integration tests of runner and store.
-- [ ] 5. The limit of attempts in `MotionLimits`, `request` and `limits`, with integration tests on a fake clock.
-- [ ] 6. `animations.withdrawConsent` with its lock, and the tests of the old consent version.
-- [ ] 7. `posts.reportPost`, with integration and HTTP tests. Generate the tRPC types.
+- [x] 4. The worker checks before the claim; `claim` and `countFailures` get their conditions; `toAnimation` maps `failure`. Unit and integration tests of runner and store.
+- [x] 5. The limit of attempts in `MotionLimits`, `request` and `limits`, with integration tests on a fake clock.
+- [x] 6. `animations.withdrawConsent` with its lock, and the tests of the old consent version.
+- [x] 7. `posts.reportPost`, with integration and HTTP tests. Generate the tRPC types.
 - [ ] 8. Web: messages per `failure`, the button after a refusal, the text for too many attempts, the new consent dialog. Extend `src/test/motion-server.ts`.
 - [ ] 9. Web: the part "Motion" in "Edit profile".
 - [ ] 10. Web: "Report" in the feed and in the post dialog.

@@ -59,6 +59,30 @@ describe('MotionConsents', () => {
     expect(await stored()).toEqual([]);
   });
 
+  it('asks a user again who agreed before OpenAI was named (AB.37)', async () => {
+    await world.db.insert(motionConsent).values({ userId: ada, version: 1, agreedAt: START });
+    const consents = new MotionConsents(world.db);
+
+    expect(await consents.isGiven(world.db, ada)).toBe(false);
+    await expect(consents.give(ada, 1)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('forgets every version when the consent is taken back, for this user only', async () => {
+    const consents = new MotionConsents(world.db);
+    const grace = await world.addUser();
+    await world.db.insert(motionConsent).values({ userId: ada, version: 1, agreedAt: START });
+    await consents.give(ada, version);
+    await consents.give(grace, version);
+
+    await world.db.transaction((tx) => consents.withdraw(tx, ada));
+
+    expect(await stored()).toEqual([]);
+    expect(await consents.isGiven(world.db, grace)).toBe(true);
+    setClock(LATER);
+    await consents.give(ada, version);
+    expect(await stored()).toEqual([{ version, agreedAt: LATER }]);
+  });
+
   it('asks again when the companies change', async () => {
     await new MotionConsents(world.db).give(ada, version);
     const changed = new MotionConsents(world.db, version + 1);

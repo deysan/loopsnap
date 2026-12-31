@@ -7,6 +7,7 @@ import {
   animationSchema,
   MOTION_CONSENT,
   motionLimitsSchema,
+  withdrawConsentOutput,
   postSchema,
 } from '@repo/trpc/schemas';
 import { eq, sql } from 'drizzle-orm';
@@ -145,9 +146,31 @@ describe('animations.*', () => {
     ['cancel', 'POST', { id: randomUUID() }],
     ['discard', 'POST', { id: randomUUID() }],
     ['consent', 'POST', { version, isAdult: true }],
+    ['withdrawConsent', 'POST', {}],
     ['limits', 'GET', undefined],
   ] as const)('%s needs a session', async (procedure, method, input) => {
     expectError(await (method === 'GET' ? read(procedure, input) : change(procedure, input)), 401);
+  });
+
+  it('takes a consent back only for the own user, and twice without an error', async () => {
+    const waves = (maker: Maker) => ({
+      image: maker.image,
+      preset: 'custom_prompt',
+      prompt: 'Waves',
+    });
+    // The text of T-B.7, which did not name OpenAI.
+    expectError(await change('consent', { version: 1, isAdult: true }, ada), 409, OLD_CONSENT);
+    for (const maker of [ada, grace]) {
+      await change('consent', { version, isAdult: true }, maker).expect(200);
+    }
+
+    for (let time = 1; time <= 2; time += 1) {
+      const answer = dataOf(await change('withdrawConsent', { userId: ada.id }, grace));
+      expect(withdrawConsentOutput.parse(answer)).toEqual({ hasConsent: false });
+    }
+
+    expectError(await change('create', waves(grace), grace), 428, NO_CONSENT);
+    expect(loopIn(await change('create', waves(ada), ada)).status).toBe('queued');
   });
 
   it('shows a loop of somebody else as one that does not exist', async () => {
