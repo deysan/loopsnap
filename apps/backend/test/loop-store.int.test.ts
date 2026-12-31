@@ -78,6 +78,29 @@ describe('LoopStore', () => {
     expect(await store.saveJob(randomUUID(), 'job-3')).toBeUndefined();
   });
 
+  it('gives the price back only for an ended loop without a job, a bill or a later start', async () => {
+    const started = { startedAt: START };
+    const giveBack = (id: string) => store.giveBack({ id, ...started });
+    const kept = [
+      STATES.processing,
+      STATES.succeeded,
+      { ...STATES.canceled, ...started, providerJobId: 'job-1' },
+      { ...STATES.failed, ...started, billedCostUsd: 0.12 },
+      { ...STATES.canceled, startedAt: END },
+    ];
+
+    for (const state of kept) {
+      const id = await world.addLoop(state);
+      await giveBack(id);
+      expect(await world.loop(id)).toMatchObject({ ...state, reservedCostUsd: 0.27 });
+    }
+    for (const state of [STATES.canceled, STATES.failed]) {
+      const id = await world.addLoop({ ...state, ...started });
+      await giveBack(id);
+      expect(await world.loop(id)).toMatchObject({ ...state, ...started, reservedCostUsd: 0 });
+    }
+  });
+
   it('keeps the reserved price of a failed loop, unless nothing was sent', async () => {
     const [sent, unused, billed] = [
       await world.addLoop(STATES.processing),

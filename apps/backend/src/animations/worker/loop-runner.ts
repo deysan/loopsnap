@@ -203,12 +203,15 @@ export class LoopRunner {
       await this.end(loop, reason);
       return;
     }
-    // Surely not taken. ffmpeg also refuses when the worker is stopping.
+    // Surely not taken. ffmpeg also refuses when the worker is stopping. The loop may have ended during
+    // the request, and then only `giveBack` changes it. It comes last, so it sees every such end.
     if (retryable || signal.aborted) {
       await this.store.release(loop.id);
+      await this.store.giveBack(loop);
       throw new LoopError(reason);
     }
     await this.end(loop, reason, { isUnused: true });
+    await this.store.giveBack(loop);
   }
 
   /** Tries until the time limit, because without the id the job is lost, and it may be a paid one. */

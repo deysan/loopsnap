@@ -58,6 +58,26 @@ export class LoopStore {
   }
 
   /**
+   * For a loop that ended while its request was on its way, after the provider surely refused that
+   * request. Only for the claim that sent it: a later one has a request of its own, which may be paid.
+   */
+  async giveBack({ id, startedAt }: Pick<Animation, 'id' | 'startedAt'>): Promise<void> {
+    if (startedAt === null) return; // never sent
+    await this.db
+      .update(animation)
+      .set({ reservedCostUsd: 0 })
+      .where(
+        and(
+          eq(animation.id, id),
+          inArray(animation.status, ['canceled', 'failed']),
+          eq(animation.startedAt, startedAt),
+          isNull(animation.providerJobId),
+          isNull(animation.billedCostUsd),
+        ),
+      );
+  }
+
+  /**
    * Whatever the status is by now: this is the only trace of a paid request. Returns the status, or
    * undefined when the loop does not exist any more.
    */
