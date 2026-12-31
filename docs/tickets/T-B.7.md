@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-progress
+Status: BLOCKED: acceptance scenario AB.21 needs the human (its fake browser never refuses to play; see "Blocked" below)
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -83,6 +83,8 @@ stateDiagram-v2
 
 **Two drafts.** A draft is `{ photo, caption, preset, prompt }`. One belongs to the photo and motion views, the other to the loop. "Create loop" gives the draft to the loop; cancel, failure and discard give it back. "New photo" always starts with an empty draft, as the scenario says (AB.32), so what was typed into an earlier second draft is dropped.
 
+*Changed while coding:* the two drafts are two places, and a loop keeps the draft it was made from. "Gives back" only means that this draft is on screen again. Nothing is copied, so a cancel or failure cannot lose or overwrite anything.
+
 **The photo is uploaded once.** `draft.photo` is a `File`, or `{ key, url }` after it was uploaded. "Create loop" uploads the file and puts `{ key, url }` into the draft at once, so "Try again" and an ordinary share after that do not upload it again, and no `blob:` address has to outlive its form. `createPostFormSchema` accepts both kinds.
 
 **Which loop is open.** When the dialog opens, it asks `animations.list` (never on page load, so the dashboard has no new request). If the first entry is being made, or succeeded and is not closed, the dialog shows it. Until the first answer is there it shows the ordinary form. When the answer comes and the user has already chosen a photo or typed, the view stays and only the line with "Show loop" appears. A view is switched like this once per opening. After a reload the loop's draft is made from the answer: `imageKey`, `image`, `preset`, `prompt`, and an empty caption.
@@ -144,6 +146,7 @@ A failed loop: "The loop could not be made. It did not count for today's limit."
 **Lost answers**:
 
 - **create**: when it fails without a clear refusal (no status or 5xx) or with 409, read `list`. An open loop with our `imageKey` is the one we asked for: show it. Another one: "one loop at a time" and "Show loop".
+  *Changed while coding* (found by AB.10): when the connection is lost before the request has reached the server, there is no loop to find. So without any answer the page reads the list and then asks again, five times, every 2 seconds. The server makes one loop at a time, so this cannot make two. A loop with our photo that the page did not know counts as ours in every status.
 - **share**: after any failure read the loop. `closedReason: 'shared'` means that the post exists: close the dialog and read the feed again. `expired` or `discarded`: go to the photo view with photo and caption, and an alert that the loop is no longer kept. Otherwise keep the preview and the caption, and show the error.
 - **cancel**: the next poll tells what happened. **discard**: can be repeated.
 
@@ -164,18 +167,18 @@ The label "AI-generated" and "Download GIF" stand under the picture, not on it. 
 
 ### Tasks
 
-- [ ] `imageKey` in `animationSchema` and `toAnimation`, with the unit tests of both and the HTTP test of `animations.get`; `trpc:generate`; `makeLoop` in `src/test/loops.ts` for the web tests.
-- [ ] `LoopPlayer` and `usePrefersReducedMotion`, with unit tests; extend the fake `IntersectionObserver` in `src/test/scroll.ts` so that a test can move one element in and out of view.
-- [ ] `DownloadGifButton` with unit tests.
-- [ ] The loop in `PostCard`, `PostDialog` and `PostsGrid`, with unit tests for a loop and for an ordinary photo.
-- [ ] `lib/motion/` (styles, messages), `formatMoment` and `refusalMessage`, with unit tests, one of them in the time zone Asia/Kathmandu.
-- [ ] `use-loop.ts` and `use-motion-limits.ts`, and the function that puts a new post on top of the feed taken out of `CreatePost`; with the cache tests of the test plan.
-- [ ] The motion view: style picker, prompt, loops left, notices, "Try again"; with unit tests.
-- [ ] `ConsentDialog` with unit tests, one of them with changed companies.
-- [ ] A general `ConfirmDialog` taken out of `DeleteCommentDialog`, which then uses it; the making view and the preview with "Discard", with unit tests.
-- [ ] Put the views together in `CreatePostDialog` and `CreatePost`: two drafts, the photo uploaded once, the open loop after opening, "New photo" and "Show loop", focus, the status line, the loop that is no longer kept; with unit tests. The existing tests of the dialog stay as they are, apart from the new request in their small backend.
-- [ ] `e2e/tests/motion.spec.ts` against the mock provider: upload, animate, share, the video plays in the feed; a double click on "Create loop" in a 390 and a 1280 pixel window makes one loop that is not canceled; a lost answer to `animations.create` and to `posts.create` (the request reaches the server, the page gets an error).
-- [ ] Docs: `docs/architecture.md` (the flow of the dialog, the player, line 20), `README.md` ("In progress"), and a note under T-14.1 in `docs/roadmap.md`: "Download GIF" reads the file with `fetch`, so files on another domain need CORS. Then an early run of the scenarios with `ACCEPTANCE_TICKETS=T-B.7`, and fixes for what it finds.
+- [x] `imageKey` in `animationSchema` and `toAnimation`, with the unit tests of both and the HTTP test of `animations.get`; `trpc:generate`; `makeLoop` in `src/test/loops.ts` for the web tests.
+- [x] `LoopPlayer` and `usePrefersReducedMotion`, with unit tests; extend the fake `IntersectionObserver` in `src/test/scroll.ts` so that a test can move one element in and out of view.
+- [x] `DownloadGifButton` with unit tests.
+- [x] The loop in `PostCard`, `PostDialog` and `PostsGrid`, with unit tests for a loop and for an ordinary photo.
+- [x] `lib/motion/` (styles, messages), `formatMoment` and `refusalMessage`, with unit tests, one of them in the time zone Asia/Kathmandu.
+- [x] `use-loop.ts` and `use-motion-limits.ts`, and the function that puts a new post on top of the feed taken out of `CreatePost`; with the cache tests of the test plan.
+- [x] The motion view: style picker, prompt, loops left, notices, "Try again"; with unit tests.
+- [x] `ConsentDialog` with unit tests, one of them with changed companies.
+- [x] A general `ConfirmDialog` taken out of `DeleteCommentDialog`, which then uses it; the making view and the preview with "Discard", with unit tests.
+- [x] Put the views together in `CreatePostDialog` and `CreatePost`: two drafts, the photo uploaded once, the open loop after opening, "New photo" and "Show loop", focus, the status line, the loop that is no longer kept; with unit tests. The existing tests of the dialog stay as they are, apart from the new request in their small backend.
+- [x] `e2e/tests/motion.spec.ts` against the mock provider: upload, animate, share, the video plays in the feed; a double click on "Create loop" in a 390 and a 1280 pixel window makes one loop that is not canceled; a lost answer to `animations.create` and to `posts.create` (the request reaches the server, the page gets an error).
+- [x] Docs: `docs/architecture.md` (the flow of the dialog, the player, line 20), `README.md` ("In progress"), and a note under T-14.1 in `docs/roadmap.md`: "Download GIF" reads the file with `fetch`, so files on another domain need CORS. Then an early run of the scenarios with `ACCEPTANCE_TICKETS=T-B.7`, and fixes for what it finds.
 
 ### Test plan
 
@@ -270,6 +273,34 @@ Nothing paid: the mock provider only.
 ### Deviations from course
 
 None: the course has no Motion.
+
+## Blocked
+
+**AB.21 cannot pass as it is written.** All tasks are done; this is the only open point. 22 of the 23 scenarios of this ticket pass.
+
+- **What fails**: the last part, "a browser that lets a video start only while it handles a click" (`epic-b.spec.ts:1285`, `expectStill`). The parts before it (the video cannot be loaded, the video comes late) pass.
+- **Why**: the fake browser refuses `play()` unless `navigator.userActivation.isActive`. Playwright runs its own calls in the page as a user gesture (`userGesture` in `playwright-core`), so this is always true. Measured with a page that only did `goto('/login')`: inactive at 51 ms, active from 86 ms on, before the test had done anything. So the fake never refuses, the loop plays as AB.19 wants it, and the scenario expects it to stand still. An app that passes both would have to detect the test.
+- **The app does the right thing**: `e2e/tests/motion.spec.ts`, "a browser that starts a video only for a click…", has a fake that looks at the click event itself. There `play()` is refused, the picture and "Play loop" are shown, and a click starts the loop. It checks the preview in the dialog, which uses the same `LoopPlayer` as the feed.
+- **What the human must do**: have the scenario repaired on a `test/*` branch (`write-acceptance`) and merge it. Suggested: in the `addInitScript` of AB.21, replace both uses of `navigator.userActivation.isActive` by a variable that is true only during a click:
+
+  ```ts
+  let isInClick = false;
+  window.addEventListener('click', () => (isInClick = true), { capture: true });
+  window.addEventListener('click', () => (isInClick = false));
+  ```
+
+  Then merge `main` into this branch, set `Status: verifying`, and go on.
+
+### Results so far
+
+- Web unit tests: 578 passed. Backend: the mapper and the HTTP tests of `animations.*` passed. `check-types` for all packages and `lint` for web and e2e passed. The full suite has not been run: that is `verify-change`.
+- Scenarios of T-B.7: 22 passed, AB.21 failed. They were run in parts: AB.10, AB.17, AB.25 and AB.35 failed in the first run and passed later. AB.17 and AB.35 start the **built** web app, so run `pnpm build` first; without it they hang until their time limit of 6 minutes.
+- Found by the scenarios and fixed: AB.10 (see "Lost answers"), and in AB.25 too little contrast in the chosen style.
+
+### Follow-ups
+
+- **`ECONNRESET` in the proxy of Next.js**: one run of AB.10 failed at the sign-up with a 500, "Failed to proxy … read ECONNRESET", after some idle seconds. Probably the backend closes an idle connection at the moment when Next.js uses it again; not checked. Not from this ticket, but a user could meet it, too.
+- A message outside the dialog when a loop is ready, and pausing the feed under a dialog (see "Out").
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
