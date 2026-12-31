@@ -1,0 +1,416 @@
+import { HttpException } from '@nestjs/common';
+import type { AnimationPreset, CreateAnimationInput } from '@repo/trpc/schemas';
+import { eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { NewAnimation } from '../src/animations/animations.schema.js';
+import {
+  type AnimationsService,
+  BUDGET_USED_UP,
+  FAL_OFF,
+  MOTION_OFF,
+  NO_CONSENT,
+  NO_LOOPS_LEFT,
+  ONE_AT_A_TIME,
+} from '../src/animations/animations.service.js';
+import { MotionLimits } from '../src/animations/motion-limits.js';
+import { LoopStore } from '../src/animations/worker/loop-store.js';
+import * as schema from '../src/database/schema.js';
+import { animation } from '../src/database/schema.js';
+import { UNKNOWN_IMAGE } from '../src/uploads/upload-ownership.js';
+import { createAnimations } from './support/animations.js';
+import { LoopWorld } from './support/loops.js';
+
+// Which requests for a loop are refused. A database of its own: the budget counts the loops of all users.
+
+const NOON = new Date('2026-12-30T12:00:00.000Z');
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const FILES = { mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' };
+
+interface Maker {
+  id: string;
+  image: string;
+}
+
+let world: LoopWorld;
+let ada: Maker;
+
+const setClock = (now: Date | number) => vi.useFakeTimers({ toFake: ['Date'], now });
+
+beforeAll(async () => {
+  world = await LoopWorld.create();
+});
+
+beforeEach(async () => {
+  setClock(NOON);
+  ada = await world.addMaker();
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await world.db.execute(sql`delete from pgboss.job`);
+  await world.clear();
+});
+
+afterAll(() => world.close());
+
+const inputOf = (image: string, preset: AnimationPreset): CreateAnimationInput =>
+  preset === 'custom_prompt' ? { preset, image, prompt: 'Waves' } : { preset, image };
+
+const ask = (service: AnimationsService, { id, image }: Maker, preset: AnimationPreset) =>
+  service.request(id, inputOf(image, preset));
+
+/** The status and the message of a refusal, or `started`. */
+const answerOf = (request: Promise<unknown>) =>
+  request.then(
+    () => 'started',
+    (error: unknown) => {
+      if (!(error instanceof HttpException)) throw error;
+      return [error.getStatus(), error.message];
+    },
+  );
+const answersOf = (requests: Promise<unknown>[]) => Promise.all(requests.map(answerOf));
+const startedIn = (answers: unknown[]) => answers.filter((answer) => answer === 'started').length;
+
+/** A loop that is over, so that it does not stop the next one. By default it was free and counts. */
+const addPast = (userId: string, change: Partial<NewAnimation> = {}) =>
+  world.addLoop({ ...past(userId), ...change });
+function past(userId: string): Partial<NewAnimation> {
+  const at = new Date();
+  return {
+    userId,
+    status: 'succeeded',
+    startedAt: at,
+    finishedAt: at,
+    closedAt: at,
+    closedReason: 'shared',
+    ...FILES,
+    reservedCostUsd: 0,
+    createdAt: at,
+  };
+}
+const NOT_READY = {
+  closedAt: null,
+  closedReason: null,
+  mp4Key: null,
+  gifKey: null,
+  posterKey: null,
+};
+const failed = { ...NOT_READY, status: 'failed', error: 'time_limit' } as const;
+const canceled = { ...NOT_READY, status: 'canceled' } as const;
+const canceledInQueue = { ...canceled, startedAt: null } as const;
+
+/** Ends the open loop of a user, as if it had been shared. */
+async function endLoopOf(userId: string): Promise<void> {
+  const at = new Date();
+  await world.db
+    .update(animation)
+    .set({
+      status: 'succeeded',
+      startedAt: at,
+      finishedAt: at,
+      closedAt: at,
+      closedReason: 'shared',
+      ...FILES,
+    })
+    .where(eq(animation.userId, userId));
+}
+
+const countLoops = () => world.db.$count(animation);
+const countJobs = async () =>
+  (await world.db.execute<{ count: number }>(sql`select count(*)::int as count from pgboss.job`))
+    .rows[0]?.count;
+
+describe('a loop that nothing speaks against', () => {
+  it('is stored with its price and its job, and shown without them', async () => {
+    const loop = await ask(createAnimations(world.db), ada, 'custom_prompt');
+
+    expect(loop).toEqual({
+      id: loop.id,
+      status: 'queued',
+      preset: 'custom_prompt',
+      prompt: 'Waves',
+      image: `/files/${ada.image}`,
+      files: null,
+      closedReason: null,
+      createdAt: NOON.toISOString(),
+      expiresAt: null,
+    });
+    expect(await world.loop(loop.id)).toMatchObject({
+      userId: ada.id,
+      reservedCostUsd: 0.27,
+      createdAt: NOON,
+    });
+    expect(await countJobs()).toBe(1);
+  });
+
+  it('needs only the connection of its transaction', async () => {
+    const pool = new Pool({ connectionString: world.url, max: 1, connectionTimeoutMillis: 1_000 });
+    try {
+      const small = createAnimations(drizzle(pool, { schema }));
+
+      expect((await ask(small, ada, 'subtle_motion')).status).toBe('queued');
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
+describe('the order of the refusals', () => {
+  const REASONS = [
+    ['a foreign photo', 400, UNKNOWN_IMAGE],
+    ['a budget of 0', 412, MOTION_OFF],
+    ['the switch', 412, FAL_OFF],
+    ['no consent', 428, NO_CONSENT],
+    ['an open loop', 409, ONE_AT_A_TIME],
+    ['no loops left', 429, NO_LOOPS_LEFT],
+    ['the budget', 429, BUDGET_USED_UP],
+  ] as const;
+
+  it.each(REASONS.map((reason, index) => [...reason, index] as const))(
+    '%s comes before everything after it, and nothing is stored',
+    async (_name, status, message, first) => {
+      // This reason and all later ones are true.
+      const isTrue = (reason: number) => first <= reason;
+      const maker = await world.addMaker({ hasAgreed: !isTrue(3) });
+      if (isTrue(4)) await addPast(maker.id, { closedAt: null, closedReason: null });
+      else if (isTrue(5)) await addPast(maker.id);
+      const service = createAnimations(world.db, {
+        budgetUsd: isTrue(1) ? 0 : 0.1,
+        isFalEnabled: !isTrue(2),
+        loopsPerDay: 1,
+      });
+      const before = await countLoops();
+
+      const image = isTrue(0) ? ada.image : maker.image;
+      const answer = await answerOf(ask(service, { ...maker, image }, 'custom_prompt'));
+
+      expect(answer).toEqual([status, message]);
+      expect(await countLoops()).toBe(before);
+      expect(await countJobs()).toBe(0);
+    },
+  );
+
+  it.each(['subtle_motion', 'water_and_sky', 'custom_prompt'] as const)(
+    'the switch, the consent and the budget stop %s',
+    async (preset) => {
+      const off = createAnimations(world.db, { isFalEnabled: false });
+      const poor = createAnimations(world.db, { budgetUsd: 0.26 });
+      const newVersion = createAnimations(world.db, { consentVersion: 2 });
+
+      expect(await answerOf(ask(off, ada, preset))).toEqual([412, FAL_OFF]);
+      expect(await answerOf(ask(newVersion, ada, preset))).toEqual([428, NO_CONSENT]);
+      expect(await answerOf(ask(poor, ada, preset))).toEqual([429, BUDGET_USED_UP]);
+      expect(await countLoops()).toBe(0);
+    },
+  );
+
+  it.each(['slow_zoom', 'parallax'] as const)(
+    'only a budget of 0 stops %s, and it changes no sum',
+    async (preset) => {
+      const maker = await world.addMaker({ hasAgreed: false });
+      const off = createAnimations(world.db, { budgetUsd: 0 });
+      expect(await answerOf(ask(off, maker, preset))).toEqual([412, MOTION_OFF]);
+
+      await addPast(ada.id, { reservedCostUsd: 0.27 });
+      const poor = createAnimations(world.db, { budgetUsd: 0.27, isFalEnabled: false });
+      const { id } = await ask(poor, maker, preset);
+
+      expect(await world.loop(id)).toMatchObject({ reservedCostUsd: 0 });
+    },
+  );
+});
+
+describe('the limit of a user', () => {
+  it.each([3, 1])('lets one of ten requests at once start, with %d left', async (left) => {
+    const service = createAnimations(world.db);
+    for (let used = left; used < 3; used += 1) await addPast(ada.id);
+
+    const answers = await answersOf(
+      Array.from({ length: 10 }, () => ask(service, ada, 'custom_prompt')),
+    );
+
+    expect(startedIn(answers)).toBe(1);
+    expect(answers.filter((answer) => answer !== 'started')).toEqual(
+      Array.from({ length: 9 }, () => [409, ONE_AT_A_TIME]),
+    );
+    expect(await countJobs()).toBe(1);
+  });
+
+  it.each<[string, Partial<NewAnimation>, number]>([
+    ['shared', {}, 1],
+    ['discarded', { closedReason: 'discarded' }, 1],
+    ['expired', { closedReason: 'expired' }, 1],
+    ['canceled after its start', canceled, 1],
+    ['canceled in the queue', canceledInQueue, 0],
+    ['failed', failed, 0],
+  ])('counts a loop that was %s: %#', async (_name, change, count) => {
+    const service = createAnimations(world.db, { loopsPerDay: 1 });
+    await addPast(ada.id, change);
+
+    expect((await service.limits(ada.id)).loopsLeft).toBe(1 - count);
+    expect(await answerOf(ask(service, ada, 'slow_zoom'))).toEqual(
+      count === 0 ? 'started' : [429, NO_LOOPS_LEFT],
+    );
+    // Another user is not affected.
+    expect(await answerOf(ask(service, await world.addMaker(), 'slow_zoom'))).toBe('started');
+  });
+
+  it('counts a loop that is being made, and gives it back when it fails', async () => {
+    const service = createAnimations(world.db);
+    const { id } = await ask(service, ada, 'slow_zoom');
+    expect((await service.limits(ada.id)).loopsLeft).toBe(2);
+
+    await new LoopStore(world.db).fail(id, 'queued', 'gave_up', new Date());
+
+    expect((await service.limits(ada.id)).loopsLeft).toBe(3);
+  });
+});
+
+describe('the budget of a day', () => {
+  it.each([
+    [0.6, 2],
+    [0.54, 2],
+    [0.53, 1],
+    [0.27, 1],
+    [0.26, 0],
+  ])('of $%d is enough for %d of five users at once', async (budgetUsd, count) => {
+    const service = createAnimations(world.db, { budgetUsd });
+    const makers = await Promise.all(Array.from({ length: 5 }, () => world.addMaker()));
+
+    const answers = await answersOf(makers.map((maker) => ask(service, maker, 'custom_prompt')));
+
+    expect(startedIn(answers)).toBe(count);
+    expect(answers.filter((answer) => answer !== 'started')).toEqual(
+      Array.from({ length: 5 - count }, () => [429, BUDGET_USED_UP]),
+    );
+    expect(await countLoops()).toBe(count);
+  });
+
+  // With $0.27 for the new loop, at most $0.23 may be spent.
+  it.each<[string, Partial<NewAnimation>, boolean]>([
+    ['a bill below the reserved price', { reservedCostUsd: 0.27, billedCostUsd: 0.23 }, true],
+    ['a bill that is a little too high', { reservedCostUsd: 0.27, billedCostUsd: 0.230001 }, false],
+    ['no bill yet', { reservedCostUsd: 0.27 }, false],
+    ['a failed loop with a bill', { ...failed, reservedCostUsd: 0.1, billedCostUsd: 0.24 }, false],
+    ['a failed loop that was free', { ...failed, reservedCostUsd: 0.27, billedCostUsd: 0 }, true],
+    ['a failed loop without a bill', { ...failed, reservedCostUsd: 0.27 }, false],
+    ['a loop canceled after its start', { ...canceled, reservedCostUsd: 0.27 }, false],
+    ['a loop canceled in the queue', { ...canceledInQueue, reservedCostUsd: 0 }, true],
+  ])('counts %s', async (_name, change, isEnough) => {
+    await addPast(await world.addUser(), change);
+    const service = createAnimations(world.db, { budgetUsd: 0.5 });
+
+    expect((await service.limits(ada.id)).falStyles).toBe(
+      isEnough ? 'available' : 'budget_used_up',
+    );
+    expect(await answerOf(ask(service, ada, 'water_and_sky'))).toEqual(
+      isEnough ? 'started' : [429, BUDGET_USED_UP],
+    );
+  });
+
+  it('is counted under a lock that only the styles of fal wait for', async () => {
+    const service = createAnimations(world.db, { budgetUsd: 0.5 });
+    const limits = new MotionLimits({
+      ANIMATION_DAILY_BUDGET_USD: 0.5,
+      ANIMATION_FAL_ENABLED: true,
+      ANIMATION_DAILY_LOOPS_PER_USER: 3,
+    });
+    const [grace, alan] = [await world.addMaker(), await world.addMaker()];
+    let answer: unknown;
+    let waiting: Promise<void> | undefined;
+
+    await world.db.transaction(async (tx) => {
+      await limits.lockBudget(tx);
+      waiting = answerOf(ask(service, ada, 'custom_prompt')).then((value) => void (answer = value));
+      await world.waitForBlocked('advisory');
+      expect(await answerOf(ask(service, grace, 'slow_zoom'))).toBe('started');
+      expect(answer).toBeUndefined();
+      // The price of the request before, stored while the other one waits.
+      await service.create(tx, {
+        userId: alan.id,
+        sourceImage: alan.image,
+        preset: 'subtle_motion',
+        prompt: null,
+        createdAt: new Date(),
+      });
+    });
+    await waiting;
+
+    expect(answer).toEqual([429, BUDGET_USED_UP]);
+  });
+});
+
+describe('midnight UTC', () => {
+  const MIDNIGHT = Date.parse('2026-12-31T00:00:00.000Z');
+
+  it('gives everybody new loops and the app a new budget', async () => {
+    const service = createAnimations(world.db, { budgetUsd: 0.3, loopsPerDay: 1 });
+    setClock(MIDNIGHT - MINUTE);
+    const grace = await world.addMaker();
+    await ask(service, grace, 'custom_prompt');
+    // Billed on the next day, but it was made on this one.
+    setClock(MIDNIGHT - 1);
+    expect(await answerOf(ask(service, ada, 'custom_prompt'))).toEqual([429, BUDGET_USED_UP]);
+    await addPast(ada.id);
+    expect(await answerOf(ask(service, ada, 'slow_zoom'))).toEqual([429, NO_LOOPS_LEFT]);
+    expect(await service.limits(ada.id)).toEqual({
+      isAvailable: true,
+      falStyles: 'budget_used_up',
+      hasConsent: true,
+      loopsPerDay: 1,
+      loopsLeft: 0,
+      resetsAt: '2026-12-31T00:00:00.000Z',
+    });
+
+    setClock(MIDNIGHT);
+    await endLoopOf(grace.id);
+    await world.db
+      .update(animation)
+      .set({ billedCostUsd: 0.25 })
+      .where(eq(animation.userId, grace.id));
+
+    expect(await service.limits(ada.id)).toMatchObject({
+      falStyles: 'available',
+      loopsLeft: 1,
+      resetsAt: '2027-01-01T00:00:00.000Z',
+    });
+    expect(await answerOf(ask(service, ada, 'custom_prompt'))).toBe('started');
+  });
+});
+
+describe('a finished loop that nobody shares', () => {
+  it('stops the next one for 24 hours, and not longer', async () => {
+    const service = createAnimations(world.db);
+    const id = await addPast(ada.id, { closedAt: null, closedReason: null });
+
+    setClock(NOON.getTime() + DAY - 1);
+    expect(await answerOf(ask(service, ada, 'slow_zoom'))).toEqual([409, ONE_AT_A_TIME]);
+
+    setClock(NOON.getTime() + DAY);
+    expect(await answerOf(ask(service, ada, 'slow_zoom'))).toBe('started');
+    expect(await world.loop(id)).toMatchObject({
+      closedReason: 'expired',
+      closedAt: new Date(NOON.getTime() + DAY),
+    });
+  });
+});
+
+describe('limits', () => {
+  it('says what is switched off, and whether the user has agreed', async () => {
+    const stranger = await world.addMaker({ hasAgreed: false });
+    const off = createAnimations(world.db, { isFalEnabled: false, budgetUsd: 0 });
+
+    expect(await off.limits(stranger.id)).toMatchObject({
+      isAvailable: false,
+      falStyles: 'switched_off',
+      hasConsent: false,
+      loopsLeft: 3,
+    });
+    const changed = createAnimations(world.db, { consentVersion: 2 });
+    expect(await changed.limits(ada.id)).toMatchObject({ isAvailable: true, hasConsent: false });
+  });
+});

@@ -14,6 +14,7 @@ function post(overrides: Partial<Post> = {}): Post {
     id: '0193b6a0-7c1e-7000-8000-000000000001',
     user: { id: 'maya', name: 'Maya Chen', image: '/mock/maya.svg' },
     image: '/mock/photo.svg',
+    animation: null,
     caption: 'Last light over the ridge.',
     likes: 142,
     isLiked: false,

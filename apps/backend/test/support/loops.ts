@@ -3,11 +3,13 @@ import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { Logger } from '@nestjs/common';
+import { MOTION_CONSENT } from '@repo/trpc/schemas';
 import sharp from 'sharp';
+import { expect, vi } from 'vitest';
 
 import type { Animation, NewAnimation } from '../../src/animations/animations.schema.js';
 import type { LoopMedia } from '../../src/animations/media/loop-media.js';
@@ -16,8 +18,9 @@ import { LoopFiles } from '../../src/animations/worker/loop-files.js';
 import { createPool } from '../../src/database/database.pool.js';
 import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
-import { animation, user } from '../../src/database/schema.js';
+import { animation, motionConsent, upload, user } from '../../src/database/schema.js';
 import { LocalStorageProvider } from '../../src/storage/local-storage.provider.js';
+import { createAnimations } from './animations.js';
 import { createFreshDatabase } from './fresh-database.js';
 
 export const PHOTO = 'photo.webp';
@@ -83,18 +86,43 @@ export class LoopWorld {
     return id;
   }
 
+  /** A new user with a photo of their own, who has agreed to the styles of fal. */
+  async addMaker({ hasAgreed = true } = {}): Promise<{ id: string; image: string }> {
+    const id = await this.addUser();
+    const image = `${id.toLowerCase()}.webp`;
+    await this.db.insert(upload).values({ key: image, userId: id });
+    if (hasAgreed) {
+      await this.db
+        .insert(motionConsent)
+        .values({ userId: id, version: MOTION_CONSENT.version, agreedAt: new Date() });
+    }
+    return { id, image };
+  }
+
   async loop(id: string): Promise<Animation> {
     const [loop] = await this.db.select().from(animation).where(eq(animation.id, id));
     if (!loop) throw new Error(`no loop ${id}`);
     return loop;
   }
 
-  /** What `animations.cancel` will do (T-B.6). */
+  /** What `animations.cancel` does for the user of the loop. */
   async cancel(id: string): Promise<void> {
-    await this.db
-      .update(animation)
-      .set({ status: 'canceled', finishedAt: new Date() })
-      .where(eq(animation.id, id));
+    const { userId } = await this.loop(id);
+    await createAnimations(this.db).cancel(userId, id);
+  }
+
+  /**
+   * Waits until a request waits for a lock. Only in this database: `pg_locks` shows the whole server,
+   * where other test files run at the same time, and has no database for a lock on a row.
+   */
+  async waitForBlocked(kind?: 'advisory'): Promise<void> {
+    await vi.waitFor(async () => {
+      const { rows } = await this.db.execute(sql`
+        select 1 from pg_locks join pg_stat_activity using (pid)
+        where datname = current_database() and not granted
+          and locktype = coalesce(${kind ?? null}, locktype)`);
+      expect(rows).toHaveLength(1);
+    });
   }
 
   /** Stands in for ffmpeg. */

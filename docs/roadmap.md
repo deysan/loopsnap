@@ -468,6 +468,8 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
 - **Follow-up of T-6.4**: uploads that no post, avatar or story uses stay on disk and in the `upload` table forever (a user can upload without posting). Add a cleanup job that removes records and files older than a day that nothing references, and removes a deleted user's files (the `upload` rows cascade, the files do not). A key may back several posts of its uploader (decided in T-6.4 review, finding 2), and later an avatar or a story too, so a file is deleted only when no post, avatar or story references its key any more. A loop that is being made or waits to be shared also counts as a reference to its photo (AB.31).
+- **Follow-up of T-B.6**: the same job also covers the photo of a loop that failed, was canceled, discarded or expired. The cleanup of Motion deletes only the three files of the loop and keeps the photo.
+- **Follow-up of T-B.6**, for the ticket that lets users delete their account: the rows of `animation` go with the user, and the budget of the day is counted from them, so the app would forget what it has spent today. Keep the costs (ADR 0013).
 - **Follow-up of T-7.1**: replacing a profile picture leaves the old file and its `upload` row behind; the same job must treat `user.image` as a reference and remove what nothing names any more.
 - **Follow-up of T-6.6**: with `deferSessionRefresh`, Better Auth no longer deletes an expired `session` row when it reads one. Delete expired rows in the same cleanup job. The feed loads in the browser after the page; measure whether prefetching it on the server is worth it.
 - **Follow-up of T-7.2**: `TrpcAuthMiddleware` looks the session up once per procedure, so a batch of N calls makes N queries. Measure it on the real pages and share the lookup per request if it matters.
@@ -650,6 +652,10 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
 - **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom" and "Parallax"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
+- **Follow-up of T-B.6**, how to use the API:
+  - Poll `animations.get` until a final status. To find the open loop after a reload, read the first entry of `animations.list`.
+  - After any refusal of `animations.create`, show its message and read `animations.limits` again. 428 opens the consent dialog. 409 from `animations.consent` means that the text on the page is out of date.
+  - When the answer to a share is lost, the next try gets 409. Then read the loop: `closedReason: 'shared'` means that the post exists.
 - **Follow-up of T-B.5**: `gif_key` is `<id>.gif`, so the file name with "ai-generated" (AB.23) has to come from the download.
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 - **Showcase clips, after this ticket** (decided by the human on 2026-12-30; the human makes them, no agent and no driver step): a few clips for the portfolio, made in the app with the real provider, for about $4 in total, some from square and 4:5 photos. They are also the real check of the points that T-B.5 leaves unproven; write the result into ADR 0011. If square photos look bad, H3 for them is the fallback.
@@ -658,6 +664,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 
 ### T-B.8 Safety
 - Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
+- **Follow-up of T-B.6**: the limit of 10 attempts in 10 minutes goes into `AnimationsService.request` after "no loops left today" and before the budget (`epic-b.md`, "What counts as an attempt"). A refused request rolls its transaction back today, so an attempt that must be counted has to be stored in another way. Until then, many requests of one user at once can hold all connections of the pool for a moment.
 - **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate. Also open: which safety check we use. If it sends the photo to another company, the consent must name that company, and it must be decided whether "Slow zoom" and "Parallax" then need consent, too. Build a way to take the consent back (needed, decided by the human on 2026-12-29), with a scenario first.
 
 ### T-B.9 Prompt helper (optional)
@@ -667,6 +674,8 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - Docker image of the worker with ffmpeg 7.1 (moved here from T-B.5 by the human on 2026-12-30), pushed to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
 - **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
 - **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
+- **Follow-up of T-B.6**: the 75 seconds have no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker and the host more time.
+- **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
 

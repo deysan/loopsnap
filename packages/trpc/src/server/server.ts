@@ -13,9 +13,38 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
+import { createAnimationInput, animationSchema, animationIdInput, listAnimationsInput, animationPageSchema, motionConsentInput, motionConsentOutput, motionLimitsSchema, createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
+  animations: t.router({
+    create: publicProcedure
+      .input(createAnimationInput)
+      .output(animationSchema)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    get: publicProcedure
+      .input(animationIdInput)
+      .output(animationSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    list: publicProcedure
+      .input(listAnimationsInput)
+      .output(animationPageSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    cancel: publicProcedure
+      .input(animationIdInput)
+      .output(animationSchema)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    discard: publicProcedure
+      .input(animationIdInput)
+      .output(animationSchema)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    consent: publicProcedure
+      .input(motionConsentInput)
+      .output(motionConsentOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    limits: publicProcedure
+      .output(motionLimitsSchema)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+    }),
   comments: t.router({
     create: publicProcedure
       .input(createCommentInput)

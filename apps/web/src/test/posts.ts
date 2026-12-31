@@ -12,6 +12,7 @@ export function makePost({
     id: crypto.randomUUID(),
     user: { id: author.toLowerCase().replace(' ', '-'), name: author, image: null },
     image: `/api/uploads/${crypto.randomUUID()}.webp`,
+    animation: null,
     caption,
     likes: 0,
     isLiked: false,
