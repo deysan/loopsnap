@@ -276,6 +276,20 @@ describe('StoriesCleanup.deleteExpired', () => {
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret|select/);
   });
 
+  it('logs a failed search for expired stories without its parameters', async () => {
+    const secret = 'my secret garden';
+    const failing = vi.spyOn(db, 'selectDistinct').mockImplementation(() => {
+      throw new DrizzleQueryError('select … where prompt = $1', [secret], new Error(secret));
+    });
+
+    // A rejection would be logged as it is by the scheduler.
+    await cleanup.deleteExpired().finally(() => failing.mockRestore());
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toMatch(/expired stories: Failed query: without a code\n/);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret|select …/);
+  });
+
   it('makes a post with the same photo wait, then refuses it', async () => {
     const image = await uploadPhoto('raced');
     await stories.create(ada, { image });

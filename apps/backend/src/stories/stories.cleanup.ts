@@ -28,20 +28,28 @@ export class StoriesCleanup {
   @Cron(CronExpression.EVERY_HOUR, { waitForCompletion: true })
   async deleteExpired(): Promise<void> {
     const now = new Date();
-    const photos = await this.db
+    try {
+      for (const { image } of await this.findExpired(now)) await this.cleanUp(image, now);
+    } catch (error) {
+      this.logger.error(`Could not look for expired stories: ${describeError(error)}`);
+    }
+  }
+
+  private findExpired(now: Date) {
+    return this.db
       .selectDistinct({ image: story.image })
       .from(story)
       .where(lte(story.expiresAt, now));
+  }
 
-    for (const { image } of photos) {
-      try {
-        await this.deletePhoto(image, now);
-      } catch (error) {
-        // The transaction rolled back, so the next run finds this photo again.
-        this.logger.error(
-          `Could not clean up the expired stories with the photo ${image}: ${describeError(error)}`,
-        );
-      }
+  private async cleanUp(image: string, now: Date): Promise<void> {
+    try {
+      await this.deletePhoto(image, now);
+    } catch (error) {
+      // The transaction rolled back, so the next run finds this photo again.
+      this.logger.error(
+        `Could not clean up the expired stories with the photo ${image}: ${describeError(error)}`,
+      );
     }
   }
 
