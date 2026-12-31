@@ -361,3 +361,4 @@ Verdict: **PASS**
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 33 | 4.6 | 32529 | 1220029 | 2.54 |
 | implement | done | bb5c38c8ce1f | claude-opus-5-6 | 50 | 15.4 | 77664 | 5996748 | 4.89 |
+| verify | PASS | bb5c38c8ce1f | claude-opus-5-6 | 35 | 12.7 | 17312 | 1465873 | 1.62 |
