@@ -361,6 +361,12 @@ High risk: yes — The ticket is Motion cost control: the daily budget, the limi
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 
+### Answers to round 1
+
+- **1 (minor)**: fixed. `StoriesCleanup.deleteExpired` catches a failed search too and logs only `describeError(error)`. New test: "logs a failed search for expired stories without its parameters".
+- **2 (minor)**: fixed. `LoopWorld.waitForBlocked` in `test/support/loops.ts` replaces the four queries and looks only at the test's own database. A temporary test with two databases showed that it ignores a lock wait in the other one, which the old query saw.
+- **3 (nit)**: fixed with the smaller suggestion. A comment at `MAX_LOOPS` accepts the limit and says why, and a new test covers it: "takes the 500 oldest loops in a run, and the next run takes the others". The limit is no parameter of `deleteFiles`, because the scheduler calls that method and may pass arguments of its own.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
