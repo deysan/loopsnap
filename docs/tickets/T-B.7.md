@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: shipped
+Status: BLOCKED: repair acceptance scenario AB.4 on a `test/*` branch (it reads the list of loops before the request that starts the loop is answered)
 Lane: full
 Branch: feat/T-B.7-ui
 PR: https://github.com/deysan/loopsnap/pull/162
@@ -284,7 +284,28 @@ None: the course has no Motion.
 
 ## Blocked
 
-**AB.21 cannot pass as it is written.** All tasks are done; this is the only open point. 22 of the 23 scenarios of this ticket pass.
+**AB.4 reads the list of loops too early (open).** It is the only failure in the first CI run of #162 (52992867727): 281 tests passed, AB.4 failed on both tries with "the loop was started" (`epic-b.spec.ts:393`).
+
+- **Why**: after `expectMaking` the scenario reads `animations.list` once. The dialog says "being made" at the click, before `animations.create` has been answered, so the loop may not exist yet. From the traces of the CI run, all on 2026-12-31 at 15:56 UTC:
+
+  | Try | `animations.create` | `animations.list` of the scenario |
+  |---|---|---|
+  | 1 | sent at 24.051 s, no answer before the end of the test | sent at 24.037 s, answered after 5.3 ms |
+  | 2 | sent at 26.765 s, answered 200 after 19.3 ms | sent at 26.771 s, answered after 6.3 ms |
+
+- **It is not only a matter of the order**: the follow-up of the implement step said that AB.4 passes in the order of the full suite. That was wrong. In CI it ran after AB.1 to AB.3 and failed twice.
+- **The app does what the scenario asks**: "at once the dialog shows progress, and assistive technology announces that the loop is being made" (`epic-b.md`, AB.4). Until the server has answered, "Cancel" is there but disabled. To say "being made" only after the answer would make the test pass, but it would go against "at once", and with a slow connection the user would wait without this message. So the app was not changed.
+- **What the human must do**: have the scenario repaired on a `test/*` branch (`write-acceptance`) and merge it. Suggested, not run: put this line before `const [loop] = await readLoops(ada.request);` in AB.4 (`epic-b.spec.ts:392`):
+
+  ```ts
+  await expect.poll(async () => (await readLoops(ada.request)).length).toBe(1);
+  ```
+
+  The other scenarios of this ticket that call `expectMaking` do not have this fault: they wait for the preview, or for a later step, before they read the list.
+
+  Then merge `main` into this branch, set the status back to `shipped` here and in `docs/progress.md`, push, and go on with the ticket driver. Running CI again without the repair is no fix: the test would stay flaky.
+
+**AB.21 could not pass as it was written (solved by #161).** All tasks are done; this is the only open point. 22 of the 23 scenarios of this ticket pass.
 
 - **What fails**: the last part, "a browser that lets a video start only while it handles a click" (`epic-b.spec.ts:1285`, `expectStill`). The parts before it (the video cannot be loaded, the video comes late) pass.
 - **Why**: the fake browser refuses `play()` unless `navigator.userActivation.isActive`. Playwright runs its own calls in the page as a user gesture (`userGesture` in `playwright-core`), so this is always true. Measured with a page that only did `goto('/login')`: inactive at 51 ms, active from 86 ms on, before the test had done anything. So the fake never refuses, the loop plays as AB.19 wants it, and the scenario expects it to stand still. An app that passes both would have to detect the test.
@@ -309,7 +330,7 @@ None: the course has no Motion.
 ### Follow-ups
 
 - **`ECONNRESET` in the proxy of Next.js**: one run of AB.10 failed at the sign-up with a 500, "Failed to proxy … read ECONNRESET", after some idle seconds. Probably the backend closes an idle connection at the moment when Next.js uses it again; not checked. Not from this ticket, but a user could meet it, too.
-- **AB.4 has a race, for the human to repair** on a `test/*` branch (`write-acceptance`). After "being made" is on screen it reads the list of loops once (`epic-b.spec.ts:392`). The app says so at once, as the scenario asks, so `animations.create` may not have answered yet: in the trace the list was asked 19 ms after `create`, which took 24 ms. Suggested: `await expect.poll(async () => (await readLoops(ada.request)).length).toBe(1)` before that line. It is not a blocker: it failed 3 of 3 times when AB.4 was the first scenario with a fal style after the start of the servers, and passed in the 8 other repeats and after AB.1 to AB.3, the order of the full suite and of CI. Until then, do not run it alone.
+- **AB.4 has a race**: it stopped the first CI run, so it is now under "Blocked".
 - A message outside the dialog when a loop is ready, and pausing the feed under a dialog (see "Out").
 
 ## For the human
@@ -688,7 +709,7 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 0.
 - Review rounds: 3
 - Findings (blocker / major / minor / nit): 0 / 2 / 7 / 0 (1 major and 3 minor in round 1, 1 major and 1 minor in round 2, all fixed; 3 minor in round 3, open: follow-ups in T-B.8)
 - Acceptance scenarios run (passed / total): 24 / 24 of this ticket (23 in the browser; AB.31 by component and integration tests). The 221 scenario tests of Epics 1–12 passed, too
-- CI runs until green: 1 (still to come)
+- CI runs until green: 2 so far (the first was red: the race in AB.4; the second is still to come)
 - Rescue interventions (count, reasons): 1 (the repair of scenario AB.21, #161: its fake browser never refused to play)
 - Learning interventions (count, what): 0
 
