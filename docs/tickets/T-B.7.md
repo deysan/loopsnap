@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -483,6 +483,75 @@ Each fault was put back one at a time, and the test named here failed.
 **Run in this step**: web unit tests, `check-types` and `lint` for web and e2e, and the guards. All 29 tests of `epic-b` with `ACCEPTANCE_TICKETS=T-B.7`, and `motion.spec.ts`, in parts, in the main checkout and in an extra worktree (removed). They passed, except AB.22 (above) and AB.4 when it came first (see "Follow-ups"). The parts other than `motion.spec.ts`, AB.4, AB.11, AB.22 and AB.25 ran before the change in `making-view.tsx`. The full suite is for `verify-change`.
 
 **A choice for the reviewer**: when the user reads that the first loop failed, and then starts a loop from the second photo, the message goes away, and with it the way back to the first draft. The dialog holds two drafts and one loop, and "Show loop" was offered until then.
+
+## Verification (round 3)
+
+2026-12-31, on f2e4df6. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+Since round 2 the state of the two drafts and the progress view changed (the fixes after review round 1), so the browser tests were run again in full. The backend, `packages/trpc` and `scripts/` did not change since round 1, so their unit and integration tests were **not run again**.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (from the Turbo cache, for the same files) |
+| `pnpm turbo run test --filter=web --force` | pass, 49 files, 587 tests |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| `ACCEPTANCE_TICKETS=T-B.7 pnpm test:e2e`, in two parts at the same time | pass: `epic-b` 29 in the main checkout; all other files 255 in an extra worktree (32 of our own e2e tests, 2 temporary smoke tests, 221 scenarios of Epics 1–12). None failed or skipped |
+| Migrations on an empty database | not due: no change of the schema or a migration |
+| `node scripts/ci/guards.mjs` | pass, 68 files, no violations |
+| Scan of the changes since round 2 | no secret, env file, transcript, disabled check or new `any` |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+### The findings of review round 1
+
+For findings 1 to 3 the fault was put back in the extra worktree, one at a time, and the named test failed.
+
+| # | Result | Evidence in `create-loop.test.tsx`, "the open loop" |
+|---|---|---|
+| 1 | ✅ | "that failed stays reachable when the style of the other photo changes" |
+| 2 | ✅ | "that expired beside a second photo leads back to its own" and "that was canceled in another tab beside …" failed with the fault; "that has expired is announced also after the other photo was shared" passes. In the browser: the smoke test below |
+| 3 | ✅ | "that failed is not offered while the other photo becomes a loop" |
+| 4 | ✅ | the focus check in the test of finding 1 passes; the fault was not put back in this step |
+| AB.22, the fading buttons | ✅ | AB.22, and `motion.spec.ts`, "with reduced motion the buttons do not fade in when the loop has started" |
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | AB.1; `motion.spec.ts`, "a photo becomes a loop that plays in the feed" |
+| 2 | ✅ | AB.3, AB.8; all scenarios of Epics 6 and 9 to 12 |
+| 3 | ✅ | AB.2, AB.14, AB.17, AB.35; `messages.test.ts` |
+| 4 | ✅ | AB.33; `create-loop.test.tsx`, "is asked before anything is sent…" and "names the new companies after a change…" |
+| 5 | ✅ | AB.4, AB.5, AB.10 |
+| 6 | ✅ | AB.5, AB.6 |
+| 7 | ✅ | AB.4, AB.6, AB.7, AB.17; the tests of findings 1 and 2 above |
+| 8 | ✅ | AB.10, AB.11; `motion.spec.ts`, the double clicks at 390 and 1280 pixels and "a lost answer makes neither…" |
+| 9 | ✅ | AB.32 |
+| 10 | ✅ | AB.19, AB.20, AB.22 |
+| 11 | ✅ | AB.21 |
+| 12 | ✅ | AB.23, AB.3; `download-gif-button.test.tsx` |
+| 13 | ✅ | AB.25 |
+| 14 | ✅ | every e2e run uses the mock provider; the guards report no violation, and no path of `CODEOWNERS` is in the diff |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.1 to AB.8, AB.10, AB.11, AB.12, AB.14, AB.17, AB.19 to AB.25, AB.32, AB.33, AB.35 | ✅ each | `epic-b.spec.ts`, this round |
+| AB.31 (no browser test) | ✅ | `create-loop.test.tsx`, "keeps photo and caption when the loop is no longer kept", this round. The backend tests are from round 1 |
+| AB.33, changed companies | ✅ | component test, see criterion 4 |
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 (T-B.6) | ✅ each | `epic-b.spec.ts`, this round |
+| AB.16 (T-B.6) | ✅ | `motion-limits.int.test.ts`, "midnight UTC", from round 1 |
+| Epics 1–12, 221 scenario tests | ✅ | `epic-1.spec.ts` to `epic-12.spec.ts`, this round |
+| A2.2, A2.3 | not due | no change of `docker-compose.yml`, a `dev` script or `turbo.json` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) at 1280 pixels in the light theme and at 390 pixels in the dark one: a loop is made, a second photo is chosen beside it, and the loop is discarded from outside while the dialog is closed. The next opening says that the loop is no longer kept, keeps the second draft, and "Show photo" leads back to the first photo and caption. A new loop from it is shared and plays in the feed. No console error or warning, no answer of 400 or above, no sideways scrolling. The screenshots of round 1 are still valid for the views they show; no new one was saved.
 
 ## Metrics
 - Model:
