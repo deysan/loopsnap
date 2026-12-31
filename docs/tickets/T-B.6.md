@@ -1,9 +1,9 @@
 # T-B.6 — API, quotas and cost control
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
-PR: —
+PR: [#159](https://github.com/deysan/loopsnap/pull/159)
 Learning note: docs/learning/T-B.6-api-quotas-and-cost-control.md
 
 ## Roadmap entry
@@ -478,15 +478,15 @@ High risk: yes — Motion cost control: the daily budget and its lock, the limit
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 1 minor finding, fixed)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-31 / 2026-12-31 (PR open)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1 (all in round 1; the minor ones fixed, the nit accepted with a comment and a test; none in rounds 2 and 3)
+- Acceptance scenarios run (passed / total): 6 / 6 of this ticket (AB.9, AB.13, AB.15, AB.18, AB.34, AB.36); those of epics 1 to 12 passed in verification round 1
+- CI runs until green: 1
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
