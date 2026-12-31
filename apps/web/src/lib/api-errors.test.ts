@@ -7,8 +7,11 @@ import {
   isBadRequest,
   isClientError,
   isConflict,
+  isConsentMissing,
   isNotFound,
+  isRefusal,
   isUnauthorized,
+  refusalMessage,
   requestErrorMessage,
 } from './api-errors';
 import { AuthRequestError } from './auth/submit';
@@ -68,5 +71,28 @@ describe('API errors', () => {
     ['a bug', new Error('internal detail'), 'Not shared.'],
   ])('explains %s', (_name, error, message) => {
     expect(requestErrorMessage(error, 'Not shared.')).toBe(message);
+  });
+});
+
+describe('refusalMessage', () => {
+  it.each([
+    [409, 'CONFLICT'],
+    [412, 'PRECONDITION_FAILED'],
+    [428, 'PRECONDITION_REQUIRED'],
+    [429, 'TOO_MANY_REQUESTS'],
+  ])('shows the words of the server for %i', (status, code) => {
+    expect(isRefusal(answered(status, code))).toBe(true);
+    expect(refusalMessage(answered(status, code), 'fallback')).toBe('server text');
+    expect(isConsentMissing(answered(status, code))).toBe(status === 428);
+  });
+
+  it.each([
+    ['a request that makes no sense', answered(400, 'BAD_REQUEST'), 'fallback'],
+    ['a server failure', answered(500, 'INTERNAL_SERVER_ERROR'), 'fallback'],
+    ['an ended session', answered(401, 'UNAUTHORIZED'), SESSION_ENDED_MESSAGE],
+    ['no answer', noAnswer, OFFLINE_MESSAGE],
+  ])('keeps the general text for %s', (_name, error, message) => {
+    expect(isRefusal(error)).toBe(false);
+    expect(refusalMessage(error, 'fallback')).toBe(message);
   });
 });

@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { PHOTO_TOO_LARGE_MESSAGE, PHOTO_TYPE_MESSAGE } from '@/lib/photo/schemas';
+import { trpcPage } from '@/test/trpc';
 
 import { CreatePostDialog } from './create-post-dialog';
 
@@ -12,6 +14,8 @@ const revokeObjectURL = vi.fn();
 beforeEach(() => {
   // jsdom has no object URLs.
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+  // The dialog asks for an open loop. There is none here: see create-loop.test.tsx.
+  vi.stubGlobal('fetch', () => Promise.resolve(trpcPage([])));
 });
 
 afterEach(() => {
@@ -35,7 +39,7 @@ function deferred() {
 
 async function openDialog(onShare = vi.fn(() => Promise.resolve())) {
   const user = userEvent.setup({ applyAccept: false });
-  const view = render(<CreatePostDialog onShare={onShare} />);
+  const view = render(<CreatePostDialog onShare={onShare} />, { wrapper: TrpcProvider });
   await user.click(screen.getByRole('button', { name: 'Create post' }));
   const dialog = await screen.findByRole('dialog', { name: 'Create new post' });
   return { user, dialog, onShare, ...view };

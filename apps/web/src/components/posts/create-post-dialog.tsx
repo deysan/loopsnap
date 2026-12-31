@@ -1,86 +1,62 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
-import { CAPTION_MAX_LENGTH } from '@repo/trpc/schemas';
-import { LoaderCircle, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Plus } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
-import { FormRootError } from '@/components/form/form-root-error';
-import { useFormSubmit } from '@/components/form/use-form-submit';
-import { PhotoDropZone } from '@/components/photo/photo-drop-zone';
-import { PhotoPreview } from '@/components/photo/photo-preview';
-import { usePhotoPicker } from '@/components/photo/use-photo-picker';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ConsentDialog } from '@/components/motion/consent-dialog';
+import { LoopPreview } from '@/components/motion/loop-preview';
+import { LoopStatus } from '@/components/motion/loop-status';
+import { MakingView } from '@/components/motion/making-view';
+import { MotionView } from '@/components/motion/motion-view';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  createPostFormSchema,
-  type CreatePostFormData,
-  type CreatePostFormValues,
-} from '@/lib/posts/schemas';
+import { refusalMessage } from '@/lib/api-errors';
+import { CANCEL_FAILED, DISCARD_FAILED } from '@/lib/motion/messages';
+import type { CreatePostFormData } from '@/lib/posts/schemas';
 
-const EMPTY: CreatePostFormValues = { photo: null, caption: '' };
+import { PhotoForm } from './photo-form';
+import { useCreatePost } from './use-create-post';
 
 type CreatePostDialogProps = {
-  /** Shares the post. A rejection's message is shown in the dialog, which stays open. */
+  /** Shares an ordinary photo. A rejection's message is shown in the dialog, which stays open. */
   onShare: (data: CreatePostFormData) => Promise<void>;
 };
 
 /**
  * The "Create post" button (fixed at the bottom right of large screens, in the flow on smaller ones)
- * and its "Create new post" dialog: a photo picked or dropped, a preview, a caption, and "Share".
+ * and its "Create new post" dialog. It has four views: the photo with its caption, the Motion step, the
+ * wait for a loop, and the finished loop. `useCreatePost` says which one is on screen.
  *
- * The form lives outside the dialog's popup, so a draft survives closing the dialog with Escape;
- * "Back" clears it. While sharing, the form is disabled and the dialog cannot be closed.
+ * What the user enters survives closing the dialog with Escape; "Back" clears it. While sharing, the
+ * form is disabled and the dialog cannot be closed.
  */
 export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
-  const [open, setOpen] = useState(false);
-  const captionId = useId();
+  const post = useCreatePost(onShare);
+  const { view, draft, loop, cancel, discard } = post;
+  const content = useRef<HTMLDivElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const discardButton = useRef<HTMLButtonElement>(null);
+  const { isBusy } = draft;
 
-  const form = useForm<CreatePostFormValues, unknown, CreatePostFormData>({
-    resolver: zodResolver(createPostFormSchema),
-    defaultValues: EMPTY,
-  });
-  const picker = usePhotoPicker((photo) => {
-    // A failed share's message was about the old photo.
-    form.clearErrors('root');
-    form.setValue('photo', photo, { shouldDirty: true });
-  });
-  // Share is enabled from the current values, not `formState.isValid`: a failed share sets a root
-  // error, which RHF counts as invalid, and the user must be able to try again at once.
-  const values = useWatch({ control: form.control });
-  const canShare = createPostFormSchema.safeParse(values).success;
-  const { submit, isBusy } = useFormSubmit(form, {
-    onSubmit: onShare,
-    onSuccess: () => setOpen(false),
-    errorMessage: (error) => (error instanceof Error ? error.message : String(error)),
-  });
+  // The button that was used goes away with its view, or is disabled while a post is shared.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) content.current?.focus();
+  }, [view, isBusy]);
 
-  const clear = () => {
-    picker.clear();
-    form.reset(EMPTY);
-  };
-
-  const handleOpenChange = (next: boolean) => {
-    // Closing now would hide the result of the share that is running.
-    if (!next && form.formState.isSubmitting) return;
-    // After a successful share, the next opening starts empty. Resetting here and not on success
-    // keeps the form disabled until the dialog has closed.
-    if (next && form.formState.isSubmitSuccessful) clear();
-    setOpen(next);
-  };
+  // "Create loop" when it is still there, for example after "Not now".
+  const returnFocus = () => createButton.current ?? content.current;
+  const state = post.isMaking ? 'making' : view === 'preview' || post.otherLoop ? 'ready' : null;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={post.open} onOpenChange={post.onOpenChange}>
       <DialogTrigger
         render={
           <Button
@@ -99,40 +75,69 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
         <DialogHeader>
           <DialogTitle>Create new post</DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} noValidate aria-busy={isBusy}>
-          <fieldset disabled={isBusy} className="grid gap-4">
-            {picker.previewUrl ? (
-              <PhotoPreview src={picker.previewUrl} onRemove={picker.clear} />
-            ) : (
-              <PhotoDropZone onSelect={picker.select} />
-            )}
-            {picker.error ? <FieldError>{picker.error}</FieldError> : null}
+        <div ref={content} tabIndex={-1} className="grid min-w-0 gap-4 outline-none">
+          <LoopStatus
+            state={state}
+            otherLoop={post.otherLoop ?? post.failedElsewhere}
+            onShow={post.show}
+          />
+          {view === 'photo' ? (
+            <PhotoForm draft={draft} onBack={post.back} onAnimate={post.animate} />
+          ) : null}
+          {view === 'motion' ? (
+            <MotionView
+              photoUrl={draft.photoUrl}
+              preset={draft.preset}
+              prompt={draft.prompt}
+              onChange={post.change}
+              hasOtherLoop={post.otherLoop !== undefined}
+              hasFailed={post.hasFailed}
+              refusal={post.refusal}
+              onSkip={post.skipMotion}
+              onCreate={post.createLoop}
+              createButton={createButton}
+            />
+          ) : null}
+          {view === 'making' ? (
+            <MakingView
+              photoUrl={draft.photoUrl}
+              isStarting={post.isStarting}
+              isCanceling={cancel.isPending}
+              error={cancel.error ? refusalMessage(cancel.error, CANCEL_FAILED) : undefined}
+              onCancel={() => loop && cancel.mutate(loop.id)}
+              onNewPhoto={post.newPhoto}
+            />
+          ) : null}
+          {view === 'preview' && loop ? (
+            <LoopPreview
+              loop={loop}
+              draft={draft}
+              onDiscard={post.askDiscard}
+              onNewPhoto={post.newPhoto}
+              discardButton={discardButton}
+            />
+          ) : null}
+        </div>
 
-            <Field>
-              <FieldLabel htmlFor={captionId}>Caption</FieldLabel>
-              <Textarea
-                id={captionId}
-                placeholder="Write a caption…"
-                rows={3}
-                maxLength={CAPTION_MAX_LENGTH}
-                className="field-sizing-fixed resize-none"
-                {...form.register('caption')}
-              />
-            </Field>
-
-            <FormRootError error={form.formState.errors.root} />
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={clear}>
-                Back
-              </Button>
-              <Button type="submit" disabled={!canShare || isBusy}>
-                {isBusy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-                Share
-              </Button>
-            </DialogFooter>
-          </fieldset>
-        </form>
+        {/* Here and not in their views, which can go away before they are closed. */}
+        <ConsentDialog
+          open={post.question === 'consent'}
+          onClose={post.closeQuestion}
+          onAgreed={post.onAgreed}
+          returnFocus={returnFocus}
+        />
+        <ConfirmDialog
+          open={post.question === 'discard'}
+          onClose={post.closeQuestion}
+          onConfirm={post.confirmDiscard}
+          isBusy={discard.isPending}
+          error={discard.error ? refusalMessage(discard.error, DISCARD_FAILED) : undefined}
+          returnFocus={() => discardButton.current ?? content.current}
+          title="Discard this loop?"
+          description="This cannot be undone. The loop still counts for today."
+          confirmLabel="Discard"
+          cancelLabel="Keep loop"
+        />
       </DialogContent>
     </Dialog>
   );

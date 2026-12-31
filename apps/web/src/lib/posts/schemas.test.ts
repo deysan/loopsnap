@@ -23,6 +23,15 @@ describe('createPostFormSchema', () => {
     });
   });
 
+  it('passes a photo that is stored already', () => {
+    const photo = { key: 'a.webp', url: '/api/uploads/a.webp' };
+    expect(createPostFormSchema.parse({ photo, caption: 'Sunset' }).photo).toEqual(photo);
+    const broken = { ...photo, key: '../a' };
+    expect(createPostFormSchema.safeParse({ photo: broken, caption: 'Sunset' }).success).toBe(
+      false,
+    );
+  });
+
   it.each([
     ['no photo', null, PHOTO_MISSING_MESSAGE],
     ['a text file', fileOf('text/plain'), PHOTO_TYPE_MESSAGE],

@@ -36,6 +36,7 @@ function backend(overrides: Partial<Backend> = {}): void {
     const url = addressOf(input);
     if (url.includes('/api/upload/image')) return answers.upload();
     if (url.includes('posts.create')) return answers.create();
+    if (url.includes('animations.list')) return Promise.resolve(trpcPage([]));
     if (url.includes('users.getUserProfile')) return answers.profile();
     if (url.includes('posts.findAll')) return answers.feed();
     throw new Error(`Unexpected request: ${url}`);
