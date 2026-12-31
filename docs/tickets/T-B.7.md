@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -21,10 +21,255 @@ Learning note: docs/learning/T-B.7-ui.md
   - $4 is about 14 Omni clips at $0.27. The global budget of $1 a day and the 3 loops per user stop that on the first day, so raise both settings for this run, or spread it over some days.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+
+### Goal
+
+A user turns the photo of a new post into a short loop: choose a style, wait, look at it, share or discard it. Everybody who sees the post can watch the loop, pause it and download it as a GIF, and always knows that it is AI-generated.
+
+### Scope / Out of scope
+
+In:
+
+- the Motion step, the consent dialog, the progress, the preview and the question before a discard, all in the "Create new post" dialog;
+- finding the open loop again after a reload, and sharing an ordinary photo beside it;
+- the loop in the feed, in the post dialog and (as a still picture) in the grid; "Download GIF"; the label "AI-generated";
+- one new field in the API answer of a loop, `imageKey`.
+
+Out:
+
+- "Report", the safety check, the limit of 10 attempts, taking the consent back: T-B.8. A suggested prompt: T-B.9.
+- A message outside the dialog when a loop is ready while the dialog is closed. No scenario asks for it; suggested follow-up.
+- Pausing the loops of the feed while a dialog lies on top of it: suggested follow-up.
+- The showcase clips: made by the human after this ticket.
+
+### Design
+
+Paths are in `apps/web/src/` unless they say otherwise. No ADR: nothing here is hard to undo. No migration, no new package, no new setting.
+
+#### API
+
+`animationSchema` gets `imageKey: imageKeySchema`, the storage key of the photo, filled in `toAnimation` from `source_image`. Without it a page that was loaded again has only the address of the photo, and could neither start another loop from it nor share it as an ordinary post. The web app must not cut the key out of the address, because T-14.1 changes the addresses. It is the user's own upload, and only the author gets this answer. `posts.*` does not change.
+
+#### The dialog
+
+`CreatePostDialog` keeps the photo form, and gets three more views. The state lives outside the popup, as today, so closing the dialog loses nothing.
+
+```mermaid
+stateDiagram-v2
+  [*] --> photo
+  photo --> motion: Animate
+  motion --> photo: Use photo without motion
+  motion --> making: Create loop
+  making --> motion: canceled, failed or refused
+  making --> preview: ready
+  preview --> motion: discarded
+  preview --> [*]: shared
+  preview --> photo: no longer kept
+  making --> photo: New photo
+  preview --> photo: New photo
+  photo --> making: Show loop
+  motion --> making: Show loop
+```
+
+| View | What is in it |
+|---|---|
+| photo | today's form, and "Animate" when a photo is chosen. With an open loop: a line that a loop is being made or is ready, and "Show loop" |
+| motion | small photo, "Style", "Prompt" (only with "Custom prompt"), loops left, a notice or an error, "Use photo without motion", "Create loop" |
+| making | photo with a spinner, "This can take about a minute. You can close this window meanwhile.", "Cancel", "New photo" |
+| preview | the loop with "AI-generated" and "Pause loop" / "Play loop", "Kept for 24 hours, until <day, time>", "Caption", "Discard", "New photo", "Share" |
+
+**Two drafts.** A draft is `{ photo, caption, preset, prompt }`. One belongs to the photo and motion views, the other to the loop. "Create loop" gives the draft to the loop; cancel, failure and discard give it back. "New photo" always starts with an empty draft, as the scenario says (AB.32), so what was typed into an earlier second draft is dropped.
+
+**The photo is uploaded once.** `draft.photo` is a `File`, or `{ key, url }` after it was uploaded. "Create loop" uploads the file and puts `{ key, url }` into the draft at once, so "Try again" and an ordinary share after that do not upload it again, and no `blob:` address has to outlive its form. `createPostFormSchema` accepts both kinds.
+
+**Which loop is open.** When the dialog opens, it asks `animations.list` (never on page load, so the dashboard has no new request). If the first entry is being made, or succeeded and is not closed, the dialog shows it. Until the first answer is there it shows the ordinary form. When the answer comes and the user has already chosen a photo or typed, the view stays and only the line with "Show loop" appears. A view is switched like this once per opening. After a reload the loop's draft is made from the answer: `imageKey`, `image`, `preset`, `prompt`, and an empty caption.
+
+**One status line for screen readers.** One `role="status"` stands in the dialog in every view and holds one of: nothing, "Your loop is being made.", "Your loop is ready.". It is visible text, not hidden. Everything else (the minute, the 24 hours, queued or processing) is outside it, so a poll never announces anything (AB.25).
+
+**Focus.** Changing the view removes the button that was used. The content of the dialog is one `div tabIndex={-1}` that stays; when a view changes and the focus is lost (on `body`), it takes the focus, as `PostFeed` does.
+
+**No accidental click.** "Create loop" is disabled at once, and a ref stops a second start before React has rendered. The second click of a double click lands on the making view: there "Cancel" is disabled until `create` has answered, and it is not placed where "Create loop" was, on a small and on a large window.
+
+**The styles** are native radio buttons (`<input type="radio">` in a `role="radiogroup"` named "Style"), in our own small component. The browser then gives us Tab to one style, arrow keys to the others, and skipping disabled ones. Each label is the name first, then a short description; an unavailable one says "Not available" in the label. The first choice is "Slow zoom": it always works and sends the photo nowhere. **The style that is chosen stays enabled when it becomes unavailable** (Bob in AB.17 and AB.35): a disabled chosen radio can make the whole group unreachable with the keyboard. "Create loop" is disabled then.
+
+**The prompt**: `maxLength` 200, the text "Up to 200 characters", and "Create loop" is disabled while it is blank, like "Share" today. It stays in the draft when another style is chosen, but is only sent with "Custom prompt".
+
+#### What the user is told (`lib/motion/messages.ts`, pure functions with unit tests)
+
+The notice comes from `animations.limits`. After a refusal of `create`, `limits` is read again and the same function decides, so Bob reads the same as Ada; when it has nothing to say, the message of the server is shown. The refusal is a `role="alert"` and takes the place of the notice until the style or the prompt changes, so that the text is there once.
+
+| State, in this order | Text must say | "Create loop" |
+|---|---|---|
+| `isAvailable: false` | Motion is not available at the moment | disabled, all styles unavailable |
+| another open loop | one loop at a time; button "Show loop" | disabled |
+| `loopsLeft: 0` | no loops left today, and when they come back | disabled |
+| `falStyles: 'switched_off'` | the three styles are not available at the moment, and this is not because of your own limit | free styles only |
+| `falStyles: 'budget_used_up'` | the app has reached its limit for the three styles today, this is not your own limit, and when they work again | free styles only |
+| `limits` not loaded yet / failed | nothing / an error with "Try again" | disabled |
+
+- Loops left: "2 of 3 loops left today", "No loops left today".
+- Never: an amount of money, the word "budget", a status code, the name of a setting, "provider".
+- Times are in the user's own zone, with weekday, because midnight UTC can be tomorrow for them: `formatMoment` in `lib/format.ts`, locale `en` like the rest. It is only used in what the browser renders after a click, so the server never formats one.
+- `refusalMessage(error)` in `lib/api-errors.ts` gives the server's text for 409, 412, 428 and 429. 400 keeps the general text (its message is JSON of Zod), 401 the text about the session, and an answer without a status the offline text.
+
+A failed loop: "The loop could not be made. It did not count for today's limit." as an alert in the motion view, and the main button is called "Try again" until the style or the prompt changes. If the user is looking at a second photo at that moment, the view stays, and the line there says it, with "Show loop".
+
+#### Consent
+
+"Create loop" with a fal style and `hasConsent: false` opens the consent dialog before anything is sent, also before the upload. It names the companies from `MOTION_CONSENT.companies`, and has the checkbox "I am 18 or older" (native, never ticked for the user), "Agree" (disabled until it is ticked) and "Not now". "Agree" calls `animations.consent` with the version of `MOTION_CONSENT`, and then starts the loop without another click.
+
+- An error stays in the dialog as an alert, and "Agree" can be clicked again: the call can be repeated safely.
+- 409 means that the text of this page is out of date: the server's message says to load the page again.
+- 428 from `create` (the companies changed while the page was open) opens the dialog, too.
+- The list of fal styles in the web app is one constant in `lib/motion/styles.ts`. The server decides: if the two ever differ, 428 opens the dialog anyway.
+- It is not a `<form>`: React events of a portal reach the form behind it.
+
+#### Requests and cache (`components/motion/use-loop.ts`, `use-motion-limits.ts`)
+
+| Step | Request | Afterwards |
+|---|---|---|
+| start | upload if needed, `animations.create` | write the loop into the caches of `get` and `list`, `limits` again |
+| follow | `animations.get` every 2 s while the dialog is open, until a final status | at the end `limits` again |
+| cancel | `animations.cancel` | write the answer. It can be `succeeded` (too late): then show the preview. `limits` again |
+| discard | `animations.discard` | write the answer, `limits` again |
+| share | `posts.create { animationId, caption }` | the post on top of the feed as for a photo (one shared function, taken out of `CreatePost`), and the loop closed as `shared` in both caches |
+
+- Writing a loop into the caches always cancels running requests for them first: an older answer would bring a closed loop back.
+- `limits` has `staleTime: 0` and is read whenever the motion view opens, so it cannot show the number of an earlier loop. A running request for it is canceled before it is read again.
+- Polling goes on after an error. No connection only leaves the last known state on screen, and React Query reads at once when it is back. 401 goes to `/login` (exists). 404 means that the loop is gone: back to the photo.
+
+**Lost answers**:
+
+- **create**: when it fails without a clear refusal (no status or 5xx) or with 409, read `list`. An open loop with our `imageKey` is the one we asked for: show it. Another one: "one loop at a time" and "Show loop".
+- **share**: after any failure read the loop. `closedReason: 'shared'` means that the post exists: close the dialog and read the feed again. `expired` or `discarded`: go to the photo view with photo and caption, and an alert that the loop is no longer kept. Otherwise keep the preview and the caption, and show the error.
+- **cancel**: the next poll tells what happened. **discard**: can be repeated.
+
+#### Watching (`components/motion/loop-player.tsx`)
+
+Used by the feed (`object-cover` in the square), the post dialog and the preview (`object-contain`). A `<video muted loop playsInline preload="none" poster>`, one button, no browser controls.
+
+- **No `autoPlay` attribute**, although the roadmap names it: it ignores reduced motion and starts videos nobody sees. The player calls `play()` when at least half of the picture is in view (`IntersectionObserver`), and `pause()` when it is not.
+- What the user wants is `auto`, `play` or `pause`. "Pause loop" sets `pause` and stays through scrolling. In `auto` the loop plays only without "reduce motion". When that setting is switched on, everything stops and `play` goes back to `auto`; with it, leaving the view does the same.
+- The button follows the events of the video (`play`, `pause`), not our wish, so a browser that refuses to start the video shows "Play loop". It is one button whose name changes, so it keeps the focus.
+- If the video cannot be loaded, the poster stays; "Play loop" loads it again.
+- The frame has its size before the video is there, so the page does not jump.
+- `usePrefersReducedMotion` is a small hook on `matchMedia` with `useSyncExternalStore`. Spinners in these views stop with `motion-reduce:animate-none`.
+
+The label "AI-generated" and "Download GIF" stand under the picture, not on it. The grid shows `animation.poster` through `next/image`, a small icon, and "AI-generated loop" in the name of the tile; the name of an ordinary photo does not change.
+
+**Download GIF** (`components/motion/download-gif-button.tsx`): `fetch`, check status and type, then a link with `download` on a `blob:` address. A plain link would open or save an error page when the file is missing. The name is `loopsnap-ai-generated-<last 8 characters of the post id>.gif`, the same everywhere. A failure is an alert, and the button works again.
+
+### Tasks
+
+- [ ] `imageKey` in `animationSchema` and `toAnimation`, with the unit tests of both and the HTTP test of `animations.get`; `trpc:generate`; `makeLoop` in `src/test/loops.ts` for the web tests.
+- [ ] `LoopPlayer` and `usePrefersReducedMotion`, with unit tests; extend the fake `IntersectionObserver` in `src/test/scroll.ts` so that a test can move one element in and out of view.
+- [ ] `DownloadGifButton` with unit tests.
+- [ ] The loop in `PostCard`, `PostDialog` and `PostsGrid`, with unit tests for a loop and for an ordinary photo.
+- [ ] `lib/motion/` (styles, messages), `formatMoment` and `refusalMessage`, with unit tests, one of them in the time zone Asia/Kathmandu.
+- [ ] `use-loop.ts` and `use-motion-limits.ts`, and the function that puts a new post on top of the feed taken out of `CreatePost`; with the cache tests of the test plan.
+- [ ] The motion view: style picker, prompt, loops left, notices, "Try again"; with unit tests.
+- [ ] `ConsentDialog` with unit tests, one of them with changed companies.
+- [ ] A general `ConfirmDialog` taken out of `DeleteCommentDialog`, which then uses it; the making view and the preview with "Discard", with unit tests.
+- [ ] Put the views together in `CreatePostDialog` and `CreatePost`: two drafts, the photo uploaded once, the open loop after opening, "New photo" and "Show loop", focus, the status line, the loop that is no longer kept; with unit tests. The existing tests of the dialog stay as they are, apart from the new request in their small backend.
+- [ ] `e2e/tests/motion.spec.ts` against the mock provider: upload, animate, share, the video plays in the feed; a double click on "Create loop" in a 390 and a 1280 pixel window makes one loop that is not canceled; a lost answer to `animations.create` and to `posts.create` (the request reaches the server, the page gets an error).
+- [ ] Docs: `docs/architecture.md` (the flow of the dialog, the player, line 20), `README.md` ("In progress"), and a note under T-14.1 in `docs/roadmap.md`: "Download GIF" reads the file with `fetch`, so files on another domain need CORS. Then an early run of the scenarios with `ACCEPTANCE_TICKETS=T-B.7`, and fixes for what it finds.
+
+### Test plan
+
+Nothing paid: the mock provider only.
+
+**Unit (Vitest, jsdom)**. jsdom plays no video, so the tests replace `play()` and `pause()` and send the events.
+
+- Player: in view, out of view, back; paused by the user, then scrolled; `play()` refused; the setting on from the start and switched on while playing; error, then "Play loop"; two players do not influence each other.
+- GIF: name, wrong status, wrong type, no connection, then success; a double click loads once.
+- Messages: each row of the table above, their order, and that no text has a word from "Never".
+- Motion view: prompt blank, only spaces, 200 and 201 characters; the chosen style becomes unavailable and stays reachable; a prompt is not sent with another style.
+- Consent: not asked for a free style; "Not now" and Escape send nothing; error, then success; 409; 428 from `create`; `hasConsent: false` after the companies changed, although the user agreed before.
+- Drafts: caption, photo, style and prompt after cancel, failure, refusal and discard; "Try again" and an ordinary share after an upload do not upload again; "New photo" is empty and the loop keeps its caption.
+- A loop that is no longer kept (AB.31): the preview is open, the share gets 409, `get` says `expired`: alert, caption still there, no post, and a new loop can be started.
+
+**Client cache, slow answers** (held while the user goes on):
+
+- `create`: closing and opening the dialog meanwhile shows the progress, and a second click sends nothing.
+- `list` at the opening: the user chooses a photo first, and the form stays. A `list` that was read before the share and answers after it does not bring the loop back.
+- `get`: an answer from before the cancel, the discard or the share does not bring the loop back.
+- `limits`: one that was on its way when the loop started does not show the old number.
+- `cancel` that answers `succeeded`: the preview.
+- share: the button is disabled and the dialog cannot be closed; a feed request that was running does not remove the new post.
+
+**Client cache, lost answers**: `create`, share, `cancel`, `discard` and `consent`, each as in "Lost answers" above; and share when the read after it fails, too: the error is shown, and the next try ends well.
+
+**What can clear a "stale" mark before the list is read again**:
+
+- `limits`: a second change (start, then cancel) while the first reading runs; and opening the motion view again.
+- `animations.list`: it is read at every opening; a change between two openings writes the loop itself, so it does not depend on the mark.
+- the feed: loading another page after a share, while the refresh runs, keeps the new post on top. The profile and the saved list keep the tests they have.
+
+**Backend**: the mapper and `animations.get` with `imageKey`; a photo of a discarded loop can be shared with it.
+
+**e2e**: `e2e/tests/motion.spec.ts` (tasks) and the scenarios below. The full suite is run in `verify-change`.
+
+### Acceptance criteria
+
+1. A user can choose a style, make a loop, look at it and share it; the post is on top of the feed without a reload, and still there after one.
+2. Motion is optional: without it, sharing a photo works as before, and the existing scenarios of the dialog (Epics 6, 9 to 12) stay green.
+3. The motion view shows the five styles, the loops left today, and which styles cannot be used and why, without technical details or money.
+4. No photo and no prompt of a fal style leaves the browser before the user has agreed; "Slow zoom" and "Parallax" never ask.
+5. The wait is shown at once, says that it can take about a minute, can be canceled, and survives closing the dialog, a reload and a lost connection.
+6. The preview says until when the loop is kept. A discard asks first.
+7. Nothing the user typed is lost by a cancel, a refusal, a failure, a discard or an expired loop.
+8. A double click or a lost answer never makes two loops or two posts, and never leaves the user without the one that was made.
+9. An ordinary photo can be shared while a loop is being made or waits.
+10. Loops play without sound in the feed and in the post dialog, only in view, and stop by "Pause loop" or "reduce motion". The grid stands still.
+11. A loop that cannot play is still a picture, and the page does not jump.
+12. "Download GIF" saves a GIF whose name says that it is AI-generated, or shows an error. Every loop has the label "AI-generated"; an ordinary photo has neither.
+13. Everything works with the keyboard and a screen reader, fits a window of 390 pixels, and has no serious axe finding in both themes.
+14. No paid request was made, and no file with a code owner changed.
+
+**Epic B scenarios that this ticket makes pass** (`epic-b.spec.ts` and `helpers/motion.ts`):
+
+| Scenario | "Then" lines and exact checks | Criterion or test |
+|---|---|---|
+| AB.1 | five styles; `3 … left`; a `role=status` with "being made" and the button "Cancel"; "Share" absent or disabled; preview with "Discard", "AI-generated", the caption, a moving video; not in the feed before; first post after; no page load; the next opening is empty | 1, 5 |
+| AB.2 | no "Prompt" with the other styles; "200" is visible; blank: disabled; nothing longer is sent; one `create`; the prompt is not in Alan's page nor in `posts.findAll` | 3, 4 |
+| AB.3 | ordinary posts without label, "Play loop" and "Download GIF"; back to photo and caption; still 3 left | 2 |
+| AB.4 | "minute"; "Create loop" absent or disabled; after the cancel style, prompt and "2 left", without a reload; nothing 15 s later | 5, 7 |
+| AB.5 | the page can be used; progress after a reload; "24 hours" and the time in the user's zone, 12 or 24 hours; one loop used | 5, 6 |
+| AB.6 | question named "Discard …" with a button that starts with "No", "Cancel" or "Keep" ("Keep loop") and one that starts with "Discard"; back to the motion view; not offered after a reload | 6, 7 |
+| AB.31 (no browser test) | the preview is open and the loop is no longer kept | 7: component test. The backend part is done (T-B.6) |
+| AB.32 | "New photo": empty form, "being made"; "one loop" and a disabled "Create loop"; "Show loop"; the same `expiresAt` after a reload; the order of the posts | 9 |
+| AB.33 | not asked for a free style; "fal" and "Google"; not ticked; "Not now" and Escape; asked again; error as an alert; goes on by itself; not again after signing in; Alan is asked | 4 |
+| AB.7 | alert with "did not count", without `provider`, `fal`, codes; style and prompt still there; "Try again" with Enter; 2 left | 7 |
+| AB.8 | the second failure shows the alert and "Try again" again; 3 left in the same view; the photo can be shared | 2, 7 |
+| AB.10 | offline for 4 s; the same loop; a failed share keeps preview and caption; one post | 5, 8 |
+| AB.11 | double clicks with answers that take a second: one loop, one post | 8 |
+| AB.12 | 401 and foreign loops (done in T-B.6); the session ends while waiting: `/login` within 20 s | 5, by the poll |
+| AB.14 | the number goes down; at 0 a text with "limit" or "no loops left", the time of midnight UTC in the user's zone, "Create loop" disabled, also after a reload | 3 |
+| AB.17 | fal styles disabled, arrows skip them; one text with "limit", "not … your" and the time, without money or "budget"; Bob's alert says the same and keeps his prompt; budget 0: "not available", "Create loop" disabled for every style | 3, 7 |
+| AB.35 | as AB.17 with "not available" and "your own limit", without a number that looks like a status code; no loop for Bob; Grace shares hers; after the switch is on again all five can be chosen | 3, 7 |
+| AB.19 | plays by itself, muted, repeats, at 390 and 1280 pixels; stops out of view, plays again; a pause stays; name, caption, heart, comments, "Save" | 10 |
+| AB.20 | nothing plays in the grid; the name of the tile has "loop" or "AI-generated", that of the photo has not; plays in the dialog, also from "Saved" | 10, 12 |
+| AB.21 | no broken `<img>`; the poster is a loaded picture at least half as wide as the post; the height changes by at most 1 pixel; `play()` refused: "Play loop" | 11 |
+| AB.22 | still in feed, dialog and preview; Enter plays one, the focus stays on the button; no running animation in the progress; switched on while playing | 10, 13 |
+| AB.23 | name `ai…generated….gif`, the same in feed and dialog, by keyboard, too; no page load; an error is an alert and saves nothing. The file itself is from T-B.5 | 12 |
+| AB.24 | the video in the page is not stretched (`object-fit` is not `fill`); size, length, shape and private data are from T-B.5 | 10 |
+| AB.25 | Tab and arrows; one announcement of the start and one with "ready"; focus in the dialog; axe in both themes on six views; 390 pixels without sideways scrolling | 13 |
+
+**Left to later tickets**: AB.26, AB.27 and AB.29 (T-B.8), AB.30 (T-B.9). "Report" on somebody else's loop is T-B.8.
+
+### Risks
+
+- **The size of the dialog's state** is the main risk: four views, two drafts and a server that changes by itself. The rules above are in hooks with tests of their own; `CreatePostDialog` only chooses the view.
+- **Real waits differ from the mock**: about a minute instead of seconds. Nothing depends on the length, but only the showcase clips show it for real.
+- **Videos cost data** on mobile. `preload="none"` and playing only in view keep it to what is watched.
+- **Going back**: revert the PR. `ANIMATION_DAILY_BUDGET_USD=0` stops new loops without a deploy; loops that were shared go on playing, and after a revert they show the uploaded photo.
+
+### Deviations from course
+
+None: the course has no Motion.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
