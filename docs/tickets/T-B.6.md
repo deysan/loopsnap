@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: —
@@ -186,7 +186,7 @@ Only with the mock, `create(tx, …)` looks whether this user already has a loop
 
 ### Tasks
 
-- [ ] Private logs: `TrpcErrorLogger` and `StoriesCleanup` use `describeError`; tests with a failed query that has a prompt in its parameters, and an ordinary error that keeps its message and stack. In `stories.cleanup.int.test.ts` close the connection of "keeps the photo of a loop that is shared while the uses are counted" in `finally` with `other.release(true)`.
+- [x] Private logs: `TrpcErrorLogger` and `StoriesCleanup` use `describeError`; tests with a failed query that has a prompt in its parameters, and an ordinary error that keeps its message and stack. In `stories.cleanup.int.test.ts` close the connection of "keeps the photo of a loop that is shared while the uses are counted" in `finally` with `other.release(true)`.
 - [ ] Late cancel in `LoopRunner.make`; change the test "is canceled by the next run when the loop has failed and fal did not answer" to several cancels in one run, and add one where fal answers at the third try. Correct the comment of `cancel`, `docs/architecture.md` and ADR 0012.
 - [ ] The three settings in `env.ts` with unit tests (each accepted and refused value of the table above), `.env.example`, `turbo.json` and `test/setup/database-url.ts`.
 - [ ] Contracts: `createPostInput`, `postSchema.animation`, `motionLimitsSchema`, the output of `consent`, with unit tests; `animation: null` in the mapper for now and in the web test helper `makePost`.

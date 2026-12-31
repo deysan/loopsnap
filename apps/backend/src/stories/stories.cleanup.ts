@@ -5,6 +5,7 @@ import { and, eq, lte } from 'drizzle-orm';
 import { animation, isOpenAnimation } from '../animations/animations.schema.js';
 import { user } from '../auth/auth.schema.js';
 import { DATABASE, type Database, type Transaction } from '../database/database.tokens.js';
+import { describeError } from '../database/describe-error.js';
 import { post } from '../posts/posts.schema.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage.provider.js';
 import { upload } from '../uploads/uploads.schema.js';
@@ -38,8 +39,7 @@ export class StoriesCleanup {
       } catch (error) {
         // The transaction rolled back, so the next run finds this photo again.
         this.logger.error(
-          `Could not clean up the expired stories with the photo ${image}`,
-          error instanceof Error ? error.stack : String(error),
+          `Could not clean up the expired stories with the photo ${image}: ${describeError(error)}`,
         );
       }
     }
