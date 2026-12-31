@@ -6,6 +6,8 @@ import { useId, useRef } from 'react';
 
 import { PostComments } from '@/components/comments/post-comments';
 import { POST_AVATAR_SIZE, UserAvatar } from '@/components/dashboard/user-avatar';
+import { LoopDetails } from '@/components/motion/loop-details';
+import { LoopPlayer } from '@/components/motion/loop-player';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { UserLink } from '@/components/users/user-link';
 import { formatCount, formatRelativeTime } from '@/lib/format';
@@ -30,7 +32,7 @@ type PostDialogProps = PostDetailsProps & {
   returnFocus: () => HTMLElement | null;
 };
 
-/** One post on top of the page: the photo beside its author, caption, likes and comments. */
+/** One post on top of the page: the photo or loop beside its author, caption, likes and comments. */
 export function PostDialog({ open, onClose, returnFocus, ...details }: PostDialogProps) {
   const popup = useRef<HTMLDivElement>(null);
 
@@ -81,17 +83,22 @@ function PostDetails({
       </header>
 
       <div className="relative bg-black md:col-start-1 md:row-span-2 md:row-start-1">
-        <Image
-          src={post.image}
-          alt={`Photo by ${user.name}`}
-          fill
-          sizes="(min-width: 1056px) 615px, (min-width: 768px) 60vw, 100vw"
-          className="object-contain"
-        />
+        {post.animation ? (
+          <LoopPlayer files={post.animation} label={`Loop by ${user.name}`} fit="contain" />
+        ) : (
+          <Image
+            src={post.image}
+            alt={`Photo by ${user.name}`}
+            fill
+            sizes="(min-width: 1056px) 615px, (min-width: 768px) 60vw, 100vw"
+            className="object-contain"
+          />
+        )}
       </div>
 
       {/* The bottom padding for scrolling keeps comments out from under the field. */}
       <div className="flex scroll-pb-24 flex-col gap-3 overflow-y-auto px-4 pt-4 md:col-start-2">
+        {post.animation && <LoopDetails files={post.animation} postId={post.id} />}
         <p className="wrap-anywhere whitespace-pre-line">{post.caption}</p>
         <time dateTime={post.createdAt} className="text-xs text-muted-foreground">
           {formatRelativeTime(new Date(post.createdAt), now)}
