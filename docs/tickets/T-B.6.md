@@ -429,6 +429,42 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 - **Tests**: 6 in `loop-runner.int.test.ts` ("a loop that ended while its request was on its way"); the 4 about a refusal failed before the fix. 1 in `loop-store.int.test.ts` for the conditions.
 - **Checked after the fix**: `loop-runner`, `loop-store`, `animation-worker`, `motion-limits` and `own-loops` (157 of 157 tests), lint and check-types of the backend, `format:check`. Only the fake fal server was used, no paid request. The full suite was not repeated; CI runs it on the PR.
 
+## Verification (round 3)
+
+On 2026-12-31, commit `97a20b9`. The branch has everything from `origin/main`. Since round 2 only the fix of the second review has changed code (`831efd7`: `loop-runner.ts`, `loop-store.ts`, their two test files and a line in `docs/architecture.md`), so this round runs what the worker can affect.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm check-types` | ✅ 8 of 8 and 6 of 6 tasks, all from the Turbo cache: the same files had already passed after the fix |
+| `pnpm turbo run test --filter=backend --force` | ✅ 1213 of 1213 in 77 files, run now: the 1206 of round 2 and the 7 new ones |
+| `pnpm turbo run build --filter=backend` | ✅ the backend was built now, `@repo/trpc` came from the cache |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 56 files, no violation. The same warning as before: the PR body must say what changed in `turbo.json` |
+| `ACCEPTANCE_TICKETS=T-B.6 pnpm test:e2e epic-b --project acceptance` | ✅ 6 of 6, with the mock provider and the worker |
+| Scan of the diff | ✅ since round 2: no secret, no disabled check, no new `any`, no migration, no file with a code owner. `git diff origin/main...HEAD -- e2e/acceptance` is empty |
+
+Not repeated, because the fix changes nothing they check: the tests of `web`, `@repo/trpc` and `@repo/scripts`, the build of `web`, the other e2e files, the check of the migrations, `db:generate`, `trpc:generate`, A2.2 and A2.3. CI runs its full suite on the PR. No UI smoke test: no UI changed.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 5 | ✅ | `loop-runner.int.test.ts`, "a loop that ended while its request was on its way": 4 tests in which the price goes back after a sure refusal, 2 in which it stays after a cut answer or an error of fal. `loop-store.int.test.ts`: "gives the price back only for an ended loop without a job, a bill or a later start". `motion-limits.int.test.ts` passes again |
+| 4 | ✅ | The same tests compare the whole row: only the price changes, so a canceled loop that was started still counts for the day. AB.15 |
+| 13 | ✅ | `loop-runner.int.test.ts`: the tests of the late cancel pass with the changed runner |
+| The others | ✅ | Evidence as in rounds 1 and 2. Their code has not changed, and their backend tests ran again in this round |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 | ✅ | `epic-b.spec.ts`, all six ran and passed |
+| AB.16, AB.31 (the part of this ticket) | ✅ | no browser test: the integration tests named in round 1 ran again and passed |
+| Epics 1 to 12 | ✅ in rounds 1 and 2 | not repeated: they make no loops, and only the worker has changed |
+
+Verdict: **PASS**
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 1 minor finding, fixed)
