@@ -1,5 +1,5 @@
-// Does a PR change only documentation? The `changes` job in ci.yml uses the answer to skip `checks`
-// (lint, types, tests, build, end-to-end), which cannot be affected by prose.
+// Does a PR change only documentation? The `changes` job in ci.yml uses the answer to skip `code`
+// (lint, types, tests, build), `e2e` and `checks`, which cannot be affected by prose.
 //
 // Usage: GUARDS_BASE_REF=main node scripts/ci/docs-only.mjs   →   prints docs_only=true or false
 // Only Node built-ins: the job runs it without `pnpm install`.

@@ -8,5 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // Long user journeys take over 4 s on a busy CI runner, too close to the usual limit of 5 s.
+    testTimeout: 20_000,
   },
 });

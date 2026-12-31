@@ -19,7 +19,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # Tells `checks` whether a PR changes only documentation.
+  # Tells the jobs below whether a PR changes only documentation.
   changes:
     name: changes
     if: github.event_name == 'pull_request'
@@ -41,22 +41,22 @@ jobs:
         env:
           GUARDS_BASE_REF: ${{ github.base_ref }}
 
-  checks:
-    name: checks
+  # Everything except the end-to-end tests.
+  code:
+    name: code
     needs: changes
-    # Skipped for a documentation-only PR; GitHub counts a skipped required check as passed. It runs
-    # in every other case: also on main (where `changes` is skipped) and when `changes` fails, so
-    # that a broken detection can never let code through unchecked.
+    # Skipped for a documentation-only PR. It runs in every other case: also on main (where `changes`
+    # is skipped) and when `changes` fails, so that a broken detection can never let code through
+    # unchecked.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
-    # Includes the Playwright run against the real stack (browser install on a cache miss).
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # Turbo's local cache: tasks whose inputs did not change are replayed, not rerun.
+      # Turbo's local cache: tasks whose inputs did not change are replayed, not rerun. `e2e` reads it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -101,12 +101,50 @@ jobs:
             echo "$drift"
             exit 1
           fi
-      # The compose database stays up for the end-to-end tests below; the backend integration tests
-      # start their own PostgreSQL container and do not touch it.
+      # The backend integration tests start their own PostgreSQL container and their own ffmpeg
+      # container; they use neither the compose database nor an ffmpeg of the runner.
       - run: pnpm turbo run lint check-types test build
-      # End-to-end: Playwright starts the built backend, its worker and the web app (`start`) against
-      # the migrated compose database and drives Chromium through them. Inside `checks`, so it is a
-      # required check.
+      - name: Stop the compose database
+        if: always()
+        run: docker compose --env-file .env.example down -v
+
+  # End-to-end: Playwright starts the built backend, its worker and the web app (`start`) against the
+  # migrated compose database and drives Chromium through them. All tests of one run share a feed and
+  # go one after the other, so the time is cut by two runners, each with its own servers and database.
+  e2e:
+    name: e2e (${{ matrix.shard }}/2)
+    needs: changes
+    # The same rule as `code`.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # The other half still finishes, so one run shows every broken test.
+      fail-fast: false
+      matrix:
+        # A new number of shards also changes the "/2" in the job name and in the test command.
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Reads the cache that `code` saved in an earlier run, and saves none: only `code` writes it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            turbo-${{ runner.os }}-
+      - name: Start the compose database
+        run: docker compose --env-file .env.example up -d --wait --wait-timeout 90
+      - name: Apply migrations
+        env:
+          DATABASE_URL: postgresql://loopsnap:loopsnap@localhost:5432/loopsnap
+        run: pnpm --filter backend db:migrate
+      - name: Build the apps
+        run: pnpm turbo run build --filter=backend --filter=web
       - name: Read the Playwright version
         id: playwright
         run: echo "version=$(pnpm --filter @repo/e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -133,13 +171,13 @@ jobs:
           DATABASE_URL: postgresql://loopsnap:loopsnap@localhost:5432/loopsnap
           BETTER_AUTH_SECRET: test-only-e2e-secret-0123456789abcdef
           UI_URL: http://localhost:3000
-        run: pnpm test:e2e
+        run: pnpm --filter @repo/e2e exec playwright test --shard=${{ matrix.shard }}/2
       # Report and traces hold generated test data only (fresh emails, a fixed test password).
       - name: Keep the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             e2e/playwright-report/
             e2e/test-results/
@@ -147,6 +185,29 @@ jobs:
       - name: Stop the compose database
         if: always()
         run: docker compose --env-file .env.example down -v
+
+  # The required check of the ruleset: green only when `code` and both halves of `e2e` are.
+  checks:
+    name: checks
+    needs: [changes, code, e2e]
+    # Skipped only for a documentation-only PR. GitHub counts a skipped required check as passed, so in
+    # every other case this job must run and fail by itself: `always()`, because without it the job is
+    # skipped when a job in `needs` failed or was skipped, or when the run was cancelled.
+    if: ${{ always() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The result of a matrix is "success" only when all its jobs are.
+      - name: Check the results of code and e2e
+        env:
+          CODE_RESULT: ${{ needs.code.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "code: $CODE_RESULT, e2e: $E2E_RESULT"
+          if [ "$CODE_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "::error::code and e2e must both end with success."
+            exit 1
+          fi
 
   guards:
     name: guards
