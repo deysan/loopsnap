@@ -20,6 +20,9 @@ import { router } from '@/test/router';
 import { CreatePost } from './create-post';
 import { PostFeed } from './post-feed';
 
+// Long user journeys: on a busy CI runner the first one took 4.8 s, then more than the usual 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+
 /** The text of the consent. A test can change it, as a release with other companies does. */
 const consentText = vi.hoisted(() => ({
   changed: undefined as { version: number; companies: string[] } | undefined,
