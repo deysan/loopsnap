@@ -729,3 +729,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 0.
 | verify | PASS | 3e635e9a91ed | claude-opus-5-6 | 25 | 18.4 | 11763 | 883152 | 1.1 |
 | review | APPROVE | 3e635e9a91ed | claude-opus-5-6 | 35 | 1.8 | 11862 | 843960 | 1.82 |
 | ship | done | 3e635e9a91ed | claude-opus-5-6 | 26 | 2.1 | 11940 | 1155947 | 1.36 |
+| fix-ci | blocked | 3e635e9a91ed | claude-opus-5-6 | 14 | 1.5 | 6432 | 466327 | 0.71 |
