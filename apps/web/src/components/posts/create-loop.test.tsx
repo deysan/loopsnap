@@ -20,6 +20,21 @@ import { router } from '@/test/router';
 import { CreatePost } from './create-post';
 import { PostFeed } from './post-feed';
 
+/** The text of the consent. A test can change it, as a release with other companies does. */
+const consentText = vi.hoisted(() => ({
+  changed: undefined as { version: number; companies: string[] } | undefined,
+}));
+
+vi.mock('@repo/trpc/schemas', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@repo/trpc/schemas')>();
+  return {
+    ...original,
+    get MOTION_CONSENT() {
+      return consentText.changed ?? original.MOTION_CONSENT;
+    },
+  };
+});
+
 let server: MotionServer;
 
 beforeEach(() => {
@@ -36,6 +51,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  consentText.changed = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -346,6 +362,28 @@ describe('the consent', () => {
     await waitFor(() => expect(server.count('animations.create')).toBe(1));
     expect(server.last('animations.consent')).toEqual({ version: 1, isAdult: true });
     await waitFor(() => expect(button('Cancel')).toBeEnabled());
+  });
+
+  it('names the new companies after a change, and agrees to that version', async () => {
+    // The user agreed to version 1. For the server that is no consent any more.
+    consentText.changed = { version: 2, companies: ['fal', 'Example Labs'] };
+    const { user, openMotion, chooseCustom, create } = renderPage();
+    await openMotion();
+    await chooseCustom('Waves');
+    await create();
+    const dialogOfConsent = await question();
+    expect(dialogOfConsent).toHaveTextContent(/sent to fal and Example Labs\./);
+    expect(dialogOfConsent).not.toHaveTextContent(/Google/);
+    const asked = within(dialogOfConsent);
+    expect(asked.getByRole('checkbox')).not.toBeChecked();
+    await user.click(asked.getByRole('checkbox'));
+    for (const name of ['animations.consent', 'upload', 'animations.create']) {
+      expect(server.count(name)).toBe(0);
+    }
+
+    await user.click(asked.getByRole('button', { name: 'Agree' }));
+    await waitFor(() => expect(server.count('animations.create')).toBe(1));
+    expect(server.last('animations.consent')).toEqual({ version: 2, isAdult: true });
   });
 
   it('says that the text is out of date', async () => {
@@ -720,6 +758,37 @@ describe('slow answers', () => {
     await poll();
     expect(status()).toBeEmptyDOMElement();
     expect(button('Create loop')).toBeEnabled();
+  });
+
+  // The poll stops when the loop is ready. But one can still be on its way when the dialog is opened
+  // again and the list already says that the loop is ready.
+  it.each(['discard', 'share'])('ignores a poll from before the %s', async (end) => {
+    const { user, startLoop, close, open } = renderPage();
+    await startLoop();
+    const release = server.hold('animations.get');
+    const polls = server.count('animations.get');
+    await poll();
+    expect(server.count('animations.get')).toBe(polls + 1);
+    await close();
+    server.finish();
+    await open();
+    await findButton('Discard');
+
+    if (end === 'discard') {
+      await user.click(button('Discard'));
+      const question = await screen.findByRole('dialog', { name: 'Discard this loop?' });
+      await user.click(within(question).getByRole('button', { name: 'Discard' }));
+      await findButton('Create loop');
+    } else {
+      await user.click(button('Share'));
+      await isClosed();
+      await open();
+    }
+    release();
+    await poll();
+    expect(status()).toBeEmptyDOMElement();
+    expect(queryButton('Cancel')).toBeNull();
+    expect(queryButton('Show loop')).toBeNull();
   });
 
   it('ignores a list from before the share', async () => {

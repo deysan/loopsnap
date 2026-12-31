@@ -11,6 +11,7 @@ type Input = {
   caption?: string;
   prompt?: string;
   preset?: Animation['preset'];
+  version?: number;
 };
 type Rule = 'refuse' | 'lose' | 'hold';
 type Refusal = { status: number; message?: string };
@@ -144,7 +145,7 @@ export class MotionServer {
         return this.find(input.id);
       case 'animations.consent':
         this.limits = { ...this.limits, hasConsent: true };
-        return { version: 1 };
+        return { version: input.version };
       case 'animations.create': {
         const { image, preset, prompt = null } = input;
         const open = this.loops.some(
