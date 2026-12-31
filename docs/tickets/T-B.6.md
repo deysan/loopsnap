@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: in-review
+Status: verifying
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: —
@@ -385,3 +385,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
 | implement | done | bb5c38c8ce1f | claude-opus-5-6 | 50 | 15.4 | 77664 | 5996748 | 4.89 |
 | verify | PASS | bb5c38c8ce1f | claude-opus-5-6 | 35 | 12.7 | 17312 | 1465873 | 1.62 |
 | review | APPROVE | bb5c38c8ce1f | claude-opus-5-6 | 42 | 1.6 | 10632 | 776485 | 1.88 |
+| polish | done | 7cfb105d6013 | claude-opus-5-6 | 14 | 1.9 | 8670 | 507384 | 0.77 |
