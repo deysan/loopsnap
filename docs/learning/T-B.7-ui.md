@@ -33,6 +33,8 @@ refetchInterval: ({ state }) => (isOver(state.data) ? false : 2000);
 
 **Завантаження через `fetch` і `blob:`.** Звичайне посилання збереже й сторінку помилки. Тому спершу завантажуємо файл, перевіряємо його і лише тоді віддаємо браузеру з потрібним ім'ям.
 
+**Дві чернетки.** Поки анімація робиться, можна поширити звичайне фото, тому діалог пам'ятає два набори введених даних. Небезпека не в тому, що дані зітруться, а в тому, що до них не лишиться кнопки: для користувача це те саме, що втрата. Саме такі помилки двічі знайшло рев'ю. Тому для кожного стану варто запитати: як звідси повернутися до іншої чернетки?
+
 ## Як це працює (схема)
 ```mermaid
 sequenceDiagram
@@ -64,7 +66,26 @@ sequenceDiagram
 Нічого: у курсі цієї теми немає.
 
 ## Де це в нашому коді
-<заповнює ship-ticket>
+Шляхи в таблиці — від `apps/web/src/`.
+
+| Файл | Що там |
+|---|---|
+| `components/posts/create-post-dialog.tsx` | `CreatePostDialog`: лише обирає, який із чотирьох виглядів показати, і повертає втрачений фокус |
+| `components/posts/use-create-post.ts` | `useCreatePost`: увесь стан діалогу. Дві чернетки, крок кожної з них, переходи між виглядами |
+| `components/posts/use-post-draft.ts` | `usePostDraft`: одна чернетка (фото, підпис, стиль, опис руху) |
+| `components/motion/use-loop.ts` | `useLoop`: запити `create`, `get`, `cancel`, `discard`, поширення та обидва кеші. Тут же обробка втрачених відповідей |
+| `components/motion/use-motion-limits.ts` | `useMotionLimits` читає ліміти, `useLimitsCache` змушує прочитати їх знову |
+| `components/motion/motion-view.tsx`, `style-picker.tsx` | Крок зі стилями на рідних радіокнопках |
+| `components/motion/consent-dialog.tsx` | `ConsentDialog`: згода перед першою анімацією через fal |
+| `components/motion/making-view.tsx`, `loop-preview.tsx`, `loop-status.tsx` | Очікування, перегляд і рядок стану для читача екрана |
+| `components/motion/loop-player.tsx` | `LoopPlayer`: відтворення лише в полі зору, одна кнопка. Його використовують стрічка, діалог допису й перегляд |
+| `components/motion/use-prefers-reduced-motion.ts` | `usePrefersReducedMotion`: підписка на системне налаштування через `useSyncExternalStore` |
+| `components/motion/download-gif-button.tsx` | `DownloadGifButton` і `gifName`: ім'я файлу, у якому є «ai-generated» |
+| `lib/motion/messages.ts`, `loops.ts`, `styles.ts` | Чисті функції: що сказати користувачу (`motionNotice`), яка з двох відповідей новіша (`laterOf`), які стилі йдуть через fal |
+
+На сервері додалося одне поле, `imageKey`: `packages/trpc/src/schemas/animation.schema.ts` і `toAnimation` в `apps/backend/src/animations/animation.mapper.ts`.
+
+Почніть із тестів: `components/posts/create-loop.test.tsx` показує всі переходи діалогу, а `e2e/tests/motion.spec.ts` — шлях від фото до відео у стрічці.
 
 ## Типові помилки
 - Вважати помилку мережі доказом, що сервер нічого не зробив: так з'являються два однакові дописи.
@@ -77,3 +98,4 @@ sequenceDiagram
 1. Відповідь на публікацію загубилася. Як сторінка дізнається, чи існує допис?
 2. Чому стан кнопки «Play / Pause» береться з подій відео, а не з нашого `useState` після натискання?
 3. Навіщо скасовувати запити, які вже виконуються, перед тим як записати нову відповідь у кеш?
+4. Дані другої чернетки є в пам'яті, але жодна кнопка до неї не веде. Чому це помилка, і який тест її знайде?
