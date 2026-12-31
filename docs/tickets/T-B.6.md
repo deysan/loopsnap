@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: —
@@ -281,11 +281,69 @@ None: the course has no Motion.
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
-## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
-
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
+
+## Verification (round 1)
+
+On 2026-12-31, commit `56a22ff`. The branch has everything from `origin/main`.
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm check-types` | ✅ 13 of 13 tasks, all run now (`--force`, nothing from the Turbo cache) |
+| `pnpm test` | ✅ backend 1204, `@repo/scripts` 897, web 496, `@repo/trpc` 197, all run now (`--force`) |
+| `pnpm build` | ✅ 4 of 4 tasks (3 from the cache) |
+| `node scripts/ci/guards.mjs`, `pnpm format:check` | ✅ 54 files, no violation. One warning: `turbo.json` runs code, so the PR body must say what changed there (three names in `dev.passThroughEnv`) |
+| `db:generate`, `trpc:generate` | ✅ no schema change, no difference in the generated router |
+| `ACCEPTANCE_TICKETS=T-B.6 pnpm test:e2e` | ✅ 252 of 252. Run in two halves at the same time, each file once: 118 in the main checkout (own tests, epics 1 to 6, Epic B), 134 in an extra worktree of the same commit (epics 7 to 12) |
+| A2.2, in the throwaway compose project | ✅ due, because the `dev` task in `turbo.json` changed. Migrations run on the empty database; a row is still there after `down` and `up`; 0 tables after `down -v` and `up` |
+| A2.3, `node scripts/check-dev.mjs` | ✅ due for the same reason. Exit code 0 when run alone. It failed in the first run, which I had disturbed myself: see below |
+| UI smoke test | not due: no UI changed |
+| Scan of the diff | ✅ no secret, no disabled check, no env file except the example, no transcript, no file with a code owner, no migration. The only new `any` are the placeholders in the generated `server.ts`. `git diff origin/main...HEAD -- e2e/acceptance` is empty |
+
+### The first run of A2.3 failed
+
+`no answer from http://localhost:4000/api/health`: the API had said that it was ready and was then starting again. At that moment I ran `pnpm install` in a new worktree next to it.
+
+- **Cause**: the install next to it. I repeated that three times, and the same failure came back once. Without an install the check passed 12 of 12 times, three of them with all 6 processors busy.
+- **Probably why** (not proved): pnpm links the same package files into both checkouts, so the watchers of `pnpm dev` see changes and restart the API.
+- **Not from this ticket**: its diff only adds three names to `passThroughEnv`. Nothing to fix here. Do not run `pnpm install` in a worktree while `check-dev.mjs` runs.
+
+### Acceptance criteria
+
+Test files are in `apps/backend/test/` unless they say otherwise.
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | `animations.http.test.ts`: "starts, shows, lists and cancels a loop of the user", "%s needs a session" (all seven procedures), "shows a loop of somebody else as one that does not exist"; `own-loops.int.test.ts` |
+| 2 | ✅ | `share-loop.int.test.ts`: files and closing, "happens once, however many requests arrive at once", "is possible for 24 hours, also without a cleanup", "shows the loop in the feed, on the profile and in the saved posts, never the prompt"; `animations.http.test.ts`: "shares a finished loop once, through `posts.create`" |
+| 3 | ✅ | `motion-limits.int.test.ts`: "%s comes before everything after it, and nothing is stored", for all 7 reasons, with code and message; it counts loops and jobs. 401 as in 1 |
+| 4 | ✅ | `motion-limits.int.test.ts`: "lets one of ten requests at once start" (3 and 1 left), which loops count, "midnight UTC"; AB.15 |
+| 5 | ✅ | `motion-limits.int.test.ts`: five users at once with $0.60, 0.54, 0.53, 0.27 and 0.26; bills, failed and canceled loops; "is counted under a lock that only the styles of fal wait for"; AB.18 |
+| 6 | ✅ | `motion-limits.int.test.ts`: "the switch, the consent and the budget stop %s" (3 styles), "only a budget of 0 stops %s" (2 styles); AB.18, AB.36 |
+| 7 | ✅ | `motion-consent.int.test.ts`: first date kept, unknown versions refused, "asks again when the companies change"; AB.34 |
+| 8 | ✅ | `src/config/env.test.ts`: "takes %s=%s", "refuses %s=\"%s\"", with an empty budget. `turbo run dev --dry=json` with the three variables set lists all three as passed to the server |
+| 9 | ✅ | `motion-limits.int.test.ts`: "limits" and "midnight UTC" compare the whole answer, so an amount of money would fail |
+| 10 | ✅ | Read in the code: `AnimationsService` uses of the providers only `choose` (name, model, highest price); `cancel` is one update of the row. The worker's side: `loop-runner.int.test.ts`, "is canceled at the provider while the worker waits, by the same process" |
+| 11 | ✅ | `animations.cleanup.int.test.ts` (one ms before and at 24 hours, discarded, shared, a file that cannot be deleted; row, cost and photo stay); `src/animations/animations.schedule.test.ts`, "runs every hour" |
+| 12 | ✅ | `src/trpc/trpc-error-logger.test.ts`; `stories.cleanup.int.test.ts`, "logs a failed query without its parameters"; `animations.http.test.ts`, "logs neither the prompt nor the parameters when a loop cannot be stored" |
+| 13 | ✅ | `loop-runner.int.test.ts`: "is canceled in the same run when the loop has failed meanwhile" (third try), "is canceled by the next run, if one comes, when fal did not answer 5 times" |
+| 14 | ✅ | All scenarios and own e2e tests of the earlier epics pass; `src/posts/post.mapper.test.ts` gives `animation: null` for a photo |
+| 15 | ✅ | The e2e run and `check-dev.mjs` use the mock and no real key, the tests the mock and a fake fal server. No file with a code owner in the diff |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.9, AB.13, AB.15, AB.18, AB.34, AB.36 | ✅ | `epic-b.spec.ts`, all six ran and passed |
+| AB.16 | ✅ | no browser test: `motion-limits.int.test.ts`, "gives everybody new loops and the app a new budget" (fake clock) |
+| AB.31, the part of this ticket | ✅ | no browser test: the cleanup (11) and sharing too late (2) |
+| AB.18, AB.34, AB.36: budget unchanged, nothing handed over | ✅ | no browser test: a refused request leaves no loop, so no price, and no job (3) |
+| Epics 1 to 12 | ✅ | all their tests passed in the same run; A2.2 and A2.3 above. The other scenarios without a test are checked by CI |
+
+Verdict: **PASS**
 
 ## Metrics
 - Model:
