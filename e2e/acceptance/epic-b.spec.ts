@@ -389,6 +389,7 @@ test.describe('Epic B making a loop', () => {
     await expect(dialog.getByText(/\bminute\b/i).first()).toBeVisible();
     await expectUnavailable(createLoopButton(dialog));
 
+    await expect.poll(async () => (await readLoops(ada.request)).length).toBe(1);
     const [loop] = await readLoops(ada.request);
     if (!loop) throw new Error('the loop was started');
     await expectStatus(ada.request, loop.id, 'processing');
