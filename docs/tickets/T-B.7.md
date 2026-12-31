@@ -463,3 +463,4 @@ The faults were put in one at a time and taken out again. A fourth one, no cance
 | implement | blocked | d09db3adaede | claude-opus-5-6 | 53 | 39 | 122790 | 8349684 | 6.67 |
 | verify | FAIL | 4329962fabfc | claude-opus-5-6 | 32 | 19.6 | 16182 | 1278546 | 1.45 |
 | implement | done | ff16e3d335bc | claude-opus-5-6 | 13 | 2.7 | 6146 | 479348 | 0.75 |
+| verify | PASS | ff16e3d335bc | claude-opus-5-6 | 12 | 2.3 | 4377 | 341028 | 0.59 |
