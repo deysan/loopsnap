@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: BLOCKED: repair acceptance scenario AB.4 on a `test/*` branch (it reads the list of loops before the request that starts the loop is answered)
+Status: shipped
 Lane: full
 Branch: feat/T-B.7-ui
 PR: https://github.com/deysan/loopsnap/pull/162
@@ -284,7 +284,7 @@ None: the course has no Motion.
 
 ## Blocked
 
-**AB.4 reads the list of loops too early (open).** It is the only failure in the first CI run of #162 (52992867727): 281 tests passed, AB.4 failed on both tries with "the loop was started" (`epic-b.spec.ts:393`).
+**AB.4 read the list of loops too early (solved by #163).** It is the only failure in the first CI run of #162 (52992867727): 281 tests passed, AB.4 failed on both tries with "the loop was started" (`epic-b.spec.ts:393`).
 
 - **Why**: after `expectMaking` the scenario reads `animations.list` once. The dialog says "being made" at the click, before `animations.create` has been answered, so the loop may not exist yet. From the traces of the CI run, all on 2026-12-31 at 15:56 UTC:
 
@@ -304,6 +304,9 @@ None: the course has no Motion.
   The other scenarios of this ticket that call `expectMaking` do not have this fault: they wait for the preview, or for a later step, before they read the list.
 
   Then merge `main` into this branch, set the status back to `shipped` here and in `docs/progress.md`, push, and go on with the ticket driver. Running CI again without the repair is no fix: the test would stay flaky.
+- **Fixed by #163** with the line above. With this UI, AB.4 alone then passed 3 of 3 runs, each with fresh servers.
+
+**A web test ran into its time limit (solved on this branch).** The second CI run of #162 (52996040407) stopped at `create-loop.test.tsx`, "goes from the photo to a shared loop on top of the feed": more than 5000 ms on a busy runner, after 4823 ms in the run before. Nothing else failed in that run, but it ended before the browser tests. This file now has a limit of 20 seconds; no test or expectation changed.
 
 **AB.21 could not pass as it was written (solved by #161).** All tasks are done; this is the only open point. 22 of the 23 scenarios of this ticket pass.
 
@@ -330,7 +333,7 @@ None: the course has no Motion.
 ### Follow-ups
 
 - **`ECONNRESET` in the proxy of Next.js**: one run of AB.10 failed at the sign-up with a 500, "Failed to proxy … read ECONNRESET", after some idle seconds. Probably the backend closes an idle connection at the moment when Next.js uses it again; not checked. Not from this ticket, but a user could meet it, too.
-- **AB.4 has a race**: it stopped the first CI run, so it is now under "Blocked".
+- **AB.4 had a race**: it stopped the first CI run and is fixed by #163 (see "Blocked").
 - A message outside the dialog when a loop is ready, and pausing the feed under a dialog (see "Out").
 
 ## For the human
@@ -709,8 +712,8 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 3 / 0.
 - Review rounds: 3
 - Findings (blocker / major / minor / nit): 0 / 2 / 7 / 0 (1 major and 3 minor in round 1, 1 major and 1 minor in round 2, all fixed; 3 minor in round 3, open: follow-ups in T-B.8)
 - Acceptance scenarios run (passed / total): 24 / 24 of this ticket (23 in the browser; AB.31 by component and integration tests). The 221 scenario tests of Epics 1–12 passed, too
-- CI runs until green: 2 so far (the first was red: the race in AB.4; the second is still to come)
-- Rescue interventions (count, reasons): 1 (the repair of scenario AB.21, #161: its fake browser never refused to play)
+- CI runs until green: 3 so far (two were red: the race in AB.4, then the time limit of a web test; the third is still to come). Three cancelled runs do not count
+- Rescue interventions (count, reasons): 2 (the repair of scenario AB.21, #161: its fake browser never refused to play; the repair of scenario AB.4, #163: it read the list of loops too early)
 - Learning interventions (count, what): 0
 
 ### Steps run by the driver
