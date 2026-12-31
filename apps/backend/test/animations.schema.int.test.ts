@@ -86,6 +86,9 @@ describe('animation table', () => {
       finishedAt: null,
       closedAt: null,
       closedReason: null,
+      checkResult: null,
+      checkedAt: null,
+      checkCategories: null,
     });
     expect(row.createdAt).toBeInstanceOf(Date);
   });
@@ -98,6 +101,13 @@ describe('animation table', () => {
     ['canceled after the provider started', { ...canceled, startedAt: TIME }],
     ['discarded, files deleted', { ...discarded, ...NO_FILES }],
     ['expired, files deleted', { ...expired, ...NO_FILES }],
+    ['allowed by the check', { ...queued, checkResult: 'allowed', checkedAt: TIME }],
+    ['not checked for a free style', { ...waiting, checkResult: 'not_needed' }],
+    ['without an answer of the check', { ...failed, checkResult: 'unreachable', checkedAt: TIME }],
+    [
+      'refused by the check',
+      { ...failed, checkResult: 'refused', checkedAt: TIME, checkCategories: ['violence'] },
+    ],
   ])('stores a loop: %s', async (_name, loop) => {
     expect(await createLoop(await createUser(), loop)).toMatchObject(loop);
   });
@@ -145,6 +155,17 @@ describe('animation table', () => {
       'a failed loop that is closed',
       { ...failed, closedAt: TIME, closedReason: 'discarded' },
     ],
+    [
+      'animation_checked_at_matches',
+      'a checked loop without a time',
+      { ...queued, checkResult: 'allowed' },
+    ],
+    [
+      'animation_checked_at_matches',
+      'a time for a loop that needs no check',
+      { ...queued, checkResult: 'not_needed', checkedAt: TIME },
+    ],
+    ['animation_checked_at_matches', 'a time without a result', { ...queued, checkedAt: TIME }],
     ['animation_files_together', 'no GIF', { ...waiting, gifKey: null }],
     ['animation_files_together', 'only a poster', { ...discarded, mp4Key: null, gifKey: null }],
     ['animation_files_match_status', 'files while processing', { ...processing, ...FILES }],
@@ -180,6 +201,11 @@ describe('animation table', () => {
     ['animation_preset_known', 'preset', queued],
     ['animation_status_known', 'status', queued],
     ['animation_closed_reason_known', 'closed_reason', discarded],
+    [
+      'animation_check_result_known',
+      'check_result',
+      { ...queued, checkResult: 'allowed', checkedAt: TIME },
+    ],
   ])('%s refuses a value that is not in the list', async (constraint, column, loop) => {
     const { id } = await createLoop(await createUser(), loop);
 

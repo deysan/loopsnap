@@ -7,7 +7,15 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import type { Database } from '../src/database/database.tokens.js';
 import * as schema from '../src/database/schema.js';
-import { animation, comment, like, post, savedPost, user } from '../src/database/schema.js';
+import {
+  animation,
+  comment,
+  like,
+  post,
+  postReport,
+  savedPost,
+  user,
+} from '../src/database/schema.js';
 import { databaseError, queryPlan } from './support/schema-tests.js';
 
 // The post table as the committed migrations create it (the global setup applies them).
@@ -323,6 +331,54 @@ describe('saved_post table', () => {
     expect(list).toMatch(/Scan Backward using saved_post_user_id_created_at_id_idx/);
     expect(list).not.toMatch(/\bSort\b/);
     expect(ofPost).toMatch(/saved_post_post_id_idx/);
+  });
+});
+
+describe('post_report table', () => {
+  const reportsOf = (postId: string) =>
+    db.select().from(postReport).where(eq(postReport.postId, postId));
+
+  it('allows one row per user and post, with a known reason and a post that exists', async () => {
+    const userId = await createUser();
+    const { id: postId } = await createPost(userId);
+    await db.insert(postReport).values({ userId, postId, reason: 'hate' });
+
+    const twice = await databaseError(
+      db.insert(postReport).values({ userId, postId, reason: 'other' }),
+    );
+    const unknown = await databaseError(
+      db.insert(postReport).values({ userId, postId: randomUUID(), reason: 'other' }),
+    );
+    // Plain SQL, because the types do not allow this value.
+    const reason = await databaseError(
+      db.execute(sql`update post_report set reason = 'boring' where post_id = ${postId}`),
+    );
+
+    expect(twice.constraint).toBe('post_report_user_id_post_id_unique');
+    expect(unknown.constraint).toBe('post_report_post_id_post_id_fk');
+    expect(reason.constraint).toBe('post_report_reason_known');
+  });
+
+  it('deletes rows with their user and with their post', async () => {
+    const author = await createUser();
+    const [leaving, staying] = [await createUser(), await createUser()];
+    const { id: postId } = await createPost(author);
+    await db.insert(postReport).values([
+      { userId: leaving, postId, reason: 'sexual' },
+      { userId: staying, postId, reason: 'other' },
+    ]);
+
+    await db.delete(user).where(eq(user.id, leaving));
+    expect((await reportsOf(postId)).map((row) => row.userId)).toEqual([staying]);
+
+    await db.delete(post).where(eq(post.id, postId));
+    expect(await reportsOf(postId)).toEqual([]);
+  });
+
+  it('reads the reports of a post through an index', async () => {
+    const ofPost = await plan(sql`select id from post_report where post_id = ${randomUUID()}`);
+
+    expect(ofPost).toMatch(/post_report_post_id_idx/);
   });
 });
 
