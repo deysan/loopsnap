@@ -500,3 +500,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 | review | APPROVE | 7cfb105d6013 | claude-opus-5-6 | 22 | 0.8 | 4994 | 457286 | 1.57 |
 | verify | PASS | 37f0ea0732fd | claude-opus-5-6 | 10 | 3 | 3693 | 257681 | 0.5 |
 | review | APPROVE | 37f0ea0732fd | claude-opus-5-6 | 19 | 0.7 | 4230 | 389451 | 1.46 |
+| ship | done | 37f0ea0732fd | claude-opus-5-6 | 23 | 1.8 | 9617 | 825104 | 1.06 |
