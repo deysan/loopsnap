@@ -67,6 +67,35 @@ test('a photo becomes a loop that plays in the feed', async ({ page }) => {
   await expect.poll(time).toBeGreaterThan(0.2);
 });
 
+test('with reduced motion the buttons do not fade in when the loop has started', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let answer = () => {};
+  const isHeld = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(CREATE_LOOP, async (route) => {
+    await isHeld;
+    await route.continue();
+  });
+  const { dialog } = await openMotionStep(page);
+  await dialog.getByRole('button', { name: 'Create loop' }).click();
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeDisabled();
+  await dialog.evaluate((element) => {
+    element.addEventListener('transitionrun', (event) => {
+      const { target, propertyName } = event as TransitionEvent;
+      const faded = element.dataset.faded ?? '';
+      element.dataset.faded = `${faded}${(target as Element).textContent}: ${propertyName}. `;
+    });
+  });
+
+  answer();
+  await expect(cancel).toBeEnabled();
+  // The style is computed with the next frames.
+  await page.waitForTimeout(300);
+  await expect(dialog).not.toHaveAttribute('data-faded');
+});
+
 for (const width of [390, 1280]) {
   test(`a double click makes one loop and does not cancel it, ${width} pixels wide`, async ({
     page,

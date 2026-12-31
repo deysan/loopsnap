@@ -18,7 +18,8 @@ type MakingViewProps = {
 
 /**
  * The wait for a loop. The second click of a double click on "Create loop" lands here, so the buttons
- * stay disabled until the loop has started, and "Cancel" is not where that button was.
+ * stay disabled until the loop has started, and "Cancel" is not where that button was. With reduced
+ * motion they do not fade when they are enabled: nothing moves here.
  */
 export function MakingView({
   photoUrl,
@@ -51,14 +52,20 @@ export function MakingView({
       <Button
         type="button"
         variant="outline"
-        className="justify-self-start"
+        className="justify-self-start motion-reduce:transition-none"
         disabled={isStarting || isCanceling}
         onClick={onCancel}
       >
         Cancel
       </Button>
       <DialogFooter className="sm:justify-start">
-        <Button type="button" variant="outline" disabled={isStarting} onClick={onNewPhoto}>
+        <Button
+          type="button"
+          variant="outline"
+          className="motion-reduce:transition-none"
+          disabled={isStarting}
+          onClick={onNewPhoto}
+        >
           New photo
         </Button>
       </DialogFooter>
