@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -406,6 +406,44 @@ Both findings were right. Only tests changed, no code of the app, so the browser
 2. **Old answers of `get`**: "ignores a poll from before the discard" and "… the share". Such an answer can be on its way: the dialog is closed during a poll, the loop gets ready, and the dialog is opened again, so the list already shows the preview.
 
 Checked that the tests can fail: with a fixed version and fixed names in `consent-dialog.tsx` the first one fails, and with a `laterOf` that always takes the answer of `get` the other two fail. Web: 581 unit tests, `lint` and `check-types` pass.
+
+## Verification (round 2)
+
+2026-12-31, on 166fbc8. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+Since round 1 (3bedfe8) only a test, its fake server and documents changed (`git diff --stat 3bedfe8..HEAD`), no code of the app. So this round ran what the fix can affect. The browser, backend and scripts tests were **not run again**: their results are those of round 1, for the same app code.
+
+### The findings of round 1
+
+| Finding | Result | Evidence |
+|---|---|---|
+| 1. Changed companies (AB.33) | ✅ | `create-loop.test.tsx`, "names the new companies after a change, and agrees to that version". It fails with a fixed version and with fixed names in `consent-dialog.tsx` |
+| 2. An old answer of `get` after a discard or a share | ✅ | "ignores a poll from before the discard" and "… the share". Both fail when `use-loop.ts` always takes the answer of `get` |
+
+The faults were put in one at a time and taken out again. A fourth one, no cancelling of running requests in `write`, was found by "ignores a list from before the share".
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass |
+| `pnpm check-types` | pass, 6 tasks (5 from the Turbo cache) |
+| `pnpm turbo run test --filter=web` | pass, 49 files, 581 tests (from the Turbo cache, for the same files) |
+| `vitest run create-loop.test.tsx`, without the cache | pass, 45 tests |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| `node scripts/ci/guards.mjs` | pass, 68 files, no violations |
+| Migrations on an empty database | not due: no change of the schema or a migration |
+| Scan of the changes since round 1 | no disabled check, no new `any` |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+### Acceptance criteria and scenarios
+
+- Criterion 4 ✅: the open part, the change of the companies, is now covered (finding 1).
+- AB.33 ✅: the browser test passed in round 1, and the component test that `checked-elsewhere.md` asks for exists and passes.
+- Criteria 1 to 3 and 5 to 14, and all other scenarios: ✅ as in round 1. A2.2 and A2.3 are not due.
+- UI smoke test: not repeated, the screenshots of round 1 show the same app code.
 
 ## Metrics
 - Model:
