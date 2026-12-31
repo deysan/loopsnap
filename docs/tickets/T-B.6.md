@@ -302,3 +302,4 @@ None: the course has no Motion.
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 33 | 4.6 | 32529 | 1220029 | 2.54 |
+| implement | done | bb5c38c8ce1f | claude-opus-5-6 | 50 | 15.4 | 77664 | 5996748 | 4.89 |
