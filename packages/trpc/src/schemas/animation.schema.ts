@@ -24,9 +24,22 @@ export const ANIMATION_STATUSES = [
 /** Why a finished loop no longer waits for its user. */
 export const ANIMATION_CLOSED_REASONS = ['shared', 'discarded', 'expired'] as const;
 
+/** Why a loop failed, as far as its user can do something about it. Never the stored code itself. */
+export const ANIMATION_FAILURES = [
+  'prompt_refused',
+  'photo_refused',
+  'photo_and_prompt_refused',
+  /** The safety check did not answer. */
+  'check_unavailable',
+  /** The company that makes the loop refused it, after our own check had allowed it. */
+  'refused_by_company',
+  'other',
+] as const;
+
 export const animationPresetSchema = z.enum(ANIMATION_PRESETS);
 export const animationStatusSchema = z.enum(ANIMATION_STATUSES);
 export const animationClosedReasonSchema = z.enum(ANIMATION_CLOSED_REASONS);
+export const animationFailureSchema = z.enum(ANIMATION_FAILURES);
 
 /** Longest prompt, counted after trimming. */
 export const ANIMATION_PROMPT_MAX_LENGTH = 200;
@@ -85,6 +98,8 @@ export const animationSchema = z.object({
   files: animationFilesSchema.nullable(),
   /** Null unless the loop was ready and then stopped waiting. */
   closedReason: animationClosedReasonSchema.nullable(),
+  /** Null unless the loop has failed. */
+  failure: animationFailureSchema.nullable(),
   createdAt: z.iso.datetime(),
   /** Until when a finished loop can be shared; null when it does not wait for that. */
   expiresAt: z.iso.datetime().nullable(),
@@ -96,7 +111,7 @@ export const animationPageSchema = pageSchema(animationSchema);
  * What a user agrees to before a photo leaves the app. A change of the companies needs a new
  * version: then everybody is asked again.
  */
-export const MOTION_CONSENT = { version: 1, companies: ['fal', 'Google'] } as const;
+export const MOTION_CONSENT = { version: 2, companies: ['fal', 'Google', 'OpenAI'] } as const;
 
 export const motionConsentInput = z.object({
   /** The version of the text the user has read. The server compares it with the current one. */
@@ -107,6 +122,9 @@ export const motionConsentInput = z.object({
 
 /** What `animations.consent` has stored. */
 export const motionConsentOutput = z.object({ version: z.int().positive() });
+
+/** What `animations.withdrawConsent` has left behind, also when there was no consent before. */
+export const withdrawConsentOutput = z.object({ hasConsent: z.literal(false) });
 
 export const FAL_STYLES_STATES = ['available', 'switched_off', 'budget_used_up'] as const;
 
@@ -122,11 +140,14 @@ export const motionLimitsSchema = z.object({
   loopsLeft: z.int().nonnegative(),
   /** When a new day starts, for the loops of the user and for the budget of the app. */
   resetsAt: z.iso.datetime(),
+  /** When the user can ask for the next loop after too many attempts; null when they can now. */
+  tryAgainAt: z.iso.datetime().nullable(),
 });
 
 export type AnimationPreset = z.infer<typeof animationPresetSchema>;
 export type AnimationStatus = z.infer<typeof animationStatusSchema>;
 export type AnimationClosedReason = z.infer<typeof animationClosedReasonSchema>;
+export type AnimationFailure = z.infer<typeof animationFailureSchema>;
 export type CreateAnimationInput = z.infer<typeof createAnimationInput>;
 export type AnimationIdInput = z.infer<typeof animationIdInput>;
 export type ListAnimationsInput = z.infer<typeof listAnimationsInput>;
@@ -135,4 +156,5 @@ export type Animation = z.infer<typeof animationSchema>;
 export type AnimationPage = z.infer<typeof animationPageSchema>;
 export type MotionConsentInput = z.infer<typeof motionConsentInput>;
 export type MotionConsentOutput = z.infer<typeof motionConsentOutput>;
+export type WithdrawConsentOutput = z.infer<typeof withdrawConsentOutput>;
 export type MotionLimits = z.infer<typeof motionLimitsSchema>;

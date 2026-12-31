@@ -8,6 +8,8 @@ import {
   findPostsInput,
   likePostInput,
   postSchema,
+  REPORT_REASONS,
+  reportPostInput,
 } from './post.schema.js';
 
 const validPost = {
@@ -186,5 +188,21 @@ describe('postPageSchema', () => {
       false,
     );
     expect(postPageSchema.safeParse([validPost]).success).toBe(false);
+  });
+});
+
+describe('reportPostInput', () => {
+  it.each(REPORT_REASONS)('takes the reason %s, and drops the id of another user', (reason) => {
+    const input = { postId: validPost.id, reason };
+    expect(reportPostInput.parse({ ...input, userId: 'u2' })).toEqual(input);
+  });
+
+  it.each([
+    { postId: validPost.id },
+    { postId: validPost.id, reason: 'I do not like it' },
+    { postId: 'post-1', reason: 'other' },
+    { reason: 'other' },
+  ])('refuses %j', (input) => {
+    expect(reportPostInput.safeParse(input).success).toBe(false);
   });
 });
