@@ -190,7 +190,7 @@ Only with the mock, `create(tx, …)` looks whether this user already has a loop
 - [x] Late cancel in `LoopRunner.make`; change the test "is canceled by the next run when the loop has failed and fal did not answer" to several cancels in one run, and add one where fal answers at the third try. Correct the comment of `cancel`, `docs/architecture.md` and ADR 0012.
 - [x] The three settings in `env.ts` with unit tests (each accepted and refused value of the table above), `.env.example`, `turbo.json` and `test/setup/database-url.ts`.
 - [x] Contracts: `createPostInput`, `postSchema.animation`, `motionLimitsSchema`, the output of `consent`, with unit tests; `animation: null` in the mapper for now and in the web test helper `makePost`.
-- [ ] `motion-consent.ts` with integration tests: first date kept, old and unknown version refused, new version with its own date.
+- [x] `motion-consent.ts` with integration tests: first date kept, old and unknown version refused, new version with its own date.
 - [ ] `motion-limits.ts` and `AnimationsService.request` with integration tests: every refusal and their order, both counts, both locks, midnight, one connection.
 - [ ] `test:fail-once` with tests: first request fails, second works, another user starts anew, no effect with the real providers.
 - [ ] `animation.mapper.ts`, `get`, `list`, `cancel`, `discard` and `limits`, with unit tests of the mapper and integration tests; `LoopWorld.cancel` uses the real one.
