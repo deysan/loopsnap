@@ -689,3 +689,4 @@ Screenshot: `docs/tickets/assets/T-B.7-drop-photo-mobile-dark.png`. Those of rou
 | verify | PASS | b9db4be3c3b5 | claude-opus-5-6 | 22 | 17.9 | 9013 | 683748 | 0.88 |
 | review | CHANGES REQUESTED | b9db4be3c3b5 | claude-opus-5-6 | 22 | 1.4 | 8808 | 603071 | 1.54 |
 | implement | done | 3e635e9a91ed | claude-opus-5-6 | 30 | 12.1 | 21726 | 1572183 | 1.67 |
+| verify | PASS | 3e635e9a91ed | claude-opus-5-6 | 25 | 18.4 | 11763 | 883152 | 1.1 |
