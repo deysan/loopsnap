@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { AnimationsCleanup } from './animations.cleanup.js';
 import { AnimationsRouter } from './animations.router.js';
 import { AnimationsService } from './animations.service.js';
 import { MotionConsents } from './motion-consent.js';
@@ -12,13 +13,14 @@ import { AnimationProvidersModule } from './providers/animation-providers.module
 import { AnimationQueue } from './queue/animation-queue.js';
 
 /**
- * Motion in the API: the `animations.*` tRPC procedures and the service behind them. It only stores
- * loops and jobs. The worker (`worker.module.ts`) is the one that asks a provider.
+ * Motion in the API: the `animations.*` tRPC procedures, the service behind them and the scheduled
+ * cleanup. It only stores loops and jobs. The worker (`worker.module.ts`) is the one that asks a provider.
  */
 @Module({
   imports: [StorageModule, AnimationProvidersModule],
   providers: [
     AnimationQueue,
+    AnimationsCleanup,
     AnimationsRouter,
     AnimationsService,
     {

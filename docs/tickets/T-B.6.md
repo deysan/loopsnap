@@ -196,7 +196,7 @@ Only with the mock, `create(tx, …)` looks whether this user already has a loop
 - [x] `animation.mapper.ts`, `get`, `list`, `cancel`, `discard` and `limits`, with unit tests of the mapper and integration tests; `LoopWorld.cancel` uses the real one.
 - [x] `AnimationsModule` and `animations.router.ts`, `trpc:generate`, and HTTP tests: codes, messages, no session, foreign and missing loop, a forged `userId`.
 - [x] Sharing: `share-loop.ts`, `PostsService.create`, the join in `selectPosts` and `toPost`, with integration tests in all three lists (feed, profile, saved).
-- [ ] `AnimationsCleanup` with integration tests on a fake clock, and a test of its schedule like `stories.schedule.test.ts`.
+- [x] `AnimationsCleanup` with integration tests on a fake clock, and a test of its schedule like `stories.schedule.test.ts`.
 - [ ] Docs: `architecture.md` (overview line, Motion, the rules "for the code that comes next" that are now built, the new cleanup), `README.md` ("In progress"), and in `docs/roadmap.md` under T-B.7 the notes at the end of this plan. Then an early run of the six scenarios (`ACCEPTANCE_TICKETS=T-B.6`).
 
 ### Test plan
