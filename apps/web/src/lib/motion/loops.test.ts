@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeLoop, ready } from '@/test/loops';
 
-import { isBeingMade, isOpenLoop, isReady, laterOf } from './loops';
+import { isBeingMade, isDropped, isOpenLoop, isReady, laterOf } from './loops';
 
 const queued = makeLoop();
 const processing = { ...queued, status: 'processing' as const };
@@ -20,6 +20,14 @@ it('knows which loops are open', () => {
   ]);
   expect([processing, finished].map(isBeingMade)).toEqual([true, false]);
   expect([processing, finished, shared].map(isReady)).toEqual([false, true, false]);
+});
+
+it('knows which loops ended without a post, and that a failure is something else', () => {
+  const expired = { ...finished, closedReason: 'expired' as const };
+  const discarded = { ...finished, closedReason: 'discarded' as const };
+  const failed = { ...queued, status: 'failed' as const };
+  expect([canceled, discarded, expired].map(isDropped)).toEqual([true, true, true]);
+  expect([processing, finished, shared, failed].map(isDropped)).toEqual(Array(4).fill(false));
 });
 
 describe('laterOf', () => {

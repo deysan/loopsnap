@@ -735,6 +735,84 @@ describe('the open loop', () => {
     expect(caption()).toHaveValue('Sunset');
   });
 
+  it('that failed stays reachable when the style of the other photo changes', async () => {
+    const { user, openMotion, chooseCustom, create, fill } = renderPage();
+    await openMotion('Sunset');
+    await chooseCustom('Waves');
+    await create();
+    await waitFor(() => expect(button('New photo')).toBeEnabled());
+    await user.click(button('New photo'));
+    await fill('Second');
+    await user.click(button('Animate'));
+    server.fail();
+    await poll();
+    await user.click(style('Parallax'));
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent(LOOP_FAILED);
+
+    // From one Motion step to the other: the button goes away, and the focus stays in the dialog.
+    await user.click(button('Show loop'));
+    expect(prompt()).toHaveValue('Waves');
+    expect(button('Try again')).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(dialog()).toContainElement(document.activeElement as HTMLElement);
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+  });
+
+  it('that failed is not offered while the other photo becomes a loop', async () => {
+    const { user, startLoop, fill, create } = renderPage();
+    await startLoop();
+    await user.click(button('New photo'));
+    await fill('Second');
+    await user.click(button('Animate'));
+    server.fail();
+    await poll();
+    expect(button('Show loop')).toBeInTheDocument();
+
+    const release = server.hold('animations.create');
+    await create();
+    expect(status()).toHaveTextContent(LOOP_MAKING);
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    expect(queryButton('Show loop')).toBeNull();
+    release();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+  });
+
+  it('that has expired is announced also after the other photo was shared', async () => {
+    const { user, makePreview, fill, open } = renderPage();
+    await makePreview();
+    await user.click(button('New photo'));
+    await fill('Second');
+    await user.click(button('Share'));
+    await isClosed();
+    server.update({ closedReason: 'expired', files: null, expiresAt: null });
+    await open();
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(LOOP_GONE);
+    expect(caption()).toHaveValue('Sunset');
+    expect(button('Animate')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['expired', { closedReason: 'expired', files: null, expiresAt: null }],
+    ['was canceled in another tab', { status: 'canceled', files: null, expiresAt: null }],
+  ] as const)('that %s beside a second photo leads back to its own', async (_end, change) => {
+    const { user, makePreview, startLoop, fill, close, open } = renderPage();
+    await ('status' in change ? startLoop() : makePreview());
+    await user.click(button('New photo'));
+    await fill('Second');
+    await close();
+    server.update(change);
+    await open();
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(LOOP_GONE);
+    expect(caption()).toHaveValue('Second');
+    expect(queryButton('Show loop')).toBeNull();
+
+    await user.click(button('Show photo'));
+    expect(caption()).toHaveValue('Sunset');
+    expect(button('Animate')).toBeInTheDocument();
+    expect(queryButton('Show photo')).toBeNull();
+  });
+
   it('that has expired while the dialog was closed gives back its photo and caption', async () => {
     const { makePreview, close, open } = renderPage();
     await makePreview();

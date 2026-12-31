@@ -5,13 +5,14 @@ import { useRef, useState } from 'react';
 
 import { LoopGoneError, useLoop } from '@/components/motion/use-loop';
 import { isConsentMissing, refusalMessage } from '@/lib/api-errors';
-import { isBeingMade, isOpenLoop, isReady } from '@/lib/motion/loops';
+import { isBeingMade, isDropped, isOpenLoop, isReady } from '@/lib/motion/loops';
 import { LOOP_GONE, SHARE_LOOP_FAILED } from '@/lib/motion/messages';
 import type { CreatePostFormData } from '@/lib/posts/schemas';
 
 import { usePostDraft } from './use-post-draft';
 
 type Place = 0 | 1;
+type Step = 'photo' | 'motion';
 const otherPlace = (place: Place): Place => (place === 0 ? 1 : 0);
 
 /**
@@ -21,11 +22,11 @@ const otherPlace = (place: Place): Place => (place === 0 ? 1 : 0);
  * There are two drafts: while a loop is being made or waits, an ordinary photo can be shared beside it.
  * A loop stays with the draft it was made from (`own`), so when it is canceled, fails or is discarded,
  * that draft is simply on screen again, with everything the user typed. Which view is shown follows
- * from the state of the loop; `step` only counts when the current draft has no open loop.
+ * from the state of the loop; the step of a draft only counts when that draft has no open loop.
  */
 export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promise<void>) {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<'photo' | 'motion'>('photo');
+  const [steps, setSteps] = useState<Record<Place, Step>>({ 0: 'photo', 1: 'photo' });
   const [current, setCurrent] = useState<Place>(0);
   const [own, setOwn] = useState<{ id: string; place: Place } | null>(null);
   const [isStarting, setIsStarting] = useState(false);
@@ -41,16 +42,19 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   /** Whether an answer may still switch the view to the open loop: once in each opening. */
   const maySwitch = useRef(false);
 
+  // Each draft has its own step, so a late answer about a loop never moves the other draft.
+  const setStep = (place: Place, step: Step) => setSteps((all) => ({ ...all, [place]: step }));
+
   const loops = useLoop(open);
   if (own && loops.goneId === own.id) {
     setOwn(null);
-    setStep('photo');
+    setStep(own.place, 'photo');
   }
   const ownLoop = own && loops.latest?.id === own.id ? loops.latest : undefined;
   const isAtOwn = own?.place === current;
   const loop = shared ?? (isAtOwn && ownLoop && isOpenLoop(ownLoop) ? ownLoop : undefined);
   const isReadyLoop = loop !== undefined && isReady(loop);
-  const view = isStarting ? 'making' : !loop ? step : isReadyLoop ? 'preview' : 'making';
+  const view = isStarting ? 'making' : !loop ? steps[current] : isReadyLoop ? 'preview' : 'making';
 
   async function share(data: CreatePostFormData): Promise<void> {
     if (view !== 'preview' || !loop) return onSharePhoto(data);
@@ -60,7 +64,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
     } catch (error) {
       setShared(null);
       const isGone = error instanceof LoopGoneError;
-      if (isGone) setStep('photo');
+      if (isGone) setStep(current, 'photo');
       const message = isGone ? LOOP_GONE : refusalMessage(error, SHARE_LOOP_FAILED);
       throw new Error(message, { cause: error });
     }
@@ -75,15 +79,14 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
 
   /** Shows the loop with the draft it belongs to. */
   const show = (target: Animation) => {
-    if (own?.id === target.id) {
-      setCurrent(own.place);
-    } else {
-      const place = otherPlace(current);
+    const isOwn = own?.id === target.id;
+    const place = isOwn ? own.place : otherPlace(current);
+    if (!isOwn) {
       drafts[place].fillFrom(target);
       setOwn({ id: target.id, place });
-      setCurrent(place);
     }
-    setStep('motion');
+    setCurrent(place);
+    setStep(place, isDropped(target) ? 'photo' : 'motion');
     setRefusal(null);
   };
 
@@ -106,7 +109,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
     } else {
       drafts[own.place].form.setError('root', { message: LOOP_GONE });
     }
-    if (isAtOwn) setStep('photo');
+    setStep(own.place, 'photo');
   };
 
   const onOpenChange = (next: boolean) => {
@@ -118,7 +121,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
       if (draft.isBusy) {
         draft.clear();
         setShared(null);
-        setStep('photo');
+        setStep(current, 'photo');
         if (isAtOwn) setOwn(null);
       }
       maySwitch.current = !isStarting;
@@ -149,7 +152,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
       if (isConsentMissing(error)) setQuestion('consent');
       else setRefusal(await loops.explain(error));
     }
-    setStep('motion');
+    setStep(current, 'motion');
     setIsStarting(false);
     isRunning.current = false;
   };
@@ -158,16 +161,20 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   const change = (field: 'preset' | 'prompt', value: string) => {
     draft.form.setValue(field, value, { shouldDirty: true });
     setRefusal(null);
-    if (failed) setChangedAfter(failed.id);
+    // The failure of the other draft's loop stays: its message is the only way back to that draft.
+    if (failed && isAtOwn) setChangedAfter(failed.id);
   };
 
   // The user looks at a draft, while the loop belongs to the other one.
   const elsewhere = view === 'photo' || view === 'motion' ? loops.latest : undefined;
+  const hasEnded = failed !== undefined || (ownLoop !== undefined && isDropped(ownLoop));
 
   return {
     open,
     onOpenChange,
     view,
+    /** Which of the two drafts is on screen. */
+    place: current,
     draft,
     /** The loop of the current draft. Undefined while it is being started. */
     loop,
@@ -177,17 +184,17 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
     /** An open loop that is not on screen. No other one can be started. */
     otherLoop: elsewhere && isOpenLoop(elsewhere) ? elsewhere : undefined,
     isMaking: view === 'making' || (elsewhere !== undefined && isBeingMade(elsewhere)),
-    /** The loop failed while the user was looking at the other draft. */
-    failedElsewhere: failed && !isAtOwn ? failed : undefined,
+    /** The loop failed or was closed while the user was looking at the other draft. */
+    endedElsewhere: elsewhere && hasEnded && !isAtOwn ? ownLoop : undefined,
     /** The loop of this draft failed, and nothing has been changed since. */
     hasFailed: failed !== undefined && isAtOwn && isSamePhoto,
     refusal,
     animate: () => {
       draft.form.clearErrors('root');
-      setStep('motion');
+      setStep(current, 'motion');
     },
     skipMotion: () => {
-      setStep('photo');
+      setStep(current, 'photo');
       setRefusal(null);
     },
     back: () => {
@@ -201,7 +208,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
       maySwitch.current = false;
       drafts[place].clear();
       setCurrent(place);
-      setStep('photo');
+      setStep(place, 'photo');
       setRefusal(null);
     },
     change,

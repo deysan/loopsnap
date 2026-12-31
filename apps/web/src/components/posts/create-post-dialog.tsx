@@ -39,7 +39,7 @@ type CreatePostDialogProps = {
  */
 export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
   const post = useCreatePost(onShare);
-  const { view, draft, loop, cancel, discard } = post;
+  const { view, place, draft, loop, cancel, discard } = post;
   const content = useRef<HTMLDivElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const discardButton = useRef<HTMLButtonElement>(null);
@@ -49,7 +49,7 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
   useEffect(() => {
     const active = document.activeElement;
     if (active === null || active === document.body) content.current?.focus();
-  }, [view, isBusy]);
+  }, [view, place, isBusy]);
 
   // "Create loop" when it is still there, for example after "Not now".
   const returnFocus = () => createButton.current ?? content.current;
@@ -78,7 +78,7 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
         <div ref={content} tabIndex={-1} className="grid min-w-0 gap-4 outline-none">
           <LoopStatus
             state={state}
-            otherLoop={post.otherLoop ?? post.failedElsewhere}
+            otherLoop={post.otherLoop ?? post.endedElsewhere}
             onShow={post.show}
           />
           {view === 'photo' ? (
