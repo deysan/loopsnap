@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-review
+Status: in-progress
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -553,6 +553,21 @@ For findings 1 to 3 the fault was put back in the extra worktree, one at a time,
 
 A temporary Playwright test (deleted) at 1280 pixels in the light theme and at 390 pixels in the dark one: a loop is made, a second photo is chosen beside it, and the loop is discarded from outside while the dialog is closed. The next opening says that the loop is no longer kept, keeps the second draft, and "Show photo" leads back to the first photo and caption. A new loop from it is shared and plays in the feed. No console error or warning, no answer of 400 or above, no sideways scrolling. The screenshots of round 1 are still valid for the views they show; no new one was saved.
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the diff, except its copy of the ticket file, which I read directly, plus the verification of round 3 and the related form and photo hooks, the tRPC provider and AB.32 in epic-b.md. Round 1: all four findings are fixed in the code, and each has a test. (1) A style change dismisses a failure only at its own draft. (2) Each draft has its own step, and a loop that expired or was canceled elsewhere is announced with "Show photo". (3) An ended loop is offered only in the photo and motion views. (4) The focus effect also depends on the place. The author rejected none. On the author's open question: I accept that the message about a failed first loop goes away once the user starts a loop from the second photo, because the way back was on screen until then. New: one major finding, the opposite direction of round 1's finding 1. The second draft becomes unreachable after "Show loop" and then cancel, discard or share. I found it by following the state code and did not reproduce it. Checked by reading, without a finding: consent before upload and create, retries and lost answers, old answers against the caches, resetting the limits, the player with reduced motion and a refused play(), the GIF download, the shared code for a new post in the feed, the extracted ConfirmDialog, the imageKey contract, and the new e2e tests. The list of changed files has nothing under e2e/acceptance, and I saw no copied course material. Not checked, because I could not run commands: unit, integration and browser tests, lint, types, build and guards. For those I rely on the verification report; its backend results are from round 1, and it says the backend has not changed since. I also could not check real focus behaviour in Base UI, contrast and layout at 390 pixels, video playback in real browsers, whether trpc:generate leaves the generated router unchanged, or loops from the real provider.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | major | apps/web/src/components/posts/use-create-post.ts:81 | A second draft is lost when the user does what the app tells them to do, which breaks acceptance criterion 7. Steps: a loop is being made or waits (draft A). The user clicks "New photo", chooses a photo, types a caption, clicks "Animate" and types a prompt (draft B). The step says "You can have one loop at a time. Share, discard or cancel the other one first." and offers "Show loop". `show()` sets `current` to A. The user then cancels, discards or shares the loop. After a cancel or discard, `isAtOwn` is true, so `endedElsewhere` is undefined, and `otherLoop` is undefined because no loop is open. After a share, the next opening clears A and stays at A. Nothing on screen leads back to B: the only action that goes there is `newPhoto`, which first calls `drafts[place].clear()`. B still holds the photo, caption and prompt in memory, but they can never be reached. The same happens when a loop from another tab is found: the user's own draft is in place 0, `create` is refused with "one loop at a time", and "Show loop" followed by "Cancel" leaves them at the other loop's photo. The existing test "says that another loop is open when that one is not ours, and shows it" ends exactly there and only checks the style of the foreign loop. The plan's note that an earlier second draft is dropped covers a click on "New photo", which AB.32 requires to be empty. It does not cover a cancel, discard or share of the loop. | When no loop is open and the draft that is not on screen is not empty, offer a way back to it, for example a "Show other photo" button in the status line that only sets `current`. After a shared loop, go to the other draft at the next opening if it is not empty. "New photo" can stay as it is. Add component tests: second photo with caption and prompt, "Show loop", then cancel, discard and share, and each time the second draft can be reached with everything typed. Extend the test with the loop from another tab in the same way. |
+| 2 | minor | apps/web/src/components/posts/use-create-post.ts:85 | `show()` for a loop that the page did not know calls `drafts[otherPlace(current)].fillFrom(target)` without checking whether that draft holds something. Example: loop A failed while the user is at the second photo, and the line offers the way back to A. Meanwhile a loop was started in another tab. `create` for the second photo is refused, the new loop becomes `latest`, and "Show loop" overwrites the photo, caption and prompt of draft A and replaces `own`. It needs two tabs, so it is rare, but the loss is silent. | Fill the other place only when `drafts[place].isEmpty()`. Otherwise keep the typed draft, for example by showing a foreign loop without giving it one of the two drafts, or by asking first. If this is accepted as a limit of two drafts, write it into the plan next to "Two drafts". |
+
+High risk: no — No change to auth, authorization, upload checks, migrations, infrastructure or the server's quota and budget code. The only API change is `imageKey`, the key of the user's own upload, in answers that only the author of the loop gets. The web app repeats `animations.create` after a lost answer, but the server still allows one open loop at a time and still enforces consent, the daily limit and the budget.
+
+Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 1 / 0.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -575,3 +590,4 @@ A temporary Playwright test (deleted) at 1280 pixels in the light theme and at 3
 | review | CHANGES REQUESTED | ff16e3d335bc | claude-opus-5-6 | 18 | 2 | 13178 | 444324 | 1.75 |
 | implement | done | b9db4be3c3b5 | claude-opus-5-6 | 37 | 20.1 | 26830 | 1965703 | 1.98 |
 | verify | PASS | b9db4be3c3b5 | claude-opus-5-6 | 22 | 17.9 | 9013 | 683748 | 0.88 |
+| review | CHANGES REQUESTED | b9db4be3c3b5 | claude-opus-5-6 | 22 | 1.4 | 8808 | 603071 | 1.54 |
