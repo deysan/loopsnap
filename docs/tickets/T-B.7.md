@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -72,7 +72,11 @@ stateDiagram-v2
   preview --> photo: New photo
   photo --> making: Show loop
   motion --> making: Show loop
+  making --> photo: Show other photo
+  preview --> photo: Show other photo
 ```
+
+"Show other photo" goes to the step at which that draft was left: photo or motion.
 
 | View | What is in it |
 |---|---|
@@ -86,6 +90,8 @@ stateDiagram-v2
 *Changed while coding:* the two drafts are two places, and a loop keeps the draft it was made from. "Gives back" only means that this draft is on screen again. Nothing is copied, so a cancel or failure cannot lose or overwrite anything.
 
 *Changed after review round 1:* each draft has its own step (photo or motion). A loop that failed, was closed or was canceled while the user was at the other draft is announced there until they go back to its draft ("Show loop", or "Show photo" when only the photo is left) or start another loop.
+
+*Changed after review round 2:* as long as the draft that is not on screen holds something and no other button leads to it, the status line offers "Show other photo", also beside a loop. Only "New photo" still drops an earlier second draft, as AB.32 wants it. After a share, the next opening shows the other draft if it holds something. A loop that the page did not know (another tab) gets an empty draft; when both hold something, a dialog asks before the one that is not on screen is dropped.
 
 **The photo is uploaded once.** `draft.photo` is a `File`, or `{ key, url }` after it was uploaded. "Create loop" uploads the file and puts `{ key, url }` into the draft at once, so "Try again" and an ordinary share after that do not upload it again, and no `blob:` address has to outlive its form. `createPostFormSchema` accepts both kinds.
 
@@ -567,6 +573,24 @@ Summary: I read the diff, except its copy of the ticket file, which I read direc
 High risk: no — No change to auth, authorization, upload checks, migrations, infrastructure or the server's quota and budget code. The only API change is `imageKey`, the key of the user's own upload, in answers that only the author of the loop gets. The web app repeats `animations.create` after a lost answer, but the server still allows one open loop at a time and still enforces consent, the daily limit and the budget.
 
 Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 1 / 0.
+
+### Fixes after review round 2
+
+Both findings were right.
+
+| # | Fix | Test in `create-loop.test.tsx` |
+|---|---|---|
+| 1 | "Show other photo" leads to the draft that is not on screen, with its step, photo, caption, style and prompt. After a shared loop the dialog opens with that draft | "leads back to the second photo after "Show loop" and cancel / discard / share / nothing"; "says that another loop is open when that one is not ours, and shows it" now goes back to the user's own photo |
+| 2 | A loop from another tab takes an empty draft, also the one on screen. When both hold something, a dialog asks first ("Drop your other photo?") | "asks before a loop from another tab takes the place of a photo"; "from another tab does not take the place of a photo while the form is empty" |
+
+- **More than the finding asked for**: the button is also there while the loop on screen is still open. Otherwise the only way back from "Show loop" would be to end the loop.
+- **Found while fixing**: after a cancel or discard, the other draft would have announced "The loop is no longer kept", although the user had just ended it. The end of a loop is now announced only if the user has not seen it. The first test above covers it.
+- "Show loop" and "Show other photo" are disabled while a post is shared, because its draft has to stay on screen until then. Test: "keeps the draft on screen while a photo is shared".
+- This also settles the choice from round 1: the first draft can still be reached after a loop was started from the second one.
+
+Put back one at a time, the overwriting of finding 2 and the wrong announcement each made the named tests fail.
+
+**Run in this step**, on 6f760fb: all web unit tests (594), `check-types` and `lint` for web; all 29 tests of `epic-b` with `ACCEPTANCE_TICKETS=T-B.7`; `motion.spec.ts` and `create-post.spec.ts` (17) in an extra worktree (removed). All passed. A temporary browser test at 390 pixels (deleted) shared a loop beside a second photo and then that photo: no sideways scrolling in the preview, nothing in the console. The scenarios of the other epics and the backend tests were not run: that is for `verify-change`.
 
 ## Metrics
 - Model:
