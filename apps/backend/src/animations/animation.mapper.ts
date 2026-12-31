@@ -40,6 +40,7 @@ export function toAnimation(row: AnimationRow, now: Date, storage: Addresses): A
     preset: row.preset,
     prompt: row.prompt,
     image: storage.publicUrl(row.sourceImage),
+    imageKey: row.sourceImage,
     files: hasFiles ? toFiles(row, storage) : null,
     closedReason,
     createdAt: row.createdAt.toISOString(),

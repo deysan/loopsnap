@@ -79,6 +79,8 @@ export const animationSchema = z.object({
   prompt: z.string().nullable(),
   /** Address of the photo the loop is made from. */
   image: z.string().min(1),
+  /** Storage key of that photo, to use the same upload for another loop or for an ordinary post. */
+  imageKey: imageKeySchema,
   /** Null until the loop is ready, and again after its files were deleted. */
   files: animationFilesSchema.nullable(),
   /** Null unless the loop was ready and then stopped waiting. */

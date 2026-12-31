@@ -21,6 +21,7 @@ const waiting = {
   preset: 'custom_prompt',
   prompt: 'The leaves move in the wind',
   image: '/api/uploads/a.webp',
+  imageKey: 'a.webp',
   files: { video: '/api/uploads/a.mp4', gif: '/api/uploads/a.gif', poster: '/api/uploads/b.webp' },
   closedReason: null,
   createdAt: '2026-12-29T10:00:00.000Z',
@@ -137,6 +138,7 @@ describe('animationSchema', () => {
     ['an unknown reason', { closedReason: 'lost' }],
     ['only some of the files', { files: { video: '/api/uploads/a.mp4' } }],
     ['a missing prompt instead of null', { prompt: undefined }],
+    ['an address instead of a key', { imageKey: '/api/uploads/a.webp' }],
   ])('refuses %s', (_name, change) => {
     expect(animationSchema.safeParse({ ...waiting, ...change }).success).toBe(false);
   });
