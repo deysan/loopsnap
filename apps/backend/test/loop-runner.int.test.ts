@@ -820,24 +820,41 @@ describe('a late job that must be canceled', () => {
       (fal.sent('cancel').length < count ? cut : json(200, {}))(response, request),
     );
 
-  it('is canceled by the next run when the loop has failed and fal did not answer', async () => {
-    fal.on('cancel', cut);
+  /** The first worker is taken for dead during its request, so a second one ends the loop. */
+  async function endDuringRequest() {
     const id = await addFalLoop();
     const submit = holdSubmit();
     const first = createRunner().run(id, never);
     await submit.arrived();
     await createRunner().run(id, never);
     submit.answer('late-job');
+    return { id, first };
+  }
+
+  it('is canceled in the same run when the loop has failed meanwhile', async () => {
+    answerCancelAt(3);
+    const { id, first } = await endDuringRequest();
+    await first;
+
+    expect(fal.sent('submit')).toHaveLength(1);
+    expect(fal.sent('cancel').map(({ url }) => url)).toEqual(
+      Array.from({ length: 3 }, () => expect.stringContaining('/late-job/') as string),
+    );
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'submit_lost' });
+  });
+
+  it('is canceled by the next run, if one comes, when fal did not answer 5 times', async () => {
+    fal.on('cancel', cut);
+    const { id, first } = await endDuringRequest();
     await expect(first).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(fal.sent('cancel')).toHaveLength(5);
 
     fal.on('cancel', json(200, {}));
     await createRunner().run(id, never);
 
     expect(fal.sent('submit')).toHaveLength(1);
-    expect(fal.sent('cancel').map(({ url }) => url)).toEqual([
-      expect.stringContaining('/late-job/'),
-      expect.stringContaining('/late-job/'),
-    ]);
+    expect(fal.sent('cancel')).toHaveLength(6);
+    expect(fal.sent('cancel').at(-1)?.url).toContain('/late-job/');
     expect(await world.loop(id)).toMatchObject({ status: 'failed', error: 'submit_lost' });
   });
 

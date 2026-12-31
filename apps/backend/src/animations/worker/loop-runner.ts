@@ -31,7 +31,7 @@ const SAVE_AGAIN_MS = 1_000;
 /** The user can make no other loop while the worker asks for the bill of a failed one. */
 const BILL_WAIT_MS = 30_000;
 
-/** Only for a job that no later run could find. The pauses double: 1, 2, 4 and 8 seconds. */
+/** Only for a job that perhaps no later run cancels. The pauses double: 1, 2, 4 and 8 seconds. */
 const CANCEL_TRIES = 5;
 const CANCEL_AGAIN_MS = 1_000;
 
@@ -112,10 +112,11 @@ export class LoopRunner {
   private async cleanUp(
     loop: Animation,
     job = loop.providerJobId === null ? undefined : jobOf(loop, loop.providerJobId),
+    isLastChance = false,
   ): Promise<void> {
     // Each one also when the other one fails.
     const results = await Promise.allSettled([
-      job && this.cancel(loop, job),
+      job && this.cancel(loop, job, isLastChance),
       this.deleteFiles(loop.id),
     ]);
     for (const result of results) if (result.status === 'rejected') throw result.reason;
@@ -182,8 +183,9 @@ export class LoopRunner {
     this.logger.log(`Loop ${loop.id} is at ${provider.name}: ${job.id}`);
     const status = await this.saveJob(loop, job);
     if (status === 'processing') return this.follow(loop, provider, job, signal, isRestarted);
-    // Canceled, given up or deleted while the request was on its way.
-    await this.cleanUp(loop, job);
+    // Canceled, given up or deleted while the request was on its way. A worker that has given it up has
+    // also completed the job of the queue, so perhaps no later run comes.
+    await this.cleanUp(loop, job, true);
   }
 
   private async onNotSubmitted(
@@ -220,7 +222,7 @@ export class LoopRunner {
       } catch (error) {
         this.logger.error(`Loop ${loop.id}: job ${job.id} is not stored. ${describeError(error)}`);
         if (this.now() >= this.deadlineOf(loop)) {
-          await this.cancel(loop, job, false).catch(() => undefined); // it is in the log
+          await this.cancel(loop, job, true).catch(() => undefined); // it is in the log
           throw new LoopError('job_not_stored');
         }
         await this.sleep(SAVE_AGAIN_MS);
@@ -331,9 +333,10 @@ export class LoopRunner {
 
   /**
    * Fails when the provider does not answer. Then the queue calls `run` again, which finds the job in the
-   * row. Without a row, or without the job in it, this is the last chance, so it tries a few times.
+   * row. When this may be the last chance, it tries a few times: the caller knows that no run may follow,
+   * or the row is gone.
    */
-  private async cancel(loop: Animation, job: AnimationJob, isJobStored = true): Promise<void> {
+  private async cancel(loop: Animation, job: AnimationJob, isLastChance: boolean): Promise<void> {
     let provider: AnimationProvider;
     try {
       provider = this.providers.get(loop.provider);
@@ -348,7 +351,7 @@ export class LoopRunner {
         return;
       } catch (error) {
         this.logCancelFailed(loop, error);
-        if (tries === CANCEL_TRIES || (isJobStored && (await this.hasRow(loop.id)))) throw error;
+        if (tries === CANCEL_TRIES || (!isLastChance && (await this.hasRow(loop.id)))) throw error;
       }
       await this.sleep(CANCEL_AGAIN_MS * 2 ** (tries - 1));
     }
