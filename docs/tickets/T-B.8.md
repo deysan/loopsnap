@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -23,10 +23,252 @@ Learning note: docs/learning/T-B.8-safety.md
 - **Follow-up of T-B.7**, ideas that no scenario asks for, so the human decides first: a message outside the dialog when a loop is ready, and pausing the loops of the feed while a dialog lies on top of it.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+### Goal
+Before a photo and a prompt leave the app, they are checked, and the user knows and agrees who gets them, and can take that back. Nobody can flood Motion with requests, and everybody can report somebody else's loop.
+
+### Scope / Out of scope
+
+In:
+
+- the check of photo and prompt before every loop with a fal style, with its result on record and a clear message for each outcome;
+- the limit of 10 attempts in 10 minutes;
+- version 2 of the consent (OpenAI, the line about rights), and taking the consent back in "Edit profile";
+- "Report" on somebody else's loop;
+- the three findings and the axe scan left from T-B.7.
+
+Out:
+
+- The checkbox at sign-up: T-B.11. A suggested prompt: T-B.9.
+- A page for reading reports, and hiding a reported post (Q9): the human reads the table, a runbook has the queries.
+- A check of ordinary posts and of the two free styles (ADR 0014).
+- A real request to OpenAI. No agent has a key. The adapter is tested against a fake server; the first real check is the human's, with the runbook.
+- The two ideas of T-B.7 that wait for the human (a message outside the dialog, pausing the feed behind a dialog).
+- A general limit of requests per second. Refused requests are not attempts, so many of them at once can still hold the connections of the pool for a moment. Suggested follow-up.
+
+The label "AI-generated" is there since T-B.7; nothing changes.
+
+**This is a high-risk ticket** (cost control of Motion, a new authorization rule, a migration on a table with data), so it needs the second review.
+
+### Design
+
+ADRs: [0014](../adr/0014-motion-safety-check.md) (what is checked, decided by the human) and [0015](../adr/0015-safety-check-in-the-worker.md) (new: the check runs in the worker). Backend paths are in `apps/backend/src/`, web paths in `apps/web/src/`.
+
+#### Way of a loop with a fal style
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant API as animations.create
+  participant DB as PostgreSQL
+  participant W as Worker
+  participant O as OpenAI
+  participant F as fal
+  B->>API: style, photo, prompt
+  API->>DB: consent, open loop, loops of today, attempts, budget
+  API->>DB: loop (queued, price reserved) and job
+  API-->>B: queued
+  W->>O: smaller photo and prompt, without a lock
+  alt allowed
+    W->>DB: allowed, then claim
+    W->>F: submit
+  else refused or no answer
+    W->>DB: failed, reason, price 0
+  end
+  B->>API: animations.get
+  API-->>B: failed, with `failure`
+```
+
+**An attempt is a row in `animation`.** A request that is refused earlier stores no row, as today. A loop that fails counts neither for the day nor, when nothing was sent, for the budget (T-B.6), but its row still counts as an attempt.
+
+#### Data: migration `0012_motion_safety` (only additions)
+
+`animation`:
+
+| Column | Meaning |
+|---|---|
+| `check_result` text, null | `allowed`, `refused`, `unreachable`, `not_needed`. Null: not checked yet, or a loop from before T-B.8 |
+| `checked_at` timestamptz, null | when the check answered or was given up |
+| `check_categories` text[], null | the flagged categories of a refusal, for developers. Names only, never the text |
+
+Constraints: `animation_check_result_known`; `animation_checked_at_matches` (`checked_at` is there exactly for `allowed`, `refused` and `unreachable`; a null result needs an empty `checked_at`). Old rows have null in all three, so the migration cannot fail on them. The index `(user_id, created_at)` already serves the count of attempts.
+
+`post_report` (`posts/posts.schema.ts`): `id`, `post_id` (cascade), `user_id` (who reports, cascade), `reason` text with a check, `created_at`. Unique `(user_id, post_id)`, index on `post_id`.
+
+`motion_consent` does not change. Taking back **deletes all rows of the user**, of every version. Assumption: we keep no history of withdrawn consents, the least data that works.
+
+#### The check: `animations/safety/`
+
+- `safety-check.ts`: `interface SafetyCheck { check({ image, prompt }, signal): Promise<SafetyVerdict> }`. The verdict is `{ result: 'allowed' }` or `{ result: 'refused', blame: 'prompt' | 'photo' | 'both', categories }`. When there is no answer it throws `SafetyCheckError` with a short code.
+- `openai-safety-check.ts`: `POST https://api.openai.com/v1/moderations`, model `omni-moderation-latest`, one request with a `text` part (only with a prompt) and an `image_url` part (data URL). As in the fal adapter: no SDK, the address is a constant, `fetch` is a parameter without a default, Zod on the answer, a limit for its size, and no text of an answer in an error or a log.
+  - The photo goes through `openPhoto`, longest edge 1280, JPEG: no metadata leaves the app and it stays far below 20 MB.
+  - `flagged` decides. `blame` comes from `category_applied_input_types` of the flagged categories: only `text` is the prompt, only `image` the photo, anything else `both`. Without a prompt it is always the photo. `illicit` may be null.
+  - 10 seconds for a try, one more try after a network error, a timeout, 429 or 5xx. **Everything else that is not a valid answer also counts as unreachable** (401, 400, a strange body): it never means "allowed". 401 and 403 are logged as an error, because only the human can repair the key.
+- `mock-safety-check.ts`: `test:refuse` blames the prompt, `test:check-down` throws, a photo that is all #ff00ff is refused as a photo. It measures the colour with sharp (mean of each channel within a tolerance, little deviation), because the upload has encoded the photo again. Same word borders as in the mock provider.
+- **One switch**: `ANIMATION_PROVIDER=mock` uses the fake check, `real` the real one. So no setting can combine a paid provider with a fake check, and `scripts/e2e-stack.mjs` needs no change.
+
+#### The worker (`worker/loop-runner.ts`, `worker/loop-store.ts`)
+
+`start` checks before `claim`, while the loop is `queued`:
+
+- `check_result` is already `allowed` or `not_needed`: go on. A run after a crash does not ask again.
+- a free style: `not_needed`. `AnimationsService.create` stores it; the runner does it for older rows.
+- allowed: store it, then claim.
+- refused: one update from `queued` to `failed` with error `prompt_refused`, `photo_refused` or `photo_and_prompt_refused`, the result, the categories and price 0.
+- no answer: the same with error `check_unavailable` and result `unreachable`. The queue does not repeat it; "Try again" is a new attempt.
+- the worker stops during the check: a `LoopError`, so the queue repeats it. It is not "unreachable".
+- the user canceled during the check: the result is still recorded, and nothing is sent.
+
+`claim` gets the condition `check_result in ('allowed', 'not_needed')`, so an unchecked loop cannot be sent by any path. `countFailures` skips loops without `started_at`: they were never at the model.
+
+#### API
+
+| Procedure | Change |
+|---|---|
+| `animations.create` | After "no loops left" and before the budget: 429 "You have tried to make too many loops in a short time. Please wait 7 minutes." Minutes rounded up, at least "1 minute"; never "today" |
+| `animations.get`, `list` | New field `failure`: null unless `failed`, else `prompt_refused`, `photo_refused`, `photo_and_prompt_refused`, `check_unavailable`, `refused_by_company` or `other`. `toAnimation` maps it from the stored code. The code itself stays private |
+| `animations.limits` | New field `tryAgainAt`: null, or when the next attempt is allowed |
+| `animations.withdrawConsent` | New, no input, answers `{ hasConsent: false }`. Takes `lockUser` first, so no request that began before can start a loop after the answer. A second time changes nothing. 401 without a session |
+| `posts.reportPost` | New: `reportPostInput` `{ postId, reason }`, answers `{ wasReported: boolean }`, true when the user had reported it before; the first reason stays. 404 unknown post, 403 own post, 400 a photo, 401 without a session |
+
+- Attempts are counted in `MotionLimits`: the 10th newest row of the user younger than 10 minutes, if there is one, gives `created_at + 10 minutes`. Under the lock of the user, so requests at the same moment cannot trick it. A cancel or a failure changes nothing.
+- `refused_by_company` stands for fal's `content_policy_violation`, which can still come after our check (follow-up of T-B.1: children in some countries, recognizable people). Other codes of fal are not known, so they stay `other`.
+- `REPORT_REASONS`: `sexual`, `violence`, `hate`, `person_without_consent`, `other`. The same list stands in the schema of the table, compared by a unit test as for the other lists.
+- `MOTION_CONSENT` becomes `{ version: 2, companies: ['fal', 'Google', 'OpenAI'] }`.
+
+#### Config
+
+| Variable | Rule |
+|---|---|
+| `ANIMATION_ATTEMPTS_PER_10_MINUTES` | whole number 1 to 1000, default 10, checked as text like `ANIMATION_DAILY_LOOPS_PER_USER` |
+| `OPENAI_API_KEY` | optional; required when `ANIMATION_PROVIDER=real`, else the start fails with a clear message. Pattern without spaces or line breaks |
+
+Both go into `.env.example` (with Edit, because the hook blocks shell commands that name such files), `passThroughEnv` in `turbo.json`, and the first one into `test/setup/database-url.ts`. No new package.
+
+#### UI
+
+**After a refusal** (`motion-view.tsx`, `lib/motion/messages.ts`). `failureMessage(loop)` replaces the fixed `LOOP_FAILED`, also in `LoopStatus` for the loop of the other draft:
+
+| `failure` | The alert says | Button |
+|---|---|---|
+| `prompt_refused` | an automatic check found that the prompt breaks the rules; change it. Did not count for today | "Create loop", disabled until something changes |
+| `photo_refused` | this photo breaks the rules and cannot be animated with this style; use another photo. **Without the word "prompt"** | the same |
+| `photo_and_prompt_refused` | the photo and the prompt together break the rules; change one of them | the same |
+| `refused_by_company` | the company that makes the loop refused it; change the prompt or use another photo | the same |
+| `check_unavailable` | this style does not work at the moment, please try again later. **Without "rules" or "allowed"** | "Try again" |
+| `other` | as today | "Try again" |
+
+Photo, style, prompt and caption stay, as after any failure.
+
+**Too many attempts.** The step does not warn before, and "Create loop" stays enabled. After the refusal the alert shows the text of the server. `explain` in `use-loop.ts` must not cover it with the notice about the budget: when `tryAgainAt` is set and no earlier reason is true, the server's text wins.
+
+**Consent dialog.** It names the three companies from `MOTION_CONSENT` and says: OpenAI checks the photo and the prompt first, then fal and Google make the loop; we do not know how long Google keeps the photo. Above the buttons stands `I have the right to use the photos I animate, and the people in them agree.` as plain text, with "By choosing “Agree” you also say:" before it. One checkbox, not ticked. `max-h` and scrolling like the other dialogs, because the text is longer now.
+
+**Part "Motion" in "Edit profile"** (`components/motion/consent-settings.tsx`): a `<section>` named "Motion" by its `h3`, below the form and outside of it, so it never submits or resets the form. It reads `animations.limits`.
+
+- Loading: a line of text. Error: `LoadError`. Agreed: who gets the photos, and "Take back consent". Not agreed: "You have not agreed. We ask before the first loop that needs it."
+- The question is the existing `ConfirmDialog`: "Take back your consent?", "Photos that were already sent cannot be called back. Loops that you have or that are being made stay.", "Take back" and "Keep consent".
+- The dialog stays mounted when the limits are read again, so an error is not lost. After success the limits are reset and the focus goes to the section, because the button is gone.
+
+**"Report"** (`components/motion/report-loop.tsx`) stands in `LoopDetails`, so the feed and the post dialog both have it; `LoopDetails` gets the author and the viewer, and own loops have no button.
+
+- Dialog "Report this loop?": native radio buttons, "Cancel" and "Send report" (disabled without a reason). An error is an alert, and the dialog stays open with the reason.
+- After success **the dialog closes**, and a `role="status"` in `LoopDetails` says "Thank you. We have received your report." or "You have already reported this loop." The scenario looks for the post right after that, and a post behind a modal dialog is hidden from it. The status element is always there and empty, so a screen reader announces the change.
+- No text before the success contains "received" or "thank".
+
+**Follow-ups of T-B.7**:
+
+- `hasOtherDraft`: an open loop hides "Show other photo" only when it belongs to the draft that is not on screen (`own`).
+- A loop on screen that is closed from outside is handled like at the next opening, by one shared function: `expired` or `discarded` leads to the photo with `LOOP_GONE`, `shared` empties the draft. The user's own "Discard" still leads to the Motion step without a message.
+- `LoopPlayer`: in view means half of the loop is visible, **or** the visible part fills half of the height of the window. This needs more thresholds than 0 and 0.5.
+
+### Tasks
+
+- [ ] 1. Contracts in `packages/trpc`: consent version 2, `failure`, `tryAgainAt`, `withdrawConsent` output, `reportPost` input and output, with schema tests.
+- [ ] 2. Migration `0012_motion_safety`: the three columns and `post_report`, with schema tests (constraints, unique, cascade, old rows with null).
+- [ ] 3. The check: interface, OpenAI adapter and fake, both settings in `env.ts`, `turbo.json` and `.env.example`, with unit tests against a fake `fetch`.
+- [ ] 4. The worker checks before the claim; `claim` and `countFailures` get their conditions; `toAnimation` maps `failure`. Unit and integration tests of runner and store.
+- [ ] 5. The limit of attempts in `MotionLimits`, `request` and `limits`, with integration tests on a fake clock.
+- [ ] 6. `animations.withdrawConsent` with its lock, and the tests of the old consent version.
+- [ ] 7. `posts.reportPost`, with integration and HTTP tests. Generate the tRPC types.
+- [ ] 8. Web: messages per `failure`, the button after a refusal, the text for too many attempts, the new consent dialog. Extend `src/test/motion-server.ts`.
+- [ ] 9. Web: the part "Motion" in "Edit profile".
+- [ ] 10. Web: "Report" in the feed and in the post dialog.
+- [ ] 11. The three fixes from T-B.7 with their tests, and the axe scan of "Drop your other photo?" in both themes in `e2e/tests/motion.spec.ts`.
+- [ ] 12. Docs: `docs/architecture.md` (order of the refusals, the check, reports, consent, UI) and `docs/runbooks/motion-safety.md` (setting the key, the first real check, reading checks, prices and reports with SQL, what to do when OpenAI is down).
+
+### Test plan
+
+Unit:
+
+- OpenAI adapter: exact request (one text and one image part; no text part without a prompt; photo smaller and without EXIF); allowed; blame for text, image and both; null in `illicit`; one retry and not more; timeout, 401, 400, broken JSON and a too large answer all throw; stop signal; key, prompt and photo in no error and no log.
+- Fake check: each word with and without word borders; the magenta photo after the real upload pipeline is refused; other photos, also a pink one, are not.
+- `env.ts`: `real` without the key fails, `mock` without it starts; limits of the new number, empty text.
+- `failureMessage`: which words each text must and must not have, as in the table.
+
+Integration (PostgreSQL):
+
+- Runner: refused and unreachable never call the provider, price 0, day and budget unchanged; free styles never call the check, also while it is down; a second run after `allowed` does not check again; stop during the check goes back to the queue; cancel during the check; a loop without a result cannot be claimed.
+- Attempts: ten of every outcome (finished, failed, canceled, refused, down) and both kinds of styles, then 429 for a fal and a free style; refused earlier requests store nothing and do not make the wait longer; 9 allowed, 10 not; exactly 10 minutes after the first one it works; another user is not affected; several requests at the same moment for the last attempt; order: before the budget, after "no loops left".
+- Consent: version 1 is refused; a stored version 1 does not count, and nothing is handed over (AB.37); taking back with a waiting request, twice, and only for the own user; a loop that is being made ends as `succeeded`.
+- Reports: twice and at the same moment gives one row with the first reason; own post, photo, unknown post; deleted with the post and with the user.
+- AB.28: the five loops with their status, times, result and price; the sum equals what the budget counts; the captured log has no key, cookie, email address, prompt or photo.
+
+Component (web), including slow and lost answers:
+
+- After each `failure`: text, button, what stays in the form; the message goes after a change; a failure of the other draft.
+- Too many attempts, also while the budget is used up.
+- Take back: slow answer (the dialog cannot be closed, no second request), error, lost answer (an error; the next try ends well and the button is gone), and the limits read again while the request is on its way.
+- Agreeing in the "Create new post" dialog and then opening "Edit profile" shows the button, and the other way round.
+- Report: slow answer and a second click, error, lost answer (the next try says "already reported"), no button on own loops and photos, focus back on "Report".
+- T-B.7: "Show other photo" clicked beside a loop from another tab, in "asks before a loop from another tab takes the place of a photo"; a loop that expires and one discarded in another tab while its preview is open and the window gets the focus back; a loop higher than two windows starts by itself.
+
+This ticket marks no list as stale: a report changes no post, and the limits are reset, not marked.
+
+End to end: `ACCEPTANCE_TICKETS=T-B.8` (AB.26, AB.27, AB.29, AB.37 to AB.39), all of T-B.6 and T-B.7 again, and the axe scan of task 11.
+
+### Acceptance criteria
+
+1. **AB.26**: with `test:refuse` an alert says that the prompt breaks the rules and can be changed; no "Try again"; the text is still there; loops left unchanged. After a change the loop is made and shared.
+2. **AB.26**: the magenta photo with "Water and sky" gives an alert about the photo, without the word "prompt"; loops left unchanged. "Slow zoom" makes a loop of it.
+3. **AB.26**: with `test:check-down` no loop is made, and the alert says "again", but not "rules" or "allowed"; loops left unchanged.
+4. **AB.26** (backend): after a refusal or without an answer the provider was never asked and the budget is unchanged; the free styles go on.
+5. **AB.27**: the 11th attempt gets 429, for a fal and a free style, with a waiting time in minutes and without "today" or "daily". In the dialog this is an alert; prompt and caption stay; the photo can be shared without motion. Another user is not affected.
+6. **AB.27** (backend): a refused request is not handed to the check, is no attempt and does not make the wait longer; after 10 minutes a loop starts.
+7. **AB.28** (backend): every loop has status, times, result of the check and price on record; the sum is what the budget counts; nothing private is in the log.
+8. **AB.29**: "Report" on somebody else's loop asks for a reason and can be canceled; an error is an alert and nothing says "received"; then the report is confirmed and the post is still visible; a second report says "already reported"; no "Report" on own loops and on photos, and the author reads nothing about it; 401 without a session.
+9. **AB.29** (backend): there is one report after the second one.
+10. **AB.37**: the dialog names fal, Google and OpenAI, says that OpenAI checks photo and prompt, has the exact line about the rights, and exactly one checkbox, "I am 18 or older", not ticked. No serious or critical axe violation in either theme; fits 390 px. After "Agree" the loop is made and can be shared. A consent to version 1 is refused.
+11. **AB.37** (backend): a user with a stored consent to version 1 is asked again, and nothing is handed over before.
+12. **AB.38**: a region "Motion" in "Edit profile" on the own profile only, with "Take back consent". The question has "take back" in its name and says that photos already sent cannot be called back. "Keep consent" and an error of the server change nothing; the error is an alert. After success the button is gone, also after a reload. Same axe and size checks for the part and the question.
+13. **AB.38**: the shared loop still plays, the one being made gets ready and can be shared; the next fal style asks again, with the checkbox not ticked, and after agreeing the loop is made.
+14. **AB.39**: 401 without a session; a foreign user id has no effect; the running loop ends as `succeeded`; afterwards fal styles are refused with a message about the consent and nothing is handed over, "Slow zoom" works; a second time is no server error; agreeing again works.
+15. **Commercial bar**: clear refusal messages, results recorded, AI content labelled (since T-B.7), rate limit, a report link: criteria 1 to 9.
+16. The three findings of T-B.7 are fixed as described, and "Drop your other photo?" has no serious axe violation in either theme.
+17. All scenarios of T-B.6 and T-B.7 still pass, among them AB.33 and AB.34 with version 2 of the consent.
+
+No "Then" line of these scenarios is left to a later ticket.
+
+### Risks
+
+- **A wrong refusal** of a harmless photo or prompt. The message says that a check is automatic; the free styles still work. The categories are on record, so the human can see how often it happens.
+- **The gaps of the check** stand in ADR 0014. "Allowed" is not "harmless".
+- **The real adapter is unproven** until the human makes the first real check: the shape of the answer was read in OpenAI's documentation on 2027-01-01, not seen.
+- **The human's root env file**: with `ANIMATION_PROVIDER=real` the app does not start any more without `OPENAI_API_KEY`. The message says so, and the PR must say it, too.
+- **Loops in the queue during the update**: a queued loop with a fal style from before is checked by OpenAI, although its user agreed to version 1. There are no real users yet; empty the queue before the update if that changes.
+- **More than 10 attempts in an older test** of one user would now fail. The full e2e run shows it.
+- **Rollback**: revert the PR. The migration only adds, so the older code runs with it: it writes null into the new columns. `ANIMATION_FAL_ENABLED=false` stops new loops that leave the app, without a rollback.
+
+### Deviations from course
+None: Motion is not part of the course.
+
+### Follow-ups to write down when shipping
+
+- T-B.10: set `OPENAI_API_KEY` (API and worker) and `ANIMATION_ATTEMPTS_PER_10_MINUTES` in production; an alarm for "check unreachable".
+- T-B.9: the prompt helper sends the photo to a company, too, so the consent must cover it (open point in `epic-b.md`).
+- A general limit of requests per user for the whole API.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
