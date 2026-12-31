@@ -80,6 +80,8 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
             state={state}
             otherLoop={post.otherLoop ?? post.endedElsewhere}
             onShow={post.show}
+            onShowOtherPhoto={post.hasOtherDraft ? post.showOtherDraft : undefined}
+            isDisabled={isBusy}
           />
           {view === 'photo' ? (
             <PhotoForm draft={draft} onBack={post.back} onAnimate={post.animate} />
@@ -137,6 +139,18 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
           description="This cannot be undone. The loop still counts for today."
           confirmLabel="Discard"
           cancelLabel="Keep loop"
+        />
+        <ConfirmDialog
+          open={post.question === 'replace'}
+          onClose={post.closeQuestion}
+          onConfirm={post.confirmReplace}
+          isBusy={false}
+          error={undefined}
+          returnFocus={() => content.current}
+          title="Drop your other photo?"
+          description="You have two photos that are not shared yet. To show the loop, the one that is not on screen has to go, with its caption and prompt."
+          confirmLabel="Drop photo"
+          cancelLabel="Keep photo"
         />
       </DialogContent>
     </Dialog>

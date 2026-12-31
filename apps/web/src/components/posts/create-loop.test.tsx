@@ -599,6 +599,48 @@ describe('lost answers', () => {
     await user.click(button('Cancel'));
     await findButton('Create loop');
     expect(style('Parallax')).toBeChecked();
+
+    // The user's own photo is still there.
+    await user.click(button('Show other photo'));
+    expect(style('Slow zoom')).toBeChecked();
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+  });
+
+  it('asks before a loop from another tab takes the place of a photo', async () => {
+    const { user, startLoop, fill, create } = renderPage();
+    await startLoop();
+    await user.click(button('New photo'));
+    await fill('Second');
+    await user.click(button('Animate'));
+    server.fail();
+    await poll();
+    server.loops = [makeLoop({ preset: 'parallax' }), ...server.loops];
+    await create();
+    await user.click(await findButton('Show loop'));
+    const question = () => screen.findByRole('dialog', { name: 'Drop your other photo?' });
+    await user.click(within(await question()).getByRole('button', { name: 'Keep photo' }));
+    expect(await findButton('Show loop')).toBeInTheDocument();
+
+    // When that loop is over, the first photo can be reached again.
+    server.update({ status: 'canceled' });
+    await poll();
+    await user.click(await findButton('Show other photo'));
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+
+    // The second one is given up.
+    server.loops = [makeLoop({ preset: 'parallax' }), ...server.loops];
+    await user.click(button('Animate'));
+    await create();
+    await user.click(await findButton('Show loop'));
+    await user.click(within(await question()).getByRole('button', { name: 'Drop photo' }));
+    await user.click(await findButton('Cancel'));
+    await findButton('Create loop');
+    expect(style('Parallax')).toBeChecked();
+    await user.click(button('Show other photo'));
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
   });
 
   it('closes when the post exists although the answer was lost', async () => {
@@ -811,6 +853,76 @@ describe('the open loop', () => {
     expect(caption()).toHaveValue('Sunset');
     expect(button('Animate')).toBeInTheDocument();
     expect(queryButton('Show photo')).toBeNull();
+  });
+
+  it.each(['cancel', 'discard', 'share', 'nothing'] as const)(
+    'leads back to the second photo after "Show loop" and %s',
+    async (end) => {
+      const { user, startLoop, makePreview, fill, chooseCustom, open } = renderPage();
+      const isReady = end === 'discard' || end === 'share';
+      await (isReady ? makePreview() : startLoop());
+      await user.click(button('New photo'));
+      await fill('Second');
+      await user.click(button('Animate'));
+      await chooseCustom('Waves');
+      await user.click(button('Show loop'));
+
+      if (end === 'share') {
+        await user.click(button('Share'));
+        await isClosed();
+        // Nothing is left of the first photo, so the dialog opens with the second one.
+        await open();
+        expect(queryButton('Show other photo')).toBeNull();
+      } else {
+        if (end === 'cancel') await user.click(button('Cancel'));
+        if (end === 'discard') {
+          await user.click(button('Discard'));
+          const question = await screen.findByRole('dialog', { name: 'Discard this loop?' });
+          await user.click(within(question).getByRole('button', { name: 'Discard' }));
+        }
+        if (end !== 'nothing') await findButton('Create loop');
+        await user.click(await findButton('Show other photo'));
+        expect(dialog()).toContainElement(document.activeElement as HTMLElement);
+        // The user has ended that loop, so it is no news, and its photo is still there.
+        expect(within(dialog()).queryByRole('alert')).toBeNull();
+        expect(button(end === 'nothing' ? 'Show loop' : 'Show other photo')).toBeInTheDocument();
+      }
+      expect(style('Custom prompt')).toBeChecked();
+      expect(prompt()).toHaveValue('Waves');
+      await user.click(button('Use photo without motion'));
+      expect(caption()).toHaveValue('Second');
+      await waitFor(() => expect(button('Share')).toBeEnabled());
+    },
+  );
+
+  it('from another tab does not take the place of a photo while the form is empty', async () => {
+    const { user, startLoop, close, open } = renderPage();
+    await startLoop();
+    await user.click(button('New photo'));
+    server.fail();
+    await poll();
+    await close();
+    server.loops = [makeLoop({ preset: 'parallax' }), ...server.loops];
+    await open();
+    await user.click(await findButton('Cancel'));
+    await findButton('Create loop');
+    expect(style('Parallax')).toBeChecked();
+    await user.click(button('Show other photo'));
+    expect(style('Slow zoom')).toBeChecked();
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+  });
+
+  it('keeps the draft on screen while a photo is shared', async () => {
+    const { user, startLoop, fill } = renderPage();
+    await startLoop();
+    await user.click(button('New photo'));
+    await fill('Second');
+    const release = server.hold('posts.create');
+    await user.click(button('Share'));
+    await waitFor(() => expect(button('Show loop')).toBeDisabled());
+    release();
+    await isClosed();
   });
 
   it('that has expired while the dialog was closed gives back its photo and caption', async () => {

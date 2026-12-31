@@ -61,6 +61,8 @@ export function usePostDraft({ onShare, onShared }: PostDraftOptions) {
     /** Being shared, or shared and not cleared yet. */
     isBusy,
     isSharing: form.formState.isSubmitting,
+    /** Whether there is something to lose, as of the last render. */
+    hasInput: photo !== null || caption !== '',
     /** Whether there is nothing to lose. Asks the form, so it is right also after a wait. */
     isEmpty: () => {
       const values = form.getValues();
