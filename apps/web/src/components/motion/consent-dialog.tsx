@@ -3,7 +3,7 @@
 import { MOTION_CONSENT } from '@repo/trpc/schemas';
 import { useMutation } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { FieldError } from '@/components/ui/field';
 import { refusalMessage } from '@/lib/api-errors';
-import { CONSENT_FAILED } from '@/lib/motion/messages';
+import { CONSENT_FAILED, RIGHTS } from '@/lib/motion/messages';
 import { useTRPC } from '@/lib/trpc/client';
 
 type ConsentDialogProps = {
@@ -35,7 +35,11 @@ export function ConsentDialog({ open, onClose, onAgreed, returnFocus }: ConsentD
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !isBusy && onClose()}>
-      <DialogContent showCloseButton={false} finalFocus={returnFocus}>
+      <DialogContent
+        showCloseButton={false}
+        finalFocus={returnFocus}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         {/* Lives only while the dialog is open, so the checkbox is never ticked for the user. */}
         <ConsentQuestion onAgreed={onAgreed} onBusyChange={setIsBusy} />
       </DialogContent>
@@ -48,6 +52,7 @@ function ConsentQuestion({
   onBusyChange,
 }: Pick<ConsentDialogProps, 'onAgreed'> & { onBusyChange: (isBusy: boolean) => void }) {
   const [isAdult, setIsAdult] = useState(false);
+  const rightsId = useId();
   const { version, companies } = MOTION_CONSENT;
   const names = new Intl.ListFormat('en').format(companies);
   const consent = useMutation(
@@ -64,7 +69,7 @@ function ConsentQuestion({
       <DialogHeader>
         <DialogTitle>Send your photo to other companies?</DialogTitle>
         <DialogDescription>
-          {`This style is made by AI of other companies. Your photo and your prompt are sent to ${names}. “Slow zoom” and “Parallax” are made by us, and your photo is not sent to anybody.`}
+          {`This style is made by AI of other companies. Your photo and your prompt are sent to ${names}: first OpenAI checks them, then fal and Google make the loop. We do not know how long Google keeps your photo. “Slow zoom” and “Parallax” are made by us, and your photo is not sent to anybody.`}
         </DialogDescription>
       </DialogHeader>
       <label className="flex w-fit cursor-pointer items-center gap-2 font-medium">
@@ -76,6 +81,10 @@ function ConsentQuestion({
         />
         I am 18 or older
       </label>
+      <div id={rightsId} className="space-y-1">
+        <p>By choosing “Agree” you also say:</p>
+        <p className="font-medium">{RIGHTS}</p>
+      </div>
       <FieldError>
         {consent.error ? refusalMessage(consent.error, CONSENT_FAILED) : null}
       </FieldError>
@@ -86,6 +95,7 @@ function ConsentQuestion({
         <Button
           disabled={!isAdult || consent.isPending}
           focusableWhenDisabled={consent.isPending}
+          aria-describedby={rightsId}
           className="data-disabled:opacity-50"
           onClick={() => consent.mutate({ version, isAdult: true })}
         >

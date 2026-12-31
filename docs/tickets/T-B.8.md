@@ -193,10 +193,10 @@ Photo, style, prompt and caption stay, as after any failure.
 - [x] 5. The limit of attempts in `MotionLimits`, `request` and `limits`, with integration tests on a fake clock.
 - [x] 6. `animations.withdrawConsent` with its lock, and the tests of the old consent version.
 - [x] 7. `posts.reportPost`, with integration and HTTP tests. Generate the tRPC types.
-- [ ] 8. Web: messages per `failure`, the button after a refusal, the text for too many attempts, the new consent dialog. Extend `src/test/motion-server.ts`.
-- [ ] 9. Web: the part "Motion" in "Edit profile".
-- [ ] 10. Web: "Report" in the feed and in the post dialog.
-- [ ] 11. The three fixes from T-B.7 with their tests, and the axe scan of "Drop your other photo?" in both themes in `e2e/tests/motion.spec.ts`.
+- [x] 8. Web: messages per `failure`, the button after a refusal, the text for too many attempts, the new consent dialog. Extend `src/test/motion-server.ts`.
+- [x] 9. Web: the part "Motion" in "Edit profile".
+- [x] 10. Web: "Report" in the feed and in the post dialog.
+- [x] 11. The three fixes from T-B.7 with their tests, and the axe scan of "Drop your other photo?" in both themes in `e2e/tests/motion.spec.ts`.
 - [ ] 12. Docs: `docs/architecture.md` (order of the refusals, the check, reports, consent, UI) and `docs/runbooks/motion-safety.md` (setting the key, the first real check, reading checks, prices and reports with SQL, what to do when OpenAI is down).
 
 ### Test plan

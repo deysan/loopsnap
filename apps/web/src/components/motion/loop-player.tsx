@@ -9,8 +9,25 @@ import { cn } from '@/lib/utils';
 
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 
-/** How much of the picture has to be in view before it plays by itself. */
+/** How much of the picture, or of the window, has to be filled before it plays by itself. */
 const VISIBLE_PART = 0.5;
+/** Every 5 %: a very high picture fills half of the window when only a small part of it is in view. */
+const THRESHOLDS = Array.from({ length: 21 }, (_, index) => index / 20);
+
+/**
+ * Half of the picture is in view, or what is in view fills half of the height of the window. On a phone
+ * in landscape a picture can be higher than two windows, so half of it never fits.
+ */
+function isWellInView({
+  intersectionRatio,
+  intersectionRect,
+  rootBounds,
+}: IntersectionObserverEntry): boolean {
+  if (intersectionRatio >= VISIBLE_PART) return true;
+  // The browser gives no bounds to a page inside a page of another site.
+  const windowHeight = rootBounds?.height ?? window.innerHeight;
+  return intersectionRatio > 0 && intersectionRect.height >= windowHeight * VISIBLE_PART;
+}
 
 type LoopPlayerProps = {
   files: AnimationFiles;
@@ -25,7 +42,7 @@ type LoopPlayerProps = {
  * A loop with one button to pause and play it. It fills its parent, which has to be positioned and to
  * have a size, so nothing moves in the page when the video arrives.
  *
- * It plays by itself while at least half of it is in view, unless the user asked for less motion. A
+ * It plays by itself while enough of it is in view (`isWellInView`), unless the user asked for less motion. A
  * pause of the user stays, also after scrolling. No `autoPlay`: that ignores both.
  */
 export function LoopPlayer({ files, label, fit, className }: LoopPlayerProps) {
@@ -50,13 +67,13 @@ export function LoopPlayer({ files, label, fit, className }: LoopPlayerProps) {
       (entries) => {
         const entry = entries.at(-1);
         if (!entry) return;
-        setIsInView(entry.intersectionRatio >= VISIBLE_PART);
+        setIsInView(isWellInView(entry));
         if (entry.isIntersecting) return;
-        // The button also starts a loop of which less than half is in view.
+        // The button also starts a loop of which too little is in view.
         element.pause();
         if (isReduced) setWish((current) => (current === 'play' ? 'auto' : current));
       },
-      { threshold: [0, VISIBLE_PART] },
+      { threshold: THRESHOLDS },
     );
     observer.observe(element);
     return () => observer.disconnect();

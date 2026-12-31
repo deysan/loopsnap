@@ -75,7 +75,7 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
         </div>
 
         <div className="space-y-2 p-4">
-          {post.animation && <LoopDetails files={post.animation} postId={post.id} />}
+          {post.animation && <LoopDetails post={post} files={post.animation} viewerId={viewerId} />}
           <div className="-mx-2 flex items-center gap-1">
             <LikeButton isLiked={post.isLiked} onToggle={like.toggle} />
             <Button type="button" variant="ghost" size="icon" aria-label="Comment" {...comments}>

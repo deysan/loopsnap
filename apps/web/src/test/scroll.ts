@@ -2,6 +2,8 @@ import { act } from '@testing-library/react';
 
 type Watching = { element: Element; onChange: IntersectionObserverCallback };
 
+export const WINDOW_HEIGHT = 400;
+
 const watching = new Map<IntersectionObserver, Watching>();
 
 /** jsdom has no layout, so it has no `IntersectionObserver`: the functions below say what is visible. */
@@ -27,11 +29,17 @@ export class FakeIntersectionObserver implements IntersectionObserver {
   }
 }
 
-function show(targets: [IntersectionObserver, Watching][], ratio: number): void {
+function show(targets: [IntersectionObserver, Watching][], ratio: number, height = 0): void {
   act(() => {
     for (const [observer, { element, onChange }] of targets) {
-      const entry = { isIntersecting: ratio > 0, intersectionRatio: ratio, target: element };
-      onChange([entry as IntersectionObserverEntry], observer);
+      const entry = {
+        isIntersecting: ratio > 0,
+        intersectionRatio: ratio,
+        intersectionRect: { height: height * ratio },
+        rootBounds: { height: WINDOW_HEIGHT },
+        target: element,
+      };
+      onChange([entry as unknown as IntersectionObserverEntry], observer);
     }
   });
 }
@@ -44,9 +52,13 @@ export function scrollToEnd(): boolean {
   return lists.length > 0;
 }
 
-/** This much of one element is in view from now on, from 0 to 1. The other elements do not move. */
-export function scrollTo(element: Element, ratio: number): void {
+/**
+ * This much of one element is in view from now on, from 0 to 1. The other elements do not move.
+ *
+ * @param height of the whole element. Without it, it is too small to fill the window.
+ */
+export function scrollTo(element: Element, ratio: number, height?: number): void {
   const targets = [...watching].filter(([, target]) => target.element === element);
   if (targets.length === 0) throw new Error('Nothing watches this element');
-  show(targets, ratio);
+  show(targets, ratio, height);
 }

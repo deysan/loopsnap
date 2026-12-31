@@ -9,13 +9,14 @@ import {
   isClientError,
   isConflict,
   isNotFound,
+  isOverLimit,
   isRefusal,
   isUnanswered,
   isUnauthorized,
   refusalMessage,
 } from '@/lib/api-errors';
 import { isBeingMade, isOpenLoop, laterOf } from '@/lib/motion/loops';
-import { motionNotice, START_FAILED } from '@/lib/motion/messages';
+import { isOnlyWaiting, motionNotice, START_FAILED } from '@/lib/motion/messages';
 import { uploadImage } from '@/lib/photo/upload-image';
 import { useTRPC, useTRPCClient } from '@/lib/trpc/client';
 
@@ -155,7 +156,9 @@ export function useLoop(isActive: boolean) {
     const hasOpenLoop = error instanceof OtherLoopError;
     // The same words as for a user who has only opened the Motion step. Not for a conflict without a
     // loop that we know: then the limits say nothing about the reason.
-    const isExplained = hasOpenLoop || (isRefusal(error) && !isConflict(error));
+    // Nor after too many attempts: only the server says for how long to wait.
+    const isTooFast = isOverLimit(error) && now !== undefined && isOnlyWaiting(now);
+    const isExplained = hasOpenLoop || (isRefusal(error) && !isConflict(error) && !isTooFast);
     const notice = now && isExplained ? motionNotice(now, hasOpenLoop) : null;
     return notice ?? refusalMessage(hasOpenLoop ? error.cause : error, START_FAILED);
   };

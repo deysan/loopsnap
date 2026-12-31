@@ -3,6 +3,7 @@
 import {
   ANIMATION_PROMPT_MAX_LENGTH,
   animationPromptSchema,
+  type Animation,
   type AnimationPreset,
 } from '@repo/trpc/schemas';
 import Image from 'next/image';
@@ -16,10 +17,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { isUnauthorized } from '@/lib/api-errors';
 import {
   canStartLoop,
+  failureMessage,
   isStyleAvailable,
   LIMITS_FAILED,
-  LOOP_FAILED,
   loopsLeftText,
+  mayWorkAgain,
   motionNotice,
 } from '@/lib/motion/messages';
 import { isFalStyle } from '@/lib/motion/styles';
@@ -34,8 +36,8 @@ type MotionViewProps = {
   onChange: (field: 'preset' | 'prompt', value: string) => void;
   /** Another loop is being made or waits. */
   hasOtherLoop: boolean;
-  /** The last loop from this draft failed. */
-  hasFailed: boolean;
+  /** The last loop from this draft, when it failed and nothing has been changed since. */
+  failedLoop: Animation | undefined;
   /** Why the last try to start a loop was refused. */
   refusal: string | null;
   onSkip: () => void;
@@ -50,7 +52,7 @@ export function MotionView({
   prompt,
   onChange,
   hasOtherLoop,
-  hasFailed,
+  failedLoop,
   refusal,
   onSkip,
   onCreate,
@@ -59,11 +61,13 @@ export function MotionView({
   const promptId = useId();
   const { data: limits, error, isFetching, refetch } = useMotionLimits();
   const isCustom = preset === 'custom_prompt';
-  const problem = refusal ?? (hasFailed ? LOOP_FAILED : null);
+  const problem = refusal ?? (failedLoop ? failureMessage(failedLoop.failure) : null);
   // A refusal says the same as the notice, so only one of them is there.
   const notice = limits && refusal === null ? motionNotice(limits, hasOtherLoop) : null;
+  const isRefused = failedLoop !== undefined && !mayWorkAgain(failedLoop.failure);
   const canCreate =
     limits !== undefined &&
+    !isRefused &&
     canStartLoop(limits, hasOtherLoop, preset) &&
     (!isCustom || animationPromptSchema.safeParse(prompt).success);
 
@@ -131,7 +135,7 @@ export function MotionView({
           disabled={!canCreate}
           onClick={() => onCreate(isFalStyle(preset) && !limits?.hasConsent)}
         >
-          {hasFailed && limits ? 'Try again' : 'Create loop'}
+          {failedLoop && !isRefused && limits ? 'Try again' : 'Create loop'}
         </Button>
       </DialogFooter>
     </div>

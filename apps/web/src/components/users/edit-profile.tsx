@@ -15,6 +15,7 @@ import { FormRootError } from '@/components/form/form-root-error';
 import { TextField } from '@/components/form/text-field';
 import { useFormSubmit } from '@/components/form/use-form-submit';
 import { useRestoreFocusAfterSubmit } from '@/components/form/use-restore-focus-after-submit';
+import { ConsentSettings } from '@/components/motion/consent-settings';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -62,6 +63,8 @@ export function EditProfile({ profile }: EditProfileProps) {
           }}
           onSaved={() => setOpen(false)}
         />
+        {/* Outside of the form: it is saved at once, and never sends or resets what is typed there. */}
+        <ConsentSettings />
       </DialogContent>
     </Dialog>
   );

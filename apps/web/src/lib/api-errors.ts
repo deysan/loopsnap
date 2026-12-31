@@ -43,6 +43,11 @@ export function isConsentMissing(error: unknown): boolean {
   return statusOf(error) === 428;
 }
 
+/** The user has used something up, or was too fast. */
+export function isOverLimit(error: unknown): boolean {
+  return statusOf(error) === 429;
+}
+
 /** The backend refused the request itself (4xx), so sending it again gives the same answer. */
 export function isClientError(error: unknown): boolean {
   const status = statusOf(error);

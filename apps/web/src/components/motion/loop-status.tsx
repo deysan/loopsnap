@@ -3,7 +3,7 @@ import type { Animation } from '@repo/trpc/schemas';
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/ui/field';
 import { isDropped } from '@/lib/motion/loops';
-import { LOOP_FAILED, LOOP_GONE, LOOP_MAKING, LOOP_READY } from '@/lib/motion/messages';
+import { failureMessage, LOOP_GONE, LOOP_MAKING, LOOP_READY } from '@/lib/motion/messages';
 
 type LoopStatusProps = {
   /** What happens to the loop on screen, or to the open one that is not. Null without a loop. */
@@ -32,7 +32,8 @@ export function LoopStatus({
   isDisabled,
 }: LoopStatusProps) {
   const isLost = otherLoop !== undefined && isDropped(otherLoop);
-  const problem = otherLoop?.status === 'failed' ? LOOP_FAILED : isLost ? LOOP_GONE : null;
+  const isFailed = otherLoop?.status === 'failed';
+  const problem = isFailed ? failureMessage(otherLoop.failure) : isLost ? LOOP_GONE : null;
 
   return (
     // Without a text it takes no room: the margin is the gap below it.
