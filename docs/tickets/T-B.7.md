@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -84,6 +84,8 @@ stateDiagram-v2
 **Two drafts.** A draft is `{ photo, caption, preset, prompt }`. One belongs to the photo and motion views, the other to the loop. "Create loop" gives the draft to the loop; cancel, failure and discard give it back. "New photo" always starts with an empty draft, as the scenario says (AB.32), so what was typed into an earlier second draft is dropped.
 
 *Changed while coding:* the two drafts are two places, and a loop keeps the draft it was made from. "Gives back" only means that this draft is on screen again. Nothing is copied, so a cancel or failure cannot lose or overwrite anything.
+
+*Changed after review round 1:* each draft has its own step (photo or motion). A loop that failed, was closed or was canceled while the user was at the other draft is announced there until they go back to its draft ("Show loop", or "Show photo" when only the photo is left) or start another loop.
 
 **The photo is uploaded once.** `draft.photo` is a `File`, or `{ key, url }` after it was uploaded. "Create loop" uploads the file and puts `{ key, url }` into the draft at once, so "Try again" and an ordinary share after that do not upload it again, and no `blob:` address has to outlive its form. `createPostFormSchema` accepts both kinds.
 
@@ -301,6 +303,7 @@ None: the course has no Motion.
 ### Follow-ups
 
 - **`ECONNRESET` in the proxy of Next.js**: one run of AB.10 failed at the sign-up with a 500, "Failed to proxy … read ECONNRESET", after some idle seconds. Probably the backend closes an idle connection at the moment when Next.js uses it again; not checked. Not from this ticket, but a user could meet it, too.
+- **AB.4 has a race, for the human to repair** on a `test/*` branch (`write-acceptance`). After "being made" is on screen it reads the list of loops once (`epic-b.spec.ts:392`). The app says so at once, as the scenario asks, so `animations.create` may not have answered yet: in the trace the list was asked 19 ms after `create`, which took 24 ms. Suggested: `await expect.poll(async () => (await readLoops(ada.request)).length).toBe(1)` before that line. It is not a blocker: it failed 3 of 3 times when AB.4 was the first scenario with a fal style after the start of the servers, and passed in the 8 other repeats and after AB.1 to AB.3, the order of the full suite and of CI. Until then, do not run it alone.
 - A message outside the dialog when a loop is ready, and pausing the feed under a dialog (see "Out").
 
 ## For the human
@@ -461,6 +464,25 @@ Summary: I read the whole diff, the ticket with both verification rounds, and th
 High risk: no — No change to auth, authorization, upload checks, migrations, infrastructure or the server's quota and budget code. The only API change is `imageKey`, the key of the user's own upload, returned by procedures that answer only for the user of the session. The web app now repeats `animations.create` by itself after a lost answer, but the server still allows one open loop at a time and still enforces consent, daily limit and budget.
 
 Verdict: **CHANGES REQUESTED**. Findings (blocker / major / minor / nit): 0 / 1 / 3 / 0.
+
+### Fixes after review round 1
+
+All four findings were right.
+
+| # | Fix | Test in `create-loop.test.tsx`, "the open loop" |
+|---|---|---|
+| 1 | A change of the style or prompt dismisses the failure only at the draft it belongs to | "that failed stays reachable when the style of the other photo changes" |
+| 2 | Each draft has its own step, so no answer depends on an old closure. A loop that expired, was discarded or was canceled elsewhere is announced at the other draft, with "Show photo". The canceled one was not in the finding, but lost its draft in the same way | "that has expired is announced also after the other photo was shared"; "that expired beside a second photo leads back to its own"; "that was canceled in another tab beside …" |
+| 3 | A loop that ended is offered only in the photo and motion views | "that failed is not offered while the other photo becomes a loop" |
+| 4 | The effect for the focus also depends on the draft on screen | the test of finding 1, after "Show loop" |
+
+Each fault was put back one at a time, and the test named here failed.
+
+**Found by the scenarios: AB.22 failed once.** With "reduce motion", "Cancel" and "New photo" faded in when `create` had answered, and the scenario counts everything that runs at that moment. They no longer fade then (`making-view.tsx`). `motion.spec.ts`, "with reduced motion the buttons do not fade in…", holds the answer back, and fails without the fix. AB.22 passed 5 of 5 times after it.
+
+**Run in this step**: web unit tests, `check-types` and `lint` for web and e2e, and the guards. All 29 tests of `epic-b` with `ACCEPTANCE_TICKETS=T-B.7`, and `motion.spec.ts`, in parts, in the main checkout and in an extra worktree (removed). They passed, except AB.22 (above) and AB.4 when it came first (see "Follow-ups"). The parts other than `motion.spec.ts`, AB.4, AB.11, AB.22 and AB.25 ran before the change in `making-view.tsx`. The full suite is for `verify-change`.
+
+**A choice for the reviewer**: when the user reads that the first loop failed, and then starts a loop from the second photo, the message goes away, and with it the way back to the first draft. The dialog holds two drafts and one loop, and "Show loop" was offered until then.
 
 ## Metrics
 - Model:

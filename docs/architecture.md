@@ -367,7 +367,7 @@ stateDiagram-v2
   photo --> making: Show loop
 ```
 
-- **Two drafts, and nothing is copied between them.** A loop stays with the draft it was made from; "New photo" goes to the other one. When a loop ends without a post, its draft is on screen again with everything the user typed.
+- **Two drafts, and nothing is copied between them.** A loop stays with the draft it was made from; "New photo" goes to the other one. When a loop ends without a post, its draft is on screen again with everything the user typed. Each draft has its own step. When the user is at the other draft at that moment, a message there leads back (`endedElsewhere`).
 - **The view follows from the loop**, not from events: a loop that is being made or waits is shown, otherwise the step that the user chose.
 - **The open loop is found when the dialog opens** (`animations.list`), never when the page loads. The answer switches the view at most once in each opening, and only when nothing has been entered.
 - **Lost answers**: without an answer to `create`, the page reads the list, and asks again for about ten seconds. That is safe, because the server makes one loop at a time. After a failed share it reads the loop: `closedReason: 'shared'` means that the post exists.
