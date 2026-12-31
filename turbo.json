@@ -41,7 +41,9 @@
         "ANIMATION_DAILY_BUDGET_USD",
         "ANIMATION_FAL_ENABLED",
         "ANIMATION_DAILY_LOOPS_PER_USER",
+        "ANIMATION_ATTEMPTS_PER_10_MINUTES",
         "FAL_KEY",
+        "OPENAI_API_KEY",
         "API_URL"
       ]
     },

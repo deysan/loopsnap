@@ -31,6 +31,7 @@ describe('envSchema', () => {
       ANIMATION_DAILY_BUDGET_USD: 1,
       ANIMATION_FAL_ENABLED: true,
       ANIMATION_DAILY_LOOPS_PER_USER: 3,
+      ANIMATION_ATTEMPTS_PER_10_MINUTES: 10,
     });
   });
 
@@ -157,18 +158,25 @@ describe('envSchema', () => {
   });
 
   describe('for Motion', () => {
-    const real = { ...valid, ANIMATION_PROVIDER: 'real', FAL_KEY: 'test-key-id:0123456789abcdef' };
+    const real = {
+      ...valid,
+      ANIMATION_PROVIDER: 'real',
+      FAL_KEY: 'test-key-id:0123456789abcdef',
+      OPENAI_API_KEY: 'sk-test-0123456789_abcdef',
+    };
 
     it.each(['gemini-omni-flash-1.2', 'h3-max-turbo'])('takes the model %s', (model) => {
       expect(envSchema.parse({ ...real, ANIMATION_FAL_MODEL: model })).toMatchObject({
         ANIMATION_PROVIDER: 'real',
         ANIMATION_FAL_MODEL: model,
         FAL_KEY: real.FAL_KEY,
+        OPENAI_API_KEY: real.OPENAI_API_KEY,
       });
     });
 
-    it('needs a key for the real providers', () => {
-      expect(issuePaths({ ...real, FAL_KEY: undefined })).toEqual(['FAL_KEY']);
+    it.each(['FAL_KEY', 'OPENAI_API_KEY'])('needs %s for the real providers only', (key) => {
+      expect(issuePaths({ ...real, [key]: undefined })).toEqual([key]);
+      expect(issuePaths({ ...real, ANIMATION_PROVIDER: 'mock', [key]: undefined })).toEqual([]);
     });
 
     it.each([
@@ -183,6 +191,14 @@ describe('envSchema', () => {
       (key) => {
         expect(issuePaths({ ...real, FAL_KEY: key })).toEqual(['FAL_KEY']);
         expect(issuePaths({ ...valid, FAL_KEY: key })).toEqual(['FAL_KEY']);
+      },
+    );
+
+    it.each(['', 'sk-short', 'sk-two keys-0123456789-0123456789', 'sk-0123456789-0123456789\n'])(
+      'rejects the key %j of OpenAI, also when it is not used',
+      (key) => {
+        expect(issuePaths({ ...real, OPENAI_API_KEY: key })).toEqual(['OPENAI_API_KEY']);
+        expect(issuePaths({ ...valid, OPENAI_API_KEY: key })).toEqual(['OPENAI_API_KEY']);
       },
     );
   });
@@ -206,6 +222,8 @@ describe('the limits of Motion', () => {
     ['ANIMATION_FAL_ENABLED', 'false', false],
     ['ANIMATION_DAILY_LOOPS_PER_USER', '1', 1],
     ['ANIMATION_DAILY_LOOPS_PER_USER', '1000', 1000],
+    ['ANIMATION_ATTEMPTS_PER_10_MINUTES', '1', 1],
+    ['ANIMATION_ATTEMPTS_PER_10_MINUTES', '1000', 1000],
   ])('takes %s=%s', (name, text, value) => {
     expect(envSchema.parse({ ...valid, [name]: text })).toMatchObject({ [name]: value });
   });
@@ -220,10 +238,9 @@ describe('the limits of Motion', () => {
       'ANIMATION_FAL_ENABLED',
       text,
     ]),
-    ...['', '0', '1.5', '-3', '1001', '10000', '1e2', 'three'].map((text) => [
-      'ANIMATION_DAILY_LOOPS_PER_USER',
-      text,
-    ]),
+    ...['ANIMATION_DAILY_LOOPS_PER_USER', 'ANIMATION_ATTEMPTS_PER_10_MINUTES'].flatMap((name) =>
+      ['', '0', '1.5', '-3', '1001', '10000', '1e2', 'three'].map((text) => [name, text]),
+    ),
   ] as [string, string][])('refuses %s="%s"', (name, text) => {
     expect(issuePaths({ ...valid, [name]: text })).toEqual([name]);
   });
@@ -268,9 +285,9 @@ describe('configModuleOptions', () => {
     await expect(startup).rejects.not.toThrow(new RegExp(secret));
   });
 
-  it('stops startup on a bad fal key without printing it', async () => {
-    const secret = 'my fal key with spaces';
-    vi.stubEnv('FAL_KEY', secret);
+  it.each(['FAL_KEY', 'OPENAI_API_KEY'])('stops startup on a bad %s, not printed', async (name) => {
+    const secret = 'my key with spaces';
+    vi.stubEnv(name, secret);
 
     const startup = ConfigModule.forRoot({
       ...configModuleOptions,
@@ -278,7 +295,7 @@ describe('configModuleOptions', () => {
       ignoreEnvFile: true,
     });
 
-    await expect(startup).rejects.toThrow(/FAL_KEY/);
+    await expect(startup).rejects.toThrow(new RegExp(name));
     await expect(startup).rejects.not.toThrow(new RegExp(secret));
   });
 });

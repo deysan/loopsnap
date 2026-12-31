@@ -88,6 +88,7 @@ describe('devEnvironment', () => {
       ANIMATION_PROVIDER: 'real',
       ANIMATION_FAL_MODEL: 'x',
       FAL_KEY: 'k',
+      OPENAI_API_KEY: 'k',
       PORT: '5000',
       API_URL: 'http://elsewhere',
     };
