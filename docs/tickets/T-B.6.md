@@ -416,9 +416,22 @@ High risk: yes — Motion cost control: the daily budget and its lock, the limit
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 
+## Second review
+
+`/code-review high` on 2026-12-31, on commit `e4c9372`: one finding. The tool called it "important". Checked against the code it is real but minor, because the app can only spend too little, and it needs a refusal in the short time of the request.
+
+| # | Severity | File:line | Finding | Fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/animations/worker/loop-runner.ts:211 | A loop that ends while its request is on its way (canceled, or failed by another worker) keeps its reserved price for the day, also when the provider then surely refuses the request. `release` and `end(…, { isUnused: true })` change only a loop that is still `processing`. | Fixed: `LoopStore.giveBack` sets only `reserved_cost_usd` to 0, for a `canceled` or `failed` loop without a job id and without a bill. The runner calls it only after a sure refusal, after `release` or `end`. |
+
+- **One condition more than the finding asks for**: `giveBack` also compares `started_at` with that of the refused request. After `release` another worker can claim the loop and send a request of its own, and the price of that one must stay reserved.
+- **Not changed**: the status, the error and `finished_at` stay, and a canceled loop that was started still counts for the user's day. After a lost or unknown answer the price stays reserved.
+- **Tests**: 6 in `loop-runner.int.test.ts` ("a loop that ended while its request was on its way"); the 4 about a refusal failed before the fix. 1 in `loop-store.int.test.ts` for the conditions.
+- **Checked after the fix**: `loop-runner`, `loop-store`, `animation-worker`, `motion-limits` and `own-loops` (157 of 157 tests), lint and check-types of the backend, `format:check`. Only the fake fal server was used, no paid request. The full suite was not repeated; CI runs it on the PR.
+
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 1 minor finding, fixed)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
