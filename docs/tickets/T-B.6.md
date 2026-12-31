@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: BLOCKED: merge a chore(factory) PR that fixes the flaky driver test in scripts/factory/testing/fake-claude.mjs (code owner; the patch is in docs/tickets/T-B.6.md, "CI is red"), then merge main into this branch
+Status: shipped
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: [#159](https://github.com/deysan/loopsnap/pull/159)
@@ -478,6 +478,8 @@ High risk: yes — Motion cost control: the daily budget and its lock, the limit
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 0.
 
 ## CI is red: a flaky test of the ticket driver
+
+**Fixed by [#160](https://github.com/deysan/loopsnap/pull/160)**, merged on 2026-12-31; `main` with the fix is merged into this branch.
 
 [Run 52951079068](https://github.com/deysan/loopsnap/actions/runs/52951079068), job `checks`: 1 of 897 tests in `scripts/` failed, `factory/run-resume.test.mjs` → "stops the step when the terminal closes, and goes on later" (`expected 16 to be 10`). The lint, type, build and other test tasks passed. The e2e tests did not run in CI, because this step comes before them.
 
