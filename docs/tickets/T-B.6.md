@@ -539,3 +539,4 @@ The log of CI does not show the content of `queue.json`, so that it was empty th
 | verify | PASS | 37f0ea0732fd | claude-opus-5-6 | 10 | 3 | 3693 | 257681 | 0.5 |
 | review | APPROVE | 37f0ea0732fd | claude-opus-5-6 | 19 | 0.7 | 4230 | 389451 | 1.46 |
 | ship | done | 37f0ea0732fd | claude-opus-5-6 | 23 | 1.8 | 9617 | 825104 | 1.06 |
+| fix-ci | blocked | 37f0ea0732fd | claude-opus-5-6 | 15 | 1.4 | 7747 | 427136 | 0.94 |
