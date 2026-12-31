@@ -193,7 +193,7 @@ Only with the mock, `create(tx, …)` looks whether this user already has a loop
 - [x] `motion-consent.ts` with integration tests: first date kept, old and unknown version refused, new version with its own date.
 - [x] `motion-limits.ts` and `AnimationsService.request` with integration tests: every refusal and their order, both counts, both locks, midnight, one connection.
 - [x] `test:fail-once` with tests: first request fails, second works, another user starts anew, no effect with the real providers.
-- [ ] `animation.mapper.ts`, `get`, `list`, `cancel`, `discard` and `limits`, with unit tests of the mapper and integration tests; `LoopWorld.cancel` uses the real one.
+- [x] `animation.mapper.ts`, `get`, `list`, `cancel`, `discard` and `limits`, with unit tests of the mapper and integration tests; `LoopWorld.cancel` uses the real one.
 - [ ] `AnimationsModule` and `animations.router.ts`, `trpc:generate`, and HTTP tests: codes, messages, no session, foreign and missing loop, a forged `userId`.
 - [ ] Sharing: `share-loop.ts`, `PostsService.create`, the join in `selectPosts` and `toPost`, with integration tests in all three lists (feed, profile, saved).
 - [ ] `AnimationsCleanup` with integration tests on a fake clock, and a test of its schedule like `stories.schedule.test.ts`.

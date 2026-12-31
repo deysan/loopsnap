@@ -19,6 +19,7 @@ import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
 import { animation, motionConsent, upload, user } from '../../src/database/schema.js';
 import { LocalStorageProvider } from '../../src/storage/local-storage.provider.js';
+import { createAnimations } from './animations.js';
 import { createFreshDatabase } from './fresh-database.js';
 
 export const PHOTO = 'photo.webp';
@@ -103,12 +104,10 @@ export class LoopWorld {
     return loop;
   }
 
-  /** What `animations.cancel` will do (T-B.6). */
+  /** What `animations.cancel` does for the user of the loop. */
   async cancel(id: string): Promise<void> {
-    await this.db
-      .update(animation)
-      .set({ status: 'canceled', finishedAt: new Date() })
-      .where(eq(animation.id, id));
+    const { userId } = await this.loop(id);
+    await createAnimations(this.db).cancel(userId, id);
   }
 
   /** Stands in for ffmpeg. */
