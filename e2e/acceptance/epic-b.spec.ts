@@ -1262,20 +1262,30 @@ test.describe('Epic B watching and downloading', () => {
     expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThanOrEqual(1);
     await page.unrouteAll({ behavior: 'wait' });
 
-    // A browser that lets a video start only while it handles a click of the user.
+    // A browser that lets a video start only just after a click of the user, and later also a video
+    // that such a click has started before. `navigator.userActivation` cannot tell: Playwright runs
+    // its own calls in the page as a user gesture, so there it is always active.
     await page.addInitScript(() => {
       const play = Reflect.get<HTMLMediaElement, 'play'>(HTMLMediaElement.prototype, 'play');
+      const allowed = new WeakSet<HTMLMediaElement>();
+      let lastClick = -Infinity;
+      window.addEventListener(
+        'click',
+        (event) => {
+          if (event.isTrusted) lastClick = performance.now();
+        },
+        true,
+      );
       HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
-        if (navigator.userActivation.isActive) return play.call(this);
+        if (performance.now() - lastClick <= 1000) allowed.add(this);
+        if (allowed.has(this)) return play.call(this);
         return Promise.reject(new DOMException('no click', 'NotAllowedError'));
       };
       // For the attribute `autoplay`, which does not call play().
       document.addEventListener(
         'play',
         ({ target }) => {
-          if (target instanceof HTMLMediaElement && !navigator.userActivation.isActive) {
-            target.pause();
-          }
+          if (target instanceof HTMLMediaElement && !allowed.has(target)) target.pause();
         },
         true,
       );
