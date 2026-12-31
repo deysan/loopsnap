@@ -1,13 +1,22 @@
-import { captionSchema } from '@repo/trpc/schemas';
+import { animationPresetSchema, captionSchema } from '@repo/trpc/schemas';
 import { z } from 'zod';
 
-import { photoSchema } from '@/lib/photo/schemas';
+import { storedPhotoSchema } from '@/lib/photo/schemas';
 
-/** The create-post dialog: a photo that passes `checkPhoto` and a caption (trimmed, 1–2 200 characters). */
+/** What an ordinary post needs: a photo that passes `checkPhoto`, or a stored one, and a caption. */
 export const createPostFormSchema = z.object({
-  photo: photoSchema,
+  photo: storedPhotoSchema,
   caption: captionSchema,
 });
 
-export type CreatePostFormValues = z.input<typeof createPostFormSchema>;
 export type CreatePostFormData = z.output<typeof createPostFormSchema>;
+
+/** Everything the user enters in the create-post dialog. The style and the prompt are for a loop. */
+export const postDraftSchema = createPostFormSchema.extend({
+  preset: animationPresetSchema,
+  /** Checked only when a loop is made: an ordinary post does not need it. */
+  prompt: z.string(),
+});
+
+export type PostDraftValues = z.input<typeof postDraftSchema>;
+export type PostDraftData = z.output<typeof postDraftSchema>;

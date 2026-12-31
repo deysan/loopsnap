@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatCount, formatRelativeTime } from './format';
+import { formatCount, formatMoment, formatRelativeTime } from './format';
 
 const now = new Date('2026-12-20T12:00:00Z');
 const before = (ms: number) => new Date(now.getTime() - ms);
@@ -47,5 +47,22 @@ describe('formatCount', () => {
     [1284, '1,284 likes'],
   ])('%i reads "%s"', (count, expected) => {
     expect(formatCount(count, 'like', 'likes')).toBe(expected);
+  });
+});
+
+describe('formatMoment', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['UTC', 'Saturday at 12:00 AM'],
+    ['Asia/Kathmandu', 'Saturday at 5:45 AM'],
+    ['America/New_York', 'Friday at 7:00 PM'],
+  ])('uses the time zone of the user (%s)', (zone, expected) => {
+    vi.stubEnv('TZ', zone);
+    const text = formatMoment(new Date('2027-01-02T00:00:00.000Z'));
+    // Newer versions of Intl put a narrow space before AM.
+    expect(text.replaceAll('\u202f', ' ')).toBe(expected);
   });
 });

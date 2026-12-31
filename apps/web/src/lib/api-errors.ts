@@ -12,6 +12,12 @@ function statusOf(error: unknown): number | undefined {
   return (error as TRPCClientError<AppRouter>).data?.httpStatus;
 }
 
+/** The request got no answer: nobody knows whether the backend has received it. */
+export function isUnanswered(error: unknown): boolean {
+  const isRequest = error instanceof TRPCClientError || error instanceof UploadImageError;
+  return isRequest && statusOf(error) === undefined;
+}
+
 /** The backend answered that nobody is signed in: the session expired, was revoked or is made up. */
 export function isUnauthorized(error: unknown): boolean {
   return statusOf(error) === 401;
@@ -32,6 +38,11 @@ export function isConflict(error: unknown): boolean {
   return statusOf(error) === 409;
 }
 
+/** Motion only: the user has not agreed yet that photos go to other companies. */
+export function isConsentMissing(error: unknown): boolean {
+  return statusOf(error) === 428;
+}
+
 /** The backend refused the request itself (4xx), so sending it again gives the same answer. */
 export function isClientError(error: unknown): boolean {
   const status = statusOf(error);
@@ -46,4 +57,19 @@ export function requestErrorMessage(error: unknown, fallback: string): string {
   if (isUnauthorized(error)) return SESSION_ENDED_MESSAGE;
   if (error instanceof TRPCClientError && statusOf(error) === undefined) return OFFLINE_MESSAGE;
   return fallback;
+}
+
+/** Refusals whose text the backend writes for the user: conflict, switched off, consent, limit. */
+const REFUSALS: ReadonlySet<number | undefined> = new Set([409, 412, 428, 429]);
+
+/** The request was fine, but the rules of the app do not allow it now. */
+export function isRefusal(error: unknown): boolean {
+  return REFUSALS.has(statusOf(error));
+}
+
+/** As `requestErrorMessage`, but a refusal is explained in the words of the backend. */
+export function refusalMessage(error: unknown, fallback: string): string {
+  return isRefusal(error) && error instanceof Error
+    ? error.message
+    : requestErrorMessage(error, fallback);
 }

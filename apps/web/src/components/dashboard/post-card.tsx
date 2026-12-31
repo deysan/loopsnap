@@ -5,6 +5,8 @@ import Image from 'next/image';
 import { useId, useState } from 'react';
 
 import { PostComments } from '@/components/comments/post-comments';
+import { LoopDetails } from '@/components/motion/loop-details';
+import { LoopPlayer } from '@/components/motion/loop-player';
 import { LikeButton } from '@/components/posts/like-button';
 import { SaveButton } from '@/components/posts/save-button';
 import { ToggleError } from '@/components/posts/toggle-error';
@@ -29,7 +31,7 @@ type PostCardProps = {
 };
 
 /**
- * One post in the feed: author, photo, actions, likes, caption, comment count and age. The
+ * One post in the feed: author, photo or loop, actions, likes, caption, comment count and age. The
  * comment button and the comment count open and close the comments below.
  */
 export function PostCard({ post, now, viewerId, priority = false }: PostCardProps) {
@@ -58,17 +60,22 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
         </header>
 
         <div className="relative aspect-square bg-muted">
-          <Image
-            src={post.image}
-            alt={`Photo by ${post.user.name}`}
-            fill
-            sizes="(min-width: 1024px) 720px, 100vw"
-            preload={priority}
-            className="object-cover"
-          />
+          {post.animation ? (
+            <LoopPlayer files={post.animation} label={`Loop by ${post.user.name}`} fit="cover" />
+          ) : (
+            <Image
+              src={post.image}
+              alt={`Photo by ${post.user.name}`}
+              fill
+              sizes="(min-width: 1024px) 720px, 100vw"
+              preload={priority}
+              className="object-cover"
+            />
+          )}
         </div>
 
         <div className="space-y-2 p-4">
+          {post.animation && <LoopDetails files={post.animation} postId={post.id} />}
           <div className="-mx-2 flex items-center gap-1">
             <LikeButton isLiked={post.isLiked} onToggle={like.toggle} />
             <Button type="button" variant="ghost" size="icon" aria-label="Comment" {...comments}>

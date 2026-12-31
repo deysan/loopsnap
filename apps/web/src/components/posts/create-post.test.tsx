@@ -9,7 +9,8 @@ import { OFFLINE_MESSAGE, SESSION_ENDED_MESSAGE } from '@/lib/api-messages';
 import { useTRPC } from '@/lib/trpc/client';
 import { makePost } from '@/test/posts';
 import { router } from '@/test/router';
-import { addressOf, callsTo, trpcData, trpcError, trpcPage } from '@/test/trpc';
+import { scrollToEnd } from '@/test/scroll';
+import { addressOf, callsTo, pageOf, trpcData, trpcError, trpcPage } from '@/test/trpc';
 
 import { CREATE_POST_FAILED_MESSAGE, CreatePost } from './create-post';
 import { PostFeed } from './post-feed';
@@ -36,6 +37,7 @@ function backend(overrides: Partial<Backend> = {}): void {
     const url = addressOf(input);
     if (url.includes('/api/upload/image')) return answers.upload();
     if (url.includes('posts.create')) return answers.create();
+    if (url.includes('animations.list')) return Promise.resolve(trpcPage([]));
     if (url.includes('users.getUserProfile')) return answers.profile();
     if (url.includes('posts.findAll')) return answers.feed();
     throw new Error(`Unexpected request: ${url}`);
@@ -223,5 +225,38 @@ describe('CreatePost', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(feedCalls).toBe(2));
     expect(captions()).toHaveLength(2);
+  });
+
+  it('keeps the new post on top when more pages are loaded after the refresh', async () => {
+    const pages = { first: pageOf([older], 'next'), second: makePost({ caption: 'Oldest post' }) };
+    let isShared = false;
+    let finishRefresh: () => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input, init) => {
+        const url = decodeURIComponent(addressOf(input));
+        if (!url.includes('posts.findAll')) {
+          isShared ||= url.includes('posts.create');
+          return fetchMock(input, init);
+        }
+        if (url.includes('"cursor":"next"')) return Promise.resolve(trpcPage([pages.second]));
+        if (!isShared) return Promise.resolve(trpcData(pages.first));
+        return new Promise((resolve) => {
+          finishRefresh = () => resolve(trpcData(pageOf([created, older], 'next')));
+        });
+      }),
+    );
+    backend();
+    await share();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // No other page is asked for while the refresh runs: it would work on the old pages.
+    expect(scrollToEnd()).toBe(false);
+    expect(captions()[0]).toContain('Fresh post');
+    finishRefresh();
+    await waitFor(() => expect(scrollToEnd()).toBe(true));
+    await waitFor(() => expect(captions()).toHaveLength(3));
+    expect(captions()[0]).toContain('Fresh post');
+    expect(captions()[2]).toContain('Oldest post');
   });
 });

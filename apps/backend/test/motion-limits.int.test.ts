@@ -134,6 +134,7 @@ describe('a loop that nothing speaks against', () => {
       preset: 'custom_prompt',
       prompt: 'Waves',
       image: `/files/${ada.image}`,
+      imageKey: ada.image,
       files: null,
       closedReason: null,
       createdAt: NOON.toISOString(),

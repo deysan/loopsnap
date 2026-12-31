@@ -48,6 +48,7 @@ describe('toAnimation', () => {
       preset: 'custom_prompt',
       prompt: 'Waves',
       image: '/files/photo.webp',
+      imageKey: 'photo.webp',
       files,
       closedReason: null,
       createdAt: '2026-12-30T09:59:00.000Z',

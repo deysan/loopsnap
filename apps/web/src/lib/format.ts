@@ -35,6 +35,16 @@ export function formatRelativeTime(date: Date, now: Date): string {
   return dates.format(date);
 }
 
+/**
+ * A moment in the next days, in the user's own time zone: "Saturday at 5:45 AM". Only for text that
+ * first appears in the browser: the server does not know that zone.
+ */
+export function formatMoment(date: Date): string {
+  const weekday = new Intl.DateTimeFormat(LOCALE, { weekday: 'long' });
+  const time = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
+  return `${weekday.format(date)} at ${time.format(date)}`;
+}
+
 /** A number with thousands separators: "1,284". */
 export function formatNumber(value: number): string {
   return numbers.format(value);

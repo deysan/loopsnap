@@ -2,7 +2,7 @@
 
 An Instagram-style social app: post photos and stories, like, comment, follow and save.
 
-**In progress:** Motion, which turns a photo into a short AI-animated loop. The data model, the adapters for the video providers, the job queue, the worker process, the pipeline that makes the MP4, the GIF and the still picture, and the API with its daily limits exist; the UI does not, so it cannot be used in the app yet. The worker needs [ffmpeg](https://ffmpeg.org/) 7.1 in `PATH` for every loop, also with the free `mock` provider.
+**In progress:** Motion, which turns a photo into a short AI-animated loop. The data model, the adapters for the video providers, the job queue, the worker process, the pipeline that makes the MP4, the GIF and the still picture, the API with its daily limits and the UI exist: choose a style in the "Create new post" dialog, wait for the loop, then share it or download it as a GIF. Reports, the safety check and the deployment are still to come. The worker needs [ffmpeg](https://ffmpeg.org/) 7.1 in `PATH` for every loop, also with the free `mock` provider.
 
 **Not deployed yet:** the app runs locally. AWS for the API and Vercel for the web app are planned.
 

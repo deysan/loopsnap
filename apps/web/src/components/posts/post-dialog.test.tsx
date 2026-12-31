@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { UserPosts } from '@/components/users/user-posts';
+import { makeFiles } from '@/test/loops';
 import { makePost } from '@/test/posts';
 import { addressOf, pageOf } from '@/test/trpc';
 
@@ -132,6 +133,24 @@ describe('PostDialog', () => {
 
     await user.click(await tile(/Harbour/));
     expect(await within(await screen.findByRole('dialog')).findByText('Harbour')).toBeVisible();
+  });
+
+  it('plays a loop in the dialog, and shows its still picture in the grid', async () => {
+    const animation = makeFiles('waves');
+    posts = [makePost({ caption: 'Sunset', animation }), makePost({ caption: 'Harbour' })];
+    const { inDialog } = await openPost();
+
+    expect(inDialog.getByLabelText('Loop by Ada Lovelace')).toHaveAttribute('src', animation.video);
+    expect(inDialog.getByText('AI-generated')).toBeInTheDocument();
+    expect(inDialog.getByRole('button', { name: 'Download GIF' })).toBeInTheDocument();
+
+    const hidden = { hidden: true };
+    const loop = screen.getByRole('button', { ...hidden, name: /^AI-generated loop, .*Sunset$/ });
+    expect(loop.querySelector('video')).toBeNull();
+    expect(loop.querySelector('img')?.src).toContain(encodeURIComponent(animation.poster));
+    expect(
+      screen.getByRole('button', { ...hidden, name: '0 likes, 0 comments: Harbour' }),
+    ).toBeInTheDocument();
   });
 
   // Without another read, so the change itself has to reach both lists.

@@ -103,6 +103,7 @@ describe('animations.*', () => {
   it('starts, shows, lists and cancels a loop of the user', async () => {
     const created = loopIn(await change('create', { image: ada.image, preset: 'slow_zoom' }, ada));
     expect(created).toMatchObject({ status: 'queued', preset: 'slow_zoom', prompt: null });
+    expect(created).toMatchObject({ imageKey: ada.image, image: `/api/uploads/${ada.image}` });
 
     expect(loopIn(await read('get', { id: created.id }, ada))).toEqual(created);
     expect(await listOf(ada)).toEqual([created]);
@@ -169,6 +170,29 @@ describe('animations.*', () => {
 
     expect((await listOf(grace)).map((loop) => loop.id)).toEqual([id]);
     expect(await listOf(ada)).toEqual([]);
+  });
+
+  it('gives back the key of the photo, which can then be shared without the loop', async () => {
+    const { id } = loopIn(await change('create', { image: ada.image, preset: 'slow_zoom' }, ada));
+    await db
+      .update(animation)
+      .set({
+        ...{ status: 'succeeded', startedAt: new Date(), finishedAt: new Date() },
+        ...{ mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' },
+      })
+      .where(eq(animation.id, id));
+    const { imageKey } = loopIn(await change('discard', { id }, ada));
+
+    const response = await request(app.getHttpServer())
+      .post('/api/trpc/posts.create')
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', ada.cookie)
+      .send({ image: imageKey, caption: 'Hi' });
+
+    expect(postSchema.parse(dataOf(response))).toMatchObject({
+      image: `/api/uploads/${ada.image}`,
+      animation: null,
+    });
   });
 
   it('shares a finished loop once, through `posts.create`', async () => {

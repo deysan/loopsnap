@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import type { Post } from '@/lib/dashboard/types';
+import { makeFiles } from '@/test/loops';
 
 import { PostCard } from './post-card';
 
@@ -40,6 +41,26 @@ describe('PostCard', () => {
       'Maya Chen Last light over the ridge.',
     );
     expect(card.getByText('2 hours ago')).toHaveAttribute('datetime', '2026-12-20T10:00:00.000Z');
+  });
+
+  it('shows a loop with its label, its button and the GIF instead of the photo', () => {
+    const animation = makeFiles();
+    render(<PostCard post={post({ animation })} now={now} viewerId="u1" />, {
+      wrapper: TrpcProvider,
+    });
+
+    expect(screen.getByLabelText('Loop by Maya Chen')).toHaveAttribute('src', animation.video);
+    expect(screen.queryByRole('img', { name: 'Photo by Maya Chen' })).toBeNull();
+    expect(screen.getByText('AI-generated')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play loop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download GIF' })).toBeInTheDocument();
+  });
+
+  it('has nothing of a loop on an ordinary photo', () => {
+    render(<PostCard post={post()} now={now} viewerId="u1" />, { wrapper: TrpcProvider });
+
+    expect(screen.queryByText('AI-generated')).toBeNull();
+    expect(screen.queryByRole('button', { name: /loop|GIF/ })).toBeNull();
   });
 
   it.each([true, false])('tells whether the reader likes the post (%s)', (isLiked) => {
