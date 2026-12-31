@@ -231,3 +231,22 @@ test('A3.14 requests from an untrusted origin are refused @T-3.2', async () => {
   const curl = { ...details, email: freshEmail() };
   expect((await signUp(curl, { origin: null })).status).toBe(200);
 });
+
+test('A3.16 the API refuses a sign-up without the confirmation of the age @T-B.11', async () => {
+  const email = freshEmail();
+  const details = { name: ADA, email, password: PASSWORD };
+  // `undefined` is left out of the request.
+  for (const isAdult of [undefined, false, 'yes']) {
+    const answer = await signUp({ ...details, isAdult });
+    expectRefused(answer);
+    expect(message(answer.text)).toMatch(/\b18\b|\bage\b|adult/i);
+    expectNoInternals(answer.text);
+    expect(sessionLine(answer)).toBeUndefined();
+    expect(namesOf(email)).toEqual([]);
+  }
+
+  expect((await signUp({ ...details, isAdult: true })).status).toBe(200);
+  expect(namesOf(email)).toEqual([ADA]);
+  // Signing in does not ask for it.
+  expect((await signInWith(email)).status).toBe(200);
+});

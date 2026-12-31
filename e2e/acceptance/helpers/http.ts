@@ -7,6 +7,7 @@ import {
 
 import { freshEmail, PASSWORD, SESSION_COOKIE } from '../../support/auth.ts';
 import { API_URL, WEB_URL } from '../../support/urls.ts';
+import { ADULT } from './sign-up.ts';
 
 // The auth endpoints as a developer uses them: plain requests to the backend, with the cookies and
 // headers written out. Nothing is remembered between two requests.
@@ -58,8 +59,9 @@ export const post = (
     ),
   );
 
+/** Says that the user is 18 or older, unless `data` says something else. */
 export const signUp = (data: Record<string, unknown>, send: Send = {}): Promise<Answer> =>
-  post('/api/auth/sign-up/email', { ...send, data });
+  post('/api/auth/sign-up/email', { ...send, data: { ...ADULT, ...data } });
 export const signInWith = (email: string, password = PASSWORD, send: Send = {}): Promise<Answer> =>
   post('/api/auth/sign-in/email', { ...send, data: { email, password } });
 export const getSession = (cookie?: string, base?: string): Promise<Answer> =>

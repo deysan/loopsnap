@@ -10,11 +10,11 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { registerUser } from '../../support/auth.ts';
 import { WEB_URL } from '../../support/urls.ts';
 import { follow, listIn, sessionUserId } from './api.ts';
 import { yourStory } from './avatar.ts';
 import { photo, postPhoto, storedImageUrl, uploadImage, type TestFile } from './posts.ts';
+import { registerUser } from './sign-up.ts';
 
 // Helpers for stories, as a user sees them in the stories row and the viewer, and as a developer
 // sees them in the stories API (Epic 10). Locators use only roles, labels and text.

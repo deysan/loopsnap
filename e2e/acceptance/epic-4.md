@@ -8,6 +8,8 @@ Wording: the user acts in a browser on the web app at `http://localhost:3000`, w
 
 Test data: each scenario that creates an account uses its own fresh email (for example `ada+<random>@example.com`). "A registered user" is one created beforehand through sign-up (in the browser or with the Epic 3 sign-up request).
 
+Amendment (2026-12-31, for T-B.11): from T-B.11 on, "valid details" on `/signup` include the ticked checkbox "I am 18 or older" (A1.18). What the scenarios below expect does not change.
+
 ---
 
 ### A4.1 The browser talks only to the web app's address

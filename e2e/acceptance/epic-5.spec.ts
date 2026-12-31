@@ -9,9 +9,10 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { freshEmail, registerUser } from '../support/auth.ts';
+import { freshEmail } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
 import { ensurePosts, signUpAs, uniqueTag } from './helpers/posts.ts';
+import { registerUser } from './helpers/sign-up.ts';
 import { ensureStories } from './helpers/stories.ts';
 import { test } from './helpers/test.ts';
 

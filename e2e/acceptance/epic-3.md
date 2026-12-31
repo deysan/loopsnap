@@ -8,6 +8,8 @@ Wording: "the backend" is the API server on `http://localhost:4000`; "the databa
 
 Test data: each scenario uses its own fresh email (for example `ada+<random>@example.com`), so scenarios do not depend on each other or on order.
 
+Amendment (2026-12-31, for T-B.11): from T-B.11 on, a sign-up request also has to say that the user is 18 or older: `isAdult: true`. "A sign-up request" in the scenarios below then includes it; what they expect does not change. What is new is in A3.16.
+
 ---
 
 ### A3.1 The auth service reports that it is up
@@ -153,3 +155,14 @@ Tickets: T-3.2
 - When CI runs
 - Then it runs a test that signs up, signs in, gets the session and signs out against a real, freshly migrated PostgreSQL (a Testcontainers container or the CI database service)
 - And the pull request cannot merge while that test fails
+
+### A3.16 The API refuses a sign-up without the confirmation of the age
+Tickets: T-B.11
+
+- Given the backend is running
+- When the developer sends a sign-up request with a valid name, email and password, but without `isAdult`, or with a value other than `true`
+- Then the response is a 4xx error (not 500) that says that users must be 18 or older, without a stack trace
+- And no user is created and no session cookie is set
+- When they send the same request with `isAdult: true`
+- Then the response status is 200, and the user exists
+- And signing in afterwards does not ask for it again

@@ -6,6 +6,8 @@ Scope: the sign-up and sign-in pages and their client-side validation. In this e
 
 Wording: quoted text is what the user sees on the page; letter case does not matter ("Create account" and "Create Account" both pass). Error messages are described by meaning, not by exact wording.
 
+Amendment (2026-12-31, for T-B.11): from T-B.11 on, the sign-up form also has the checkbox "I am 18 or older", between "Confirm Password" and "Create account". What the scenarios below expect of the other fields does not change. Where they say that a visitor enters valid values, the visitor also ticks the checkbox; an empty form (A1.5) shows an error there, too; and in A1.16 the checkbox comes after "Confirm Password" in the focus order. What is new is in A1.18 and A1.19. The tests of A1.1 to A1.17 work with and without the checkbox, but only until T-B.11 has shipped.
+
 ---
 
 ### A1.1 Sign-up page shows the account creation form
@@ -163,3 +165,29 @@ Tickets: T-1.3
 - Then the "Email" field is reported as invalid
 - And its error message is read as the field's description
 - And every field can be found by its visible label (the label is tied to the input, not only placed next to it)
+
+### A1.18 Sign-up asks whether the user is 18 or older
+Tickets: T-B.11
+
+- Given a visitor on `/signup`
+- Then there is a checkbox "I am 18 or older" between "Confirm Password" and "Create account", and it is not ticked
+- When they click "Create account" on the empty form
+- Then the checkbox shows an error, too
+- When they fill in all four fields correctly but do not tick it, and click "Create account"
+- Then the form is not submitted, and only the checkbox shows an error, which says what is missing and is announced to assistive technology
+- And the focus is on the checkbox, their other values are still there, and they have no account and no session
+- When they click the text "I am 18 or older"
+- Then the checkbox is ticked
+- When they click "Create account"
+- Then they are signed in and on `/`
+
+### A1.19 The age can be confirmed with the keyboard
+Tickets: T-B.11
+
+- Given a visitor on `/signup` who has filled in all four fields, with the focus on "Confirm Password"
+- When they press Tab
+- Then the focus is on "I am 18 or older", and after one more Tab on "Create account"
+- When they press Enter without having ticked the checkbox
+- Then it shows an error and has the focus
+- When they press Space, Tab and Enter
+- Then the checkbox is ticked, and they are signed in and on `/`
