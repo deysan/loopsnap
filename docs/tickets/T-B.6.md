@@ -345,6 +345,22 @@ Test files are in `apps/backend/test/` unless they say otherwise.
 
 Verdict: **PASS**
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: Checked by reading: the diff of the code, tests, configuration, ADRs, architecture, roadmap and learning note, the ticket file, the verification results, and the surrounding code (loop store, runner and worker, animation and post schemas, providers, queue, upload ownership, error description, keyset paging, HTTP error mapping). - Limits and budget: the order of the refusals matches epic-b.md and the codes map correctly to tRPC. The user's row is locked before the counts, and the budget lock is taken last, only for fal styles, with the sum read in a later statement. The sum is numeric in SQL. I found no lock order that could deadlock between create, share, cancel and the two cleanups. - Cancel: the reserved price goes back to 0 only from `queued`, decided in the same update, so it is safe against the worker's claim. - Ownership: every procedure uses the session user, and a foreign loop answers 404 like a missing one. - Sharing: closing the loop and inserting the post are one transaction, with a conditional update and a unique constraint behind it. Post queries select only the three file keys, never the prompt. - Late cancel, settings, consent, expiry after 24 hours and the file cleanup follow the plan. The list of changed files has no migration and nothing under e2e/acceptance. The three findings are two minor and one nit; none blocks the merge. Not checked, because I could not run commands: the tests, type check, lint, build, e2e and acceptance runs (I rely on the verification report), whether the generated router is current, the real behaviour of the locks under load, the query plans, and the Zod messages of the new union. I read the diff file and not git itself, so I also rely on the report that the branch is up to date with main. No real provider was involved.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | minor | apps/backend/src/stories/stories.cleanup.ts:31 | The first query of `deleteExpired` is outside the try block. When it fails, the error reaches the wrapper of @nestjs/schedule (dist/schedule.explorer.js:123), which calls `logger.error(error)` with the raw DrizzleQueryError: its message, its stack and its parameters. Criterion 12 and docs/architecture.md ("TrpcErrorLogger, the two cleanups and the worker log errors only through it") say that this never happens. The only parameter today is a timestamp, so nothing private leaks, but the stated rule is not true. The new AnimationsCleanup does handle this case. | Wrap the lookup in the same try/catch as `AnimationsCleanup.deleteFiles` and log `describeError(error)`. Add a test in which the first select fails. |
+| 2 | minor | apps/backend/test/own-loops.int.test.ts:175 | `select 1 from pg_locks where not granted` sees the whole PostgreSQL server, and the integration test files run in parallel against one container with several databases. A lock wait in another file's database ends the `waitFor` before this test's own request is waiting. The transaction then commits early, and the test passes without exercising the race. The same query is at share-loop.int.test.ts:194 and 227. The advisory variant at motion-limits.int.test.ts:331 expects exactly 1 row, so a waiting advisory lock in another database can satisfy it early or make it time out. | Look only at the test's own database, for example by joining pg_stat_activity on pid with `datname = current_database()`. One shared helper in test/support can replace the four copies. |
+| 3 | nit | apps/backend/src/animations/animations.cleanup.ts:58 | Each run takes the 500 loops with the oldest `closed_at`. Loops whose files can never be deleted keep their keys and stay at the front, so 500 of them would stop the cleanup of all newer loops. The limit itself has no test either. | Accept it with a comment, or page past the loops that failed within the same run. Add a small test of the limit, for example with the limit as a parameter. |
+
+High risk: yes — The ticket is Motion cost control: the daily budget, the limit per user, the switch for the fal styles, the consent gate, and how often a paid job is canceled. It also adds authorization on the user's own loops. The second review has to be recorded before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 2 / 1.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -362,3 +378,4 @@ Verdict: **PASS**
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 33 | 4.6 | 32529 | 1220029 | 2.54 |
 | implement | done | bb5c38c8ce1f | claude-opus-5-6 | 50 | 15.4 | 77664 | 5996748 | 4.89 |
 | verify | PASS | bb5c38c8ce1f | claude-opus-5-6 | 35 | 12.7 | 17312 | 1465873 | 1.62 |
+| review | APPROVE | bb5c38c8ce1f | claude-opus-5-6 | 42 | 1.6 | 10632 | 776485 | 1.88 |
