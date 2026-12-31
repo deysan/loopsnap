@@ -650,6 +650,10 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 - "Animate" step in the create-post dialog: style presets (subtle motion, slow zoom, parallax, water and sky, custom prompt), progress, preview, publish or discard.
 - Feed and post modal play `<video autoPlay muted loop playsInline>` with a poster; "Download GIF"; an "AI-generated" badge.
 - **Follow-up of T-B.1**: build the consent dialog before the first loop with a fal style (the decision is in the follow-up under T-B.1; none for "Slow zoom" and "Parallax"), be ready for a wait of about a minute with Omni, and show which styles are not available while the fal styles are switched off (T-B.6).
+- **Follow-up of T-B.6**, how to use the API:
+  - Poll `animations.get` until a final status. To find the open loop after a reload, read the first entry of `animations.list`.
+  - After any refusal of `animations.create`, show its message and read `animations.limits` again. 428 opens the consent dialog. 409 from `animations.consent` means that the text on the page is out of date.
+  - When the answer to a share is lost, the next try gets 409. Then read the loop: `closedReason: 'shared'` means that the post exists.
 - **Follow-up of T-B.5**: `gif_key` is `<id>.gif`, so the file name with "ai-generated" (AB.23) has to come from the download.
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
 - **Showcase clips, after this ticket** (decided by the human on 2026-12-30; the human makes them, no agent and no driver step): a few clips for the portfolio, made in the app with the real provider, for about $4 in total, some from square and 4:5 photos. They are also the real check of the points that T-B.5 leaves unproven; write the result into ADR 0011. If square photos look bad, H3 for them is the fallback.

@@ -1,6 +1,6 @@
 # T-B.6 — API, quotas and cost control
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.6-api-quotas-and-cost-control
 PR: —
@@ -145,7 +145,7 @@ The first reason that is true is the answer. The numbers are those of `epic-b.md
 
 **`cancel`** is one update with the condition `queued` or `processing`: status `canceled`, `finished_at`, and `reserved_cost_usd = 0` when the loop was still `queued`, because then surely nothing was sent. Otherwise its price stays reserved. When the loop had already ended, nothing changes and the answer is the loop as it is: the user clicked too late, and that is no error. The API never asks a provider: the worker sees the status and cancels the job.
 
-**Sharing** is `closeAsShared(tx, userId, id, now)` in `animations/share-loop.ts`, a function like `requireOwnUpload`, called by `PostsService.create` in its transaction: read the own loop (404), `requireOwnUpload` for its photo, close it as `shared` in one update that needs `succeeded`, not closed and `finished_at` less than 24 hours ago, then insert the post with `image = source_image`. When the update changes nothing: 409, and the message says which it is: not ready, already shared, or no longer kept. No limit, switch or budget is asked, so a finished loop can be shared when fal is off.
+**Sharing** is `closeAsShared(tx, userId, id, now)` in `animations/share-loop.ts`, a function like `requireOwnUpload`, called by `PostsService.create` in its transaction: read the own loop (404; 409 when it does not wait, before the photo is checked, because the photo of a loop that is over may be deleted), `requireOwnUpload` for its photo, close it as `shared` in one update that needs `succeeded`, not closed and `finished_at` less than 24 hours ago, then insert the post with `image = source_image`. When the update changes nothing: 409, and the message says which it is: not ready, already shared, or no longer kept. No limit, switch or budget is asked, so a finished loop can be shared when fal is off.
 
 **What a loop looks like** (`animations/animation.mapper.ts`, the only place that shapes one, as `toPost`):
 
@@ -197,7 +197,7 @@ Only with the mock, `create(tx, …)` looks whether this user already has a loop
 - [x] `AnimationsModule` and `animations.router.ts`, `trpc:generate`, and HTTP tests: codes, messages, no session, foreign and missing loop, a forged `userId`.
 - [x] Sharing: `share-loop.ts`, `PostsService.create`, the join in `selectPosts` and `toPost`, with integration tests in all three lists (feed, profile, saved).
 - [x] `AnimationsCleanup` with integration tests on a fake clock, and a test of its schedule like `stories.schedule.test.ts`.
-- [ ] Docs: `architecture.md` (overview line, Motion, the rules "for the code that comes next" that are now built, the new cleanup), `README.md` ("In progress"), and in `docs/roadmap.md` under T-B.7 the notes at the end of this plan. Then an early run of the six scenarios (`ACCEPTANCE_TICKETS=T-B.6`).
+- [x] Docs: `architecture.md` (overview line, Motion, the rules "for the code that comes next" that are now built, the new cleanup), `README.md` ("In progress"), and in `docs/roadmap.md` under T-B.7 the notes at the end of this plan. Then an early run of the six scenarios (`ACCEPTANCE_TICKETS=T-B.6`).
 
 ### Test plan
 

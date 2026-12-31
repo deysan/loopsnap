@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 The API and the worker are two processes of the same package. They share only the database and the storage.
-Nothing creates Motion loops yet: `animations.create` comes in T-B.6.
+The API stores loops and their jobs, and never asks a provider. The worker makes them. The UI of Motion comes in T-B.7.
 
 ## Monorepo
 
@@ -181,7 +181,7 @@ sequenceDiagram
 
 ### Motion (Epic B)
 
-The data (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. No procedure uses them yet. T-B.3 added the providers that make the clips, T-B.4 the queue and the worker (both below).
+The data (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. T-B.3 added the providers that make the clips, T-B.4 the queue and the worker (both below), T-B.6 the API with its limits (next section).
 
 ```mermaid
 stateDiagram-v2
@@ -198,22 +198,59 @@ stateDiagram-v2
   succeeded --> closed: shared, discarded or expired (closed_at, closed_reason)
 ```
 
-- **Open** means `queued`, `processing`, or `succeeded` and not closed. A user has at most one open loop. `isOpenAnimation` is the one place with this condition: the partial unique index and `StoriesCleanup` use it.
+- **Open** means `queued`, `processing`, or `succeeded` and not closed. A user has at most one open loop. `isOpenAnimation` is the one place with this condition: the partial unique index, `AnimationsService` and `StoriesCleanup` use it.
 - **Times**: `created_at` decides which day a loop and its price count for. A canceled loop counts for the user only when it has a `started_at`. The 24 hours to share a loop start at `finished_at`.
 - **Costs**: a loop costs `coalesce(billed_cost_usd, reserved_cost_usd)`. An empty bill means unknown, not free. The reserved price goes back to 0 only when it is certain that nothing was sent to the provider.
 - **Files**: the keys are set together when the loop is ready, and can be emptied after it was discarded or expired. The row stays, because limits and budget are counted from it.
 - **Posts**: an animated post has the type `animation` and a loop of its own. `post.image` is still the uploaded photo; the still picture of the loop is `animation.poster_key`.
 - **Consent**: one row per user and version of the text. When the companies in `MOTION_CONSENT` change, its version must change, too.
 
-The database checks refuse states that contradict each other. They cannot see everything, so these rules are for the code that comes next:
+The database checks refuse states that contradict each other. They cannot see everything, so the code follows these rules, too:
 
 - **The worker** writes `processing` and `started_at` in one update, before it sends the request.
-- **Creating a loop (T-B.6)** is one transaction: `requireOwnUpload`, close a loop that has waited for 24 hours as `expired`, then `AnimationsService.create(tx, …)`, which stores the loop and its job. `undefined` means that there is an open loop.
-- **Canceling (T-B.6)** only writes `canceled` and `finished_at` into the row. The worker sees that at its next look and tells the provider.
+- **Creating a loop** goes through `AnimationsService.request`, which has all limits. `create(tx, …)` alone only stores the loop and its job.
+- **Canceling** only changes the row: `canceled`, `finished_at`, and the reserved price back to 0 when the loop was still in the queue. The worker sees that at its next look and tells the provider.
 - **The files**: `LoopFiles` stores the MP4, the GIF and the still picture that `LoopMedia` makes from the clip (see "From the clip to the files").
-- **Sharing (T-B.6)** is one transaction: `requireOwnUpload` for the photo of the loop, so that `StoriesCleanup` cannot delete it meanwhile, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
+- **Sharing** (`animations/share-loop.ts`, called by `PostsService.create`) is one transaction: `requireOwnUpload` for the photo of the loop, so that `StoriesCleanup` cannot delete it meanwhile, close the loop as `shared`, only if it belongs to the user, waits and is younger than 24 hours, then insert the post. The database does not check that the post and the loop have the same user.
 - **Times come from the app's clock**, not from the default in SQL, so that tests can move it over midnight and the 24 hours.
-- **Never log the message, the stack or the detail of a failed query on `animation`**: the user's prompt is private. Drizzle puts the parameters of the query into the message, which the stack repeats, and PostgreSQL puts the whole row into the detail of a check error. The error code and the name of the constraint are safe: `describeError` (`database/describe-error.ts`) gives only those and the place in the code. `TrpcErrorLogger` still logs the message and the stack; T-B.6 changes that before `animations.create` exists.
+- **Never log the message, the stack or the detail of a failed query on `animation`**: the user's prompt is private. Drizzle puts the parameters of the query into the message, which the stack repeats, and PostgreSQL puts the whole row into the detail of a check error. The error code and the name of the constraint are safe: `describeError` (`database/describe-error.ts`) gives only those and the place in the code. `TrpcErrorLogger`, the two cleanups and the worker log errors only through it.
+
+#### The API and the limits
+
+`animations.*` (`animations/animations.router.ts`) has `create`, `get`, `list`, `cancel`, `discard`, `consent` and `limits`, always for the user of the session. A loop of somebody else answers 404, like one that does not exist. The page is to poll `get` until a final status (T-B.7); there is no push. `posts.create` takes `{ animationId, caption }` instead of a photo and shares the loop. Every post says `animation`: the addresses of the video, the GIF and the still picture, or null. The queries of posts never load a prompt.
+
+`create` refuses with the first of these reasons that is true. The order is fixed by `e2e/acceptance/epic-b.md`; a refused request stores nothing.
+
+| Reason | Code | Styles |
+|---|---|---|
+| no session | 401 | all |
+| wrong input, or not the user's own photo | 400 | all |
+| the budget is 0: all of Motion is off | 412 | all |
+| `ANIMATION_FAL_ENABLED=false` | 412 | fal |
+| no consent to the current version | 428 | fal |
+| the user has an open loop | 409 | all |
+| no loops left today | 429 | all |
+| the budget of the day is used up | 429 | fal |
+
+```mermaid
+sequenceDiagram
+  participant API as animations.create
+  participant DB as PostgreSQL
+  API->>DB: lock the row of the user
+  API->>DB: own photo, consent, open loop, loops of today
+  opt style of fal
+    API->>DB: lock of the budget, for the whole app
+    API->>DB: spent today + highest price ≤ budget?
+  end
+  API->>DB: loop with its reserved price, and its job
+  API->>DB: commit, both locks end
+```
+
+- **The limits are counted from the rows** of the UTC day ([ADR 0013](adr/0013-motion-limits-in-postgresql.md)), in `animations/motion-limits.ts`. The locks are always taken in this order: user, photo, budget. The free styles never wait for the budget.
+- **`isFalPreset`** decides which styles need the switch, the consent and the budget, also with the mock.
+- **`limits`** is for showing only, without any amount of money. `create` checks everything again.
+- **After 24 hours** (`animations/loop-lifetime.ts`) a loop that nobody shared is shown as `expired` at once and stops nobody. `AnimationsCleanup` runs every hour, closes such loops, and deletes the files of expired and discarded ones: the files first, then the keys, so that a failure is tried again. The row, its price and the uploaded photo stay.
+- **`test:fail-once`** of the mock depends on the user, whom a provider does not know. So `create` stores the model `test_fail` for the first request, and the mock fails every job with it.
 
 #### Who makes the clips
 
