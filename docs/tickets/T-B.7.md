@@ -414,3 +414,4 @@ A temporary Playwright test (deleted) went from the photo over the style, the co
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 27 | 5.2 | 34985 | 1119621 | 2.53 |
 | implement | blocked | d09db3adaede | claude-opus-5-6 | 53 | 39 | 122790 | 8349684 | 6.67 |
+| verify | FAIL | 4329962fabfc | claude-opus-5-6 | 32 | 19.6 | 16182 | 1278546 | 1.45 |
