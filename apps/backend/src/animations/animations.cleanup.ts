@@ -9,7 +9,11 @@ import type { LoopKeys } from './animation.mapper.js';
 import { animation } from './animations.schema.js';
 import { closeExpired } from './loop-lifetime.js';
 
-/** Most loops in one run. The next run takes the others. */
+/**
+ * Most loops in one run, the oldest first. The next run takes the others. Accepted: a loop whose files
+ * cannot be deleted stays at the front, so 500 of them would stop the cleanup. Each one is logged as an
+ * error in every run, and so many mean that the storage itself is broken.
+ */
 const MAX_LOOPS = 500;
 
 /**

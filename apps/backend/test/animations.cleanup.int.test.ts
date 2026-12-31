@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { DrizzleQueryError, eq } from 'drizzle-orm';
+import { DrizzleQueryError, eq, isNotNull } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -146,6 +146,41 @@ describe('AnimationsCleanup.deleteFiles', () => {
     expect(await world.loop(stuck)).toMatchObject(NO_KEYS);
     expect(logged).toHaveBeenCalledTimes(1);
   });
+
+  it('takes the 500 oldest loops in a run, and the next run takes the others', async () => {
+    const { id: userId, image } = await world.addMaker();
+    // The newest first, so that the order of the rows is not the order of the cleanup.
+    const loops = Array.from({ length: 502 }, (_, index) => ({
+      userId,
+      sourceImage: image,
+      preset: 'slow_zoom' as const,
+      provider: 'ffmpeg' as const,
+      reservedCostUsd: 0,
+      status: 'succeeded' as const,
+      startedAt: START,
+      finishedAt: START,
+      ...{ mp4Key: `${index}.mp4`, gifKey: `${index}.gif`, posterKey: `${index}.webp` },
+      ...closed('discarded', new Date(START.getTime() + 502 - index)),
+    }));
+    await world.db.insert(animation).values(loops);
+    const left = async () =>
+      (
+        await world.db
+          .select({ key: animation.mp4Key })
+          .from(animation)
+          .where(isNotNull(animation.mp4Key))
+      )
+        .map(({ key }) => key)
+        .sort();
+
+    await cleanup.deleteFiles();
+    expect(await left()).toEqual(['0.mp4', '1.mp4']);
+
+    await cleanup.deleteFiles();
+    expect(await left()).toEqual([]);
+    expect(logged).not.toHaveBeenCalled();
+    // More than a thousand small steps: a slow CI machine may need longer than the usual 5 seconds.
+  }, 30_000);
 
   it('logs a failed query without its parameters', async () => {
     vi.spyOn(world.db, 'update').mockImplementation(() => {
