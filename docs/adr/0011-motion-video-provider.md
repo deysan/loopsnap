@@ -72,13 +72,13 @@ What happens by itself: asking again for a status or a result (free), and sendin
 4. **Loops can jump before the end.** In the coffee clip both models cut back to the first picture: Omni at 2.9 seconds, where steam and swirls vanish from one frame to the next, and H3 at 2.6 seconds. Omni's cut is smaller and later, but it is the same fault.
    - The end frame alone does not make a good loop. The measurement of the spike finds the cut of H3 (14.6 times the steps around it), but **not the cut of Omni**: 1.9 times, no more than ordinary movement in other clips. The other way round, Omni's lake clip has 5.7 times inside and 7.9 times at the seam, although it hardly moves and shows no cut. So a limit on that number would let a bad clip through and refuse a good one. T-B.5 sets it on all saved clips; whether it is right for other clips is **unproven**. It is not enough alone.
    - T-B.5 builds this, how it looks on new clips is **unproven**: always blend the last part of a second into the start, so that steam fades instead of vanishing, and use the measurement to refuse only very hard cuts. Playing forwards and backwards also closes every loop, but steam and water would run backwards.
-5. **The photo goes to Google as a partner of fal**, and both have rules on age. T-B.8 has to settle this before a real user's photo is sent:
+5. **The photo goes to Google as a partner of fal**, and both have rules on age. Settled by the human on 2026-12-31 in [ADR 0014](0014-motion-safety-check.md) (built in T-B.8 and T-B.11):
    - [fal](https://fal.ai/legal/terms-of-service) wants users of our app to be 18 or older. The [Gemini API terms](https://ai.google.dev/gemini-api/terms) also forbid apps that people under 18 are likely to use. A line in our terms is probably not enough for the second one;
    - Google's page on [Omni](https://ai.google.dev/gemini-api/docs/omni) says that uploading and editing images with minors is not supported in the EEA, Switzerland and the UK, and neither are "certain recognizable people" anywhere. Family photos may be refused. Whether the same holds through fal is not known;
    - how long Google keeps a photo that comes through fal is not known; the 55 days are for the direct API. fal keeps no copy of the request when we ask for that (`X-Fal-Store-IO: 0`), but this does not cover the logs of the model's owner;
    - the [use policy](https://fal.ai/legal/acceptable-use-policy) of fal forbids deepfakes that impersonate somebody without consent. A photo of another person is the normal case in a social app;
-   - **Consent, decided by the human on 2026-12-29**: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees, and we store the date. "Slow zoom" and "Parallax" need no consent, because the photo stays with us;
-   - **still open**: whether this is enough for Google's rule on apps that people under 18 are likely to use. T-B.8 must answer it before real users get Motion;
+   - **Consent, decided by the human on 2026-12-29**: before the first loop with a fal style, a dialog says that the photo goes to fal and Google. The user confirms that they are 18 or older and agrees, and we store the date. "Slow zoom" and "Parallax" need no consent, because the photo stays with us. From T-B.8 on it also names OpenAI, which checks the photo and the prompt first;
+   - **Google's rule on apps that people under 18 are likely to use**: the whole app is for people who are 18 or older, and sign-up asks for it (T-B.11, before real users). This lowers the risk; nobody has confirmed that it is enough for Google;
    - the user must be told, before the first loop, that the photo goes to fal and Google, and agree;
    - every clip carries Google's invisible SynthID mark. That fits our own "AI-generated" label and does not replace it.
 6. **Files can be bigger than our limit.** Three of the four Omni clips and four of the five H3 clips are over the 2 MB of AB.24, so T-B.5 encodes every clip again.
@@ -98,6 +98,9 @@ Without a paid request, on the 16 paid clips we have and 17 of ffmpeg:
 1. what Omni does with a filled photo: whether things move in from the filling or out into it, and whether the camera stays still;
 2. whether "nothing new appears" keeps birds and other things out;
 3. whether the blended seam looks good, and the limit for a hard cut is right, on clips that were not used to set it. Only one clip has a hard cut, so that limit is a careful guess.
+
+## The first real loop from a square photo (2026-12-31)
+The human made one real loop from a square photo. It looked good and cost $0.26. One clip is a good sign for the filled-up shape, not a proof: the three points above stay **unproven** until there are more clips, also from 4:5 photos.
 
 ## Consequences
 - T-B.3 builds one fal adapter that serves both models, next to `mock` and `ffmpeg`. The model is a setting.

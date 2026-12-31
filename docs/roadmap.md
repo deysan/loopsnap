@@ -520,7 +520,7 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ## Epic B — Bonus: Motion (AI-animated photos) · beyond course
 
-Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 needs Epic 16.
+Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 needs Epic 16. T-B.11 comes after T-B.8 and before real users.
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 
@@ -660,20 +660,32 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
   - When the answer to a share is lost, the next try gets 409. Then read the loop: `closedReason: 'shared'` means that the post exists.
 - **Follow-up of T-B.5**: `gif_key` is `<id>.gif`, so the file name with "ai-generated" (AB.23) has to come from the download.
 - e2e with the `mock` provider: upload → animate → publish → video visible in the feed.
-- **Showcase clips, after this ticket** (decided by the human on 2026-12-30; the human makes them, no agent and no driver step): a few clips for the portfolio, made in the app with the real provider, for about $4 in total, some from square and 4:5 photos. They are also the real check of the points that T-B.5 leaves unproven; write the result into ADR 0011. If square photos look bad, H3 for them is the fallback.
+- **Showcase clips, after this ticket** (decided by the human on 2026-12-30; the human makes them, no agent and no driver step): a few clips for the portfolio, made in the app with the real provider, for about $4 in total, some from square and 4:5 photos. They are also the real check of the points that T-B.5 leaves unproven; write the result into ADR 0011. If square photos look bad, H3 for them is the fallback. The human made one real loop from a square photo on 2026-12-31: it looked good and cost $0.26 (ADR 0011). One clip is a good sign, not a proof.
   - **Follow-up of T-B.5** (second review, finding 2): look for quick flashes in these clips, too. Two of them within a few frames hide each other from the check for a hard cut (ADR 0011).
   - $4 is about 14 Omni clips at $0.27. The global budget of $1 a day and the 3 loops per user stop that on the first day, so raise both settings for this run, or spread it over some days.
 
 ### T-B.8 Safety
-- Moderate the input image and prompt before calling the paid provider (for example the OpenAI moderation endpoint) and record the result; clear refusal messages; label AI content; rate limit; a report link.
+- Moderate the input image and prompt before calling the paid provider and record the result; clear refusal messages; label AI content; rate limit; a report link.
+- **Decided by the human on 2026-12-31** ([ADR 0014](adr/0014-motion-safety-check.md); scenarios AB.26 to AB.29 and AB.37 to AB.39):
+  - **Check**: the OpenAI Moderation API (`omni-moderation-latest`) checks the photo and the prompt before a loop with a fal style. It is free. Its gaps are in the ADR: in photos it does not look for sexual content with minors, hate, harassment or illicit content, and suspected child abuse material must not be sent to it. "Slow zoom" and "Parallax" are not checked and need no consent. Tests and CI use a fake check; the real key is the human's job.
+  - **Consent**: a new version of the text names fal, Google and OpenAI, so everybody is asked again. It has the line "I have the right to use the photos I animate, and the people in them agree." as text that belongs to "Agree", not as a second checkbox. The checkbox "I am 18 or older" stays.
+  - **Taking the consent back**: a part "Motion" in the settings of the user's own profile, with a confirmation (`animations.withdrawConsent`). Afterwards the fal styles ask again. Loops that are being made, wait or are shared stay. The page says that photos already sent cannot be called back.
+  - **Attempts**: the limit counts requests for every style, also the free ones. An attempt is a request that passed all the earlier reasons for a refusal; it still counts when the check refuses it or is down.
 - **Follow-up of T-B.6**: the limit of 10 attempts in 10 minutes goes into `AnimationsService.request` after "no loops left today" and before the budget (`epic-b.md`, "What counts as an attempt"). A refused request rolls its transaction back today, so an attempt that must be counted has to be stored in another way. Until then, many requests of one user at once can hold all connections of the pool for a moment.
-- **Follow-up of T-B.1**: the photo goes to fal and to Google. The consent dialog is decided (follow-up under T-B.1): the user is told, confirms that they are 18 or older, and agrees. **Still open, before real users get Motion**: is this enough for Google, which forbids apps that people under 18 are likely to use (fal wants users to be 18 or older)? Also expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people; decide about photos of other people (fal forbids deepfakes that impersonate somebody without consent); say honestly that we do not know how long Google keeps a photo that comes through fal. A human gate. Also open: which safety check we use. If it sends the photo to another company, the consent must name that company, and it must be decided whether "Slow zoom" and "Parallax" then need consent, too. Build a way to take the consent back (needed, decided by the human on 2026-12-29), with a scenario first.
+- **Follow-up of T-B.1**: expect refusals of photos with children in the EEA, Switzerland and the UK, and of some recognizable people. Say honestly in the consent that we do not know how long Google keeps a photo that comes through fal.
 - **Follow-up of T-B.7** (review round 3, three minor findings, read in the code and not reproduced). They are in the UI that this ticket changes anyway:
   - `use-create-post.ts`, `hasOtherDraft`: with two filled drafts and an open loop from another tab, nothing leads to the draft that is not on screen until that loop is over. Hide "Show other photo" only when the open loop belongs to the other draft, and click it in the test "asks before a loop from another tab takes the place of a photo".
   - `use-create-post.ts`: when a loop expires, or is discarded in another tab, while its preview is on screen, the preview turns into the Motion step without a message. Go to the photo with "The loop is no longer kept", as at the next opening. Test it with a loop that expires and a window that gets the focus back.
   - `loop-player.tsx`: on a phone in landscape a loop in the feed is higher than two windows, so half of it is never in view and it does not start by itself ("Play loop" works). Also count a loop that fills half of the height of the window.
 - **Follow-up of T-B.7**: scan the question "Drop your other photo?" with axe in both themes; no test opens it for that.
 - **Follow-up of T-B.7**, ideas that no scenario asks for, so the human decides first: a message outside the dialog when a loop is ready, and pausing the loops of the feed while a dialog lies on top of it.
+
+### T-B.11 The app is for people who are 18 or older
+After T-B.8 and before real users. Decided by the human on 2026-12-31, because Google forbids apps that people under 18 are likely to use ([ADR 0014](adr/0014-motion-safety-check.md)). It lowers the risk; nobody has confirmed that it is enough for Google.
+- Sign-up gets a checkbox "I am 18 or older", not ticked, between "Confirm Password" and "Create account". The API refuses a sign-up without `isAdult: true`, whoever sends it (scenarios A1.18, A1.19 and A3.16).
+- Existing accounts need no confirmation later, because there are no real users yet.
+- `fillSignup` and `registerUser` in `e2e/support/auth.ts` do not know the checkbox yet: the PR with the scenarios may change only `e2e/acceptance/`. Change them here, and look for other code that signs up users, such as the seed and the integration tests.
+- **Afterwards**, on a `test/*` branch: the helpers in `e2e/acceptance/helpers/sign-up.ts` work with and without the checkbox only until this ticket has shipped. Let them insist on it.
 
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare the suggested prompts with the prompts of the preset styles on the spike photos, as text, without generating clips, and record the result.
