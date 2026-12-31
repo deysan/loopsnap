@@ -1,6 +1,6 @@
 # T-B.7 — UI
 
-Status: BLOCKED: acceptance scenario AB.21 needs the human (its fake browser never refuses to play; see "Blocked" below)
+Status: verifying
 Lane: full
 Branch: feat/T-B.7-ui
 PR: —
@@ -290,6 +290,7 @@ None: the course has no Motion.
   ```
 
   Then merge `main` into this branch, set `Status: verifying`, and go on.
+- **Fixed by #161**, not with the patch above: the "play" event fires after the click handler has ended, so a flag that is true only during the click would also pause the loop that the user has just started. The fake now allows `play()` within 1 second after a trusted click and remembers the videos it allowed.
 
 ### Results so far
 
@@ -319,7 +320,7 @@ None: the course has no Motion.
 - Findings (blocker / major / minor / nit):
 - Acceptance scenarios run (passed / total):
 - CI runs until green:
-- Rescue interventions (count, reasons):
+- Rescue interventions (count, reasons): 1 (the repair of scenario AB.21, #161: its fake browser never refused to play)
 - Learning interventions (count, what):
 
 ### Steps run by the driver
