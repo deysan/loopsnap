@@ -78,7 +78,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.5 | Media pipeline | shipped | [#155](https://github.com/deysan/loopsnap/pull/155) |
 | Epic B | T-B.6 | API, quotas and cost control | shipped | [#159](https://github.com/deysan/loopsnap/pull/159) |
 | Epic B | T-B.7 | UI | shipped | [#162](https://github.com/deysan/loopsnap/pull/162) |
-| Epic B | T-B.8 | Safety | BLOCKED: the human must restore 12 reformatted files in `apps/backend/drizzle/meta` (see the ticket) | |
+| Epic B | T-B.8 | Safety | in-progress | |
 | Epic B | T-B.11 | The app is for people who are 18 or older | todo | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |

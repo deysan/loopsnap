@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: BLOCKED: the human must run `git restore apps/backend/drizzle/meta` in this checkout, then set this line to "Status: verifying"
+Status: verifying
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
