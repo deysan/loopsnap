@@ -53,12 +53,16 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 12 | T-12.2 | Saved posts | shipped | [#101](https://github.com/deysan/loopsnap/pull/101) |
 | Epic 12 | T-12.3 | Feed pagination | shipped | [#102](https://github.com/deysan/loopsnap/pull/102) |
 | Epic 12 | T-12.4 | Story viewer: go on to the next user | shipped | [#109](https://github.com/deysan/loopsnap/pull/109) |
-| Epic 13 | T-13.0 | Cloud account safety | todo | |
-| Epic 13 | T-13.1 | Elastic Beanstalk environment | todo | |
-| Epic 13 | T-13.2 | CodePipeline and build | todo | |
+| Epic 13 | T-13.0 | Cloud account safety | shipped | [#171](https://github.com/deysan/loopsnap/pull/171) |
+| Epic 13 | T-13.6 | Settings for the cloud | todo | |
+| Epic 13 | T-13.5 | AWS account | todo | |
+| Epic 13 | T-13.1 | Network and image registry | todo | |
+| Epic 13 | T-13.2 | Image build with GitHub Actions and OIDC | todo | |
 | Epic 13 | T-13.3 | RDS PostgreSQL | todo | |
+| Epic 13 | T-13.7 | API on ECS, with HTTPS | todo | |
 | Epic 13 | T-13.4 | Web on Vercel | todo | |
-| Epic 14 | T-14.1 | S3 storage | todo | |
+| Epic 14 | T-14.1 | S3 storage provider | todo | |
+| Epic 14 | T-14.3 | S3 bucket and the role of the task | todo | |
 | Epic 14 | T-14.2 | Custom domain and HTTPS | todo | |
 | Epic 15 | T-15.1 | Test pyramid | todo | |
 | Epic 15 | T-15.2 | Security pass | todo | |
@@ -68,9 +72,10 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 15 | T-15.6 | Drizzle 1.0 upgrade | todo | |
 | Epic 15 | T-15.7 | "Create post" button covers "Post" on a phone (follow-up of T-12.3) | shipped | [#135](https://github.com/deysan/loopsnap/pull/135) |
 | Epic 16 | T-16.1 | Terraform foundation | todo | |
+| Epic 16 | T-16.4 | Private media | todo | |
 | Epic 16 | T-16.2 | GitHub Actions deploy with OIDC | todo | |
 | Epic 16 | T-16.3 | Environments and rollback | todo | |
-| Epic 16 | T-16.4 | Private media | todo | |
+| Epic 16 | T-16.5 | Record it and delete everything | todo | |
 | Epic B | T-B.1 | Spike: provider comparison and ADR | shipped | [#139](https://github.com/deysan/loopsnap/pull/139) |
 | Epic B | T-B.2 | Data model and contracts | shipped | [#143](https://github.com/deysan/loopsnap/pull/143) |
 | Epic B | T-B.3 | AnimationProvider and adapters | shipped | [#146](https://github.com/deysan/loopsnap/pull/146) |
@@ -80,6 +85,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.7 | UI | shipped | [#162](https://github.com/deysan/loopsnap/pull/162) |
 | Epic B | T-B.8 | Safety | shipped | [#167](https://github.com/deysan/loopsnap/pull/167) |
 | Epic B | T-B.11 | The app is for people who are 18 or older | shipped | [#168](https://github.com/deysan/loopsnap/pull/168) |
+| Epic B | T-B.12 | Motion ready for production | todo | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |
 | Epic F | T-F.2 | Guard protection and agent identity | shipped | [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), [#65](https://github.com/deysan/loopsnap/pull/65) (closing) |
