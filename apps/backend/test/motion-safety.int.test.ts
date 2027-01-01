@@ -202,6 +202,36 @@ describe('a loop with a style of fal', () => {
       checkResult,
     });
   });
+
+  describe.each(['queued', 'processing'] as const)(
+    'stays in the queue when another worker let it through during the check, and it is %s',
+    (status) => {
+      it.each<[string, () => Promise<SafetyVerdict>]>([
+        ['refused', () => Promise.resolve(refusal('prompt'))],
+        ['without an answer', () => Promise.reject(new SafetyCheckError('no_answer'))],
+      ])('%s', async (_name, answer) => {
+        const id = await addLoop();
+        const store = new LoopStore(world.db);
+        check.mockImplementationOnce(async () => {
+          await store.saveCheck(id, { checkResult: 'allowed', checkedAt: new Date() });
+          if (status === 'processing') await store.claim(id, new Date());
+          return answer();
+        });
+
+        await expect(createRunner().run(id, never)).rejects.toMatchObject({
+          code: 'checked_by_another',
+        });
+
+        expect(submit).not.toHaveBeenCalled();
+        expect(await world.loop(id)).toMatchObject({
+          status,
+          error: null,
+          checkResult: 'allowed',
+          reservedCostUsd: 0.27,
+        });
+      });
+    },
+  );
 });
 
 describe('a loop with a free style', () => {

@@ -197,13 +197,18 @@ export class LoopRunner {
     return false;
   }
 
-  /** The user can have canceled during the check. Then only its result is stored. */
+  /**
+   * The user can have canceled during the check. Then only its result is stored. Or another worker has
+   * the loop, too, and its check let the loop through. That one may die, so the job must stay in the queue.
+   */
   private async refuse(loop: Animation, reason: string, check: StoredCheck): Promise<void> {
     if (await this.store.refuse(loop.id, reason, check, new Date(this.now()))) {
       this.logger.log(`Loop ${loop.id} was not sent: ${reason}`);
       return;
     }
     await this.store.saveCheck(loop.id, check);
+    const status = await this.store.statusOf(loop.id);
+    if (status === 'queued' || status === 'processing') throw new LoopError('checked_by_another');
   }
 
   private async goOn(loop: Animation, signal: AbortSignal): Promise<void> {
