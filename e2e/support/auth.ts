@@ -34,6 +34,7 @@ export async function fillSignup(
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm Password').fill(password);
+  await page.getByRole('checkbox', { name: 'I am 18 or older' }).check();
 }
 
 export async function fillLogin(
@@ -51,7 +52,7 @@ export async function fillLogin(
  */
 export async function registerUser(request: APIRequestContext, email = freshEmail()) {
   const response = await request.post('/api/auth/sign-up/email', {
-    data: { name: 'Ada Lovelace', email, password: PASSWORD },
+    data: { name: 'Ada Lovelace', email, password: PASSWORD, isAdult: true },
     headers: { Origin: WEB_URL },
   });
   expect(response.ok()).toBe(true);

@@ -1,4 +1,4 @@
-import { userNameSchema } from '@repo/trpc/schemas';
+import { isAdultSchema, userNameSchema } from '@repo/trpc/schemas';
 import { z } from 'zod';
 
 // Matches Better Auth's default `maxPasswordLength`, so the limit shows up as a field error, not a server error.
@@ -20,6 +20,7 @@ export const signupSchema = z
       .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`),
     // `"" === ""` would pass the match check below, so an empty confirmation needs its own rule.
     confirmPassword: z.string().min(1, 'Please confirm your password'),
+    isAdult: isAdultSchema,
   })
   // An empty confirmation already has an error above; skip it here so the field shows one message.
   .refine((data) => data.confirmPassword === '' || data.password === data.confirmPassword, {
