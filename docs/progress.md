@@ -53,7 +53,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 12 | T-12.2 | Saved posts | shipped | [#101](https://github.com/deysan/loopsnap/pull/101) |
 | Epic 12 | T-12.3 | Feed pagination | shipped | [#102](https://github.com/deysan/loopsnap/pull/102) |
 | Epic 12 | T-12.4 | Story viewer: go on to the next user | shipped | [#109](https://github.com/deysan/loopsnap/pull/109) |
-| Epic 13 | T-13.0 | Cloud account safety | todo | |
+| Epic 13 | T-13.0 | Cloud account safety | planned | |
 | Epic 13 | T-13.1 | Elastic Beanstalk environment | todo | |
 | Epic 13 | T-13.2 | CodePipeline and build | todo | |
 | Epic 13 | T-13.3 | RDS PostgreSQL | todo | |
