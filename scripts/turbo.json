@@ -5,14 +5,17 @@
     "test": {
       "outputs": [],
       // Files outside the package that the tests read: the progress board (acceptance-grep), the
-      // code owners (ci/owners), the hook command (agent/probe) and the ffmpeg image
-      // (ci/install-ffmpeg).
+      // code owners (ci/owners), the hook command (agent/probe), the ffmpeg image
+      // (ci/install-ffmpeg), the image of the database (images/check) and the pinned images
+      // (images/scan).
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/progress.md",
         "$TURBO_ROOT$/.github/CODEOWNERS",
         "$TURBO_ROOT$/.claude/settings.json",
-        "$TURBO_ROOT$/apps/backend/test/support/ffmpeg-container.ts"
+        "$TURBO_ROOT$/apps/backend/test/support/ffmpeg-container.ts",
+        "$TURBO_ROOT$/docker-compose.yml",
+        "$TURBO_ROOT$/Dockerfile"
       ],
       // Runtime inputs of the CI scripts and the Claude Code hook. The scripts read them when run
       // outside Turborepo (CI step, hook); they are passed through, not cache inputs.
