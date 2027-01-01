@@ -79,7 +79,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic B | T-B.6 | API, quotas and cost control | shipped | [#159](https://github.com/deysan/loopsnap/pull/159) |
 | Epic B | T-B.7 | UI | shipped | [#162](https://github.com/deysan/loopsnap/pull/162) |
 | Epic B | T-B.8 | Safety | shipped | [#167](https://github.com/deysan/loopsnap/pull/167) |
-| Epic B | T-B.11 | The app is for people who are 18 or older | planned | |
+| Epic B | T-B.11 | The app is for people who are 18 or older | in-progress | |
 | Epic B | T-B.9 | Prompt helper (optional) | todo | |
 | Epic B | T-B.10 | Deploy Motion | todo | |
 | Epic F | T-F.2 | Guard protection and agent identity | shipped | [#59](https://github.com/deysan/loopsnap/pull/59) (part 1), [#64](https://github.com/deysan/loopsnap/pull/64) (part 2), [#65](https://github.com/deysan/loopsnap/pull/65) (closing) |

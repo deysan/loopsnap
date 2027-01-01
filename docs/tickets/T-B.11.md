@@ -1,6 +1,6 @@
 # T-B.11 — The app is for people who are 18 or older
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.11-the-app-is-for-people
 PR: —
@@ -63,7 +63,7 @@ No ADR: [ADR 0014](../adr/0014-motion-safety-check.md), point 5, has the decisio
 **Config**: none.
 
 ### Tasks
-- [ ] 1. `isAdultSchema` in `packages/trpc/src/schemas/user.schema.ts`, with unit tests.
+- [x] 1. `isAdultSchema` in `packages/trpc/src/schemas/user.schema.ts`, with unit tests.
 - [ ] 2. Backend: `auth/adult.ts` and the hook in `auth.config.ts`. In the same commit, `isAdult: true` in `signUp` of `apps/backend/test/support/auth.ts` and in every direct sign-up request of `auth-flow.http.test.ts` and `avatar.http.test.ts` that is about something else: without it, the tests that expect a 400 would pass for the wrong reason. New tests in `auth-flow.http.test.ts` (A3.16).
 - [ ] 3. Web: `CheckboxField` with unit tests.
 - [ ] 4. Web: `signupSchema`, `submitSignup` and `signup-form.tsx`, with their tests.

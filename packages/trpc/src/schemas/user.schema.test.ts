@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BIO_MAX_LENGTH,
   editableProfileSchema,
+  isAdultSchema,
   listedUserSchema,
   updateProfileInput,
   USER_NAME_MAX_LENGTH,
@@ -32,6 +33,18 @@ describe('userNameSchema', () => {
 
   it.each(['Лі', '李小', 'O’Neil', '🦊🦊', 'محمد'])('accepts the name %s', (name) => {
     expect(userNameSchema.parse(name)).toBe(name);
+  });
+});
+
+describe('isAdultSchema', () => {
+  it('accepts only a yes', () => {
+    expect(isAdultSchema.parse(true)).toBe(true);
+  });
+
+  it.each([false, undefined, null, 'true', 1])('refuses %j with one message', (answer) => {
+    expect(isAdultSchema.safeParse(answer).error?.issues.map(({ message }) => message)).toEqual([
+      'You must confirm that you are 18 or older to sign up',
+    ]);
   });
 });
 
