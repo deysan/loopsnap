@@ -1,147 +1,163 @@
 # 0016 — Hosting of the API and the Motion worker
 
-- Status: proposed (the human decides)
+- Status: accepted (the human decided on 2027-01-01). **One point is open**: plain ECS services or ECS Express Mode for the API
 - Date: 2027-01-01
 - Ticket: T-13.0
 
 ## Context
-The backend is two processes of one package: the API, and the Motion worker, which needs ffmpeg 7.1 and up to 75 seconds to stop ([ADR 0012](0012-job-queue.md)). Both need PostgreSQL 18 ([ADR 0003](0003-primary-keys-uuidv7.md)). The web app goes to Vercel, which forwards `/api/*` over the internet, so the API needs a public address with HTTPS: the session cookie travels on that way.
+The backend is two processes of one package: the API, and the Motion worker, which needs ffmpeg 7.1 and up to 75 seconds to stop ([ADR 0012](0012-job-queue.md)). Both need PostgreSQL, 18 or newer ([ADR 0003](0003-primary-keys-uuidv7.md)). The web app goes to Vercel, which forwards `/api/*` over the internet, so the API needs HTTPS: the session cookie travels on that way.
 
-- **Budget**: under $5 a month of new recurring cost (`docs/workflow.md`).
-- **Later work**: Terraform, GitHub Actions with OIDC, staging and rollback (Epic 16), private media (T-16.4).
-- **Out**: AWS App Runner, closed to new customers since 2026-04-30 (`docs/stack.md`).
+**The goal decides here.** The human wants to learn and to show as many relevant services as possible. The app does not have to stay online, and no real money may be spent. The first version of this ADR looked for the cheapest way to stay online and proposed option D.
 
-Memory, measured on 2027-01-01 in the agent's sandbox (arm64, ffmpeg limited to 2 cores, 720 × 1280):
+Memory, measured on 2027-01-01 in the agent's sandbox (arm64, ffmpeg limited to 2 cores, 720 × 1280): API 198 MiB, idle worker 139 MiB, almost empty PostgreSQL 80 MiB, ffmpeg at most 563 MiB. So 1 GB is enough for the API, and for the worker with little to spare.
 
-| Part | Memory |
-|---|---|
-| API after 300 health checks | 198 MiB |
-| Worker, idle | 139 MiB |
-| PostgreSQL, almost empty | 80 MiB |
-| ffmpeg, highest of our recipes (MP4; "Parallax" 523) | 563 MiB |
+## Decision
+1. **ECS on Fargate** for the API and the Motion worker, with **RDS for PostgreSQL**.
+2. **Start it, check it, record it, delete it.** It runs only while we work on it, on the credits of AWS's free plan, with $0 of real money and without an upgrade. When the plan ends, the account may close.
+3. **Region**: Frankfurt (`eu-central-1`).
+4. **No domain of our own.** HTTPS comes from an address that AWS provides ([below](#https-without-a-domain)).
+5. **Deploys**: GitHub Actions with OIDC, not CodePipeline.
+6. **The first setup is made by hand** in the console with a runbook, to learn it. Epic 16 builds the same with Terraform.
+7. **The agent gets no access to AWS.** The human runs the read-only checks and pastes the output without the account number.
+8. **Beanstalk and CodePipeline are not built.** The learning notes of lessons 084 to 086 compare them with our choice.
 
-Together about 1 GiB before the operating system. So 1 GB is too little for all of it on one machine, and 2 GB fits with little to spare.
+Reasons: ECS brings the most that can be learned and shown: containers, a registry, a network, a load balancer, task roles, secrets, logs, scaling. Its price was the argument against it, and that is gone when it runs for days and not for months: $100 of credits pay for about 800 hours.
+
+### Open: plain ECS or Express Mode
+Only for the API. The worker is a plain ECS service in both cases, because Express Mode is for services that answer HTTP.
+
+| | Plain ECS service | ECS Express Mode |
+|---|---|---|
+| What we make ourselves | Network, security groups, load balancer, target group, listener, task definition, service, scaling | Image, two roles, a few settings; AWS makes the rest |
+| What it teaches | How the parts work together, and where to look when a target is unhealthy | How a platform on top of ECS works. The parts can be seen, but somebody else chose them |
+| HTTPS without a domain | With CloudFront in front: one more service to set up and to learn | Included: `https://<service>.ecs.eu-central-1.on.aws` with a certificate |
+| Deploys | Rolling, with automatic rollback; other kinds can be set up | Canary, and that cannot be changed |
+| Load balancer | Ours to change | Its settings on the service cannot be changed |
+| Terraform | Every part is a resource of its own: much code that shows what it does | One resource, `aws_ecs_express_gateway_service`: little code |
+| Deleting | In the right order, by hand; later with Terraform | Deletes most of its parts itself; the logs stay |
+| Per hour | $0.120 | $0.130: the public load balancer has at least two addresses more |
+| Needs care | More steps, so more mistakes | Stops a container after 30 seconds unless the task definition says otherwise |
+
+**Recommendation: plain ECS.** The goal is to learn and to show, and Express Mode hides what we want to learn. It would save time only once, and the worker needs the plain way anyway. As an extra, Express Mode can run next to it for an hour (T-13.7). That costs less than $0.10 and gives an honest comparison.
+
+### HTTPS without a domain
+The HTTPS listener of a load balancer needs a certificate for a domain that we control, and the load balancer's own address is not ours. The ways around it:
+
+- **CloudFront in front of the load balancer** (with plain ECS, recommended). Every distribution has an address `https://<id>.cloudfront.net` with a certificate. With a *VPC origin* the load balancer stays private: it has no public address, and only CloudFront reaches it. Available in Frankfurt. The first 1 TB and 10 million requests a month are free. Two things to get right: caching must be off for the API, and the part from CloudFront to the load balancer is plain HTTP inside AWS's private network.
+- **The address of Express Mode**, see above.
+- **A certificate that we sign ourselves**: Vercel would have to trust it. Rejected.
+
+The browser only ever sees the address of the web app on Vercel. The address of the API changes when it is made again, so each time `API_URL` has to be set on Vercel and the web app built again.
 
 ## Options
-Prices: us-east-1, from AWS's price list of today, 730 hours, without tax, one copy of everything. The sum of each is in [Cost](#cost).
+All month, one copy of everything, without tax, Frankfurt:
+
+| | Hour | Day | Month | 5 days a month |
+|---|---|---|---|---|
+| A. Beanstalk, one instance, RDS | $0.050 | $1.19 | $36.55 | $6.32 |
+| B. Beanstalk, load balancer, RDS | $0.087 | $2.10 | $64.15 | $10.85 |
+| **C. ECS on Fargate, RDS** (plain) | **$0.120** | **$2.87** | **$87.25** | **$14.34** |
+| C. The same with Express Mode | $0.130 | $3.11 | $94.55 | $15.54 |
+| D. One EC2 instance, Docker Compose | $0.027 | $0.64 | $19.94 | $3.59 |
+
+The last two columns of A, B and D include $0.37 a month for files and images. C includes four secrets ($1.60 a month) instead; its files and images are [below](#what-is-still-charged-after-deleting).
 
 ### A. Elastic Beanstalk, one instance, with RDS (the course, lessons 084–088)
-- Pros: same as the course; AWS keeps the platform up to date; RDS makes the backups.
-- Cons: no load balancer, so no managed HTTPS: the certificate must live on the instance. The course gets HTTPS by moving to B. ffmpeg has to be installed by a deploy hook, or the Docker platform used.
-- Worker: a second line in the `Procfile`. It shares the instance, so an API deploy restarts it as well. Not checked: how long Beanstalk waits for it to stop.
-- Epic 16: possible in Terraform, but Beanstalk creates its own resources behind Terraform's back. OIDC works.
-- Effort: medium. Most of it is Beanstalk's own way of doing things, which no other option reuses.
-- A recruiter sees: a managed platform was used. An older tool, and little of the network is visible.
+- Pros: same as the course; AWS keeps the platform up to date, also for Node.js 26; RDS makes the backups.
+- Cons: no load balancer, so the certificate must live on the instance. ffmpeg needs a deploy hook or the Docker platform. Most of what one learns is Beanstalk's own way.
+- Worker: a second line in the `Procfile`, on the same instance, so an API deploy restarts it as well.
 
 ### B. Elastic Beanstalk behind a load balancer, with RDS (the course after lesson 093)
-- As A, plus managed HTTPS and room for more instances.
-- Cons: $24 a month more, for a load balancer and its two addresses, with one instance behind it.
-- A recruiter sees: load balancer, target groups, certificates.
+- Pros: as A, plus managed HTTPS and room for more instances.
+- Cons: needs a domain for the certificate. The network stays hidden.
 
-### C. ECS Express Mode on Fargate, with RDS
-- Pros: runs our Docker images; comes with load balancer, HTTPS, its own address and scaling; no server to patch; rolling deploys and rollback.
-- Cons: by far the most expensive. Express Mode is for web services: the worker has to be an ordinary Fargate service next to it. The default minimum is 1 task; whether 0 is allowed was not found. A custom domain may need changes to the load balancer that Express Mode manages (from a community answer, not from AWS documentation).
-- Worker: best fit. Own size, own deploys. `stopTimeout` on Fargate is at most 120 seconds: enough for 75, but it caps the longer time that T-B.10 asks for.
-- Epic 16: good fit. CloudFormation has a resource for Express Mode; whether Terraform has one was not confirmed. The plain ECS resources work in any case.
-- Effort: highest at the start (images, roles, network), lowest later.
-- A recruiter sees: what many companies run: containers, Fargate, task roles, a load balancer. The strongest signal of the four.
+### C. ECS on Fargate, with RDS — chosen
+- Pros: runs our Docker images; the worker has its own size and its own deploys; no server to patch; good fit with Terraform; common in companies.
+- Cons: the most expensive per hour; most parts to set up and to delete. A container on Fargate gets at most 120 seconds to stop. That is enough for the 75 of the worker, but caps the longer time that a follow-up of T-B.6 asks for.
 
-### D. One EC2 instance with Docker Compose (the cheaper option)
-API, worker, PostgreSQL and a reverse proxy with automatic certificates (Caddy) on one `t4g.small` (2 vCPU, 2 GB, arm64). Files and database backups in S3, images in ECR, settings in Parameter Store, deploys by GitHub Actions through Systems Manager, no SSH.
+### D. One EC2 instance with Docker Compose
+- Pros: the cheapest that could stay online all the time.
+- Cons: we run the database and the backups ourselves, on one machine, and learn few services. It was the proposal while the app had to stay online, and it still is the way to go if that changes.
 
-- Pros: the cheapest that can run all month with an instance role; the same images move to C later; everything is visible and ours.
-- Cons: one machine, so a deploy or a failure takes the app down for a short time. We patch the system and **we** are responsible for the database: nightly dump to S3, and a restore that was really tried. HTTPS needs a domain name from the first day. 2 GB is tight.
-- Worker: good fit. ffmpeg comes with the image, `stop_grace_period` has no 120-second cap, and the worker restarts only when its image changes. It shares the CPU with the API: "Parallax" took 14 seconds of two cores here.
-- Epic 16: good fit. Small Terraform (network, instance, role, bucket, alarms) and real OIDC. Staging is a second instance that runs only when needed.
-- Effort: medium. Backups and patching replace the work on load balancer and RDS.
-- A recruiter sees: Docker, IAM without stored keys, IaC, CI/CD, and a cost decision with numbers. Missing: high availability, a managed database, orchestration. The README must say that this was a choice.
-
-**With RDS instead of our own PostgreSQL**: $31.86 a month. Managed backups, and lesson 087 as in the course.
-
-**On Lightsail instead of EC2**: the 2 GB bundle with address and disk is $11.77 a month, about $6 less. But a Lightsail instance cannot take an IAM role, so access to S3 needs a stored key, which T-14.1 and T-16.4 want to avoid. Rejected.
-
-### Cost
-All month, in US dollars:
-
-| | A. Beanstalk | B. Beanstalk + LB | C. ECS Express | D. One EC2 |
-|---|---|---|---|---|
-| API | 12.26 (`t4g.small`, with the worker) | 12.26 (the same) | 18.02 (0.5 vCPU, 1 GB) | 12.26 (`t4g.small`, with worker and database) |
-| Worker with ffmpeg | on the instance | on the instance | 18.02 (0.5 vCPU, 1 GB) | on the instance |
-| Disk, 20 GB | 1.60 | 1.60 | included | 1.60 |
-| PostgreSQL (`db.t4g.micro`, 20 GB) | 13.98 | 13.98 | 13.98 | on the instance |
-| Load balancer, little traffic | none | 17.01 | 17.01 | none |
-| Public IPv4 addresses | 3.65 (1) | 10.95 (3) | 14.60 (4) | 3.65 (1) |
-| S3 (5 GB) and images (2 GB) | 0.36 | 0.36 | 0.36 | 0.36 |
-| Logs, alarms, traffic | 0 | 0 | 0 | 0 |
-| **All month** | **31.86** | **56.17** | **81.99** | **17.88** |
-| **One more day** | 1.04 | 1.84 | 2.68 | 0.58 |
-| **5 days a month**, the rest removed | 5.54 | 9.54 | 13.78 | 3.24 |
-| Days a month under $5 | 4 | 2 | 1 | 8 |
-| **Paid while the credits last** | 0 | 0 | 0 | 0 |
-| $100 of credits last | 3.1 months | 1.8 months | 1.2 months | 5.6 months |
-| $200 of credits last | 6.3 months | 3.6 months | 2.4 months | 11.2 months |
-
-The free plan ends after 6 months at the latest, also with credits left. See [New AWS accounts](#new-aws-accounts).
-
-- **Every option breaks the budget when it runs all month** and no credits are left: D by 3.6 times, A by 6, B by 11, C by 16. Of the 5-day versions only D stays under $5.
-- "The rest removed" means that Terraform deletes everything, and the data waits as a dump or snapshot, whose few cents are not in the table. Only stopping is not enough: the disk and a kept address still cost $5.25 a month in D, and RDS starts by itself again after 7 days.
-- Zero for logs, alarms and traffic: 5 GB of logs, 10 alarms and 100 GB of traffic a month are free in every account.
-- **Not included**: a domain name, its hosted zone in Route 53 ($0.50 a month), tax, the clips of fal, and Vercel. Vercel's Hobby plan is free and for "personal or non-commercial use" only.
-- Possible surprises: a `t4g` instance bills extra CPU by default ($0.04 per vCPU-hour), so set it to `standard`. An x86 `t3.small` costs $2.92 more; A and B need it if Beanstalk does not take `t4g`, which was not confirmed. A worker on Fargate with 1 vCPU and 2 GB costs $18.02 more.
-- **Frankfurt** (eu-central-1): A 36.55, B 64.15, C 93.33, D 19.94 a month.
+Also looked at: **Lightsail** instead of EC2 in D ($11.77 a month in us-east-1), rejected because an instance there cannot take an IAM role. **App Runner** is closed to new customers.
 
 ## CodePipeline or GitHub Actions
 
-| | CodePipeline + CodeBuild (course) | GitHub Actions + OIDC |
+| | CodePipeline + CodeBuild (course) | GitHub Actions + OIDC — chosen |
 |---|---|---|
-| Cost | About $0: first pipeline free, 100 build minutes a month free, then $0.005 a minute | $0: standard runners are free for public repositories |
+| Cost | About $0: first pipeline free, 100 build minutes a month free | $0: standard runners are free for public repositories |
 | Effort | A second CI system, its roles, and AWS's access to the repo | One more workflow next to our CI, one role |
-| Fit | Made for Beanstalk. For D it needs CodeDeploy as well | The same for all options; T-16.2 is then mostly done |
 | Recruiter | Knows AWS's own tools | Common in job ads; no stored AWS keys; public logs of each deploy |
 | Downside | Deploys cannot be seen from the public repo | The agent cannot push workflow files: the human pushes each change ([ADR 0007](0007-agent-github-identity.md)) |
 
-## New AWS accounts
-Since autumn 2026 there are two ways to sign up. **"Sign up for AWS (new)"** has no root user, allows IAM users only for programs, and offers a limited list of services and Regions. **"Sign up for AWS (advanced)"** is the classic account. T-13.0 asks for root MFA and an admin identity, so this project needs the second one.
+## Cost of the chosen option
+Frankfurt, price list of 2027-01-01. Fargate on x86, 0.5 vCPU and 1 GB for each of the two.
 
-- **Credits**: $100 at sign-up, and up to $100 more for trying services ($20 each) in the first 6 months. Only for people who never had an AWS account.
-- **Free plan**: nothing can be billed. It ends after 6 months or when the credits are used up, whichever comes first. Then the account closes, and the app goes offline. AWS keeps the data for 90 days, and an upgrade in that time brings the account back; after that it is deleted.
-- **Paid plan**: the remaining credits are used first, then the card is billed. The account does not close.
-- **When the credits expire is not clear**: the Free Tier Terms say 12 months after the account was opened. The FAQ says 6 months in one place and 12 in another. Plan with 6, and read the real date in the console.
-- **Joining AWS Organizations** moves the account to the paid plan at once, and by the Terms it can no longer use or earn these credits. An IAM Identity Center that manages access to the account needs an organization. So the runbook does without both.
-- **On the free plan**: `t4g.small` and `db.t4g.micro` are allowed. Nothing was found that excludes load balancers or Fargate; not confirmed.
+| Part | Hour | Day | Month |
+|---|---|---|---|
+| API on Fargate | $0.0284 | $0.68 | $20.72 |
+| Worker on Fargate | $0.0284 | $0.68 | $20.72 |
+| RDS `db.t4g.micro` | $0.0190 | $0.46 | $13.87 |
+| RDS disk, 20 GB | $0.0038 | $0.09 | $2.74 |
+| Load balancer, little traffic | $0.0278 | $0.67 | $20.29 |
+| Public IPv4, one for each task | $0.0100 | $0.24 | $7.30 |
+| Four secrets | $0.0022 | $0.05 | $1.60 |
+| **Plain ECS** | **$0.1195** | **$2.87** | **$87.25** |
+| Two more addresses with Express Mode | $0.0100 | $0.24 | $7.30 |
+| **Express Mode** | **$0.1295** | **$3.11** | **$94.55** |
 
-## Decision
-**Proposed: D, one EC2 instance with Docker Compose and our own PostgreSQL, with GitHub Actions and OIDC.**
+- **A working day of 8 hours costs about $1.** $100 of credits pay for 836 hours (35 days and nights), $200 for twice as much.
+- arm64 images make it about 10 % cheaper: $2.60 a day. T-15.5 decides.
+- The tasks get public addresses, so that they reach ECR, fal and OpenAI. Their security groups let in only the load balancer, and nobody at all for the worker. A NAT gateway instead would cost $0.052 an hour, almost as much as both tasks together.
+- Short runs are not charged by the second everywhere: a load balancer counts every started hour, RDS at least 10 minutes, Fargate at least 1 minute.
+- The public load balancer of Express Mode has an address in every zone that it uses. With all three zones of Frankfurt it is $3.23 a day.
+- Not included: the clips of fal, whose budget is separate, and Vercel, whose Hobby plan is free and for "personal or non-commercial use" only.
 
-- It is the only option that can be online all the time during the free plan: $200 of credits pay for it longer than the 6 months, $100 for 5.6 months. A link that always works is worth more to a portfolio than a better platform that is switched off.
-- After that it is the cheapest to keep ($17.88) or to run for some days ($3.24 for 5).
-- The worker needs an image with ffmpeg in every case (T-B.10). The images, the OIDC role, S3 and Parameter Store all stay when we move to C.
-- What it lacks compared with C can be shown without paying for it each month: run C for one or two days in Epic 16 (about $2.70 a day), record it, and remove it.
+### What is still charged after deleting
 
-**When to choose another one**: C, if ECS on the CV matters more than a link that is always on, or if about $82 a month is fine. D with RDS, if a managed database is worth $14 a month. A, only for the closest match with the course.
+| What stays | Price | If we keep it |
+|---|---|---|
+| Database snapshot | $0.103 per GB and month | $0.21 a month for 2 GB. Its real size is known after the first one |
+| Images in ECR | $0.10 per GB and month | $0.20 for 2 GB |
+| Files in S3 | $0.0245 per GB and month | $0.12 for 5 GB |
+| Logs in CloudWatch | $0.0324 per GB and month above 5 GB | $0 |
+| Public addresses | $0.005 an hour each | $0: those of tasks and load balancers go with them. Only a reserved (Elastic) IP stays, and we use none |
+| Secrets | $0.40 a month each | $0 from the moment when they are marked for deletion |
+| CloudFront distribution | by traffic | $0 |
+| **Together** | | **about $0.50 a month, or $0 when these are deleted, too** |
+
+What really costs is a forgotten part: a load balancer $0.65 a day, the database $0.55, a task $0.80 with its address. Automated backups of RDS stay, too, if that is chosen while deleting. The [runbook for deleting](../runbooks/aws-delete.md) has the order and the check.
+
+## The free plan
+Read on AWS's pages on 2027-01-01.
+
+- **It allows all that we need.** AWS's list marks ECS, ECR, Elastic Load Balancing, RDS, S3, Secrets Manager and CloudWatch as "Available on both plans", and also CloudFront, Certificate Manager, VPC, KMS, CloudTrail, Systems Manager and Budgets. **Fargate has no entry of its own**: it is a part of ECS, and nothing was found that excludes it. RDS only as `db.t3.micro` or `db.t4g.micro`.
+- **One contradiction to check right after the sign-up: PostgreSQL 18 on these two sizes.** AWS's table of instance classes lists them only up to version 17. It may be out of date: it says the same of most classes, and a search showed an article that reports 18.7 on `db.t4g.micro`, which could not be opened. One free command settles it ([runbook, step 6](../runbooks/aws-account.md#6-check-what-the-plan-allows)). If 18 is not offered, we take 17 and create a function `uuidv7()` before the migrations. Tried on PostgreSQL 17.12: all 13 migrations pass with it and fail without it. The tests were not run on 17.
+- **Credits**: $100 at sign-up, and $20 for each activity, up to $100 more. There are seven activities: EC2, RDS, Lambda, Budgets, Bedrock, DynamoDB, Amplify. They count in the first 6 months.
+- **When credits expire**: AWS contradicts itself. The Terms say 12 months. The FAQ says 6 months in one place and 12 in others. It makes no difference for us, because the plan ends first.
+- **The end**: after 6 months, or when the credits are used up. It cannot be extended. The account is closed, and everything in it is deleted 90 days later. Nothing is billed unless we upgrade.
+- **Only for people who never had an AWS account.**
+- **Not for sensitive data**, say the Terms. So only demo data, and no real users.
+- **Joining AWS Organizations** upgrades to the paid plan at once. So no Organizations, and no IAM Identity Center that needs it.
+- **Sign-up**: "Sign up for AWS (advanced)". The new, short sign-up has no root user and **chooses the Region itself**, so Frankfurt would not be certain. The advanced one asks for a payment method, also on the free plan.
 
 ## Consequences
-If the human accepts D:
-
-- T-13.1 becomes "EC2 instance with Docker Compose", and the Dockerfile of T-15.5 moves before it. T-13.2 becomes the deploy with GitHub Actions. T-13.3 becomes PostgreSQL on the instance with backups and a tried restore. Lessons 084–088 are still analyzed for their concepts.
-- A domain name is needed before T-13.4, not only in T-14.2.
-- `pnpm db:seed` needs another check for production: the one it has recognises a managed database by its roles (follow-up of T-12.1).
-- PostgreSQL must not be reachable from outside, and its volume must survive a new instance.
-- Measure memory again on the real instance. If 2 GB is not enough, the next size costs more than the numbers here, so the decision has to be looked at again.
-- **Five months after the sign-up** the human decides: pay, run only on some days, or close.
-- T-16.1 looks at this ADR again, as the roadmap says.
-- `docs/stack.md` and `docs/technology-choices.md` are updated when the human has decided.
+- The 6 months start at the sign-up, so everything that works without an account comes first. The roadmap has the order; **T-13.6 is the last ticket before the sign-up**.
+- Every ticket that creates something in AWS has a list for deleting it and ends with the check that nothing is left.
+- There is no permanent production URL. What stays for the portfolio is the proof: screenshots, a video, a diagram, logs of the deploys, the Terraform code (T-16.5).
+- No custom domain: T-14.2 builds nothing, its lessons are compared in a learning note.
+- `pnpm db:seed` refuses a managed database on purpose, but the demo needs its data there. T-13.6 adds a switch that allows it for the demo environment only.
+- No AWS role may be usable from a pull request, because the agent writes those. Deploys run only from `main` and after the human's approval.
+- Look at this ADR again if the app is to stay online or gets real users: then D, or C with a real budget.
 
 ## Sources
-All looked up on 2027-01-01.
+Looked up and opened on 2027-01-01, unless it says otherwise.
 
-**Opened**
-- AWS price list, the official files behind the price pages, published 2027-01-01: [index](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/index.json). Each price is in `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<service>/current/<region>/index.csv`, for `AmazonEC2`, `AmazonRDS`, `AmazonECS`, `AWSELB`, `AmazonVPC`, `AmazonS3`, `AmazonECR`, `AmazonCloudWatch`, `AWSDataTransfer`, `AWSCodePipeline`, `CodeBuild` and `AmazonLightsail`. Without a Region: [Route 53](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.csv), [Budgets](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSBudgets/current/index.csv).
-- [Vercel terms](https://vercel.com/legal/terms), [Vercel Hobby plan](https://vercel.com/docs/plans/hobby), [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-
-**Could not be opened.** The firewall of the agent's sandbox blocks `aws.amazon.com` and `docs.aws.amazon.com`. What this ADR says from these pages comes from a web search limited to AWS's own sites, which shows extracts. Read the first four before signing up:
-- Plans and credits: [Free Tier FAQs](https://aws.amazon.com/free/free-tier-faqs/), [Free Tier Terms](https://aws.amazon.com/free/terms/), [Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [Compare sign-up options](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html).
-- [Earning credits](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans-activities.html), [EC2 on the Free Tier](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html), [RDS on the Free Tier](https://aws.amazon.com/rds/free/).
-- ECS: [Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), [what it creates](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-work.html), [`stopTimeout`](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html), [custom domain, community answer](https://www.repost.aws/questions/QU3X_R6T2YQ6CTT5ZJJxUvGA/how-to-configure-a-custom-domain-with-ecs-express-mode-in-cloudformation).
-- Beanstalk: [environment types](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-types.html), [HTTPS](https://aws.amazon.com/premiumsupport/knowledge-center/elastic-beanstalk-https-configuration/), [Procfile](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/platforms-linux-extend.build-proc.html).
-- Others: [EC2 traffic and extra CPU](https://aws.amazon.com/ec2/pricing/on-demand/), [stopped EC2 instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/how-ec2-instance-stop-start-works.html), [stopped RDS instances](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html), [PostgreSQL 18 on RDS](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html), [Lightsail and IAM](https://docs.aws.amazon.com/lightsail/latest/userguide/security_iam.html), [Systems Manager pricing](https://aws.amazon.com/systems-manager/pricing/).
+- **Prices**: AWS price list ([index](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/index.json)). Each price is in `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<service>/current/eu-central-1/index.csv`, for `AmazonEC2`, `AmazonRDS`, `AmazonECS`, `AWSELB`, `AmazonVPC`, `AmazonS3`, `AmazonECR`, `AmazonCloudWatch`, `AWSSecretsManager`, `AWSDataTransfer`, `AWSCodePipeline`, `CodeBuild` and `AmazonLightsail`.
+- **How it is charged**: [Fargate](https://aws.amazon.com/fargate/pricing/), [load balancer](https://aws.amazon.com/elasticloadbalancing/pricing/), [CloudFront](https://aws.amazon.com/cloudfront/pricing/), [RDS](https://aws.amazon.com/rds/postgresql/pricing/), [deleting an RDS instance](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html), [stopping one](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html), [deleting a secret](https://docs.aws.amazon.com/secretsmanager/latest/userguide/manage_delete-secret.html).
+- **Free plan**: [Free Tier](https://aws.amazon.com/free/), with the list of services that the page loads from [AWS's directory](https://aws.amazon.com/api/dirs/items/search?item.directoryId=acquisition-cards-interactive-free-tier-products-v2&item.locale=en_US&size=100); [FAQs](https://aws.amazon.com/free/free-tier-faqs/); [Terms](https://aws.amazon.com/free/terms/); [Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html); [Earning credits](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans-activities.html); [Compare sign-up options](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html); [Sign up (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html); [RDS](https://aws.amazon.com/rds/free/).
+- **RDS versions**: [instance classes](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.Support.html), [PostgreSQL releases](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html). Seen only in a search, 403 when opened: [article about 18.7](https://dev.classmethod.jp/en/articles/rds-postgresql-18-7-minor-versions-cve-eol/).
+- **ECS**: [Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), [what it creates](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-work.html), [its address](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-getting-started.html), [`stopTimeout`](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html), [deleting a service](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/delete-service-v2.html), [the Terraform resource of Express Mode](https://github.com/hashicorp/terraform-provider-aws/blob/main/website/docs/r/ecs_express_gateway_service.html.markdown).
+- **HTTPS**: [certificates of a load balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/https-listener-certificates.html), [CloudFront VPC origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html).
+- **Beanstalk**: [environment types](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-types.html), [Procfile](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/platforms-linux-extend.build-proc.html), [platforms](https://docs.aws.amazon.com/elasticbeanstalk/latest/platforms/platforms-supported.html). Not opened (403): [HTTPS on one instance](https://aws.amazon.com/premiumsupport/knowledge-center/elastic-beanstalk-https-configuration/).
+- **Others**: [Vercel terms](https://vercel.com/legal/terms), [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Lightsail and IAM roles: seen only in a search.

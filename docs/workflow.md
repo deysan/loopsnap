@@ -211,7 +211,7 @@ Rules:
 | Kind | Default limit per ticket | Notes |
 |---|---|---|
 | Paid AI calls (Motion) | $0 (decided by the human on 2026-12-30) | Tests, CI, driver steps and checks by hand use `mock`, `ffmpeg`, the fake fal server and the clips already paid for. The human makes the showcase clips after T-B.7 (about $4) |
-| AWS | Free tier or under $5/month new recurring cost | Always state the monthly estimate in the ticket before asking for apply |
+| AWS | **$0 of real money** (decided by the human on 2027-01-01): only the credits of the free plan, no upgrade | The system runs only while we work on it, at about $3 a day, and is deleted afterwards ([ADR 0016](adr/0016-api-hosting.md)). Before asking for an apply, state in the ticket the cost per day and the credits left. A ticket that creates something in AWS is done only when the check of [what is left](runbooks/aws-delete.md) is in the ticket |
 
 ## Branches, commits, PRs
 

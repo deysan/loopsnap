@@ -398,59 +398,130 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 
 ---
 
-## Epic 13 — Production: AWS + Vercel
+## Epic 13 — AWS + Vercel
 
-T-13.0 decides the API hosting (see `docs/stack.md`). If the decision is ECS Express Mode / Fargate instead of Elastic Beanstalk, still analyze lessons 084–088 for the concepts (load balancer, security groups, env vars, RDS, TLS), and adapt T-13.1–T-13.3 to containers and GitHub Actions.
+Decided in T-13.0 ([ADR 0016](adr/0016-api-hosting.md)): ECS on Fargate for the API and the Motion worker, RDS PostgreSQL, Frankfurt, GitHub Actions with OIDC, no domain of our own. The system runs only while we work on it: start, check, record, delete. Only the credits of AWS's free plan pay for it. The first setup is made by hand, Epic 16 builds it with Terraform.
 
-All console work is a human gate. The agent writes a runbook in the ticket file with exact steps, and afterwards checks the result with read-only commands (`aws … describe`, `curl`). Epic 16 turns this into Terraform.
+### Order of the tickets that lead to AWS
+The free plan ends 6 months after the sign-up, so what needs no account comes first. This order counts, not the order in this file:
+
+| # | Ticket | What | Runs in AWS |
+|---|---|---|---|
+| 1 | T-15.5 | Docker images of the API and the worker | no |
+| 2 | T-14.1 | S3 storage provider, tested against a local S3 server | no |
+| 3 | **T-13.6** | Settings for the cloud. **The last ticket before the sign-up** | no |
+| 4 | T-13.5 | **Sign-up**, safe account, budgets, credits. The 6 months start | $0 |
+| 5 | T-13.1 | Network and image registry | about $0 |
+| 6 | T-13.2 | GitHub Actions pushes images with OIDC | about $0 |
+| 7 | T-13.3 | RDS PostgreSQL | $0.55 a day |
+| 8 | T-13.7 | API on ECS, with HTTPS | $2.06 a day, with the database |
+| 9 | T-13.4 | Web on Vercel | the same |
+| 10 | T-14.2 | Lessons about the custom domain: a note, nothing is built | no |
+| 11 | T-14.3 | S3 bucket and the role of the task | the same |
+| 12 | T-B.10 | Motion worker on ECS | $2.87 a day, all of it |
+| | | Epic 13–14 gate, Epic B gate | |
+| 13 | T-16.1 | Terraform for all of it | while testing |
+| 14 | T-16.4 | Private media | while testing |
+| 15 | T-16.2 | Deploy from GitHub Actions | while testing |
+| 16 | T-16.3 | Second environment and rollback | while testing, twice the price |
+| 17 | T-16.5 | Record it, delete everything | one last day |
+
+- T-B.10 comes before Epic 16, so that everything was built by hand once.
+- Do 7 to 12 close together: each new session builds by hand what the last one deleted.
+- The other tickets of Epic 15, and T-B.9, need no account. Do them before T-13.5 or after T-16.5, not in between.
+
+### Rules for every ticket that creates something in AWS
+- All console work is a human gate. The agent writes the runbook with exact steps into the ticket file. **It has no access to AWS**: the human runs the read-only checks and pastes the output without the account number.
+- Before the first step, the ticket states the cost per day and the credits left.
+- **Deleting is part of the ticket**: its own list, made from [the runbook](runbooks/aws-delete.md#delete-in-this-order), in the right order.
+- **Done only when** the [check that nothing is left](runbooks/aws-delete.md#check-that-nothing-is-left) is in the ticket, with the credits used. What stays on purpose is named with its price.
+- **Proof for the portfolio** is saved before deleting ([list](runbooks/aws-delete.md#what-we-keep-as-proof)).
+- Only demo data and no real users: the terms of the free plan forbid sensitive data.
+- No AWS role can be used from a pull request. Deploys run from `main`, in a GitHub environment that the human approves.
 
 ### T-13.0 Cloud account safety · beyond course
-- **Build** (human with agent runbook): root MFA, an admin identity that is not root, AWS Budgets alert, region choice; record the monthly cost estimate for the whole epic.
-- **ADR** (human decides): API hosting on Elastic Beanstalk (course) or ECS Express Mode / Fargate with Docker; CodePipeline or GitHub Actions. Include monthly cost, effort and how each fits the Motion worker.
+- **Build**: ADR for the hosting and the deploy tool, costs, the runbooks for the account and for deleting, and the order of the tickets. The account itself is made in T-13.5.
 
-### T-13.1 Elastic Beanstalk environment
-- **Lessons**: 084 Elastic Beanstalk
-- **Learn**: what Beanstalk manages (EC2, Auto Scaling, load balancer); single instance vs load-balanced and the cost difference.
+### T-13.6 Settings for the cloud · beyond course
+The last ticket before the sign-up. Everything here is tested on our own machine.
+- **Build**:
+  - TLS to the database with the CA bundle of RDS, switched on by a setting.
+  - The health check of the load balancer must not ask the database: otherwise a short failure of the database restarts every API task. This is the liveness part of T-15.4.
+  - `/api/health` returns the version (commit) that runs.
+  - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
+- **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. T-13.4 checks it for real.
+- **Follow-up of T-12.1**: `pnpm db:seed` refuses a managed database by its roles (`MANAGED_ROLES` in `production-guard.ts`), and must also refuse to write demo pictures into a production bucket. The demo in AWS needs the seed. Add a switch that allows it for the demo environment only, and keep refusing everything else.
+- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
+- **Follow-up of T-B.6**: the worker takes up to 75 seconds to stop, with no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker more time. **Fargate allows at most 120 seconds.**
+- **Follow-up of T-B.11**: write the backend tests that `e2e/acceptance/checked-elsewhere.md` marks as "No test": "Parallax" is refused when the user has no loops left (AB.16); the cookie of a real session is not in the log (AB.28); the addresses of the files of a deleted loop answer 404 (AB.31); later loops change neither the date nor the version of the stored consent, and a loop can be made after agreeing to a changed text (both AB.34). Also, the tests look for the key of fal only in errors, not in the log (AB.28).
+- **Done when**: both images of T-15.5 run together on our own machine as in production, with TLS to the database and S3 storage, and the human is ready to sign up.
 
-### T-13.2 CodePipeline and build
+### T-13.5 AWS account · light · beyond course
+- **Build** (human with the [runbook](runbooks/aws-account.md)): first the check that there never was an AWS account; then the sign-up on the free plan, root MFA, an admin identity that is not root, Frankfurt, three budgets, the other $100 of credits.
+- **Done when**: the checks of the runbook are in the ticket; it is known whether RDS offers PostgreSQL 18 on `db.t4g.micro`; what the credit activities created is deleted.
+
+### T-13.1 Network and image registry
+- **Lessons**: 084 Elastic Beanstalk (for the concepts)
+- **Learn**: VPC, public and private subnets, route tables, security groups that name each other; why there is no NAT gateway. **Compare** with Beanstalk in the learning note: what it manages (EC2, Auto Scaling, load balancer), one instance or several, and what that costs. Beanstalk is not built.
+- **Build** (human gate): VPC over two zones, security groups for the load balancer, the API, the worker and the database, ECR repositories that keep only the last images, tags.
+- **Delete**: may stay (network $0, images $0.10 per GB and month).
+
+### T-13.2 Image build with GitHub Actions and OIDC
 - **Lessons**: 085 CodePipeline, 086 Build & Deploy
 - **Reference**: `apps/backend/buildspec.yml`, `apps/backend/Procfile`
-- **Build**: pipeline from GitHub to Beanstalk; `pnpm deploy --prod` bundle.
-- **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile) and move them to a separate pipeline step or document why not.
+- **Learn**: what an OIDC token says, and how a role trusts one repository, branch and environment. **Compare** CodePipeline and CodeBuild in the learning note; they are not built.
+- **Build** (human gate): the OIDC provider and a role that may only push images; a workflow that builds both images and pushes them to ECR, named after the commit. The human pushes the workflow file.
+- **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile). Here they are a task of their own (T-13.7).
+- **Delete**: role and provider may stay ($0); old images.
 
 ### T-13.3 RDS PostgreSQL
 - **Lessons**: 087 Relational Database Service, 088 Beanstalk to RDS
 - **Reference**: `src/database/database.module.ts` (SSL), `drizzle.config.ts`, `global-bundle.pem` usage
 - **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
-- **Commercial bar**: automated backups on; credentials in Secrets Manager or SSM Parameter Store instead of plain env if the budget allows (otherwise documented as tech debt).
-- **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail.
-- **Follow-up of T-12.1**: `pnpm db:seed` recognises a managed database behind a tunnel by its roles. If the database is not RDS, add the provider's role to `MANAGED_ROLES` in `production-guard.ts`; one on a server of our own needs another check.
+- **Build** (human gate): `db.t4g.micro` in private subnets, reachable only from the API and the worker; try a backup and a restore once.
+- **Commercial bar**: automated backups on; credentials in Secrets Manager.
+- **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail. If T-13.5 showed that 18 is not offered on this size, take 17 and create the function before the migrations (ADR 0016); run the backend tests on 17 first.
+- **Delete**: the instance, its snapshots, its kept backups, the secret.
+
+### T-13.7 API on ECS, with HTTPS · beyond course
+- **Learn**: cluster, task definition, service; the role that starts a task and the role of the task itself; load balancer, target group, health check; where TLS ends; CloudFront with a VPC origin.
+- **Build** (human gate): the way that the human chooses in ADR 0016. With plain ECS: cluster, logs, secrets, a private load balancer, CloudFront without caching for the API, the service, and **the migrations as a task of their own before it**. With Express Mode: the same service through Express Mode.
+- **Extra**, if plain ECS is chosen: run Express Mode next to it for an hour (less than $0.10), and compare both in the learning note.
+- **Done when**: `/api/health` answers over HTTPS with the right version; the load balancer and the database cannot be reached from outside; a broken image is rolled back by itself.
+- **Delete**: CloudFront and its VPC origin, service, cluster, load balancer, target group, secrets, logs, then the database.
 
 ### T-13.4 Web on Vercel
 - **Lessons**: 089 Vercel UI
 - **Build**: Vercel project for `apps/web`; `API_URL`; backend `UI_URL` for trusted origins.
-- **Commercial bar**: preview deployments for PRs pointing at a non-production backend.
-- **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. `API_URL` is fixed at build time: set it per Vercel environment.
-- **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against production with a test account.
+- **Commercial bar**: preview deployments for PRs. Without a running backend they show only pages that need none; say so in the README.
+- **Follow-up of T-4.1**: check that the rate limit of T-13.6 counts real users. `API_URL` is fixed at build time: set it per Vercel environment. It changes each time the API is made again, so write down how to set it and build again.
+- **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against them with a test account.
+- **Delete**: the AWS parts as in T-13.7. The Vercel project may stay ($0); without the API it must show an understandable message, not a broken page.
 
 ---
 
-## Epic 14 — S3 media and custom domain
+## Epic 14 — S3 media
 
-### T-14.1 S3 storage
+### T-14.1 S3 storage provider
+Needs no AWS account.
 - **Lessons**: 090 S3 Bucket, 091 S3 Upload - Part 1, 092 S3 Upload - Part 2
 - **Reference**: `src/upload/storage/s3-storage.provider.ts`, `src/upload/storage/storage.module.ts`, `apps/web/next.config.js` (images)
-- **Build**: `S3StorageProvider` selected by `STORAGE_TYPE`.
-- **Commercial bar**: the backend uses the Beanstalk instance role, not access keys in env; record the public-bucket choice as tech debt to fix in T-16.4.
-- **Follow-up of T-12.1**: `pnpm db:seed` stores its pictures through the `StorageProvider` and refuses only a database that is not local. It must also refuse to write demo pictures into a production bucket.
+- **Build**: `S3StorageProvider` selected by `STORAGE_TYPE`, with the same tests as the local provider, run against a local server that speaks S3 (Testcontainers). Choose the server in the plan.
+- **Commercial bar**: no access keys in our settings: the SDK finds the role of the task by itself. Only the local test passes keys.
+
+### T-14.3 S3 bucket and the role of the task · beyond course
+- **Lessons**: 090 S3 Bucket (the console part)
+- **Build** (human gate): the bucket; a role for the API that may read, write and delete only there. Record the public-bucket choice as tech debt to fix in T-16.4.
 - **Follow-up of T-B.7**: "Download GIF" reads the file with `fetch`. When the files are on another domain than the app, the bucket or CDN needs CORS for the origin of the web app, or the download shows an error.
+- **Done when**: a photo uploaded on the public URL is in the bucket, shows in the feed, and its GIF downloads; there is no AWS key in any setting.
+- **Delete**: empty the bucket, delete it, then the rest as in T-13.7.
 
-### T-14.2 Custom domain and HTTPS
+### T-14.2 Custom domain and HTTPS · light
 - **Lessons**: 093 Custom Domain & SSL - Backend, 094 Custom Domain - UI
-- **Build** (human gate, domain cost): Route 53 hosted zone, ACM certificate, HTTPS listener on the load balancer, domain on Vercel, env vars updated.
-- **Learn**: DNS records involved (A/ALIAS, CNAME, validation records); where TLS terminates.
+- **Not built**: no domain is bought (ADR 0016). Write only the learning note.
+- **Learn**: DNS records involved (A/ALIAS, CNAME, validation records); how ACM proves that a domain is ours; where TLS terminates; what would change in our setup with a domain, and what it would cost.
 
-**Epic 13–14 gate**: production URL, cost so far, and a runbook for redeploy and rollback.
+**Epic 13–14 gate**, after T-B.10: the system shown once from sign-up to loop, credits used so far, the proof, and a runbook for redeploy and rollback. Nothing is left running.
 
 ---
 
@@ -482,9 +553,13 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ### T-15.4 Observability
 - Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.
+- **Follow-up of T-13.0**: the liveness part is built in T-13.6. The alarms need AWS: define them in Terraform (T-16.1). The rest needs no account.
 
 ### T-15.5 Docker images
+The first of the tickets that lead to AWS ([order](#order-of-the-tickets-that-lead-to-aws)). Needs no account.
 - Multi-stage Dockerfile for the backend (small runtime image, non-root user); `docker compose` profile that runs the whole stack; image scan in CI.
+- **Moved here from T-B.10**: the image of the Motion worker with ffmpeg 7.1 (first moved there from T-B.5 by the human on 2026-12-30). A check makes a real "Slow zoom" and "Parallax" loop inside it with 0.5 vCPU and 1 GB, the size that ADR 0016 counts with, and records time and memory.
+- Decide x86 or arm64: arm64 is about 10 % cheaper on Fargate, but the build on GitHub and the tests must use the same.
 - **Follow-up of T-0.4**: the root `prepare` script runs `scripts/prepare.mjs`, which `turbo prune --docker` does not copy. Install with `pnpm install --frozen-lockfile --ignore-scripts` in the image (and allow only the build scripts that are needed), or copy `scripts/prepare.mjs` into the pruned tree.
 
 ### T-15.6 Drizzle 1.0 upgrade · beyond course
@@ -502,27 +577,41 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 
 ## Epic 16 — Infrastructure as Code and CD · beyond course
 
+The [rules for AWS tickets](#rules-for-every-ticket-that-creates-something-in-aws) and the [order](#order-of-the-tickets-that-lead-to-aws) of Epic 13 count here, too. T-16.4 comes before T-16.2.
+
 ### T-16.1 Terraform foundation
-- Revisit the T-13.0 hosting ADR now that the Motion worker is coming; change it only with a new ADR and cost estimate.
-- Terraform with remote state (S3 + locking), tagging, modules; staging first. `terraform plan` output in the PR; `apply` is a human gate.
-
-### T-16.2 GitHub Actions deploy with OIDC
-- Deploy the backend from GitHub Actions using an OIDC role (no long-lived AWS keys); migrations as an explicit step before the new version starts; Vercel previews per PR.
-
-### T-16.3 Environments and rollback
-- Staging and production with promotion from staging; rollback runbook tested once on staging.
+- Build everything of Epic 13, T-14.3 and T-B.10 again, now with Terraform: remote state (S3 + locking), tagging, modules. The parts made by hand are deleted first, not imported: there is no data to keep.
+- The human runs `plan` and `apply`, and the summary of the plan goes into the PR without the account number. CI runs only what needs no account (format, validate).
+- The alarms of T-15.4: 5xx rate, CPU and RDS storage.
+- **Delete**: everything with Terraform, then the check. The bucket with the state stays until T-16.5 (a few cents).
 
 ### T-16.4 Private media
 - Private S3 bucket behind CloudFront with Origin Access Control; long cache for immutable keys; no AWS keys in app env.
 - Evaluate presigned direct-to-S3 uploads (the browser uploads to S3, the API only signs and validates) against the course's upload through the API; ADR.
+- **Delete**: with Terraform. CloudFront takes some minutes.
 
-**Epic 16 gate**: architecture diagram of the deployed system and the CD pipeline.
+### T-16.2 GitHub Actions deploy with OIDC
+- Deploy the backend from GitHub Actions using an OIDC role (no long-lived AWS keys), from `main` and after the human's approval; migrations as an explicit step before the new version starts; Vercel previews per PR.
+- The deploy prints the version, and `/api/health` returns the same. Save the log of one good run and of one failed run that rolled back.
+- **Delete**: with Terraform. The role may stay ($0).
+
+### T-16.3 Environments and rollback
+- Staging and production from the same code, with promotion from staging; rollback runbook tested once on staging. Both run together only for the test: about $6 a day.
+- **Delete**: both environments, then the check for both.
+
+### T-16.5 Record it and delete everything · beyond course
+At the latest 5 months after the sign-up.
+- Build everything from nothing with Terraform and write down the time. Record the proof: video, screenshots, the final diagram, a deploy and a rollback, credits used by service.
+- README: what was built, why it is not online, what it cost, and what would change for real users.
+- **Delete**: everything for good, also state, images, logs, roles. The check shows that nothing is left. Then the human decides whether to close the account now or to let it end.
+
+**Epic 16 gate**: architecture diagram of the deployed system and the CD pipeline, and the proof. Nothing is left in AWS.
 
 ---
 
 ## Epic B — Bonus: Motion (AI-animated photos) · beyond course
 
-Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 needs Epic 16. T-B.11 comes after T-B.8 and before real users.
+Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 comes after T-14.3 and before Epic 16 ([order](#order-of-the-tickets-that-lead-to-aws)). T-B.11 comes after T-B.8 and before real users.
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 
@@ -695,14 +784,13 @@ After T-B.8 and before real users. Decided by the human on 2026-12-31, because G
 - **Follow-up of T-B.8**: "Suggest a prompt" sends the photo to a company, too, so the consent must cover it before the first photo leaves (open point in `epic-b.md`). If the companies or what they do change, raise the version in `MOTION_CONSENT`.
 
 ### T-B.10 Deploy Motion
-- Docker image of the worker with ffmpeg 7.1 (moved here from T-B.5 by the human on 2026-12-30), pushed to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
-- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
+- The worker as its own ECS service, by hand with a runbook, from the image of T-15.5 (the queue needs no service of its own: pg-boss runs on the database of T-13.3). Its security group lets nobody in. Alarms on job failure rate and daily spend. All of it is a human gate; Terraform follows in T-16.1.
+- (Moved to T-13.6) the follow-ups that need no account: refusing the mock provider, the time to stop, the missing backend tests.
 - **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
-- **Follow-up of T-B.6**: the 75 seconds have no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker and the host more time.
 - **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
 - **Follow-up of T-B.8**: set `OPENAI_API_KEY` for the API and the worker, and `ANIMATION_ATTEMPTS_PER_10_MINUTES`. Add an alarm for loops whose check is `unreachable`: while OpenAI is down, or the key is wrong, no style of fal works. Empty the queue before the first update with real users: a loop from before T-B.8 would be checked by OpenAI although its user agreed to version 1.
 - **Follow-up of T-B.11**: the first real safety check (`docs/runbooks/motion-safety.md`) did not cover a refused photo, a check that is down, the row in the database and the exact bill. Check them with the real services before real users; the human starts every paid loop.
-- **Follow-up of T-B.11**: before real users, write the backend tests that `e2e/acceptance/checked-elsewhere.md` marks as "No test": "Parallax" is refused when the user has no loops left (AB.16); the cookie of a real session is not in the log (AB.28); the addresses of the files of a deleted loop answer 404 (AB.31); later loops change neither the date nor the version of the stored consent, and a loop can be made after agreeing to a changed text (both AB.34). Also, the tests look for the key of fal only in errors, not in the log (AB.28).
+- **Delete**: the service, its alarms, logs and secrets, then the rest as in T-13.7.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs. The human also decides two ideas from T-B.7 that no scenario asks for: a message outside the dialog when a loop is ready, and pausing the loops of the feed while a dialog lies on top of it.
 
