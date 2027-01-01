@@ -161,9 +161,17 @@ describe('LoopStore', () => {
         model,
         finishedAt: new Date(END.getTime() + second),
       });
-    // Too old, never at the model, of another model, or without a say.
+    // Too old, stopped by the safety check, of another model, or without a say.
     await finished('failed', 1);
-    await world.addLoop({ ...STATES.failed, model: 'h3', finishedAt: new Date(END.getTime() + 9) });
+    for (const checkResult of ['refused', 'unreachable'] as const) {
+      await world.addLoop({
+        ...STATES.failed,
+        model: 'h3',
+        checkResult,
+        checkedAt: START,
+        finishedAt: new Date(END.getTime() + 9),
+      });
+    }
     await finished('failed', 7, 'omni');
     await finished('canceled', 8);
     await finished('succeeded', 2);
@@ -172,6 +180,16 @@ describe('LoopStore', () => {
 
     expect(await store.countFailures('h3', 3)).toBe(2);
     expect(await store.countFailures('h3', 5)).toBe(3);
+  });
+
+  it('counts a loop that was given up because the model took no request', async () => {
+    const id = await world.addLoop({ ...STATES.queued, model: 'busy' });
+    await store.claim(id, START);
+    await store.release(id);
+    await store.fail(id, 'queued', 'gave_up', END, { isUnused: true });
+
+    expect(await world.loop(id)).toMatchObject({ status: 'failed', startedAt: null });
+    expect(await store.countFailures('busy', 5)).toBe(1);
   });
 });
 

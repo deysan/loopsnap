@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, notInArray, or } from 'drizzle-orm';
 
 import type { Database } from '../../database/database.tokens.js';
 import { type Animation, animation } from '../animations.schema.js';
@@ -167,7 +167,7 @@ export class LoopStore {
 
   /**
    * How many of the last `count` finished loops of a model failed. Canceled ones say nothing, nor do
-   * those that never reached the model, such as one that the safety check refused.
+   * those that the safety check stopped. One given up because the model took no request does count.
    */
   async countFailures(model: string, count: number): Promise<number> {
     const last = await this.db
@@ -177,7 +177,11 @@ export class LoopStore {
         and(
           eq(animation.model, model),
           inArray(animation.status, ['succeeded', 'failed']),
-          isNotNull(animation.startedAt),
+          // Null for a loop from before the check.
+          or(
+            isNull(animation.checkResult),
+            notInArray(animation.checkResult, ['refused', 'unreachable']),
+          ),
         ),
       )
       .orderBy(desc(animation.finishedAt))
