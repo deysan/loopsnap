@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: in-progress
+Status: BLOCKED: the human must run `git restore apps/backend/drizzle/meta` in this checkout, then set this line to "Status: verifying"
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -187,7 +187,7 @@ Photo, style, prompt and caption stay, as after any failure.
 ### Tasks
 
 - [x] 1. Contracts in `packages/trpc`: consent version 2, `failure`, `tryAgainAt`, `withdrawConsent` output, `reportPost` input and output, with schema tests.
-- [ ] 2. Migration `0012_motion_safety`: the three columns and `post_report`, with schema tests (constraints, unique, cascade, old rows with null).
+- [x] 2. Migration `0012_motion_safety`: the three columns and `post_report`, with schema tests (constraints, unique, cascade, old rows with null).
 - [x] 3. The check: interface, OpenAI adapter and fake, both settings in `env.ts`, `turbo.json` and `.env.example`, with unit tests against a fake `fetch`.
 - [x] 4. The worker checks before the claim; `claim` and `countFailures` get their conditions; `toAnimation` maps `failure`. Unit and integration tests of runner and store.
 - [x] 5. The limit of attempts in `MotionLimits`, `request` and `limits`, with integration tests on a fake clock.
@@ -197,7 +197,7 @@ Photo, style, prompt and caption stay, as after any failure.
 - [x] 9. Web: the part "Motion" in "Edit profile".
 - [x] 10. Web: "Report" in the feed and in the post dialog.
 - [x] 11. The three fixes from T-B.7 with their tests, and the axe scan of "Drop your other photo?" in both themes in `e2e/tests/motion.spec.ts`.
-- [ ] 12. Docs: `docs/architecture.md` (order of the refusals, the check, reports, consent, UI) and `docs/runbooks/motion-safety.md` (setting the key, the first real check, reading checks, prices and reports with SQL, what to do when OpenAI is down).
+- [x] 12. Docs: `docs/architecture.md` (order of the refusals, the check, reports, consent, UI) and `docs/runbooks/motion-safety.md` (setting the key, the first real check, reading checks, prices and reports with SQL, what to do when OpenAI is down).
 
 ### Test plan
 
@@ -271,6 +271,14 @@ None: Motion is not part of the course.
 - A general limit of requests per user for the whole API.
 
 ## For the human
+**Why the ticket is blocked.** All 12 tasks are done and committed; only the working tree is not clean. By mistake the agent ran Prettier on `apps/backend/drizzle/meta` from `apps/backend`, where the root `.prettierignore` does not apply. That reformatted the merged snapshots `0000_snapshot.json` to `0011_snapshot.json`. Their JSON is the same as in `HEAD` (compared file by file), nothing of it is committed, and no SQL file changed. The guard hook does not let an agent write to merged migrations, also not to put them back.
+
+1. `git diff --stat -- apps/backend/drizzle/meta` shows only these 12 files. The command below also throws away any change of your own there.
+2. `git restore apps/backend/drizzle/meta`
+3. Set the status at the top to `verifying`, and the row in `docs/progress.md` to `in-progress`, commit, and start the driver again.
+
+**Before you start the app with `ANIMATION_PROVIDER=real`**: it now needs `OPENAI_API_KEY`, too ([runbook](../runbooks/motion-safety.md)). The real check has not been tried yet.
+
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
 ## Verification (round 1)
