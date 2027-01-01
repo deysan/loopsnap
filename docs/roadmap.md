@@ -687,7 +687,7 @@ After T-B.8 and before real users. Decided by the human on 2026-12-31, because G
 - Sign-up gets a checkbox "I am 18 or older", not ticked, between "Confirm Password" and "Create account". The API refuses a sign-up without `isAdult: true`, whoever sends it (scenarios A1.18, A1.19 and A3.16).
 - Existing accounts need no confirmation later, because there are no real users yet.
 - `fillSignup` and `registerUser` in `e2e/support/auth.ts` do not know the checkbox yet: the PR with the scenarios may change only `e2e/acceptance/`. Change them here, and look for other code that signs up users, such as the seed and the integration tests.
-- **Follow-up of T-B.11**, after its merge, on a `test/*` branch: the helpers in `e2e/acceptance/helpers/sign-up.ts` work with and without the checkbox only until this ticket has shipped. Let them insist on it.
+- (Done in #169) **Follow-up of T-B.11**, after its merge, on a `test/*` branch: the helpers in `e2e/acceptance/helpers/sign-up.ts` work with and without the checkbox only until this ticket has shipped. Let them insist on it.
 - **Follow-up of T-B.8** (review round 3, a nit): `askWhoIsToBlame` in `openai-safety-check.ts` drops the error when one of the two extra requests fails, so the refusal becomes `photo_and_prompt_refused` and nobody sees why. Log a warning with only the code of the `SafetyCheckError`, never the text of an answer, and name that line in `docs/runbooks/motion-safety.md`. It is here because this is the next ticket, not because it belongs to the sign-up.
 
 ### T-B.9 Prompt helper (optional)
