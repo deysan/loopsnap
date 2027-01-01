@@ -182,6 +182,21 @@ A temporary Playwright test (deleted) filled in the form without the tick and wi
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff, the ticket, the verification, and the changed files where I needed context. Checked by reading: - **API check**: in the installed Better Auth 1.7.32, the dispatcher gives the hook the endpoint's own path, not the URL from the request, so another spelling of the URL cannot pass the exact comparison. The hook runs before the endpoint and its body validation, and also for `auth.api` calls. Only the boolean `true` passes. Other endpoints go through untouched. I found no other code in `apps/backend/src` that signs up users through Better Auth. - **Contract**: the form and the API share `isAdultSchema`. `submitSignup` sends the value of the form, not a fixed `true`. - **Form**: label, error, description, focus ref and disabled fieldset follow `TextField`. The mobile dark screenshot is readable, and nothing is cut off. - **Tests**: they cover the refused values, form-encoded bodies, a taken email, the confirmed sign-up, both errors at once, keyboard and focus. Older tests that expect a 400 now send `isAdult: true`, so they still test their own rule. The avatar test also checks its message. - **Log**: the warning holds only the part and the code, the verdict does not change, and the `afterEach` checks that nothing private is logged. - **Scope**: the list of changed files has nothing in `e2e/acceptance/**`, no migration and no path that I know to have a code owner. Deviations from the course are listed. The age message before the origin check (400 instead of 403 without `isAdult`) is documented in the plan, and nothing is created either way, so it is not a finding. Not checked, because I could not run commands: tests, types, lint, build, e2e and guards (I rely on verification round 1 and CI); the real order of origin check and hook over HTTP; contrast and screen reader behaviour in a browser; the Zod claim about `literal` and `refine`, which the tests cover only for `refine`. I did not open the desktop screenshot.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | docs/runbooks/motion-safety.md:32 | The new text says that the table under "OpenAI is down" explains the code, and it explains `stopped` itself. The new log line can also say `unknown` (openai-safety-check.ts:135), which neither place explains, so a reader who meets it finds nothing. It should be very rare: `ask` turns the expected failures into a `SafetyCheckError`. | Add a few words, for example: `unknown` is an error that the adapter did not expect: write a bug ticket. |
+| 2 | nit | docs/tickets/T-B.11.md:10 | The link `adr/0014-motion-safety-check.md` was copied from the roadmap. From docs/tickets/ it points to docs/tickets/adr/, which does not exist, so it is broken on GitHub. Line 38 has the correct `../adr/`. T-B.3, T-B.5 and T-B.8 have the same slip. | Change it to `../adr/0014-motion-safety-check.md` in this ticket; leave the older tickets alone. |
+
+High risk: yes — The change adds a `hooks.before` to the Better Auth configuration. It runs before every auth endpoint and decides who can create an account, so it touches auth. The second review (`/security-review` or `/code-review`) must be recorded before the merge. There is no migration, upload, infrastructure or Motion cost change: the change in the safety check only adds a log line.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -199,3 +214,4 @@ A temporary Playwright test (deleted) filled in the form without the tick and wi
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 28 | 2.6 | 17136 | 860622 | 1.61 |
 | implement | done | 415100375818 | claude-opus-5-6 | 29 | 4.5 | 19366 | 1497163 | 1.68 |
 | verify | PASS | 415100375818 | claude-opus-5-6 | 23 | 19.4 | 10663 | 760743 | 1.05 |
+| review | APPROVE | 415100375818 | claude-opus-5-6 | 30 | 0.8 | 5698 | 550360 | 1.05 |
