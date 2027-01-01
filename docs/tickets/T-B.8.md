@@ -271,12 +271,6 @@ None: Motion is not part of the course.
 - A general limit of requests per user for the whole API.
 
 ## For the human
-**Why the ticket is blocked.** All 12 tasks are done and committed; only the working tree is not clean. By mistake the agent ran Prettier on `apps/backend/drizzle/meta` from `apps/backend`, where the root `.prettierignore` does not apply. That reformatted the merged snapshots `0000_snapshot.json` to `0011_snapshot.json`. Their JSON is the same as in `HEAD` (compared file by file), nothing of it is committed, and no SQL file changed. The guard hook does not let an agent write to merged migrations, also not to put them back.
-
-1. `git diff --stat -- apps/backend/drizzle/meta` shows only these 12 files. The command below also throws away any change of your own there.
-2. `git restore apps/backend/drizzle/meta`
-3. Set the status at the top to `verifying`, and the row in `docs/progress.md` to `in-progress`, commit, and start the driver again.
-
 **Before you start the app with `ANIMATION_PROVIDER=real`**: it now needs `OPENAI_API_KEY`, too ([runbook](../runbooks/motion-safety.md)). The real check has not been tried yet.
 
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
