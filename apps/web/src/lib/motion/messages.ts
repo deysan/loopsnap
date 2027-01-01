@@ -23,6 +23,7 @@ export const SHARE_LOOP_FAILED = 'The loop could not be shared. Please try again
 export const CONSENT_FAILED = 'Your answer could not be saved. Please try again.';
 export const WITHDRAW_FAILED = 'Your consent could not be taken back. Please try again.';
 export const REPORT_FAILED = 'Your report could not be sent. Please try again.';
+export const REPORT_GONE = 'This post no longer exists, so there is nothing to report.';
 export const REPORT_SENT = 'Thank you. We have received your report.';
 export const REPORTED_BEFORE = 'You have already reported this loop.';
 export const LIMITS_FAILED = 'Could not load what you can do in Motion now.';

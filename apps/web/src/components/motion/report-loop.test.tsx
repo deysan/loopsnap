@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { OFFLINE_MESSAGE } from '@/lib/api-messages';
-import { REPORT_FAILED, REPORT_SENT, REPORTED_BEFORE } from '@/lib/motion/messages';
+import { REPORT_FAILED, REPORT_GONE, REPORT_SENT, REPORTED_BEFORE } from '@/lib/motion/messages';
 import { makeFiles } from '@/test/loops';
 import { MotionServer } from '@/test/motion-server';
 import { makePost } from '@/test/posts';
@@ -111,6 +111,15 @@ it('keeps the dialog and the reason after an error, and says nothing of a succes
   await user.keyboard('{Enter}');
   await isClosed();
   expect(notice()).toHaveTextContent(REPORT_SENT);
+});
+
+it('says that the post is gone when its author has deleted it meanwhile', async () => {
+  const user = renderDetails();
+  server.refuse('posts.reportPost', 404);
+  const { dialog, send } = await openWith(user, 'Violence');
+  await user.click(send);
+  expect(await dialog.findByRole('alert')).toHaveTextContent(REPORT_GONE);
+  expect(notice()).toBeEmptyDOMElement();
 });
 
 it('finds the report again when only the answer was lost', async () => {

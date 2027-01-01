@@ -17,8 +17,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { FieldError } from '@/components/ui/field';
-import { requestErrorMessage } from '@/lib/api-errors';
-import { REPORT_FAILED, REPORT_SENT, REPORTED_BEFORE } from '@/lib/motion/messages';
+import { isNotFound, requestErrorMessage } from '@/lib/api-errors';
+import { REPORT_FAILED, REPORT_GONE, REPORT_SENT, REPORTED_BEFORE } from '@/lib/motion/messages';
 import { useTRPC } from '@/lib/trpc/client';
 
 const REASONS: readonly { reason: ReportReason; label: string }[] = [
@@ -123,7 +123,12 @@ function ReportQuestion({ postId, isBusy, onBusyChange, onSent }: ReportQuestion
         ))}
       </fieldset>
       <FieldError>
-        {report.error ? requestErrorMessage(report.error, REPORT_FAILED) : null}
+        {report.error
+          ? requestErrorMessage(
+              report.error,
+              isNotFound(report.error) ? REPORT_GONE : REPORT_FAILED,
+            )
+          : null}
       </FieldError>
       <DialogFooter>
         <DialogClose disabled={isBusy} render={<Button variant="outline" />}>
