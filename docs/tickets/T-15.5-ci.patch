@@ -1,3 +1,16 @@
+diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
+index 38b81fe..ca3eaa8 100644
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -23,6 +23,8 @@ CLAUDE.local.md @deysan
+ /scripts/acceptance-grep.mjs @deysan
+ # It can delete a database volume.
+ /scripts/e2e-stack.mjs @deysan
++# They check and scan the images in the job `images`, and `stack.mjs` deletes a database volume.
++/scripts/images/ @deysan
+ # They run on the owner's machine: at every install and at every commit.
+ /scripts/prepare.mjs @deysan
+ lefthook.* @deysan
 diff --git a/.github/dependabot.yml b/.github/dependabot.yml
 index 9271b41..1797130 100644
 --- a/.github/dependabot.yml
@@ -83,3 +96,15 @@ index 7a50cec..4036a0e 100644
              exit 1
            fi
  
+diff --git a/scripts/ci/owners.test.mjs b/scripts/ci/owners.test.mjs
+index 971dea5..7bae1d7 100644
+--- a/scripts/ci/owners.test.mjs
++++ b/scripts/ci/owners.test.mjs
+@@ -45,6 +45,7 @@ describe('who notices a changed file', () => {
+     'scripts/prepare.mjs',
+     'scripts/factory/run.mjs',
+     'scripts/factory/dashboard.mjs',
++    'scripts/images/check.mjs',
+     'lefthook.yml',
+     'lefthook-local.yml',
+     '.config/lefthook.toml',

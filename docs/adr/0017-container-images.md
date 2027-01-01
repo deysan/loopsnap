@@ -47,7 +47,7 @@ The list of deleted packages can hide a mistake, so the check starts both progra
 The check fails for findings of HIGH and CRITICAL **that have a fix**. Without a fix there is nothing to do: the base image has about 50 of those today.
 
 ## Decision
-One `Dockerfile` with the targets `api` and `worker`, for arm64, as described above. The worker is the API image plus ffmpeg and another start command. Migrations run from the API image as a task of their own, with the migrator of drizzle-orm and not with drizzle-kit, which is a development tool.
+One `Dockerfile` with the targets `api` and `worker`, for arm64, as described above. Both are made from one runtime stage; the worker adds ffmpeg and has its own start command. Migrations run from the API image as a task of their own, with the migrator of drizzle-orm and not with drizzle-kit, which is a development tool.
 
 ## Consequences
 - A new fix in Debian or npm can turn CI red without a change of ours. That is wanted; the way out is a newer digest or package, not an exception.
