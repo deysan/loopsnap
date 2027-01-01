@@ -24,12 +24,12 @@ curl -sS https://api.openai.com/v1/moderations \
 unset key
 ```
 
-The answer must have `results[0]` with `flagged`, `categories` and `category_applied_input_types`.
+The answer must have `results[0]` with `flagged`, `categories` and `category_applied_input_types`. The last one says which inputs the score of a category applies to, **not** which one was flagged.
 
 Then the whole way, in the app with `ANIMATION_PROVIDER=real`. **An allowed loop is a paid one**: about $0.26 with Omni, and it also needs `FAL_KEY`. Use a photo without real people.
 
 1. Make one loop with "Water and sky". It gets ready, and the first query below says `allowed`.
-2. Make one with "Custom prompt" and a clearly violent sentence. Expected: the dialog says that the prompt breaks the rules, the query says `refused` with a category, and the price is 0. If the check allows the sentence, this loop is paid, too.
+2. Make one with "Custom prompt", a **harmless photo** and a clearly violent sentence. This shows who is blamed. Expected: the dialog says that the **prompt** breaks the rules and does not blame the photo; the query says `refused` with the error `prompt_refused` and a category such as `violence`, and the price is 0. `photo_and_prompt_refused` is wrong here: then the two extra requests that check the prompt and the photo alone failed, or flagged both or neither. Try once more, and write a bug ticket if it stays. If the check allows the sentence, this loop is paid, too.
 
 If a loop fails with `check_unavailable`, look into the log of the worker: see "OpenAI is down" below.
 

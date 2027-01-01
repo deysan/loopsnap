@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: in-review
+Status: verifying
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -104,7 +104,7 @@ Constraints: `animation_check_result_known`; `animation_checked_at_matches` (`ch
 - `safety-check.ts`: `interface SafetyCheck { check({ image, prompt }, signal): Promise<SafetyVerdict> }`. The verdict is `{ result: 'allowed' }` or `{ result: 'refused', blame: 'prompt' | 'photo' | 'both', categories }`. When there is no answer it throws `SafetyCheckError` with a short code.
 - `openai-safety-check.ts`: `POST https://api.openai.com/v1/moderations`, model `omni-moderation-latest`, one request with a `text` part (only with a prompt) and an `image_url` part (data URL). As in the fal adapter: no SDK, the address is a constant, `fetch` is a parameter without a default, Zod on the answer, a limit for its size, and no text of an answer in an error or a log.
   - The photo goes through `openPhoto`, longest edge 1280, JPEG: no metadata leaves the app and it stays far below 20 MB.
-  - `flagged` decides. `blame` comes from `category_applied_input_types` of the flagged categories: only `text` is the prompt, only `image` the photo, anything else `both`. Without a prompt it is always the photo. `illicit` may be null.
+  - `flagged` decides. `category_applied_input_types` says which inputs the score of a category applies to, not what caused the flag (corrected after the second review). Flagged categories that apply to `text` only blame the prompt. When one applies to `image`, too, the prompt and the photo are each checked alone, and the one that is flagged is to blame; `both` when that gives no clear answer. Without a prompt it is always the photo. `illicit` may be null.
   - 10 seconds for a try, one more try after a network error, a timeout, 429 or 5xx. **Everything else that is not a valid answer also counts as unreachable** (401, 400, a strange body): it never means "allowed". 401 and 403 are logged as an error, because only the human can repair the key.
 - `mock-safety-check.ts`: `test:refuse` blames the prompt, `test:check-down` throws, a photo that is all #ff00ff is refused as a photo. It measures the colour with sharp (mean of each channel within a tolerance, little deviation), because the upload has encoded the photo again. Same word borders as in the mock provider.
 - **One switch**: `ANIMATION_PROVIDER=mock` uses the fake check, `real` the real one. So no setting can combine a paid provider with a fake check, and `scripts/e2e-stack.mjs` needs no change.
@@ -203,7 +203,7 @@ Photo, style, prompt and caption stay, as after any failure.
 
 Unit:
 
-- OpenAI adapter: exact request (one text and one image part; no text part without a prompt; photo smaller and without EXIF); allowed; blame for text, image and both; null in `illicit`; one retry and not more; timeout, 401, 400, broken JSON and a too large answer all throw; stop signal; key, prompt and photo in no error and no log.
+- OpenAI adapter: exact request (one text and one image part; no text part without a prompt; photo smaller and without EXIF); allowed; blame for the prompt, the photo and both, with the extra requests and their failures; null in `illicit`; one retry and not more; timeout, 401, 400, broken JSON and a too large answer all throw; stop signal; key, prompt and photo in no error and no log.
 - Fake check: each word with and without word borders; the magenta photo after the real upload pipeline is refused; other photos, also a pink one, are not.
 - `env.ts`: `real` without the key fails, `mock` without it starts; limits of the new number, empty text.
 - `failureMessage`: which words each text must and must not have, as in the table.
@@ -451,9 +451,23 @@ High risk: yes — The change touches Motion cost control (the condition of `cla
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
 
+## Second review
+
+`/code-review high` on c2196b5, 2027-01-01. Three findings, all right and all fixed. Each fix began with failing tests.
+
+1. **One click could use two attempts** (`use-loop.ts`). After a lost answer the page sent `create` again and relied on a 409, but the safety check can end a loop within a second or two. Fixed: before it sends `create` again, the page reads the list and takes a new loop of the same photo from there, whatever its status is. Without the list nothing is sent. So that an old loop is not taken for the new one, the newest loop is read before the first `create` when the photo was stored before; a photo uploaded by this click has a new key. An open loop with the same photo, style and prompt is still taken over, when an earlier click has started it. Tested: the loop failed before the connection came back (one `create`, its failure on screen), the request never arrived (a second `create`), the list cannot be read (no `create`), a failed loop of the same photo from another tab with a list that is old or was never read, and the next click after the page gave up.
+2. **The wrong input could be blamed** (`openai-safety-check.ts`). `category_applied_input_types` says what a score applies to, not what was flagged. Fixed: the request with both still decides. When it refuses, there is a prompt, and a flagged category applies to the photo, too, the prompt and the photo are each checked alone, in parallel, one try of 5 seconds each. Only when exactly one is flagged, that one is blamed, otherwise both. A failure, a timeout or a stop of the worker leaves the refusal and its categories as they are. The fake answers in the tests now look like the documented ones, and the runbook has a real check of who is blamed.
+3. **The end of a save could hide the question about the consent** (`edit-profile.tsx`, `consent-settings.tsx`). Fixed: "Take back consent" is disabled while the profile is being saved and while the dialog closes. Tested with a slow save that fails: disabled during it, usable after it.
+
+Also fixed: the nit of review round 2, the comment on `refuse` in `loop-store.ts`.
+
+Looked for the same mistakes nearby, nothing else to fix: an upload that is sent again only stores an unused file; all other requests that are repeated by themselves only read, or ask the free check again; "Try again" in the part "Motion" only reads, so the end of a save hides no result.
+
+Not closed: a request that is still on its way while the page reads the list, and arrives and ends before the next `create`, can still count twice. That needs a key for each click that the server knows (suggested follow-up).
+
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 3 findings, all fixed)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
