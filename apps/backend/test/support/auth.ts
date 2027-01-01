@@ -38,7 +38,7 @@ export interface SignedUp {
   cookie: string;
 }
 
-/** Signs up a fresh user from the trusted origin. */
+/** Signs up a fresh user, who is 18 or older, from the trusted origin. */
 export async function signUp(
   app: INestApplication<App>,
   { name = 'Ada Lovelace', email = freshEmail(), password = PASSWORD } = {},
@@ -46,6 +46,6 @@ export async function signUp(
   const response = await request(app.getHttpServer())
     .post('/api/auth/sign-up/email')
     .set('Origin', TRUSTED_ORIGIN)
-    .send({ name, email, password });
+    .send({ name, email, password, isAdult: true });
   return { response, email, name, cookie: sessionCookie(response) ?? '' };
 }

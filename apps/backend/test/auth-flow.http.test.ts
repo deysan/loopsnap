@@ -18,7 +18,7 @@ import {
 } from './support/auth.js';
 
 /**
- * The email-and-password flow end to end (acceptance A3.5–A3.14): real HTTP through the whole
+ * The email-and-password flow end to end (acceptance A3.5–A3.14, A3.16): real HTTP through the whole
  * app, a real PostgreSQL with the committed migrations, and the database checked directly.
  */
 describe('auth flow', () => {
@@ -94,7 +94,7 @@ describe('auth flow', () => {
       ['no name', { name: undefined }],
     ])('rejects %s with 400 and creates no user (A3.7)', async (_case, change) => {
       const email = freshEmail();
-      const body = { name: 'Ada Lovelace', email, password: PASSWORD, ...change };
+      const body = { name: 'Ada Lovelace', email, password: PASSWORD, isAdult: true, ...change };
 
       const response = await http()
         .post('/api/auth/sign-up/email')
@@ -114,6 +114,69 @@ describe('auth flow', () => {
         .send('{"email":');
 
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('the age at sign-up (A3.16)', () => {
+    const REFUSAL = {
+      message: 'You must confirm that you are 18 or older to sign up',
+      code: 'ADULT_CONFIRMATION_REQUIRED',
+    };
+
+    const send = (body: object, type: 'json' | 'form' = 'json') =>
+      http().post('/api/auth/sign-up/email').set('Origin', TRUSTED_ORIGIN).type(type).send(body);
+
+    it.each([undefined, false, 'yes', 'true', 1, null])(
+      'refuses a sign-up with isAdult %j and creates no user',
+      async (isAdult) => {
+        const email = freshEmail();
+
+        const response = await send({ name: 'Ada Lovelace', email, password: PASSWORD, isAdult });
+
+        expect(response.status).toBe(400);
+        // The whole body: no stack and nothing else from the inside.
+        expect(response.body).toStrictEqual(REFUSAL);
+        expect(response.get('Set-Cookie')).toBeUndefined();
+        expect(await usersWithEmail(email)).toHaveLength(0);
+      },
+    );
+
+    it.each([{}, { isAdult: 'true' }])('refuses a form-encoded body with %j', async (answer) => {
+      const email = freshEmail();
+
+      const response = await send(
+        { name: 'Ada Lovelace', email, password: PASSWORD, ...answer },
+        'form',
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual(REFUSAL);
+      expect(await usersWithEmail(email)).toHaveLength(0);
+    });
+
+    it('asks for the age before it says whether an email is taken', async () => {
+      const { email } = await signUp(app);
+
+      const response = await send({ name: 'Eve', email, password: PASSWORD });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual(REFUSAL);
+    });
+
+    it('creates the user of a confirmed sign-up, and does not ask at sign-in', async () => {
+      const email = freshEmail();
+
+      const response = await send({
+        name: 'Ada Lovelace',
+        email,
+        password: PASSWORD,
+        isAdult: true,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.text).not.toContain('isAdult');
+      expect(await usersWithEmail(email)).toHaveLength(1);
+      expect((await signIn(email, PASSWORD)).status).toBe(200);
     });
   });
 
@@ -234,7 +297,7 @@ describe('auth flow', () => {
       const response = await http()
         .post('/api/auth/sign-up/email')
         .set('Origin', UNTRUSTED_ORIGIN)
-        .send({ name: 'Eve', email, password: PASSWORD });
+        .send({ name: 'Eve', email, password: PASSWORD, isAdult: true });
 
       expect(response.status).toBe(403);
       expect((response.body as { message: string }).message).toMatch(/origin/i);
@@ -280,7 +343,7 @@ describe('auth flow', () => {
 
       const response = await http()
         .post('/api/auth/sign-up/email')
-        .send({ name: 'Ada Lovelace', email, password: PASSWORD });
+        .send({ name: 'Ada Lovelace', email, password: PASSWORD, isAdult: true });
 
       expect(response.status).toBe(200);
       expect(await usersWithEmail(email)).toHaveLength(1);
