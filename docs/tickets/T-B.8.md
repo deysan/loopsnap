@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: in-review
+Status: verifying
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -395,3 +395,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 5 / 1.
 | implement | done | 431927bb0c21 | claude-opus-5-6 | 15 | 6.7 | 6221 | 430078 | 0.73 |
 | verify | PASS | 431927bb0c21 | claude-opus-5-6 | 31 | 20.9 | 15773 | 1248785 | 1.63 |
 | review | APPROVE | 431927bb0c21 | claude-opus-5-6 | 36 | 1.7 | 11539 | 874847 | 2.16 |
+| polish | done | 17265ea06d83 | claude-opus-5-6 | 26 | 4.3 | 12725 | 934119 | 1.36 |
