@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -276,10 +276,77 @@ None: Motion is not part of the course.
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
 ## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
 
-## Review (round 1)
-<!-- review-change: findings table · verdict -->
+2027-01-01, on 6c1138b. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (all from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (all from the Turbo cache) |
+| `pnpm test` | pass: backend 1341, web 623, trpc 213, scripts 897 tests |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| Migrations on an empty database (throwaway project `loopsnap-verify`) | pass: 13 applied, a second run changes nothing; `post_report` and the three new columns have their constraints and indexes. `db:generate`: "No schema changes" |
+| `ACCEPTANCE_TICKETS=T-B.8 pnpm test:e2e`, in two parts at the same time | pass, 291 tests: `epic-b` 35 in the main checkout; all other files 256 in an extra worktree (33 of our own e2e tests, 2 temporary smoke tests, 221 scenarios of Epics 1 to 12) |
+| `node scripts/check-dev.mjs` (A2.3) | pass, exit code 0 |
+| `node scripts/ci/guards.mjs` | pass, 80 files, no violations. One warning: `turbo.json` changed (two names in `passThroughEnv`), to be explained in the PR |
+| Scan of the diff | no secret, env file, transcript, disabled check or new handwritten `any` (two in the generated tRPC router); no file with a code owner |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | AB.26; `create-loop.test.tsx`, "offers no second try of the same loop after prompt_refused, only a change"; screenshot 2 |
+| 2 | ✅ | AB.26; `mock-safety-check.test.ts`, "refuses the magenta photo after its upload, with and without a prompt" |
+| 3 | ✅ | AB.26; `create-loop.test.tsx`, "offers the same loop again when the check did not answer" |
+| 4 | ✅ | `motion-safety.int.test.ts`, "is not sent and costs nothing when the check blames …" and "… when the check has no answer / breaks"; "is made without the check, also while that is down" for both free styles |
+| 5 | ✅ | AB.27; `create-loop.test.tsx`, "shows how long to wait after too many attempts", also with the budget used up |
+| 6 | ✅ | `motion-limits.int.test.ts`, "counts ten loops that were …, for every style" (7 outcomes), "ends exactly 10 minutes after the first one, whatever was refused meanwhile", "gives the last attempt to one of several requests at once", and the order of the refusals |
+| 7 | ✅ | AB.28: `motion-safety.int.test.ts`, "have the status, the times, the check and the price of every loop, and nothing private is in the log" |
+| 8 | ✅ | AB.29; `report-loop.test.tsx` (6 tests); `posts.router.int.test.ts` and its HTTP tests, "refuses an own post, a photo, an unknown post, a wrong reason and nobody" |
+| 9 | ✅ | `posts.router.int.test.ts`, "stores one report per user, with the first reason, and hides nothing" and "stores one report for many requests at the same moment" |
+| 10 | ✅ | AB.37, with axe in both themes and the size at 390 pixels; screenshot 1 |
+| 11 | ✅ | `motion-safety.int.test.ts`, "is asked for again after version 1, and nothing is handed over before (AB.37)"; `motion-consent.int.test.ts`, "asks a user again who agreed before OpenAI was named" |
+| 12 | ✅ | AB.38, with the same axe and size checks; `consent-settings.test.tsx` (6 tests); screenshot 3 |
+| 13 | ✅ | AB.38 |
+| 14 | ✅ | AB.39; `motion-limits.int.test.ts`, "stops the styles of fal, for this user only, and not the free ones" and "waits for a request that has begun, and no later one goes by the old consent"; `motion-safety.int.test.ts`, "can be taken back while a loop is being made, which still gets ready" |
+| 15 | ✅ | criteria 1 to 9; "AI-generated" stands under the loop in the smoke test |
+| 16 | ✅ | `create-loop.test.tsx`: "asks before a loop from another tab takes the place of a photo" (clicks "Show other photo"), "that was expired / discarded leads to its photo with a message, and to a new loop"; `loop-player.test.tsx`, "plays when it fills half of the window, however high it is", and in a real browser a loop of 812 pixels played by itself in a window of 200; `motion.spec.ts`, "the question "Drop your other photo?" has no serious accessibility problem", both themes |
+| 17 | ✅ | all scenarios of T-B.6 and T-B.7 below, AB.33 and AB.34 among them |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.26 | ✅ | `epic-b.spec.ts`; the provider, the budget and the free styles while the check is down: criterion 4 |
+| AB.27 | ✅ | `epic-b.spec.ts`; what is an attempt, and the 10 minutes: criterion 6 |
+| AB.28 (no browser test) | ✅ | criterion 7 |
+| AB.29 | ✅ | `epic-b.spec.ts`; one report: criterion 9 |
+| AB.37 | ✅ | `epic-b.spec.ts`; a consent from before: criterion 11 |
+| AB.38 | ✅ | `epic-b.spec.ts` |
+| AB.39 | ✅ | `epic-b.spec.ts`; nothing handed over: criterion 14 |
+| AB.1 to AB.15, AB.17 to AB.25, AB.32 to AB.36 | ✅ each that is tagged T-B.6 or T-B.7 | `epic-b.spec.ts`, 29 tests |
+| AB.16, AB.31 (no browser test) | ✅ | `motion-limits.int.test.ts`, "midnight UTC" and "a finished loop that nobody shares"; the other backend and component tests of T-B.6 and T-B.7, all in `pnpm test` |
+| Epics 1 to 12 | ✅ | all scenarios with a browser test |
+| A2.3 | ✅ | `scripts/check-dev.mjs`: due, because the `dev` task in `turbo.json` changed |
+| A2.2 | not due | no change of `docker-compose.yml` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) walked through consent, refusal, "Edit profile", the question, and a report, in the light theme at 1280 pixels and the dark one at 390. No error in the browser console.
+
+1. `docs/tickets/assets/T-B.8-consent-desktop.png`
+2. `docs/tickets/assets/T-B.8-refused-mobile-dark.png`
+3. `docs/tickets/assets/T-B.8-settings-mobile-dark.png`
+
+### Seen, not a reason to fail
+
+- "Edit profile": "Save" and "Cancel" stand in the grey footer, which now lies in the middle of the dialog, above the part "Motion", with its rounded corners and a second line under it (screenshot 3). It works, but looks like the end of the dialog.
+- The real request to OpenAI is still unproven, as the plan says: no agent has a key. The adapter ran only against a fake server.
 
 ## Metrics
 - Model:
