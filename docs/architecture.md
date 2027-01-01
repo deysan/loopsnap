@@ -444,7 +444,7 @@ flowchart LR
 
 - **Migrations** run from the API image as a program of their own, `node dist/database/migrate.js`, before the API starts. It keeps the same list as `db:migrate`.
 - **`scripts/images/check.mjs`** starts the finished images with a read-only file system, and makes a real "Slow zoom" and "Parallax" with 0.5 vCPU and 1 GB (`node dist/animations/loop-check/main.js <style>` in the worker image).
-- **`scripts/images/scan.mjs`** fails for known holes of HIGH and CRITICAL that have a fix. It does not see ffmpeg.
+- **`scripts/images/scan.mjs`** fails for known holes of HIGH and CRITICAL that have a fix. It sees neither ffmpeg nor Node.js itself, because both are programs without a package. Dependabot proposes updates of the base image, and so of Node.js, once the CI patch is merged.
 - **CI runs neither yet.** The job `images` is in `docs/tickets/T-15.5-ci.patch`, which the human pushes.
 - **The profile `stack`** of `docker-compose.yml` belongs to `scripts/images/stack.mjs`, which always names the project `loopsnap-stack`.
 
@@ -470,7 +470,7 @@ The agent acts on GitHub as the App `loopsnap-agent`, never as the human ([ADR 0
 |---|---|---|---|---|
 | local | localhost:3000 | localhost:4000 | Docker Postgres | `./uploads` |
 | end-to-end tests in an extra git worktree | own port, 21000–21999 | web port + 1000 | own Docker Postgres, web port + 2000 | `./uploads` of the worktree |
-| `pnpm stack:up`, all in containers | localhost:3000 | only inside Docker | own Docker Postgres, localhost:5433 | a Docker volume |
+| `pnpm stack:up`, all in containers | localhost:3000 | only inside Docker | own Docker Postgres, on a free port that Docker chooses | a Docker volume |
 
 `scripts/e2e-stack.mjs` computes the row of the worktree from the path of the worktree. Only `pnpm test:e2e` uses these values; `pnpm dev` and `docker compose` in an extra worktree still use the ports and the database of the main checkout.
 

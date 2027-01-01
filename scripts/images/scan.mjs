@@ -5,7 +5,9 @@
 //
 // Fails for every finding of HIGH or CRITICAL that has a fix, and also when Trivy gives no clear answer.
 // Trivy runs as an image pinned by its content, gets the image as a file and never the Docker socket
-// (docs/adr/0017-container-images.md → Scanner). It does not see our ffmpeg, which is a single file.
+// (docs/adr/0017-container-images.md → Scanner). It sees neither our ffmpeg nor Node.js itself: both are
+// programs without a package. Dependabot proposes updates of the base image, and so of Node.js, once the
+// CI patch of T-15.5 is merged.
 //
 // The first run downloads about 150 MB of data about holes, which become 1.9 GB in node_modules/.cache.
 // Later runs use them again. Not in a Docker volume: the disk of Docker is small in the agent's sandbox.

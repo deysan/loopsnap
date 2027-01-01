@@ -46,6 +46,8 @@ The list of deleted packages can hide a mistake, so the check starts both progra
 
 The check fails for findings of HIGH and CRITICAL **that have a fix**. Without a fix there is nothing to do: the base image has about 50 of those today.
 
+**It does not see Node.js itself**, just as it does not see ffmpeg: the base image installs Node.js as a plain program, not as a Debian package. So a green scan says nothing about holes in Node.js, and the API is the program that faces the internet. Dependabot proposes updates of the base image once the CI patch of T-15.5 is merged; until then somebody has to look. An automatic check of the version is a follow-up in T-15.2.
+
 ## Decision
 One `Dockerfile` with the targets `api` and `worker`, for arm64, as described above. Both are made from one runtime stage; the worker adds ffmpeg and has its own start command. Migrations run from the API image as a task of their own, with the migrator of drizzle-orm and not with drizzle-kit, which is a development tool.
 
