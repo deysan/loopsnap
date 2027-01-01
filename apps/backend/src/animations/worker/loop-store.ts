@@ -50,7 +50,10 @@ export class LoopStore {
       .where(and(eq(animation.id, id), isNull(animation.checkResult)));
   }
 
-  /** Ends a loop that the safety check stopped. Nothing was sent. False when it is not queued any more. */
+  /**
+   * Ends a loop that the safety check stopped. Nothing was sent. False when it is not queued any more, or
+   * when another check has already stored its result.
+   */
   async refuse(id: string, reason: string, check: StoredCheck, finishedAt: Date): Promise<boolean> {
     const refused = await this.db
       .update(animation)
