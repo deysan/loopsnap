@@ -49,3 +49,19 @@ updates:
       # upgrade it in its own ticket, not through a routine bump.
       - dependency-name: postgres
         update-types: ['version-update:semver-major']
+
+  # The images in the Dockerfile. A new ffmpeg also has to go into scripts/ci/install-ffmpeg.mjs and
+  # the integration tests: a test fails until all three are the same.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # The major of Node.js is the one in .nvmrc: change both in one ticket.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

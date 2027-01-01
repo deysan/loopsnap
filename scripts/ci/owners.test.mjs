@@ -45,6 +45,7 @@ describe('who notices a changed file', () => {
     'scripts/prepare.mjs',
     'scripts/factory/run.mjs',
     'scripts/factory/dashboard.mjs',
+    'scripts/images/check.mjs',
     'lefthook.yml',
     'lefthook-local.yml',
     '.config/lefthook.toml',
