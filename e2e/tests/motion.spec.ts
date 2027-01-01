@@ -196,16 +196,12 @@ test('the question "Drop your other photo?" has no serious accessibility problem
   if (!first) throw new Error('the loop is in the list');
   await changeElsewhere(page, 'animations.discard', { id: first.id });
   await changeElsewhere(page, 'animations.create', { image: first.imageKey, preset: 'parallax' });
-  await dialog.getByRole('button', { name: 'Animate' }).click();
-  // The page may know the new loop already, or learns about it from the refusal.
-  const create = dialog.getByRole('button', { name: 'Create loop' });
-  const show = dialog.getByRole('button', { name: 'Show loop' });
-  await expect(async () => {
-    if (!(await show.isVisible())) await create.click({ timeout: 1_000 });
-    await expect(show).toBeVisible({ timeout: 2_000 });
-  }).toPass();
+  // The page reads the open loop again whenever the dialog opens.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Create post' }).click();
   await expect(dialog.getByRole('button', { name: 'Show other photo' })).toBeVisible();
-  await show.click();
+  await dialog.getByRole('button', { name: 'Show loop' }).click();
   await expect(page.getByRole('dialog', { name: 'Drop your other photo?' })).toBeVisible();
 
   for (const colorScheme of ['light', 'dark'] as const) {
