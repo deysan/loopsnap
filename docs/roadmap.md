@@ -409,25 +409,26 @@ The free plan ends 6 months after the sign-up, so what needs no account comes fi
 |---|---|---|---|
 | 1 | T-15.5 | Docker images of the API and the worker | no |
 | 2 | T-14.1 | S3 storage provider, tested against a local S3 server | no |
-| 3 | **T-13.6** | Settings for the cloud. **The last ticket before the sign-up** | no |
-| 4 | T-13.5 | **Sign-up**, safe account, budgets, credits. The 6 months start | $0 |
-| 5 | T-13.1 | Network and image registry | about $0 |
-| 6 | T-13.2 | GitHub Actions pushes images with OIDC | about $0 |
-| 7 | T-13.3 | RDS PostgreSQL | $0.55 a day |
-| 8 | T-13.7 | API on ECS, with HTTPS | $2.06 a day, with the database |
-| 9 | T-13.4 | Web on Vercel | the same |
-| 10 | T-14.2 | Lessons about the custom domain: a note, nothing is built | no |
-| 11 | T-14.3 | S3 bucket and the role of the task | the same |
-| 12 | T-B.10 | Motion worker on ECS | $2.87 a day, all of it |
+| 3 | T-B.12 | Motion ready for production: the follow-ups that need no account | no |
+| 4 | **T-13.6** | Settings for the cloud. **The last ticket before the sign-up** | no |
+| 5 | T-13.5 | **Sign-up**, safe account, budgets, credits. The 6 months start | $0 |
+| 6 | T-13.1 | Network and image registry | about $0 |
+| 7 | T-13.2 | GitHub Actions pushes images with OIDC | about $0 |
+| 8 | T-13.3 | RDS PostgreSQL | $0.55 a day |
+| 9 | T-13.7 | API on ECS, with HTTPS | $2.06 a day, with the database |
+| 10 | T-13.4 | Web on Vercel | the same |
+| 11 | T-14.2 | Lessons about the custom domain: a note, nothing is built | no |
+| 12 | T-14.3 | S3 bucket and the role of the task | the same |
+| 13 | T-B.10 | Motion worker on ECS | $2.87 a day, all of it |
 | | | Epic 13–14 gate, Epic B gate | |
-| 13 | T-16.1 | Terraform for all of it | while testing |
-| 14 | T-16.4 | Private media | while testing |
-| 15 | T-16.2 | Deploy from GitHub Actions | while testing |
-| 16 | T-16.3 | Second environment and rollback | while testing, twice the price |
-| 17 | T-16.5 | Record it, delete everything | one last day |
+| 14 | T-16.1 | Terraform for all of it | while testing |
+| 15 | T-16.4 | Private media | while testing |
+| 16 | T-16.2 | Deploy from GitHub Actions | while testing |
+| 17 | T-16.3 | Second environment and rollback | while testing, twice the price |
+| 18 | T-16.5 | Record it, delete everything | one last day |
 
 - T-B.10 comes before Epic 16, so that everything was built by hand once.
-- Do 7 to 12 close together: each new session builds by hand what the last one deleted.
+- Do 8 to 13 close together: each new session builds by hand what the last one deleted.
 - The other tickets of Epic 15, and T-B.9, need no account. Do them before T-13.5 or after T-16.5, not in between.
 
 ### Rules for every ticket that creates something in AWS
@@ -451,10 +452,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
   - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
 - **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. T-13.4 checks it for real.
 - **Follow-up of T-12.1**: `pnpm db:seed` refuses a managed database by its roles (`MANAGED_ROLES` in `production-guard.ts`), and must also refuse to write demo pictures into a production bucket. The demo in AWS needs the seed. Add a switch that allows it for the demo environment only, and keep refusing everything else.
-- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
-- **Follow-up of T-B.6**: the worker takes up to 75 seconds to stop, with no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker more time. **Fargate allows at most 120 seconds.**
-- **Follow-up of T-B.11**: write the backend tests that `e2e/acceptance/checked-elsewhere.md` marks as "No test": "Parallax" is refused when the user has no loops left (AB.16); the cookie of a real session is not in the log (AB.28); the addresses of the files of a deleted loop answer 404 (AB.31); later loops change neither the date nor the version of the stored consent, and a loop can be made after agreeing to a changed text (both AB.34). Also, the tests look for the key of fal only in errors, not in the log (AB.28).
-- **Done when**: both images of T-15.5 run together on our own machine as in production, with TLS to the database and S3 storage, and the human is ready to sign up.
+- **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
 
 ### T-13.5 AWS account · light · beyond course
 - **Build** (human with the [runbook](runbooks/aws-account.md)): first the check that there never was an AWS account; then the sign-up on the free plan, root MFA, an admin identity that is not root, Frankfurt, three budgets, the other $100 of credits.
@@ -485,8 +483,8 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 
 ### T-13.7 API on ECS, with HTTPS · beyond course
 - **Learn**: cluster, task definition, service; the role that starts a task and the role of the task itself; load balancer, target group, health check; where TLS ends; CloudFront with a VPC origin.
-- **Build** (human gate): the way that the human chooses in ADR 0016. With plain ECS: cluster, logs, secrets, a private load balancer, CloudFront without caching for the API, the service, and **the migrations as a task of their own before it**. With Express Mode: the same service through Express Mode.
-- **Extra**, if plain ECS is chosen: run Express Mode next to it for an hour (less than $0.10), and compare both in the learning note.
+- **Build** (human gate), with plain ECS (ADR 0016): cluster, logs, secrets, a private load balancer, CloudFront without caching for the API, the service, and **the migrations as a task of their own before it**.
+- **Comparison**: run the API through Express Mode next to it for one hour (less than $0.10), compare both in the learning note, and delete it the same day.
 - **Done when**: `/api/health` answers over HTTPS with the right version; the load balancer and the database cannot be reached from outside; a broken image is rolled back by itself.
 - **Delete**: CloudFront and its VPC origin, service, cluster, load balancer, target group, secrets, logs, then the database.
 
@@ -611,7 +609,7 @@ At the latest 5 months after the sign-up.
 
 ## Epic B — Bonus: Motion (AI-animated photos) · beyond course
 
-Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 comes after T-14.3 and before Epic 16 ([order](#order-of-the-tickets-that-lead-to-aws)). T-B.11 comes after T-B.8 and before real users.
+Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 comes after T-14.3 and before Epic 16 ([order](#order-of-the-tickets-that-lead-to-aws)). T-B.11 comes after T-B.8 and before real users. T-B.12 comes before T-13.6.
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 
@@ -779,14 +777,23 @@ After T-B.8 and before real users. Decided by the human on 2026-12-31, because G
 - (Done in #169) **Follow-up of T-B.11**, after its merge, on a `test/*` branch: the helpers in `e2e/acceptance/helpers/sign-up.ts` work with and without the checkbox only until this ticket has shipped. Let them insist on it.
 - **Follow-up of T-B.8** (review round 3, a nit): `askWhoIsToBlame` in `openai-safety-check.ts` drops the error when one of the two extra requests fails, so the refusal becomes `photo_and_prompt_refused` and nobody sees why. Log a warning with only the code of the `SafetyCheckError`, never the text of an answer, and name that line in `docs/runbooks/motion-safety.md`. It is here because this is the next ticket, not because it belongs to the sign-up.
 
+### T-B.12 Motion ready for production · beyond course
+What Motion still needs before it is deployed, and what needs no AWS account. Before T-13.6 ([order](#order-of-the-tickets-that-lead-to-aws)).
+- **Follow-up of T-B.3**: refuse `ANIMATION_PROVIDER=mock` in production: it is the default, and every user would get the same yellow square.
+- **Follow-up of T-B.6**: the worker takes up to 75 seconds to stop, with no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker more time. **Fargate allows at most 120 seconds.**
+- **Follow-up of T-B.11**: write the backend tests that `e2e/acceptance/checked-elsewhere.md` marks as "No test": "Parallax" is refused when the user has no loops left (AB.16); the cookie of a real session is not in the log (AB.28); the addresses of the files of a deleted loop answer 404 (AB.31); later loops change neither the date nor the version of the stored consent, and a loop can be made after agreeing to a changed text (both AB.34).
+- **Follow-up of T-B.11**: the tests look for the key of fal only in errors. Check that it is not in the log either (AB.28).
+- No paid request: the mock, ffmpeg and the fake servers are enough.
+- **Done when**: with production settings the API and the worker refuse to start with the mock provider; the measured time to stop is in the ticket, fits into the 120 seconds and is the number that T-B.10 uses; each of the gaps above has a test that fails without the behaviour. Then the lines "No test" in `checked-elsewhere.md` are out of date: change them through `write-acceptance`.
+
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare the suggested prompts with the prompts of the preset styles on the spike photos, as text, without generating clips, and record the result.
 - **Follow-up of T-B.8**: "Suggest a prompt" sends the photo to a company, too, so the consent must cover it before the first photo leaves (open point in `epic-b.md`). If the companies or what they do change, raise the version in `MOTION_CONSENT`.
 
 ### T-B.10 Deploy Motion
 - The worker as its own ECS service, by hand with a runbook, from the image of T-15.5 (the queue needs no service of its own: pg-boss runs on the database of T-13.3). Its security group lets nobody in. Alarms on job failure rate and daily spend. All of it is a human gate; Terraform follows in T-16.1.
-- (Moved to T-13.6) the follow-ups that need no account: refusing the mock provider, the time to stop, the missing backend tests.
-- **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
+- (Moved to T-B.12) the follow-ups that need no account: refusing the mock provider, the time to stop, the missing backend tests.
+- **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the time that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`): 75 seconds today, T-B.12 measures it again. Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
 - **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
 - **Follow-up of T-B.8**: set `OPENAI_API_KEY` for the API and the worker, and `ANIMATION_ATTEMPTS_PER_10_MINUTES`. Add an alarm for loops whose check is `unreachable`: while OpenAI is down, or the key is wrong, no style of fal works. Empty the queue before the first update with real users: a loop from before T-B.8 would be checked by OpenAI although its user agreed to version 1.
 - **Follow-up of T-B.11**: the first real safety check (`docs/runbooks/motion-safety.md`) did not cover a refused photo, a check that is down, the row in the database and the exact bill. Check them with the real services before real users; the human starts every paid loop.

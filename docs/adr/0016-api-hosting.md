@@ -1,6 +1,6 @@
 # 0016 — Hosting of the API and the Motion worker
 
-- Status: accepted (the human decided on 2027-01-01). **One point is open**: plain ECS services or ECS Express Mode for the API
+- Status: accepted (the human decided on 2027-01-01)
 - Date: 2027-01-01
 - Ticket: T-13.0
 
@@ -12,7 +12,7 @@ The backend is two processes of one package: the API, and the Motion worker, whi
 Memory, measured on 2027-01-01 in the agent's sandbox (arm64, ffmpeg limited to 2 cores, 720 × 1280): API 198 MiB, idle worker 139 MiB, almost empty PostgreSQL 80 MiB, ffmpeg at most 563 MiB. So 1 GB is enough for the API, and for the worker with little to spare.
 
 ## Decision
-1. **ECS on Fargate** for the API and the Motion worker, with **RDS for PostgreSQL**.
+1. **ECS on Fargate** for the API and the Motion worker, both as **plain ECS services**, with **RDS for PostgreSQL**. ECS Express Mode runs only for one hour, as a comparison (T-13.7).
 2. **Start it, check it, record it, delete it.** It runs only while we work on it, on the credits of AWS's free plan, with $0 of real money and without an upgrade. When the plan ends, the account may close.
 3. **Region**: Frankfurt (`eu-central-1`).
 4. **No domain of our own.** HTTPS comes from an address that AWS provides ([below](#https-without-a-domain)).
@@ -23,8 +23,8 @@ Memory, measured on 2027-01-01 in the agent's sandbox (arm64, ffmpeg limited to 
 
 Reasons: ECS brings the most that can be learned and shown: containers, a registry, a network, a load balancer, task roles, secrets, logs, scaling. Its price was the argument against it, and that is gone when it runs for days and not for months: $100 of credits pay for about 800 hours.
 
-### Open: plain ECS or Express Mode
-Only for the API. The worker is a plain ECS service in both cases, because Express Mode is for services that answer HTTP.
+### Plain ECS, not Express Mode
+There was a choice only for the API: Express Mode is for services that answer HTTP, so the worker needs a plain service anyway.
 
 | | Plain ECS service | ECS Express Mode |
 |---|---|---|
@@ -38,13 +38,13 @@ Only for the API. The worker is a plain ECS service in both cases, because Expre
 | Per hour | $0.120 | $0.130: the public load balancer has at least two addresses more |
 | Needs care | More steps, so more mistakes | Stops a container after 30 seconds unless the task definition says otherwise |
 
-**Recommendation: plain ECS.** The goal is to learn and to show, and Express Mode hides what we want to learn. It would save time only once, and the worker needs the plain way anyway. As an extra, Express Mode can run next to it for an hour (T-13.7). That costs less than $0.10 and gives an honest comparison.
+**Chosen: plain ECS.** The goal is to learn and to show, and Express Mode hides what we want to learn. It would save time only once. In T-13.7 it runs next to our service for an hour, which costs less than $0.10 and gives an honest comparison.
 
 ### HTTPS without a domain
 The HTTPS listener of a load balancer needs a certificate for a domain that we control, and the load balancer's own address is not ours. The ways around it:
 
-- **CloudFront in front of the load balancer** (with plain ECS, recommended). Every distribution has an address `https://<id>.cloudfront.net` with a certificate. With a *VPC origin* the load balancer stays private: it has no public address, and only CloudFront reaches it. Available in Frankfurt. The first 1 TB and 10 million requests a month are free. Two things to get right: caching must be off for the API, and the part from CloudFront to the load balancer is plain HTTP inside AWS's private network.
-- **The address of Express Mode**, see above.
+- **CloudFront in front of the load balancer** (**chosen**). Every distribution has an address `https://<id>.cloudfront.net` with a certificate. With a *VPC origin* the load balancer stays private: it has no public address, and only CloudFront reaches it. Available in Frankfurt. The first 1 TB and 10 million requests a month are free. Two things to get right: caching must be off for the API, and the part from CloudFront to the load balancer is plain HTTP inside AWS's private network.
+- **The address of Express Mode**: only with Express Mode, which we did not choose.
 - **A certificate that we sign ourselves**: Vercel would have to trust it. Rejected.
 
 The browser only ever sees the address of the web app on Vercel. The address of the API changes when it is made again, so each time `API_URL` has to be set on Vercel and the web app built again.
@@ -57,7 +57,7 @@ All month, one copy of everything, without tax, Frankfurt:
 | A. Beanstalk, one instance, RDS | $0.050 | $1.19 | $36.55 | $6.32 |
 | B. Beanstalk, load balancer, RDS | $0.087 | $2.10 | $64.15 | $10.85 |
 | **C. ECS on Fargate, RDS** (plain) | **$0.120** | **$2.87** | **$87.25** | **$14.34** |
-| C. The same with Express Mode | $0.130 | $3.11 | $94.55 | $15.54 |
+| C. The same with Express Mode, not chosen | $0.130 | $3.11 | $94.55 | $15.54 |
 | D. One EC2 instance, Docker Compose | $0.027 | $0.64 | $19.94 | $3.59 |
 
 The last two columns of A, B and D include $0.37 a month for files and images. C includes four secrets ($1.60 a month) instead; its files and images are [below](#what-is-still-charged-after-deleting).

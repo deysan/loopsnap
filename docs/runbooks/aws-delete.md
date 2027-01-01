@@ -19,7 +19,7 @@ Each part is used by one above it, so another order ends in errors. From Epic 16
 | # | What | Made in | Watch out |
 |---|---|---|---|
 | 1 | CloudFront: disable the distribution, wait, delete it, then its VPC origin | T-13.7, T-16.4 | It takes some minutes until it can be deleted. Do not choose a flat-rate pricing plan when you make it, also not the free one: it must be canceled first, and the distribution can be deleted only after the billing month |
-| 2 | ECS services `api` and `worker`, then the cluster | T-13.7, T-B.10 | "Force delete" stops the tasks. Express Mode deletes its load balancer itself |
+| 2 | ECS services `api` and `worker`, then the cluster | T-13.7, T-B.10 | "Force delete" stops the tasks. The Express Mode service of the comparison (T-13.7) goes the same day; it deletes its load balancer itself |
 | 3 | Load balancer, then the target group | T-13.7 | Deleting the ECS service does not delete them |
 | 4 | RDS instance | T-13.3 | Switch deletion protection off first. Final snapshot only if you need it. **Do not keep the automated backups** |
 | 5 | Secrets | T-13.3, T-13.7, T-B.10 | They wait at least 7 days, without a charge. The same name is taken until then |
