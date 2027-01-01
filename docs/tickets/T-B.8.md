@@ -524,6 +524,20 @@ A temporary Playwright test (deleted) did the two browser checks of fixes 1 and 
 
 - The real request to OpenAI is still unproven, now also the extra requests about who is to blame: no agent has a key.
 
+## Review (round 3)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: Checked: the plan, the acceptance criteria, the scenarios of T-B.8 in epic-b.md, ADR 0014 and 0015, the round 3 verification report, and the diff. I did not read the generated Drizzle snapshot in this round, and I read the ticket file itself instead of its copy in the diff. I read in full: loop-runner, loop-store, animations.service, use-loop, use-create-post, edit-profile, use-form-submit and api-errors, and looked at the settings screenshot. Earlier findings: the author rejected none. The six fixes of round 1 and the comment fix of round 2 are in the code. Fixes after the second review: 1. One click, one attempt: after a lost answer `create` is sent again only after the list was read and shows no new loop of this photo. For a photo that was stored before, the newest loop is read first, so an old failed loop is not taken for the new one. The tests cover the lost answer, the lost request, the unreadable list and the next click. The remaining gap (a request that arrives after the list was read, and ends before the next `create`) is written down with a suggested follow-up. It costs at most one extra attempt, or one extra paid loop if the first one also ended that fast, and the limits still hold. I accept that. 2. Who is to blame: the first request alone decides between allowed and refused. The two extra requests only choose the message, and a failure, a timeout or a stop of the worker leaves the refusal as it is. 3. "Take back consent" is disabled while the profile is saved and while the dialog closes, with a test for a slow save that fails. I found no new defect in the behaviour. Every paid request needs a claim, and a claim needs `allowed` or `not_needed`. An invalid answer never means allowed. Attempts are counted under the lock of the user and in the agreed order. Withdrawing uses only the session user and waits for the same lock. Reports are unique per user and post, with the right error codes. The migration only adds, and old rows with null satisfy its constraints. No file under e2e/acceptance is in the list of changed files. The only finding is a nit about a missing log line. Not checked, because I could not run commands: tests, lint, types, build, guards, the migration on a database with data, axe and the browser behaviour. For these I rely on the verification reports. Rounds 2 and 3 did not repeat the migration run, A2.3 or the e2e files of Epics 1 to 10 and 12, so CI has to confirm those e2e files. I did not compare the OpenAI request and answer with the live documentation. No real request has been made, so the adapter, now with its two extra requests, stays unproven until the human's first real check in the runbook.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | apps/backend/src/animations/safety/openai-safety-check.ts:131 | The `catch` in `askWhoIsToBlame` drops the error of an extra request without a trace. If these requests keep failing (for example 429, because a refusal now costs three requests), every refusal with a prompt and a category that applies to photos becomes `photo_and_prompt_refused`, and users are told to change either one. The log and the row then look the same as when both or neither were flagged. The runbook's first real check names exactly these causes for a wrong `photo_and_prompt_refused`, but gives the human no way to tell them apart. | Log a warning with only the code of the `SafetyCheckError` (never the text of an answer) when one of the two extra requests fails, and name that line in the runbook. |
+
+High risk: yes — The change touches Motion cost control (the condition of `claim`, the reserved price set to 0 after a refusal, the limit of attempts, the repeated `create`), authorization and consent rules (`withdrawConsent`, `reportPost`), and migration 0012, which adds columns and check constraints to the existing `animation` table. It also sends user photos and prompts to a new external company. The second review (`/code-review high`, three findings, all fixed) is recorded in the ticket.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 3 findings, all fixed)
@@ -547,3 +561,4 @@ A temporary Playwright test (deleted) did the two browser checks of fixes 1 and 
 | verify | PASS | 17265ea06d83 | claude-opus-5-6 | 28 | 13.4 | 12275 | 945653 | 1.13 |
 | review | APPROVE | 17265ea06d83 | claude-opus-5-6 | 27 | 0.8 | 5612 | 681526 | 2 |
 | verify | PASS | 2e5f319d6c0b | claude-opus-5-6 | 23 | 11.7 | 8985 | 885054 | 1.05 |
+| review | APPROVE | 2e5f319d6c0b | claude-opus-5-6 | 28 | 1 | 6954 | 527456 | 2.07 |
