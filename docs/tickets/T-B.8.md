@@ -367,6 +367,15 @@ High risk: yes — The change touches Motion cost control (the condition of `cla
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 5 / 1.
 
+### Answers to round 1
+
+1. Fixed: when the refusal is not stored and the loop is still `queued` or `processing`, the run ends with `checked_by_another`, so the queue keeps the job. Tested for both states, with a refusal and without an answer.
+2. Fixed: `countFailures` leaves out the loops whose check is `refused` or `unreachable`, not those without `started_at`. Tested with a loop that was released and given up.
+3. Fixed: `MOTION_CONSENT` also says who checks, who makes the loop and who keeps photos for an unknown time, and the dialog builds its sentences from that. The text is the same, so the version stays 2. The assertion is back: after a change the dialog names neither Google nor OpenAI.
+4. Fixed: after a 404 the dialog says that the post no longer exists, so there is nothing to report. Tested.
+5. Fixed: the buttons of the form are a plain row, so "Motion" reads as a part of the dialog. Only the look changes, so there is no test; seen in the browser at 390 px (dark) and 1280 px (light).
+6. Fixed: the section has the usual `focus-visible` ring. Only the look changes, so there is no test; seen in the browser after taking the consent back with the keyboard, in both themes.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
