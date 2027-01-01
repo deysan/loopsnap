@@ -437,6 +437,20 @@ A temporary Playwright test (deleted) took the consent back with the keyboard, r
 
 - The real request to OpenAI is still unproven: no agent has a key.
 
+## Review (round 2)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: Checked: the plan, the acceptance criteria, scenarios AB.26 to AB.29 and AB.37 to AB.39, the round 2 verification report, and the diff including the generated Drizzle snapshot. For the ticket file I read the file itself instead of its copy in the diff. I read in full: loop-runner, loop-store, use-create-post, use-loop, edit-profile and photo.ts, and looked at the new settings screenshot. Round 1 findings: the author rejected none, and all six fixes are in the code. 1. A refusal that cannot be stored while the loop is `queued` or `processing` now throws `checked_by_another`, so the queue keeps the job. It is tested for both states, with a refusal and without an answer. 2. `countFailures` now excludes by the result of the check, so loops given up after a busy model count again, with a test. 3. The consent text is built from `MOTION_CONSENT`, and the assertion that a changed list names neither Google nor OpenAI is back. 4. A 404 on a report has its own message and a test. 5. The form buttons are a plain row; the screenshot shows "Motion" as a part of the dialog. 6. The section has a `focus-visible` ring. I found no new defect in the behaviour. A paid request needs a claim, and a claim needs `allowed` or `not_needed`. An invalid answer of the check never means allowed. Attempts are counted under the lock of the user and in the agreed order. Withdrawing waits for that lock and uses only the session user. Reports are unique per user and post, with the right error codes. The migration only adds, and old rows with null satisfy its constraints. No file under e2e/acceptance is in the diff. The only finding is a nit about a comment. Not checked, because I could not run commands: tests, lint, types, build, guards, the migration on a database with data, axe, and the focus ring and other browser behaviour. For these I rely on the verification reports; round 2 did not repeat the migration run or the e2e files of Epics 1 to 10 and 12, so CI has to confirm those. I did not compare the OpenAI request and answer with the live documentation. No real request has been made yet, so the adapter stays unproven until the human's first real check in the runbook.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | apps/backend/src/animations/worker/loop-store.ts:53 | The comment on `refuse` says "False when it is not queued any more". The update also requires `check_result is null`, so it returns false for a loop that is still `queued` but was let through by another worker. That is the case the round 1 fix in `LoopRunner.refuse` depends on, so a reader who trusts the comment could remove the `status === 'queued'` branch there as dead code. | Say "False when it is not queued any more, or when another check has already stored its result." |
+
+High risk: yes — The change touches Motion cost control (the condition of `claim`, the reserved price set to 0 after a refusal, the limit of attempts), authorization and consent rules (`withdrawConsent`, `reportPost`), and migration 0012, which adds columns and check constraints to the existing `animation` table. It also sends user photos and prompts to a new external company. The second review must be recorded before the merge.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -458,3 +472,4 @@ A temporary Playwright test (deleted) took the consent back with the keyboard, r
 | review | APPROVE | 431927bb0c21 | claude-opus-5-6 | 36 | 1.7 | 11539 | 874847 | 2.16 |
 | polish | done | 17265ea06d83 | claude-opus-5-6 | 26 | 4.3 | 12725 | 934119 | 1.36 |
 | verify | PASS | 17265ea06d83 | claude-opus-5-6 | 28 | 13.4 | 12275 | 945653 | 1.13 |
+| review | APPROVE | 17265ea06d83 | claude-opus-5-6 | 27 | 0.8 | 5612 | 681526 | 2 |
