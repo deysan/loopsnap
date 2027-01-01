@@ -74,8 +74,9 @@ function must(condition, problem) {
  * @param {Context} context
  * @param {string} problem
  * @param {() => Promise<T | undefined>} ask
+ * @param {string} [name] of a container: once it has ended, nobody will answer any more
  */
-async function waitFor({ signal }, problem, ask) {
+async function waitFor({ docker, signal }, problem, ask, name) {
   const endsAt = Date.now() + START_MS;
   let last = '';
   while (Date.now() < endsAt) {
@@ -86,9 +87,33 @@ async function waitFor({ signal }, problem, ask) {
       signal.throwIfAborted();
       last = ` (${messageOf(error)})`;
     }
+    if (name) {
+      const format = '{{.State.Status}} {{.State.ExitCode}}';
+      const { stdout } = await docker('inspect', '--format', format, name);
+      const [status, code] = stdout.trim().split(' ');
+      must(status !== 'exited', `${problem}: it ended by itself with exit code ${code}`);
+    }
     await delay(250);
   }
   throw new Error(`${problem} after ${START_MS / 1000} s${last}`);
+}
+
+/**
+ * Adds the last lines of a container's log to the error, because the cleanup removes them.
+ * @param {Context} context
+ * @param {string} name
+ * @param {() => Promise<void>} check
+ */
+async function withLogs({ docker }, name, check) {
+  try {
+    await check();
+  } catch (error) {
+    // No log after Ctrl+C, or when the container never started: then the error itself says enough.
+    const logs = await docker('logs', '--tail', '30', name).catch(() => undefined);
+    const text = logs && (logs.stdout + logs.stderr).trim();
+    if (!text) throw error;
+    throw new Error(`${messageOf(error)}\nIts last lines:\n${text}`, { cause: error });
+  }
 }
 
 /** @param {Context} context @param {string} image */
@@ -167,13 +192,15 @@ const ASK_HEALTH =
   'fetch("http://localhost:4000/api/health").then(async (r) => console.log(r.status, await r.text()))';
 const WRITE_UPLOAD = 'require("node:fs").writeFileSync(process.env.UPLOAD_DIR + "/check", "")';
 
-/** @param {Context} context */
-async function checkApi(context) {
-  const { docker, container, ok } = context;
-  const name = container('api');
+/** @param {Context} context @param {string} name of its container */
+async function checkApi(context, name) {
+  const { docker, ok } = context;
   await start(context, name, API);
-  const health = await waitFor(context, 'no answer from /api/health', async () =>
-    (await docker('exec', name, 'node', '-e', ASK_HEALTH)).stdout.trim(),
+  const health = await waitFor(
+    context,
+    'no answer from /api/health',
+    async () => (await docker('exec', name, 'node', '-e', ASK_HEALTH)).stdout.trim(),
+    name,
   );
   must(
     health.startsWith('200 ') && health.includes('"database":"up"'),
@@ -184,15 +211,19 @@ async function checkApi(context) {
   await checkStop(context, API, name);
 }
 
-/** @param {Context} context */
-async function checkWorker(context) {
-  const { docker, container, ok } = context;
-  const name = container('worker');
+/** @param {Context} context @param {string} name of its container */
+async function checkWorker(context, name) {
+  const { docker, ok } = context;
   await start(context, name, ...WORKER_SIZE, WORKER);
-  await waitFor(context, 'the worker does not say "Worker ready"', async () => {
-    const { stdout, stderr } = await docker('logs', name);
-    return (stdout + stderr).includes('Worker ready') || undefined;
-  });
+  await waitFor(
+    context,
+    'the worker does not say "Worker ready"',
+    async () => {
+      const { stdout, stderr } = await docker('logs', name);
+      return (stdout + stderr).includes('Worker ready') || undefined;
+    },
+    name,
+  );
   ok(`${WORKER}: starts`);
   await checkStop(context, WORKER, name);
 }
@@ -237,9 +268,12 @@ async function checkPrograms(context, postgres, point) {
   must((await query(list)) === first, 'the second run of the migrations changed something');
   ok(`${API}: applies ${first.split('\n').length} migrations, and a second run changes nothing`);
 
+  const [api, worker] = [container('api'), container('worker')];
   await Promise.all([
-    point(`${API}, start and stop`, () => checkApi(context)),
-    point(`${WORKER}, start and stop`, () => checkWorker(context)),
+    point(`${API}, start and stop`, () => withLogs(context, api, () => checkApi(context, api))),
+    point(`${WORKER}, start and stop`, () =>
+      withLogs(context, worker, () => checkWorker(context, worker)),
+    ),
   ]);
 }
 

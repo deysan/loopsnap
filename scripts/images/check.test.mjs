@@ -160,6 +160,33 @@ describe('checkImages', () => {
     expectCleanUp(calls);
   });
 
+  it('stops waiting for a program that ended at the start, and shows its log', async () => {
+    const { passed, calls, failed } = await run((args) => {
+      if (args.some((arg) => arg.includes('/api/health'))) throw new Error('it is not running');
+      if (args[0] === 'inspect') return 'exited 1\n';
+      if (args[0] === 'logs') return "Cannot find module 'pg'\n";
+      return undefined;
+    });
+
+    expect(passed).toBe(false);
+    const end = `it ended by itself with exit code 1\nIts last lines:\nCannot find module 'pg'`;
+    expect(failed.sort()).toEqual([
+      `FAILED  ${API}, start and stop: no answer from /api/health: ${end}`,
+      `FAILED  ${WORKER}, start and stop: the worker does not say "Worker ready": ${end}`,
+    ]);
+    expectCleanUp(calls);
+  });
+
+  it('keeps the reason when there is no log', async () => {
+    const { failed } = await run((args) => {
+      if (args.includes('--detach') && args.includes(API)) throw new Error('no space left');
+      if (args[0] === 'logs' && args.includes('--tail')) throw new Error('No such container');
+      return undefined;
+    });
+
+    expect(failed).toEqual([`FAILED  ${API}, start and stop: no space left`]);
+  });
+
   it('fails when the second run of the migrations changes something', async () => {
     let runs = 0;
     const { passed, failed } = await run((args) =>
