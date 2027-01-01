@@ -52,5 +52,5 @@ One `Dockerfile` with the targets `api` and `worker`, for arm64, as described ab
 ## Consequences
 - A new fix in Debian or npm can turn CI red without a change of ours. That is wanted; the way out is a newer digest or package, not an exception.
 - Images built on an x86 machine do not start on Fargate for arm64. The check compares the architecture.
-- "Parallax" needs 96 seconds of the processor time that 0.5 vCPU gives. T-B.10 measures it on Fargate and may choose 1 vCPU.
+- "Parallax" took between 55 and 119 seconds with 0.5 vCPU in the sandbox (T-15.5), so `FFMPEG_TIMEOUT_MS` is 4 minutes. T-B.10 measures it on Fargate and may choose 1 vCPU.
 - Look again when the API needs a tool that Debian slim lacks, or when arm64 stops being cheaper.

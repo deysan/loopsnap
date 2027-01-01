@@ -452,6 +452,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
   - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
 - **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. The address of CloudFront is public, so anybody can send that header past Vercel, with a new IP for each try, and guess passwords without a limit. So the web app sends a secret header with each forwarded request, and without it the API ignores the client-IP header (or refuses the request). T-13.4 checks it for real.
 - **Follow-up of T-12.1**: the demo in AWS needs the seed, and `production-guard.ts` refuses it there on purpose: with `NODE_ENV=production`, with a `UI_URL`, `BETTER_AUTH_URL` or database that is not local, and with a managed database (`MANAGED_ROLES`). The reason is that the passwords of the demo users are public: on a public URL anybody could sign in and start loops that cost real money. So add a switch for the demo environment only, and with it take the password of the demo users from a secret; without that secret the seed refuses. Everything else stays refused, also writing demo pictures into a bucket that is not the demo's.
+- **Follow-up of T-15.5**: `pnpm stack:up` starts without demo data, because the database is on the host `db` and the seed accepts only `localhost`. The switch for the seed solves this, too.
 - **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
 
 ### T-13.5 AWS account · light · beyond course
@@ -473,6 +474,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
   2. The OIDC provider and a role that may only push images. Its trust policy names the exact subject, with that environment. Read the real prefix first: `gh api repos/deysan/loopsnap/actions/oidc/customization/sub`. This repository has the new format, which contains the ids of the owner and the repository, so examples without ids do not work.
   3. A workflow that builds both images and pushes them to ECR, named after the commit. **No code of the repo runs in the job that holds the role**: one job builds, without `id-token: write`, and hands the images over; a second, small one only signs in and pushes. Tags in ECR cannot be overwritten. The human pushes the workflow file.
   4. The logs are public: `mask-aws-account-id: true`, and the role and the registry address come from GitHub secrets. Read the log of the first run before anything else.
+- **Follow-up of T-15.5**: push exactly the images that the job `images` has checked and scanned; do not build them a second time.
 - **Before each approval** the human reads what has changed on `main` since the last one: the agent merges by itself, and the code in an image gets the rights of its task.
 - **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile). Here they are a task of their own (T-13.7).
 - **Delete**: role and provider may stay ($0); old images.
@@ -489,6 +491,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 ### T-13.7 API on ECS, with HTTPS · beyond course
 - **Learn**: cluster, task definition, service; the role that starts a task and the role of the task itself; load balancer, target group, health check; where TLS ends; CloudFront with a VPC origin.
 - **Build** (human gate), with plain ECS (ADR 0016): cluster, logs, secrets, a private load balancer, CloudFront without caching for the API, the service, and **the migrations as a task of their own before it**.
+- **Follow-up of T-15.5**: the task for the migrations is the API image with the command `node dist/database/migrate.js`. It ends with exit code 1 when a migration fails; then the new API must not start.
 - **Comparison**: run the API through Express Mode next to it for one hour (less than $0.10), compare both in the learning note, and delete it the same day.
 - **Done when**: `/api/health` answers over HTTPS with the right version; the load balancer and the database cannot be reached from outside; a broken image is rolled back by itself.
 - **Delete**: CloudFront and its VPC origin, service, cluster, load balancer, target group, secrets, logs, then the database.
@@ -804,6 +807,7 @@ What Motion still needs before it is deployed, and what needs no AWS account. Be
 - **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
 - **Follow-up of T-B.8**: set `OPENAI_API_KEY` for the API and the worker, and `ANIMATION_ATTEMPTS_PER_10_MINUTES`. Add an alarm for loops whose check is `unreachable`: while OpenAI is down, or the key is wrong, no style of fal works. Empty the queue before the first update with real users: a loop from before T-B.8 would be checked by OpenAI although its user agreed to version 1.
 - **Follow-up of T-B.11**: the first real safety check (`docs/runbooks/motion-safety.md`) did not cover a refused photo, a check that is down, the row in the database and the exact bill. Check them with the real services before real users; the human starts every paid loop.
+- **Follow-up of T-15.5**: run `node dist/animations/loop-check/main.js parallax` in the worker image on Fargate and choose 0.5 or 1 vCPU from its numbers. With 0.5 vCPU in the sandbox the clip took 55 to 119 of at most 240 seconds, and the GIF of a photo with much detail 31 of at most 60 (`MEDIA_TIMEOUT_MS`). While a loop is made, a stop of the worker makes it start again from the beginning.
 - **Done when**: a "Slow zoom" loop made on the public URL plays in the feed and its GIF downloads; a deploy of the worker while a loop is being made loses nothing; the alarms were seen to fire once.
 - **Delete**: the service, its alarms, logs and secrets, then the rest as in T-13.7.
 

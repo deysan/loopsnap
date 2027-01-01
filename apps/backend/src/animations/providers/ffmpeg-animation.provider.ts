@@ -22,8 +22,8 @@ import { FfmpegError, ffmpegRunner, type RunFfmpeg } from './run-ffmpeg.js';
 
 /**
  * Longer than this is a hanging process, not a slow one. "Parallax" takes about 7 seconds on a whole
- * machine, but 96 with half a processor, the size of the worker on Fargate (T-15.5). It stays below the
- * default of `ANIMATION_TIME_LIMIT_SECONDS`, which ends the loop as a whole.
+ * machine, but 55 to 119 with half a processor, the size of the worker on Fargate (T-15.5). It stays
+ * below the default of `ANIMATION_TIME_LIMIT_SECONDS`, which ends the loop as a whole.
  */
 export const FFMPEG_TIMEOUT_MS = 4 * 60_000;
 /** How long a finished clip can be fetched. */

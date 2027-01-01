@@ -428,6 +428,26 @@ stateDiagram-v2
 
 `checks`, `guards` and `pr-title` are the required checks in the `main` ruleset, which also requires the owner's approval for the paths in `.github/CODEOWNERS` (the factory's own rules, the acceptance scenarios, and the scripts and configs that run code but rarely change). That `main` itself is green before a merge is not in the ruleset: `scripts/agent/merge-pr.mjs` checks it (`docs/workflow.md → The merge gate`). Actions are pinned to commit SHAs; Dependabot (`.github/dependabot.yml`) updates npm packages and actions weekly with a 3-day cooldown. Workflows get read-only `contents` permission.
 
+## Container images
+
+One `Dockerfile`, decisions in [ADR 0017](adr/0017-container-images.md). `api` and `worker` are the images for AWS; `web` exists only for `pnpm stack:up`.
+
+```mermaid
+flowchart LR
+  B[build<br/>pnpm, TypeScript] --> D[backend<br/>pnpm deploy, without build tools]
+  D --> R[runtime<br/>Node.js, user node, no npm]
+  R --> A[api]
+  R --> W[worker]
+  F[static ffmpeg 7.1] --> W
+  B --> N[web<br/>only on our own machine]
+```
+
+- **Migrations** run from the API image as a program of their own, `node dist/database/migrate.js`, before the API starts. It keeps the same list as `db:migrate`.
+- **`scripts/images/check.mjs`** starts the finished images with a read-only file system, and makes a real "Slow zoom" and "Parallax" with 0.5 vCPU and 1 GB (`node dist/animations/loop-check/main.js <style>` in the worker image).
+- **`scripts/images/scan.mjs`** fails for known holes of HIGH and CRITICAL that have a fix. It does not see ffmpeg.
+- **CI runs neither yet.** The job `images` is in `docs/tickets/T-15.5-ci.patch`, which the human pushes.
+- **The profile `stack`** of `docker-compose.yml` belongs to `scripts/images/stack.mjs`, which always names the project `loopsnap-stack`.
+
 ## Where the agent works
 
 ```mermaid
@@ -450,8 +470,9 @@ The agent acts on GitHub as the App `loopsnap-agent`, never as the human ([ADR 0
 |---|---|---|---|---|
 | local | localhost:3000 | localhost:4000 | Docker Postgres | `./uploads` |
 | end-to-end tests in an extra git worktree | own port, 21000–21999 | web port + 1000 | own Docker Postgres, web port + 2000 | `./uploads` of the worktree |
+| `pnpm stack:up`, all in containers | localhost:3000 | only inside Docker | own Docker Postgres, localhost:5433 | a Docker volume |
 
-`scripts/e2e-stack.mjs` computes the second row from the path of the worktree. Only `pnpm test:e2e` uses these values; `pnpm dev` and `docker compose` in an extra worktree still use the ports and the database of the main checkout.
+`scripts/e2e-stack.mjs` computes the row of the worktree from the path of the worktree. Only `pnpm test:e2e` uses these values; `pnpm dev` and `docker compose` in an extra worktree still use the ports and the database of the main checkout.
 
 ## Decisions
 See `docs/adr/`.
