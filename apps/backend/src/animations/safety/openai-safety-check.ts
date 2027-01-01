@@ -123,15 +123,26 @@ export class OpenAiSafetyCheck implements SafetyCheck {
     photoPart: Part,
     signal: AbortSignal,
   ): Promise<Blame> {
-    const isFlagged = async (part: Part): Promise<boolean | undefined> => {
+    const isFlagged = async (
+      name: 'prompt' | 'photo',
+      part: Part,
+    ): Promise<boolean | undefined> => {
       try {
         const answer = await this.ask([part], signal, 'last', this.blameTimeoutMs);
         return answer?.some(({ flagged }) => flagged);
-      } catch {
+      } catch (error) {
+        // Only the code: the text of another error could quote the prompt.
+        const code = error instanceof SafetyCheckError ? error.code : 'unknown';
+        this.logger.warn(
+          `Cannot tell who is to blame: no answer about the ${name} alone (${code})`,
+        );
         return undefined;
       }
     };
-    const [prompt, photo] = await Promise.all([isFlagged(textPart), isFlagged(photoPart)]);
+    const [prompt, photo] = await Promise.all([
+      isFlagged('prompt', textPart),
+      isFlagged('photo', photoPart),
+    ]);
     if (prompt === true && photo === false) return 'prompt';
     if (prompt === false && photo === true) return 'photo';
     return 'both';
