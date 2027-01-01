@@ -25,28 +25,46 @@ The introduction of `epic-2.md` already leaves A2.1, A2.2, A2.8 and A2.9 outside
 
 # Scenarios of Epic B without a Playwright test
 
-Epic B has 36 scenarios. 33 have a test in `epic-b.spec.ts`; the 3 below have none. "Due in" is the ticket that has to write the check: its backend tests do not exist yet.
+Epic B has 39 scenarios. 36 have a test in `epic-b.spec.ts`; the 3 below have none. "No test" marks a part that nothing checks yet.
+
+Where no folder is given, the test file is in `apps/backend/test/`. `%s` in a name stands for the values of a test that runs several times.
 
 | Scenario | Why no test here | What checks it |
 |---|---|---|
-| AB.16 The limits start again the next day | A browser cannot make a day pass on the server | Backend tests with a fake clock. Due in T-B.6 |
-| AB.28 Every check and every price is on record | It is about records and logs that no user sees | Backend tests on the stored rows and the log. Due in T-B.8 |
-| AB.31 A loop that is not shared is deleted after 24 hours | It needs a clock that moves by 24 hours, and the scheduled cleanup | Backend tests with a fake clock. Due in T-B.6 (cleanup, sharing too late) and T-B.7 (what the open preview says; a component test) |
+| AB.16 The limits start again the next day | A browser cannot make a day pass on the server | `motion-limits.int.test.ts`, with a fake clock: 'gives everybody new loops and the app a new budget'. It asks only for "Slow zoom" when the user has no loops left. **No test** asks for "Parallax" then |
+| AB.28 Every check and every price is on record | It is about records and logs that no user sees | `motion-safety.int.test.ts`: 'have the status, the times, the check and the price of every loop, and nothing private is in the log'. It makes the five loops of the scenario with the fakes, without HTTP. The key of OpenAI: `apps/backend/src/animations/safety/openai-safety-check.test.ts` looks for it in the log after each of its tests. The key of fal: `apps/backend/src/animations/providers/fal-animation.provider.test.ts` looks for it in the errors, not in a log. **No test** looks for the cookie of a real session in the log |
+| AB.31 A loop that is not shared is deleted after 24 hours | It needs a clock that moves by 24 hours, and the scheduled cleanup | See "The parts of AB.31" |
+
+## The parts of AB.31
+
+| Part | What checks it |
+|---|---|
+| The files go after 24 hours and not before; the row with its cost and the photo stay; a second run changes nothing and logs no error | `animations.cleanup.int.test.ts`, with a fake clock: 'deletes the files of a loop that waited for 24 hours, and keeps its row and photo' |
+| The limits and the budget of the day do not change | The same file: 'leaves the budget and the limits of the day as they were', on a discarded loop. It compares columns from which they are counted |
+| A discarded loop loses its files at once; a shared one keeps them | The same file: 'deletes the files of a discarded loop at once' and 'never touches a shared loop, or one that is not ready' |
+| The cleanup runs by itself | `apps/backend/src/animations/animations.schedule.test.ts`: 'runs every hour, and stops with the app' |
+| After 24 hours the loop is not offered any more, also before the cleanup | `apps/backend/src/animations/animation.mapper.test.ts`: 'ends the waiting after exactly 24 hours, without a cleanup' |
+| It cannot be shared any more | `share-loop.int.test.ts`, with a fake clock: 'is possible for 24 hours, also without a cleanup' |
+| The user can start a new loop | `motion-limits.int.test.ts`, with a fake clock: 'stops the next one for 24 hours, and not longer' |
+| What the open preview says after "Share"; the caption stays and there is no post | `apps/web/src/components/posts/create-loop.test.tsx`, a component test: 'keeps photo and caption when the loop is no longer kept' |
+| The photo stays while a loop, a post, a story or a profile picture needs it | `stories.cleanup.int.test.ts`: 'keeps the photo while the loop is %s' and 'deletes expired stories, and only the files that nothing else uses' |
+| The addresses of the deleted files answer 404 | **No test** asks for the address of a deleted loop. `uploads.http.test.ts` asks only for a key that never existed: 'answers an unknown key with a JSON 404' |
 
 ## Parts of the other Epic B scenarios
 
 | Scenario | Part without a test here | Why | What checks it |
 |---|---|---|---|
-| AB.18, AB.26, AB.34, AB.36, AB.37, AB.39 | Nothing was handed to the safety check or the provider, and the global budget did not change | No answer of the app says so | Backend tests. Due in T-B.6, for the safety check in T-B.8 |
-| AB.27, AB.34, AB.36 | A request that is refused earlier is not an attempt | The count of attempts is not shown anywhere | Backend tests. Due in T-B.8 |
-| AB.26 | While the check is down, "Slow zoom" and "Parallax" are still made | The fake check is down only for one word in a prompt, and these styles have no prompt | Backend tests. Due in T-B.8 |
-| AB.37 | A user who agreed to the text of T-B.7 is asked again | Once T-B.8 is built, nobody can agree to the old text any more. The test here shows that the API refuses it | Backend tests with a stored consent to the old version. Due in T-B.8 |
-| AB.27 | After 10 minutes she can create a loop; the refused request does not make the wait longer | A test cannot wait 10 minutes | Backend tests with a fake clock. Due in T-B.8 |
-| AB.34 | The stored date and version; the change of the companies, also with a consent to the old version | The companies and the version are part of the code. The test here only sends a version that never existed | Backend tests. Due in T-B.6 |
-| AB.33 | "As long as the companies are the same": the dialog after a change | As above | A component test. Due in T-B.7 |
+| AB.18, AB.34, AB.36, AB.37, AB.39 | Nothing was handed to the safety check or the provider, and the global budget did not change | No answer of the app says so | A refused request stores no loop and no job, and the worker gets its work only from there. `motion-limits.int.test.ts`: '%s comes before everything after it, and nothing is stored', 'the switch, the consent and the budget stop %s' (each fal style), 'only a budget of 0 stops %s, and it changes no sum' (the free styles) and, for AB.39, 'stops the styles of fal, for this user only, and not the free ones'. For AB.37 `motion-safety.int.test.ts`: 'is asked for again after version 1, and nothing is handed over before (AB.37)' |
+| AB.26 | The provider is not asked and the global budget does not change when the check refuses or is down | As above | `motion-safety.int.test.ts`: 'is not sent and costs nothing when the check blames %s' and 'is not sent and costs nothing when the check %s' |
+| AB.27, AB.34, AB.36 | A request that is refused earlier is not an attempt | The count of attempts is not shown anywhere | Attempts are counted from the stored loops, and a refused request stores none. `motion-limits.int.test.ts`: 'ends exactly 10 minutes after the first one, whatever was refused meanwhile' (AB.27) and '%s comes before everything after it, and nothing is stored' (AB.34, AB.36) |
+| AB.26 | While the check is down, "Slow zoom" and "Parallax" are still made | The fake check is down only for one word in a prompt, and these styles have no prompt | `motion-safety.int.test.ts`: 'is made without the check, also while that is down: %s' |
+| AB.37 | A user who agreed to the text of T-B.7 is asked again | Since T-B.8 nobody can agree to the old text any more. The test here shows that the API refuses it | With a stored consent to version 1: `motion-consent.int.test.ts`, 'asks a user again who agreed before OpenAI was named (AB.37)', and `motion-safety.int.test.ts`, 'is asked for again after version 1, and nothing is handed over before (AB.37)' |
+| AB.27 | After 10 minutes she can create a loop; the refused request does not make the wait longer | A test cannot wait 10 minutes | `motion-limits.int.test.ts`, with a fake clock: 'ends exactly 10 minutes after the first one, whatever was refused meanwhile' |
+| AB.34 | The stored date and version; the change of the companies, also with a consent to the old version | The companies and the version are part of the code. The test here only sends a version that never existed | `motion-consent.int.test.ts`: 'keeps the first date when the user agrees twice' and 'asks again when the companies change'. The refusal after the change: `motion-limits.int.test.ts`, 'the switch, the consent and the budget stop %s'. **No test** makes a loop and then reads the stored date and version again. **No test** makes a loop after the consent to a changed text |
+| AB.33 | "As long as the companies are the same": the dialog after a change | As above | `apps/web/src/components/posts/create-loop.test.tsx`, a component test: 'names the new companies after a change, and agrees to that version' |
 | AB.23 | The mark "AI" can be read on a light and on a dark photo; the video has no mark | The fake makes the same clip from every photo. The test here checks the mark in every picture of that GIF, and that the still picture has none | `apps/backend/test/loop-media.int.test.ts`: 'has the mark "AI" in every picture of a … GIF, and nowhere else', on a light and a dark clip |
 | AB.24 | What is in the picture is not stretched | The fake clip does not show the photo. The test here checks the shape of the video, and that the page does not stretch it | The same file, "the shape" |
-| AB.29 | There is still one report after the second one | No answer of the app says so. The test here reads the message | Backend tests. Due in T-B.8 |
+| AB.29 | There is still one report after the second one | No answer of the app says so. The test here reads the message | `posts.router.int.test.ts`: 'stores one report per user, with the first reason, and hides nothing' and 'stores one report for many requests at the same moment' |
 
 ## Tests of Epic B that use something in place of the real thing
 
