@@ -1,6 +1,6 @@
 # T-B.8 — Safety
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.8-safety
 PR: —
@@ -375,6 +375,67 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 5 / 1.
 4. Fixed: after a 404 the dialog says that the post no longer exists, so there is nothing to report. Tested.
 5. Fixed: the buttons of the form are a plain row, so "Motion" reads as a part of the dialog. Only the look changes, so there is no test; seen in the browser at 390 px (dark) and 1280 px (light).
 6. Fixed: the section has the usual `focus-visible` ring. Only the look changes, so there is no test; seen in the browser after taking the consent back with the keyboard, in both themes.
+
+## Verification (round 2)
+
+2027-01-01, on 12c24b9. `origin/main` has nothing that this branch does not have. This round repeats what the answers to review round 1 can affect: the worker, the consent text, "Report" and "Edit profile".
+
+Verdict: **PASS**
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (all from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (all from the Turbo cache) |
+| `pnpm test` | pass: backend 1346, web 624, trpc 213, scripts 897 tests |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| `ACCEPTANCE_TICKETS=T-B.8 pnpm test:e2e`, in two parts at the same time | pass, 81 tests: `epic-b` 35 in the main checkout; `epic-11` 34, `motion.spec.ts` 8 and 4 temporary smoke tests in an extra worktree |
+| `node scripts/ci/guards.mjs` | pass, 83 files, no violations. The warning of round 1 about `turbo.json` stays, to be explained in the PR |
+| Scan of the diff | no secret, env file, disabled check or new handwritten `any`; no file with a code owner |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+Not repeated, the results of round 1 stand: the migrations on an empty database and `db:generate` (no table or migration changed since), `scripts/check-dev.mjs` (A2.3; neither `turbo.json` nor a `package.json` changed since), and the e2e files of Epics 1 to 10 and 12, sign-in and ordinary posts (the fixes do not touch them). CI runs the e2e tests again.
+
+### Answers to review round 1
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | `motion-safety.int.test.ts`, "stays in the queue when another worker let it through during the check", for `queued` and `processing`, refused and without an answer |
+| 2 | ✅ | `loop-store.int.test.ts`, "counts a loop that was given up because the model took no request", and the count without loops that the check stopped |
+| 3 | ✅ | `create-loop.test.tsx`, "names the new companies after a change, and agrees to that version" (neither Google nor OpenAI in the text); AB.37; the smoke test read the text of version 2 |
+| 4 | ✅ | `report-loop.test.tsx`, "says that the post is gone when its author has deleted it meanwhile"; in the browser with a 404 of the real backend for an unknown post |
+| 5 | ✅ | Screenshot 3, taken again; also seen at 1280 pixels in the light theme |
+| 6 | ✅ | Smoke test with the keyboard, both themes: the section has the focus and a visible ring |
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1, 2, 3, 5, 8, 10, 12, 13, 14 | ✅ | AB.26, AB.27, AB.29, AB.37, AB.38 and AB.39 passed again, and the component and integration tests named in round 1 |
+| 4, 6, 7, 9, 11 | ✅ | the backend tests named in round 1, all in `pnpm test` |
+| 15 | ✅ | criteria 1 to 9 |
+| 16 | ✅ | the tests named in round 1, in `pnpm test` and `motion.spec.ts`. The loop higher than the window was not tried again in a real browser: `loop-player.tsx` has not changed since |
+| 17 | ✅ | `epic-b.spec.ts`, AB.33 and AB.34 among them |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| AB.26, AB.27, AB.29, AB.37, AB.38, AB.39 | ✅ | `epic-b.spec.ts`; what a browser cannot see: the backend tests of criteria 4, 6, 9, 11 and 14 |
+| AB.28 (no browser test) | ✅ | `motion-safety.int.test.ts`, criterion 7 |
+| The scenarios of T-B.6 and T-B.7 | ✅ | `epic-b.spec.ts`, 29 tests; AB.16 and AB.31 by the backend tests named in round 1 |
+| Epic 11 ("Edit profile" changed) | ✅ | `epic-11.spec.ts`, 34 tests |
+| Epics 1 to 10 and 12, A2.3 | ✅ in round 1 | not repeated, see above |
+| A2.2 | not due | no change of `docker-compose.yml` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) took the consent back with the keyboard, reported a loop (first with a 404, then with success) and opened the consent dialog, in the light theme at 1280 pixels and the dark one at 390. The browser console showed no error except the 404 that the test asked for. `docs/tickets/assets/T-B.8-settings-mobile-dark.png` is new; the other two screenshots are from round 1.
+
+### Seen, not a reason to fail
+
+- The real request to OpenAI is still unproven: no agent has a key.
 
 ## Metrics
 - Model:
