@@ -58,6 +58,14 @@ An IAM user with a passkey, and short-lived credentials on the command line.
    The second answer must end in `user/admin`, not in `root`.
    *Why: `aws login` uses your sign-in from the browser. Its credentials change every 15 minutes, and the session ends after 12 hours at most. So no lasting key is on your disk.*
 
+**While you are signed in, every program on your Mac can use your admin rights**, also code from this repo and its packages. So:
+- Do not run `pnpm install`, `pnpm dev`, tests or an agent on the Mac until you have signed out. The checks also work in **CloudShell** in the console, where nothing is stored on the Mac.
+- End every session with:
+  ```bash
+  unset AWS_PROFILE
+  aws logout --profile loopsnap-admin
+  ```
+
 ## 4. Set the Region
 1. Choose **Europe (Frankfurt), eu-central-1** in the menu at the top right. Look at it each time before you create something.
 2. Set it for the command line:
@@ -114,7 +122,7 @@ In the widget **Explore AWS**, filter by "Earn AWS credits". Each activity bring
 Source: [Earning additional credits](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans-activities.html). $100 is already enough for 35 full days, so this is a reserve, not a must.
 
 ## How it is checked
-**You** run the commands and paste the output to the agent. They only read, and they print no account number. Look at the output before you paste it.
+**You** run the commands and paste the output to the agent. They only read, and they print no account number. Look at the output before you paste it. Sign out at the end (step 3).
 
 ```bash
 export AWS_PROFILE=loopsnap-admin AWS_PAGER=""
@@ -141,11 +149,20 @@ Do not use the Cost Explorer on the command line (`aws ce …`): each request co
 
 | What | What to do |
 |---|---|
-| A key or a session of `admin` may have leaked | Sign in **as root**, not as `admin`: you would lock yourself out. Attach `AWSDenyAll` to `admin`, remove its console access and its keys, then look at CloudTrail → Event history. Afterwards make a new admin (step 3) and delete the old one |
+| A key or a session of `admin` may have leaked | The steps [below](#if-admin-has-leaked) |
 | You see costs you do not know | Billing → **Bills**, by service and Region. Then the [check for what is left](aws-delete.md#check-that-nothing-is-left), in every Region |
 | Lost the passkey of `admin` | Sign in as root, remove the old device, add a new one |
 | Lost all passkeys of root | AWS's recovery with the email and phone number of the account |
 | The plan shows `PAID` | There is no way back. Delete everything the same day, then decide: the card is billed when the credits are gone |
+
+### If `admin` has leaked
+1. `aws logout --profile loopsnap-admin` on the Mac.
+2. Sign in **as root**, not as `admin`: you would lock yourself out. Attach `AWSDenyAll` to `admin`, remove its console access and its keys.
+3. Check root itself: only your own MFA devices, no access key.
+4. Look for doors that somebody left open: all users, their access keys, all roles **with their trust policies**, all identity providers. Delete what you do not know. A role that trusts a foreign account keeps working when `admin` is gone.
+5. CloudTrail → Event history. IAM events are only in **us-east-1**, the others in the Region where they happened.
+6. Nothing in this account has to stay. If you are not sure, [delete everything](aws-delete.md) and close the account. That also ends the credits.
+7. Otherwise make a new admin (step 3) and delete the old one.
 
 ## The end
 Nothing has to be done: the account closes by itself after 6 months. Better is to close it on purpose after T-16.5: [delete everything](aws-delete.md), then, as root, **Account** → **Close account**. A second account gets no credits again.

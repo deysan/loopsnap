@@ -47,7 +47,7 @@ The HTTPS listener of a load balancer needs a certificate for a domain that we c
 - **The address of Express Mode**: only with Express Mode, which we did not choose.
 - **A certificate that we sign ourselves**: Vercel would have to trust it. Rejected.
 
-The browser only ever sees the address of the web app on Vercel. The address of the API changes when it is made again, so each time `API_URL` has to be set on Vercel and the web app built again.
+The browser only ever sees the address of the web app on Vercel. **That does not protect the address of the API**: it is public, and anybody who finds it can go around Vercel. So the API must recognise requests from Vercel by a secret header before it believes what they say about the user's IP (T-13.6). The address of the API changes when it is made again, so each time `API_URL` has to be set on Vercel and the web app built again.
 
 ## Options
 All month, one copy of everything, without tax, Frankfurt:

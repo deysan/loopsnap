@@ -78,6 +78,8 @@ for r in $(aws ec2 describe-regions --query 'Regions[].RegionName' --output text
 done
 ```
 
+Then sign out: `unset AWS_PROFILE; aws logout --profile loopsnap-admin` ([why](aws-account.md#3-create-your-admin-identity)).
+
 **Two days later** comes the real proof: the budget `loopsnap-day` no longer writes, and **Bills** shows nothing new except a few cents for what you kept.
 
 Write into the ticket: the date, "nothing left" or what you kept and why, and the credits before and after.

@@ -450,7 +450,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
   - The health check of the load balancer must not ask the database: otherwise a short failure of the database restarts every API task. This is the liveness part of T-15.4.
   - `/api/health` returns the version (commit) that runs.
   - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
-- **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. T-13.4 checks it for real.
+- **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. The address of CloudFront is public, so anybody can send that header past Vercel, with a new IP for each try, and guess passwords without a limit. So the web app sends a secret header with each forwarded request, and without it the API ignores the client-IP header (or refuses the request). T-13.4 checks it for real.
 - **Follow-up of T-12.1**: the demo in AWS needs the seed, and `production-guard.ts` refuses it there on purpose: with `NODE_ENV=production`, with a `UI_URL`, `BETTER_AUTH_URL` or database that is not local, and with a managed database (`MANAGED_ROLES`). The reason is that the passwords of the demo users are public: on a public URL anybody could sign in and start loops that cost real money. So add a switch for the demo environment only, and with it take the password of the demo users from a secret; without that secret the seed refuses. Everything else stays refused, also writing demo pictures into a bucket that is not the demo's.
 - **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
 
@@ -471,7 +471,9 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Build** (human gate), in this order:
   1. The human makes the GitHub environment: only the branch `main`, and the human as required reviewer. The agent checks it with `gh api`. *If a workflow names an environment that does not exist, GitHub makes one without any protection.*
   2. The OIDC provider and a role that may only push images. Its trust policy names the exact subject, with that environment. Read the real prefix first: `gh api repos/deysan/loopsnap/actions/oidc/customization/sub`. This repository has the new format, which contains the ids of the owner and the repository, so examples without ids do not work.
-  3. A workflow that builds both images and pushes them to ECR, named after the commit. The human pushes the workflow file.
+  3. A workflow that builds both images and pushes them to ECR, named after the commit. **No code of the repo runs in the job that holds the role**: one job builds, without `id-token: write`, and hands the images over; a second, small one only signs in and pushes. Tags in ECR cannot be overwritten. The human pushes the workflow file.
+  4. The logs are public: `mask-aws-account-id: true`, and the role and the registry address come from GitHub secrets. Read the log of the first run before anything else.
+- **Before each approval** the human reads what has changed on `main` since the last one: the agent merges by itself, and the code in an image gets the rights of its task.
 - **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile). Here they are a task of their own (T-13.7).
 - **Delete**: role and provider may stay ($0); old images.
 
@@ -495,7 +497,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Lessons**: 089 Vercel UI
 - **Build**: Vercel project for `apps/web`; `API_URL`; backend `UI_URL` for trusted origins.
 - **Commercial bar**: preview deployments for PRs. Without a running backend they show only pages that need none; say so in the README.
-- **Follow-up of T-4.1**: check that the rate limit of T-13.6 counts real users. `API_URL` is fixed at build time: set it per Vercel environment. It changes each time the API is made again, so write down how to set it and build again.
+- **Follow-up of T-4.1**: check that the rate limit of T-13.6 counts real users, and that a request straight to CloudFront with a forged IP header gets no new limit. `API_URL` is fixed at build time: set it per Vercel environment. It changes each time the API is made again, so write down how to set it and build again.
 - **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against them with a test account.
 - **Delete**: the AWS parts as in T-13.7. The Vercel project may stay ($0); without the API it must show an understandable message, not a broken page.
 
@@ -582,6 +584,7 @@ The [rules for AWS tickets](#rules-for-every-ticket-that-creates-something-in-aw
 
 ### T-16.1 Terraform foundation
 - Build everything of Epic 13, T-14.3 and T-B.10 again, now with Terraform: remote state (S3 + locking), tagging, modules. The parts made by hand are deleted first, not imported: there is no data to keep.
+- First the human adds `/infra/` to `.github/CODEOWNERS`: also a plan runs code from the repo, with the rights of the admin.
 - The human runs `plan` and `apply`, and the summary of the plan goes into the PR without the account number. CI runs only what needs no account (format, validate).
 - The alarms of T-15.4: 5xx rate, CPU and RDS storage.
 - **Delete**: everything with Terraform, then the check. The bucket with the state stays until T-16.5 (a few cents).
@@ -592,7 +595,8 @@ The [rules for AWS tickets](#rules-for-every-ticket-that-creates-something-in-aw
 - **Delete**: with Terraform. CloudFront takes some minutes.
 
 ### T-16.2 GitHub Actions deploy with OIDC
-- Deploy the backend from GitHub Actions using an OIDC role (no long-lived AWS keys), from `main` and after the human's approval; migrations as an explicit step before the new version starts; Vercel previews per PR.
+- Deploy the backend from GitHub Actions using an OIDC role (no long-lived AWS keys), from `main` and after the human's approval; migrations as an explicit step before the new version starts, as an ECS task and never on the runner; Vercel previews per PR.
+- The rules of T-13.2 count here, too: no code of the repo next to the role, and the human reads the changes before approving. The image is deployed by its digest, and the role may pass on (`iam:PassRole`) only the exact roles of our tasks.
 - The deploy prints the version, and `/api/health` returns the same. Save the log of one good run and of one failed run that rolled back.
 - **Delete**: with Terraform. The role may stay ($0).
 
