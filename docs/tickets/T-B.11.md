@@ -1,6 +1,6 @@
 # T-B.11 — The app is for people who are 18 or older
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.11-the-app-is-for-people
 PR: —
@@ -121,7 +121,63 @@ The course's sign-up has no question about the age. Ours has one and the API ins
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
 ## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
+
+2027-01-01, on d5e9230. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (all from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (all from the Turbo cache) |
+| `pnpm test` | pass: backend 1367, web 639, trpc 219, scripts 897 tests |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| `ACCEPTANCE_TICKETS=T-B.11 pnpm test:e2e`, in two parts at the same time | pass, 292 tests, after a repeat of 4 (see below): our own 33 e2e tests and Epics 1 to 9 (137 scenario tests) in the main checkout; Epics 10 to 12 and B (122) and 2 temporary smoke tests (not counted) in an extra worktree |
+| `node scripts/ci/guards.mjs` | pass, 23 files, no violations, no warnings |
+| Scan of the diff | no secret, env file, transcript, disabled check or new `any`; no file with a code owner |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+Not due: migrations on an empty database and `db:generate` (no schema or migration changed).
+
+**The 4 repeated tests**: AB.17, AB.18, AB.35 and AB.36 first failed in the extra worktree with "the web app is not built". They start a second copy of the built app, and I had not run `pnpm build` in that worktree. In the main checkout, with the build from above, all 4 passed. No code or test was changed for that.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | A1.18; screenshots 1 and 2 |
+| 2 | ✅ | A1.18, A1.5; `signup-form.test.tsx`, "shows an error next to every field of an empty form and does not submit" |
+| 3 | ✅ | A1.18; `signup-form.test.tsx`, "asks for the age: the box is not ticked, and without it nothing is sent"; the smoke test counted no request |
+| 4 | ✅ | A1.18; the smoke test also saw the focus on the checkbox |
+| 5 | ✅ | A1.18; smoke test at both widths: one request, a session, `/` |
+| 6 | ✅ | A1.19, A1.16; `signup-form.test.tsx`, "works with the keyboard: tab order and Enter to submit" |
+| 7 | ✅ | A3.16; `auth-flow.http.test.ts`, "refuses a sign-up with isAdult … and creates no user" (6 values), "refuses a form-encoded body with …" (2 bodies), "asks for the age before it says whether an email is taken" |
+| 8 | ✅ | A3.16; `auth-flow.http.test.ts`, "creates the user of a confirmed sign-up, and does not ask at sign-in" |
+| 9 | ✅ | `seed.int.test.ts`, "lets … sign in, to a full home page and somebody to follow": users that were written directly, without any answer about the age, sign in over HTTP |
+| 10 | ✅ | `schemas.test.ts`, "still reports a mismatch when the age is open"; the smoke test saw both errors at once |
+| 11 | ✅ | Smoke test at 375 pixels in the dark theme: nothing scrolls sideways, axe finds no violation (contrast included), the error wraps to two lines; screenshot 2 |
+| 12 | ✅ | `openai-safety-check.test.ts`, "stays a refusal after … to the question who is to blame, and logs why" (4 faults, each for the prompt and the photo), "logs one line for each of the two when nobody answers", and `stopped` for a stopping worker; its `afterEach` checks that nothing private is in the log. The line is in `docs/runbooks/motion-safety.md`, "The first real check" |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| A1.18 | ✅ | `epic-1.spec.ts` |
+| A1.19 | ✅ | `epic-1.spec.ts` |
+| A3.16 | ✅ | `epic-3.spec.ts` |
+| Epics 1 to 12 and B, shipped tickets | ✅ | all scenarios with a browser test |
+| AB.16, AB.28, AB.31 (no browser test) | ✅ | the backend and component tests named in T-B.8, all in `pnpm test` |
+| A2.1, A2.8, A2.9, A3.4, A3.15 (no browser test) | left to CI | `e2e/acceptance/checked-elsewhere.md`; the branch changes nothing that they are about |
+| A2.2, A2.3 | not due | no change of `docker-compose.yml`, `turbo.json` or a `package.json` |
+
+### UI smoke test
+
+A temporary Playwright test (deleted) filled in the form without the tick and with passwords that differ, corrected them, and signed up by a click on the text, in the light theme at 1280 pixels and the dark one at 375. axe found no violation in the state with the error, and the browser console showed no error or warning.
+
+1. `docs/tickets/assets/T-B.11-signup-desktop.png`
+2. `docs/tickets/assets/T-B.11-signup-mobile-dark.png`
 
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
