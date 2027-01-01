@@ -310,16 +310,18 @@ test('A1.16 the forms work with the keyboard alone @T-1.3', async ({ page }) => 
   await page.context().clearCookies();
   await openSignup(page);
   await typeInOrder(signupValues('not-an-email'));
-  const back = await tabPastAdult(page);
+  await tabPastAdult(page);
   await expect(createAccount(page), 'the button comes after the last field').toBeFocused();
-  for (let presses = 0; presses < back; presses += 1) await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
   await expect(field(page, 'Confirm Password')).toBeFocused();
   await page.keyboard.press('Enter');
   await expectOnlyErrors(page, SIGNUP_FIELDS, { Email: ERRORS.email });
   await openSignup(page);
   await typeInOrder(signupValues(freshEmail()));
-  const backAgain = await tabPastAdult(page);
-  for (let presses = 0; presses < backAgain; presses += 1) await page.keyboard.press('Shift+Tab');
+  await tabPastAdult(page);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
   await expectAccepted(page, SIGNUP_FIELDS, () => page.keyboard.press('Enter'));
 });
 

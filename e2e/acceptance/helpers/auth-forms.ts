@@ -27,8 +27,8 @@ export const createAccount = (page: Page): Locator =>
 export const signIn = (page: Page): Locator => page.getByRole('button', { name: 'Sign in' });
 
 /**
- * Fills in the form. For a whole sign-up it also confirms the age if the form asks for it, and does
- * that first, so that the focus ends in the last text field.
+ * Fills in the form. For a whole sign-up it also confirms the age, and does that first, so that
+ * the focus ends in the last text field.
  */
 export async function fill(page: Page, values: Partial<Record<FieldLabel, string>>): Promise<void> {
   if (SIGNUP_FIELDS.every((label) => label in values)) await confirmAdult(page);
