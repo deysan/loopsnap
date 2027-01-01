@@ -214,3 +214,4 @@ Both nits were fixed after the review, in 0abf693.
 | implement | done | 415100375818 | claude-opus-5-6 | 29 | 4.5 | 19366 | 1497163 | 1.68 |
 | verify | PASS | 415100375818 | claude-opus-5-6 | 23 | 19.4 | 10663 | 760743 | 1.05 |
 | review | APPROVE | 415100375818 | claude-opus-5-6 | 30 | 0.8 | 5698 | 550360 | 1.05 |
+| ship | done | 415100375818 | claude-opus-5-6 | 13 | 1.4 | 7049 | 472411 | 0.78 |
