@@ -1,0 +1,110 @@
+diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
+index 38b81fe..ca3eaa8 100644
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -23,6 +23,8 @@ CLAUDE.local.md @deysan
+ /scripts/acceptance-grep.mjs @deysan
+ # It can delete a database volume.
+ /scripts/e2e-stack.mjs @deysan
++# They check and scan the images in the job `images`, and `stack.mjs` deletes a database volume.
++/scripts/images/ @deysan
+ # They run on the owner's machine: at every install and at every commit.
+ /scripts/prepare.mjs @deysan
+ lefthook.* @deysan
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+index 9271b41..1797130 100644
+--- a/.github/dependabot.yml
++++ b/.github/dependabot.yml
+@@ -49,3 +49,19 @@ updates:
+       # upgrade it in its own ticket, not through a routine bump.
+       - dependency-name: postgres
+         update-types: ['version-update:semver-major']
++
++  # The images in the Dockerfile. A new ffmpeg also has to go into scripts/ci/install-ffmpeg.mjs and
++  # the integration tests: a test fails until all three are the same.
++  - package-ecosystem: docker
++    directory: /
++    schedule:
++      interval: weekly
++    cooldown:
++      default-days: 3
++    commit-message:
++      prefix: chore
++      include: scope
++    ignore:
++      # The major of Node.js is the one in .nvmrc: change both in one ticket.
++      - dependency-name: node
++        update-types: ['version-update:semver-major']
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 7a50cec..4036a0e 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -186,10 +186,34 @@ jobs:
+         if: always()
+         run: docker compose --env-file .env.example down -v
+ 
+-  # The required check of the ruleset: green only when `code` and both halves of `e2e` are.
++  # The images of the API and the Motion worker: built, started, two real loops made, and looked
++  # through for known security holes. On arm64, because Fargate will run them there
++  # (docs/adr/0017-container-images.md). The scripts need no installed packages.
++  images:
++    name: images
++    needs: changes
++    # The same rule as `code`.
++    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
++    runs-on: ubuntu-24.04-arm
++    timeout-minutes: 20
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version-file: .nvmrc
++          package-manager-cache: false
++      - run: docker build --target api --tag loopsnap-api .
++      - run: docker build --target worker --tag loopsnap-worker .
++      - run: node scripts/images/check.mjs
++      # Trivy runs as an image pinned by its content, without a secret and without the Docker socket.
++      - run: node scripts/images/scan.mjs
++
++  # The required check of the ruleset: green only when `code`, both halves of `e2e` and `images` are.
+   checks:
+     name: checks
+-    needs: [changes, code, e2e]
++    needs: [changes, code, e2e, images]
+     # Skipped only for a documentation-only PR. GitHub counts a skipped required check as passed, so in
+     # every other case this job must run and fail by itself: `always()`, because without it the job is
+     # skipped when a job in `needs` failed or was skipped, or when the run was cancelled.
+@@ -198,14 +222,15 @@ jobs:
+     timeout-minutes: 5
+     steps:
+       # The result of a matrix is "success" only when all its jobs are.
+-      - name: Check the results of code and e2e
++      - name: Check the results of code, e2e and images
+         env:
+           CODE_RESULT: ${{ needs.code.result }}
+           E2E_RESULT: ${{ needs.e2e.result }}
++          IMAGES_RESULT: ${{ needs.images.result }}
+         run: |
+-          echo "code: $CODE_RESULT, e2e: $E2E_RESULT"
+-          if [ "$CODE_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+-            echo "::error::code and e2e must both end with success."
++          echo "code: $CODE_RESULT, e2e: $E2E_RESULT, images: $IMAGES_RESULT"
++          if [ "$CODE_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ] || [ "$IMAGES_RESULT" != "success" ]; then
++            echo "::error::code, e2e and images must all end with success."
+             exit 1
+           fi
+ 
+diff --git a/scripts/ci/owners.test.mjs b/scripts/ci/owners.test.mjs
+index 971dea5..7bae1d7 100644
+--- a/scripts/ci/owners.test.mjs
++++ b/scripts/ci/owners.test.mjs
+@@ -45,6 +45,7 @@ describe('who notices a changed file', () => {
+     'scripts/prepare.mjs',
+     'scripts/factory/run.mjs',
+     'scripts/factory/dashboard.mjs',
++    'scripts/images/check.mjs',
+     'lefthook.yml',
+     'lefthook-local.yml',
+     '.config/lefthook.toml',

@@ -20,8 +20,12 @@ import { clipSize, MAX_CLIP, RECIPES, type Size } from './ffmpeg-recipes.js';
 import { openPhoto } from './photo.js';
 import { FfmpegError, ffmpegRunner, type RunFfmpeg } from './run-ffmpeg.js';
 
-/** "Parallax" takes about 7 seconds, so this is a hanging process, not a slow one. */
-export const FFMPEG_TIMEOUT_MS = 2 * 60_000;
+/**
+ * Longer than this is a hanging process, not a slow one. "Parallax" takes about 7 seconds on a whole
+ * machine, but 55 to 119 with half a processor, the size of the worker on Fargate (T-15.5). It stays
+ * below the default of `ANIMATION_TIME_LIMIT_SECONDS`, which ends the loop as a whole.
+ */
+export const FFMPEG_TIMEOUT_MS = 4 * 60_000;
 /** How long a finished clip can be fetched. */
 export const KEEP_MS = 60 * 60_000;
 

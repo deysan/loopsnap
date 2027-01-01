@@ -6,8 +6,10 @@ import { Logger } from '@nestjs/common';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { envSchema } from '../../config/env.js';
 import type { AnimationJob } from './animation.provider.js';
 import {
+  FFMPEG_TIMEOUT_MS,
   FfmpegAnimationProvider,
   type FfmpegProviderOptions,
   KEEP_MS,
@@ -82,6 +84,16 @@ describeAnimationProvider('FfmpegAnimationProvider with a fake ffmpeg', {
 });
 
 describe('FfmpegAnimationProvider', () => {
+  it('gives up on a hanging ffmpeg before the whole loop runs out of time', () => {
+    const { ANIMATION_TIME_LIMIT_SECONDS } = envSchema.parse({
+      DATABASE_URL: 'postgresql://localhost/loopsnap',
+      BETTER_AUTH_SECRET: 'test-only-secret-0123456789abcdef',
+      UI_URL: 'http://localhost:3000',
+    });
+
+    expect(FFMPEG_TIMEOUT_MS).toBeLessThan(ANIMATION_TIME_LIMIT_SECONDS * 1000);
+  });
+
   it('gives ffmpeg an opaque picture in the size of the clip', async () => {
     let picture = Buffer.alloc(0);
     const run = vi.fn<RunFfmpeg>(async (args) => {

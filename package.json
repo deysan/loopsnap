@@ -19,6 +19,8 @@
     "db:seed": "turbo run build --filter=@repo/trpc && pnpm --filter backend db:seed",
     "test:e2e": "pnpm --filter @repo/e2e test:e2e",
     "test:e2e:clean": "node scripts/e2e-stack.mjs down",
+    "stack:up": "node scripts/images/stack.mjs up",
+    "stack:down": "node scripts/images/stack.mjs down",
     "factory:dashboard": "node scripts/factory/dashboard.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

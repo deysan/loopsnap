@@ -1,0 +1,48 @@
+# What `docker build` does not see. Without this file it would send everything, also the env files.
+
+# Secrets. Only the example may be seen.
+**/.env
+**/.env.*
+!.env.example
+
+# What git ignores: made on this machine, for its own system.
+**/node_modules
+**/.pnpm-store
+**/dist
+**/build
+**/out
+**/.next
+**/next-env.d.ts
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/playwright-report
+**/test-results
+**/blob-report
+# Only the folder in the root: apps/backend/src/uploads is code.
+/uploads
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.log
+**/.DS_Store
+.idea
+.vscode
+.factory
+
+# Not part of an app.
+.git
+.github
+.claude
+docs
+*.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# The frozen install wants the package.json of every workspace folder, and nothing else of these.
+e2e/*
+!e2e/package.json
+scripts/*
+!scripts/package.json

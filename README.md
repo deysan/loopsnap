@@ -40,6 +40,15 @@ pnpm db:seed                       # ten users with follows, posts, likes, comme
 
 Then sign in as `maya@demo.example.com` with the password `loopsnap-demo`; the command prints the other users. The data is the same in every database, and your own users stay as they are. Running it again adds only what is missing, such as the stories, which expire after a day. The passwords are public, so the command refuses to run with production settings, against a database on another host, and against the managed databases it recognises behind a tunnel (Amazon RDS, Google Cloud SQL, Azure, Neon, Supabase). It cannot recognise every tunnel: never run it while one to a real database is open.
 
+### Everything in Docker
+
+```sh
+pnpm stack:up      # builds the images and starts web, API, worker and database; then http://localhost:3000
+pnpm stack:down    # removes the containers and their data
+```
+
+This needs Docker, Node.js and pnpm, but no ffmpeg, no `pnpm install` and no env file. It has a database of its own, on a free port that Docker chooses, so your development data stays as it is and its port does not matter. Loops come from the free mock provider. Stop `pnpm dev` first, because both use port 3000. The first build takes some minutes and several GB of Docker's disk. To check the finished images, also with two real loops: `node scripts/images/check.mjs` (arm64 only) and `node scripts/images/scan.mjs`.
+
 ### Good to know
 
 `curl http://localhost:4000/api/health` answers `{"status":"ok"}`. The backend checks its settings at startup and refuses to start, naming the variable, if `DATABASE_URL` is missing or invalid.

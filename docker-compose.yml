@@ -2,7 +2,24 @@
 #   docker compose up -d --wait   start and wait until healthy
 #   docker compose down           stop, keep the data
 #   docker compose down -v        stop and wipe the data (clean, known state)
+#
+# The profile `stack` is everything in containers, with a database of its own. Start it only with
+# `pnpm stack:up` (scripts/images/stack.mjs): that builds the images and names another project.
 name: loopsnap
+
+# What the API, the worker and the migrations share. Public, dev-only values. NODE_ENV is not
+# `production`, as the image says: that asks for https addresses, and this machine has none.
+x-backend: &backend
+  profiles: [stack]
+  pull_policy: never
+  environment: &backend-env
+    NODE_ENV: development
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    BETTER_AUTH_SECRET: dev-only-stack-secret-0123456789abcdef
+    UI_URL: http://localhost:3000
+  # As on Fargate: only temporary files and uploads can be written.
+  read_only: true
+  tmpfs: [/tmp]
 
 services:
   db:
@@ -32,5 +49,70 @@ services:
       retries: 10
       start_period: 10s
 
+  # Runs once and ends. The next two wait for it.
+  migrate:
+    <<: *backend
+    image: loopsnap-api
+    command: ['node', 'dist/database/migrate.js']
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    image: loopsnap-api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/data/uploads
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    image: loopsnap-worker
+    environment:
+      <<: *backend-env
+      # Free, and sends nothing.
+      ANIMATION_PROVIDER: mock
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/data/uploads
+    # It may take 75 seconds to end a request that costs money (STOP_TIMEOUT_MS).
+    stop_grace_period: 90s
+
+  web:
+    profiles: [stack]
+    image: loopsnap-web
+    pull_policy: never
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:3000:3000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
 volumes:
   pgdata:
+  uploads:
