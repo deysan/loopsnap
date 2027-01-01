@@ -58,6 +58,8 @@ sequenceDiagram
   API-->>Browser: 200, cookie cleared, replace to /login
 ```
 
+**The age at sign-up** ([ADR 0014](adr/0014-motion-safety-check.md)): a sign-up must send `isAdult: true`. The form has a checkbox for it, and `hooks.before` of Better Auth (`auth/adult.ts`) refuses every other `POST /api/auth/sign-up/email` with 400 `ADULT_CONFIRMATION_REQUIRED`, before the body is validated or the database is asked. Both use `isAdultSchema`. It is not a `databaseHooks` rule like the name, because the library drops unknown fields before those run. The answer is not stored, and signing in does not ask.
+
 A refused sign-in or sign-up comes back as `{ error: { status, code } }`; `lib/auth/errors.ts` turns the code into the message above the form.
 
 ### Create a post (Epic 6)
@@ -275,7 +277,7 @@ flowchart TD
 ```
 
 - **Only a valid answer can mean "allowed".** A wrong key, a strange body or a timeout is `unreachable`. There is one more try after a network error, a timeout, 429 or 5xx. The queue does not repeat it after that: "Try again" is a new attempt of the user.
-- **Who is to blame**: one request with the photo and the prompt decides between allowed and refused. Its `category_applied_input_types` says which inputs the score of a category applies to, not which one was flagged: for violence that is both, also with a harmless photo. So when a flagged category applies to the photo, too, the prompt and the photo are each checked alone, at the same time, with one try of 5 seconds. That only chooses the message. Without two clear answers it blames both, and the refusal stays, also when the worker stops.
+- **Who is to blame**: one request with the photo and the prompt decides between allowed and refused. Its `category_applied_input_types` says which inputs the score of a category applies to, not which one was flagged: for violence that is both, also with a harmless photo. So when a flagged category applies to the photo, too, the prompt and the photo are each checked alone, at the same time, with one try of 5 seconds. That only chooses the message. Without two clear answers it blames both, and the refusal stays, also when the worker stops. A request that failed leaves a warning in the log, with the part and the short code only.
 - **`claim` takes only loops with `allowed` or `not_needed`**, so no path in the code can send an unchecked photo.
 - **One switch**: `ANIMATION_PROVIDER` chooses the provider and the check together, so a paid provider never runs with the fake check. `real` needs `OPENAI_API_KEY`, too.
 - **What leaves the app**: the prompt and a smaller JPEG of the photo without metadata. What stays out of errors and logs is the same as for the providers, below.

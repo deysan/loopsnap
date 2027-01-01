@@ -66,10 +66,10 @@ No ADR: [ADR 0014](../adr/0014-motion-safety-check.md), point 5, has the decisio
 - [x] 1. `isAdultSchema` in `packages/trpc/src/schemas/user.schema.ts`, with unit tests.
 - [x] 2. Backend: `auth/adult.ts` and the hook in `auth.config.ts`. In the same commit, `isAdult: true` in `signUp` of `apps/backend/test/support/auth.ts` and in every direct sign-up request of `auth-flow.http.test.ts` and `avatar.http.test.ts` that is about something else: without it, the tests that expect a 400 would pass for the wrong reason. New tests in `auth-flow.http.test.ts` (A3.16).
 - [x] 3. Web: `CheckboxField` with unit tests.
-- [ ] 4. Web: `signupSchema`, `submitSignup` and `signup-form.tsx`, with their tests.
-- [ ] 5. `fillSignup` (ticks the checkbox) and `registerUser` (sends `isAdult: true`) in `e2e/support/auth.ts`. Search the repo once more for other code that signs up users; on 2027-01-01 there was none besides tasks 2 and 5 and `e2e/acceptance/`.
-- [ ] 6. The warning in `askWhoIsToBlame`, with tests, and its line in `docs/runbooks/motion-safety.md`: in "The first real check", where `photo_and_prompt_refused` is explained, and a pointer to the table of codes.
-- [ ] 7. `docs/architecture.md`: the age check in the part about sign-up, and the warning under "Who is to blame".
+- [x] 4. Web: `signupSchema`, `submitSignup` and `signup-form.tsx`, with their tests.
+- [x] 5. `fillSignup` (ticks the checkbox) and `registerUser` (sends `isAdult: true`) in `e2e/support/auth.ts`. Search the repo once more for other code that signs up users; on 2027-01-01 there was none besides tasks 2 and 5 and `e2e/acceptance/`.
+- [x] 6. The warning in `askWhoIsToBlame`, with tests, and its line in `docs/runbooks/motion-safety.md`: in "The first real check", where `photo_and_prompt_refused` is explained, and a pointer to the table of codes.
+- [x] 7. `docs/architecture.md`: the age check in the part about sign-up, and the warning under "Who is to blame".
 
 ### Test plan
 **Unit**
