@@ -146,7 +146,7 @@ describe('checkImages', () => {
     expect(loops.map((args) => args.at(-1)).sort()).toEqual(['parallax', 'slow_zoom']);
     for (const args of loops) {
       const text = args.join(' ');
-      expect(text).toContain('--cpus 0.5 --memory 1g');
+      expect(text).toContain('--cpus 0.5 --memory 1g --memory-swap 1g');
       expect(text).toContain('--network none');
       expect(text).toContain('--read-only');
     }

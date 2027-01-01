@@ -40,8 +40,11 @@ const FORBIDDEN = [
 
 /** As on Fargate later: nothing can be written except temporary files and uploads. */
 const LOCKED = ['--read-only', '--tmpfs', '/tmp'];
-/** The size of the worker in ADR 0016. */
-const WORKER_SIZE = ['--cpus', '0.5', '--memory', '1g'];
+/**
+ * The size of the worker in ADR 0016. Without `--memory-swap` Docker would add up to 1 GB of swap where
+ * the machine has any, and a loop could pass here that Fargate ends for its memory.
+ */
+const WORKER_SIZE = ['--cpus', '0.5', '--memory', '1g', '--memory-swap', '1g'];
 
 const DATABASE = { user: 'loopsnap', password: 'loopsnap', name: 'loopsnap' };
 // Public, test-only values. Production would ask for https addresses.
