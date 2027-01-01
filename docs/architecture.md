@@ -181,14 +181,14 @@ sequenceDiagram
 
 ### Motion (Epic B)
 
-The data (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. T-B.3 added the providers that make the clips, T-B.4 the queue and the worker (both below), T-B.6 the API with its limits (next section).
+The data (T-B.2): the tables `animation` and `motion_consent` in `animations/animations.schema.ts`, the columns `media_type` and `animation_id` of `post`, and the contracts in `@repo/trpc/schemas`. T-B.3 added the providers that make the clips, T-B.4 the queue and the worker (both below), T-B.6 the API with its limits (next section), T-B.8 the safety check, the reports and taking the consent back.
 
 ```mermaid
 stateDiagram-v2
   [*] --> queued: created, highest price reserved
   queued --> processing: handed to the provider (started_at)
   queued --> canceled
-  queued --> failed: gave up (reserved price back to 0)
+  queued --> failed: gave up, or the safety check said no (reserved price back to 0)
   processing --> queued: surely not taken, try later
   processing --> succeeded: files stored (finished_at)
   processing --> failed
@@ -203,7 +203,9 @@ stateDiagram-v2
 - **Costs**: a loop costs `coalesce(billed_cost_usd, reserved_cost_usd)`. An empty bill means unknown, not free. The reserved price goes back to 0 only when it is certain that nothing was sent to the provider.
 - **Files**: the keys are set together when the loop is ready, and can be emptied after it was discarded or expired. The row stays, because limits and budget are counted from it.
 - **Posts**: an animated post has the type `animation` and a loop of its own. `post.image` is still the uploaded photo; the still picture of the loop is `animation.poster_key`.
-- **Consent**: one row per user and version of the text. When the companies in `MOTION_CONSENT` change, its version must change, too.
+- **Consent**: one row per user and version of the text. When the companies in `MOTION_CONSENT` change, its version must change, too: then everybody is asked again. Taking the consent back deletes all rows of the user, of every version.
+- **The safety check**: `check_result` is null (not checked yet, or older than T-B.8), `allowed`, `refused`, `unreachable` or `not_needed` (free styles). `check_categories` has the names of what was flagged, never the text.
+- **Reports**: `post_report` has one row per user and post, with the first reason. Nobody reads them in the app; the [runbook](runbooks/motion-safety.md) has the queries.
 
 The database checks refuse states that contradict each other. They cannot see everything, so the code follows these rules, too:
 
@@ -217,7 +219,7 @@ The database checks refuse states that contradict each other. They cannot see ev
 
 #### The API and the limits
 
-`animations.*` (`animations/animations.router.ts`) has `create`, `get`, `list`, `cancel`, `discard`, `consent` and `limits`, always for the user of the session. A loop of somebody else answers 404, like one that does not exist. The page polls `get` until a final status (see "The UI" below); there is no push. `posts.create` takes `{ animationId, caption }` instead of a photo and shares the loop. Every post says `animation`: the addresses of the video, the GIF and the still picture, or null. The queries of posts never load a prompt.
+`animations.*` (`animations/animations.router.ts`) has `create`, `get`, `list`, `cancel`, `discard`, `consent`, `withdrawConsent` and `limits`, always for the user of the session. A loop of somebody else answers 404, like one that does not exist. The page polls `get` until a final status (see "The UI" below); there is no push. `posts.create` takes `{ animationId, caption }` instead of a photo and shares the loop. Every post says `animation`: the addresses of the video, the GIF and the still picture, or null. The queries of posts never load a prompt.
 
 `create` refuses with the first of these reasons that is true. The order is fixed by `e2e/acceptance/epic-b.md`; a refused request stores nothing.
 
@@ -230,6 +232,7 @@ The database checks refuse states that contradict each other. They cannot see ev
 | no consent to the current version | 428 | fal |
 | the user has an open loop | 409 | all |
 | no loops left today | 429 | all |
+| too many attempts: 10 in the last 10 minutes | 429 | all |
 | the budget of the day is used up | 429 | fal |
 
 ```mermaid
@@ -237,7 +240,7 @@ sequenceDiagram
   participant API as animations.create
   participant DB as PostgreSQL
   API->>DB: lock the row of the user
-  API->>DB: own photo, consent, open loop, loops of today
+  API->>DB: own photo, consent, open loop, loops of today, attempts
   opt style of fal
     API->>DB: lock of the budget, for the whole app
     API->>DB: spent today + highest price ≤ budget?
@@ -247,10 +250,37 @@ sequenceDiagram
 ```
 
 - **The limits are counted from the rows** of the UTC day ([ADR 0013](adr/0013-motion-limits-in-postgresql.md)), in `animations/motion-limits.ts`. The locks are always taken in this order: user, photo, budget. The free styles never wait for the budget.
-- **`isFalPreset`** decides which styles need the switch, the consent and the budget, also with the mock.
+- **An attempt is a row in `animation`** ([ADR 0015](adr/0015-safety-check-in-the-worker.md)), whatever became of it: canceled, failed and stopped by the safety check count, too. A request that `create` refuses stores no row, so it is no attempt and does not make the wait longer. `tryAgainAt` of `limits` says when the next one is allowed.
+- **`isFalPreset`** decides which styles need the switch, the consent, the safety check and the budget, also with the mock.
+- **`withdrawConsent`** takes the lock of the user first, so no request from before can start a loop after its answer. Loops that exist go on.
+- **Why a loop failed**: the stored code stays private. `toAnimation` turns it into `failure`, a short list that the page has a text for; what it does not know is `other`.
+- **`posts.reportPost`** takes somebody else's loop and one of `REPORT_REASONS`. A second report changes nothing and says so. The post stays visible, and its author is not told.
 - **`limits`** is for showing only, without any amount of money. `create` checks everything again.
 - **After 24 hours** (`animations/loop-lifetime.ts`) a loop that nobody shared is shown as `expired` at once and stops nobody. `AnimationsCleanup` runs every hour, closes such loops, and deletes the files of expired and discarded ones: the files first, then the keys, so that a failure is tried again. The row, its price and the uploaded photo stay.
 - **`test:fail-once`** of the mock depends on the user, whom a provider does not know. So `create` stores the model `test_fail` for the first request, and the mock fails every job with it.
+
+#### The safety check
+
+Before a photo and a prompt go to fal, OpenAI's moderation API looks at them ([ADR 0014](adr/0014-motion-safety-check.md), with its gaps). It runs in the worker, while the loop is still `queued` ([ADR 0015](adr/0015-safety-check-in-the-worker.md)). The free styles are not checked: their photo stays with us.
+
+```mermaid
+flowchart TD
+  Q[queued] --> D{already checked, or a free style?}
+  D -- yes --> C["claim, then submit"]
+  D -- no --> O[ask the check]
+  O -- allowed --> S[store it] --> C
+  O -- refused --> R["failed: prompt_refused, photo_refused<br/>or photo_and_prompt_refused, price 0"]
+  O -- no valid answer --> U["failed: check_unavailable, price 0"]
+  O -- the worker stops --> A[the queue runs it again]
+```
+
+- **Only a valid answer can mean "allowed".** A wrong key, a strange body or a timeout is `unreachable`. There is one more try after a network error, a timeout, 429 or 5xx. The queue does not repeat it after that: "Try again" is a new attempt of the user.
+- **`claim` takes only loops with `allowed` or `not_needed`**, so no path in the code can send an unchecked photo.
+- **One switch**: `ANIMATION_PROVIDER` chooses the provider and the check together, so a paid provider never runs with the fake check. `real` needs `OPENAI_API_KEY`, too.
+- **What leaves the app**: the prompt and a smaller JPEG of the photo without metadata. What stays out of errors and logs is the same as for the providers, below.
+- **The fake check** refuses `test:refuse` and a photo that is all #ff00ff, and is down for `test:check-down`.
+- **A loop that the check stopped** does not count as a failure of the fal model, because it was never there.
+- The key, the first real check and what to do when OpenAI is down: [runbook](runbooks/motion-safety.md).
 
 #### Who makes the clips
 
@@ -321,6 +351,7 @@ sequenceDiagram
   participant DB as animation
   participant P as Provider
   Q->>W: job (only the id of the loop)
+  W->>DB: safety check done? else ask, store the result
   W->>DB: queued → processing, started_at
   Note over W,DB: crash before this: may still be sent
   W->>P: submit
@@ -347,7 +378,7 @@ sequenceDiagram
 - **The tables of pg-boss** are in the schema `pgboss`, made by our migration `0011_job_queue`. After an update of pg-boss, `test/job-queue.int.test.ts` says whether they changed. Then: `pnpm --filter backend exec drizzle-kit generate --custom --name=<name>`, and put in the SQL of `getMigrationPlans('pgboss', <old version>)` without `BEGIN;`, `COMMIT;` and the word `CONCURRENTLY`.
 - **Starting it**: `pnpm dev` runs it next to the API (`apps/backend/dev.mjs`). Alone, after a build: `pnpm --filter backend start:worker`. On SIGTERM it takes no more jobs, waits up to 75 seconds for a request on its way (a request may take 60), and leaves its loops to the next worker.
 
-#### The UI (T-B.7)
+#### The UI (T-B.7, T-B.8)
 
 The "Create new post" dialog (`components/posts/create-post-dialog.tsx`) has four views. `useCreatePost` holds the state and decides which one is on screen; `useLoop` (`components/motion/`) holds the requests and the cache.
 
@@ -375,7 +406,11 @@ stateDiagram-v2
 - **Lost answers**: without an answer to `create`, the page reads the list, and asks again for about ten seconds. That is safe, because the server makes one loop at a time. After a failed share it reads the loop: `closedReason: 'shared'` means that the post exists.
 - **Old answers**: every change stops the requests on their way before it writes the cache, and of two answers about one loop the one further on counts (`laterOf`).
 - **What the user is told** comes from `animations.limits` through `lib/motion/messages.ts`, also after a refusal. The list of fal styles there only decides when to ask for the consent first; the server decides whether it is needed (428).
-- **`LoopPlayer`** plays a loop while at least half of it is in view, without `autoPlay`, because that ignores "reduce motion". Its button follows the events of the video, so it is right when a browser refuses to start it.
+- **After a failure** the text and the button follow from `failure`. When the same request can work later, the button is "Try again". After a refusal it is "Create loop", disabled until the style or the prompt has changed, because the same request would be refused again.
+- **A loop closed from outside** (expired, or discarded or shared in another tab) is handled in one place, whether the page learns it at the next opening or while the loop is on screen: the photo with a message, or an empty draft when it was shared.
+- **"Motion" in "Edit profile"** (`components/motion/consent-settings.tsx`) shows who gets the photos and takes the consent back. It stands outside the form of the profile.
+- **"Report"** (`components/motion/report-loop.tsx`) is in `LoopDetails`, so the feed and the dialog of a post both have it, only on loops of others. Its dialog closes after success, and the thanks stand beside the post: what lies behind an open dialog is hidden from a screen reader.
+- **`LoopPlayer`** plays a loop while at least half of it is in view, or while it fills half of the height of the window, without `autoPlay`, because that ignores "reduce motion". Its button follows the events of the video, so it is right when a browser refuses to start it.
 - **"Download GIF"** loads the file with `fetch`, so that an error page is never saved. Files on another domain will need CORS (T-14.1).
 
 ## CI (GitHub Actions)
