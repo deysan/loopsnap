@@ -568,6 +568,8 @@ The first of the tickets that lead to AWS ([order](#order-of-the-tickets-that-le
 - **Moved here from T-B.10**: the image of the Motion worker with ffmpeg 7.1 (first moved there from T-B.5 by the human on 2026-12-30). A check makes a real "Slow zoom" and "Parallax" loop inside it with 0.5 vCPU and 1 GB, the size that ADR 0016 counts with, and records time and memory.
 - Decide x86 or arm64: arm64 is about 10 % cheaper on Fargate, but the build on GitHub and the tests must use the same.
 - **Follow-up of T-0.4**: the root `prepare` script runs `scripts/prepare.mjs`, which `turbo prune --docker` does not copy. Install with `pnpm install --frozen-lockfile --ignore-scripts` in the image (and allow only the build scripts that are needed), or copy `scripts/prepare.mjs` into the pruned tree.
+- **Follow-up of T-15.5, right after its merge and before T-13.2**: the human pushes `docs/tickets/T-15.5-ci.patch` as a branch, and the App opens the PR `ci: build, check and scan the images`. Until it is merged, CI neither checks nor scans the images. Its first run shows what could not be proven in the sandbox: that the images build on GitHub's arm64 runner, and how long the two loops take there.
+- **Follow-up of T-15.5**: `CLAUDE.md → Commands` does not name `pnpm stack:up`, `check.mjs` and `scan.mjs`. Add them in the next `chore(factory)` PR.
 
 ### T-15.6 Drizzle 1.0 upgrade · beyond course
 - When Drizzle 1.0 is stable (`npm view drizzle-orm dist-tags`), upgrade with the official guide: new relations API (relational queries v2), migration folder conversion, tests green before and after. If 1.0 is still not stable, record that and move the ticket to the next epic.
