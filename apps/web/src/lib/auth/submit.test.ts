@@ -29,6 +29,7 @@ const signup = {
   email: 'ada@example.com',
   password: 'password123',
   confirmPassword: 'password123',
+  isAdult: true,
 };
 const login = { email: 'ada@example.com', password: 'password123' };
 
@@ -37,7 +38,7 @@ beforeEach(() => {
 });
 
 describe('submitSignup', () => {
-  it('sends name, email and password, never the confirmation', async () => {
+  it('sends name, email, password and the age, never the confirmation of the password', async () => {
     signUp.mockResolvedValue(ok);
 
     await expect(submitSignup(signup)).resolves.toBeUndefined();
@@ -46,6 +47,7 @@ describe('submitSignup', () => {
       name: 'Ada Lovelace',
       email: 'ada@example.com',
       password: 'password123',
+      isAdult: true,
     });
   });
 

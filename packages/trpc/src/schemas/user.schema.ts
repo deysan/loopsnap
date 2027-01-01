@@ -24,6 +24,15 @@ export const userNameSchema = z
   )
   .refine(isStorable, 'Name has a character that is not allowed');
 
+const ADULT_REQUIRED = 'You must confirm that you are 18 or older to sign up';
+
+/**
+ * The answer to "I am 18 or older" at sign-up, for the form and the API. Not `z.literal(true)`: after
+ * its failure Zod skips the checks of the whole form, so an open answer would hide that the
+ * passwords differ.
+ */
+export const isAdultSchema = z.boolean(ADULT_REQUIRED).refine((isAdult) => isAdult, ADULT_REQUIRED);
+
 // The website becomes a link on a page that others open, so `javascript:` must never pass.
 const webAddress = z.url({ protocol: /^https?$/ });
 

@@ -8,7 +8,10 @@ const validSignup = {
   email: 'ada@example.com',
   password: 'password123',
   confirmPassword: 'password123',
+  isAdult: true,
 };
+
+const ADULT_REQUIRED = 'You must confirm that you are 18 or older to sign up';
 
 /** Field name → messages, or `{}` when the input is valid. */
 function fieldErrors(schema: z.ZodType, input: unknown) {
@@ -25,12 +28,19 @@ describe('signupSchema', () => {
 
   it('reports every field of an empty form', () => {
     expect(
-      fieldErrors(signupSchema, { name: '', email: '', password: '', confirmPassword: '' }),
+      fieldErrors(signupSchema, {
+        name: '',
+        email: '',
+        password: '',
+        confirmPassword: '',
+        isAdult: false,
+      }),
     ).toEqual({
       name: ['Name must be at least 2 characters'],
       email: ['Please enter a valid email address'],
       password: ['Password must be at least 8 characters'],
       confirmPassword: ['Please confirm your password'],
+      isAdult: [ADULT_REQUIRED],
     });
   });
 
@@ -106,6 +116,25 @@ describe('signupSchema', () => {
     ).toEqual({
       name: ['Name must be at least 2 characters'],
       confirmPassword: ['Passwords do not match'],
+    });
+  });
+
+  it('reports an open age on that field only', () => {
+    expect(fieldErrors(signupSchema, { ...validSignup, isAdult: false })).toEqual({
+      isAdult: [ADULT_REQUIRED],
+    });
+  });
+
+  it('still reports a mismatch when the age is open', () => {
+    expect(
+      fieldErrors(signupSchema, {
+        ...validSignup,
+        confirmPassword: 'password124',
+        isAdult: false,
+      }),
+    ).toEqual({
+      confirmPassword: ['Passwords do not match'],
+      isAdult: [ADULT_REQUIRED],
     });
   });
 });

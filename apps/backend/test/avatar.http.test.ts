@@ -128,9 +128,16 @@ describe('profile picture', () => {
     const response = await http()
       .post('/api/auth/sign-up/email')
       .set('Origin', TRUSTED_ORIGIN)
-      .send({ name: 'Mallory', email, password: PASSWORD, image: 'https://evil.example/a.png' });
+      .send({
+        name: 'Mallory',
+        email,
+        password: PASSWORD,
+        isAdult: true,
+        image: 'https://evil.example/a.png',
+      });
 
     expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ message: INVALID_AVATAR });
     expect(await db.select().from(user).where(eq(user.email, email))).toEqual([]);
   });
 

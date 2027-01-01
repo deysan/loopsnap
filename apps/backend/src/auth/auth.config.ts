@@ -1,8 +1,10 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware } from 'better-auth/api';
 
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.tokens.js';
+import { assertAdult } from './adult.js';
 import { assertOwnAvatar } from './avatar.js';
 import { checkName } from './user-name.js';
 
@@ -39,6 +41,13 @@ export function createAuth(db: Database, env: AuthEnv) {
       // the global `AuthGuard` extends the database row and drops the cookie: the next check then
       // sees nothing due, and the browser's cookie runs out under an active user.
       deferSessionRefresh: true,
+    },
+    // Runs before every endpoint, also before the library validates the body.
+    hooks: {
+      before: createAuthMiddleware((ctx) => {
+        if (ctx.path === '/sign-up/email') assertAdult(ctx.body);
+        return Promise.resolve();
+      }),
     },
     // Runs on every write of a user through Better Auth, whichever endpoint makes it. A direct
     // database write skips it.

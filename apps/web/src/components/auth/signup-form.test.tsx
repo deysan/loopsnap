@@ -13,6 +13,7 @@ const errors = {
   password: 'Password must be at least 8 characters',
   confirm: 'Please confirm your password',
   mismatch: 'Passwords do not match',
+  adult: 'You must confirm that you are 18 or older to sign up',
 };
 
 function setup(onSubmit = vi.fn<(data: unknown) => Promise<void>>().mockResolvedValue(undefined)) {
@@ -24,9 +25,15 @@ function setup(onSubmit = vi.fn<(data: unknown) => Promise<void>>().mockResolved
     password: screen.getByLabelText('Password'),
     confirmPassword: screen.getByLabelText('Confirm Password'),
   };
+  const adult = screen.getByRole('checkbox', { name: 'I am 18 or older' });
   const button = screen.getByRole('button', { name: 'Create account' });
 
-  async function fill(values: Partial<Record<keyof typeof fields, string>>) {
+  /** Types the texts, and ticks the checkbox when `isAdult` is given. */
+  async function fill({
+    isAdult,
+    ...values
+  }: Partial<Record<keyof typeof fields, string>> & { isAdult?: true }) {
+    if (isAdult) await user.click(adult);
     for (const [key, value] of Object.entries(values)) {
       const input = fields[key as keyof typeof fields];
       await user.clear(input);
@@ -34,19 +41,20 @@ function setup(onSubmit = vi.fn<(data: unknown) => Promise<void>>().mockResolved
     }
   }
 
-  return { user, onSubmit, fields, button, fill };
+  return { user, onSubmit, fields, adult, button, fill };
 }
 
-const valid = {
+const texts = {
   name: 'Ada Lovelace',
   email: 'ada@example.com',
   password: 'password123',
   confirmPassword: 'password123',
 };
+const valid = { ...texts, isAdult: true } as const;
 
 describe('SignupForm', () => {
   it('shows an error next to every field of an empty form and does not submit', async () => {
-    const { user, onSubmit, fields, button } = setup();
+    const { user, onSubmit, fields, adult, button } = setup();
 
     await user.click(button);
 
@@ -54,7 +62,30 @@ describe('SignupForm', () => {
     expect(fields.email).toHaveAccessibleDescription(errors.email);
     expect(fields.password).toHaveAccessibleDescription(errors.password);
     expect(fields.confirmPassword).toHaveAccessibleDescription(errors.confirm);
+    expect(adult).toHaveAccessibleDescription(errors.adult);
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('asks for the age: the box is not ticked, and without it nothing is sent', async () => {
+    const { user, onSubmit, fields, adult, button, fill } = setup();
+    expect(adult).not.toBeChecked();
+
+    await fill(texts);
+    await user.click(button);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(adult).toHaveAttribute('aria-invalid', 'true');
+    expect(adult).toHaveAccessibleDescription(errors.adult);
+    expect(adult).toHaveFocus();
+    for (const [name, value] of Object.entries(texts)) {
+      expect(fields[name as keyof typeof fields]).toHaveValue(value);
+    }
+
+    await user.click(screen.getByText('I am 18 or older'));
+    await user.click(button);
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(valid);
   });
 
   it.each([
@@ -81,7 +112,7 @@ describe('SignupForm', () => {
   ] as const)(
     'rejects %s with an error on that field only',
     async (_case, override, field, message) => {
-      const { user, onSubmit, fields, button, fill } = setup();
+      const { user, onSubmit, fields, adult, button, fill } = setup();
 
       await fill({ ...valid, ...override });
       await user.click(button);
@@ -91,6 +122,7 @@ describe('SignupForm', () => {
       for (const other of Object.values(fields).filter((input) => input !== fields[field])) {
         expect(other).toHaveAttribute('aria-invalid', 'false');
       }
+      expect(adult).toHaveAttribute('aria-invalid', 'false');
       expect(onSubmit).not.toHaveBeenCalled();
     },
   );
@@ -149,7 +181,7 @@ describe('SignupForm', () => {
   });
 
   it('works with the keyboard: tab order and Enter to submit', async () => {
-    const { user, onSubmit, fields, button } = setup();
+    const { user, onSubmit, fields, adult, button } = setup();
 
     await user.tab();
     expect(fields.name).toHaveFocus();
@@ -164,6 +196,9 @@ describe('SignupForm', () => {
     expect(fields.confirmPassword).toHaveFocus();
     await user.keyboard('password123');
     await user.tab();
+    expect(adult).toHaveFocus();
+    await user.keyboard(' ');
+    await user.tab();
     expect(button).toHaveFocus();
 
     await user.click(fields.confirmPassword);
@@ -177,7 +212,7 @@ describe('SignupForm', () => {
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const { user, fields, fill } = setup(vi.fn().mockReturnValue(pending));
+    const { user, fields, adult, fill } = setup(vi.fn().mockReturnValue(pending));
 
     await fill(valid);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
@@ -185,6 +220,7 @@ describe('SignupForm', () => {
     const busy = await screen.findByRole('button', { name: 'Creating account…' });
     expect(busy).toBeDisabled();
     expect(fields.email).toBeDisabled();
+    expect(adult).toBeDisabled();
 
     finish();
 

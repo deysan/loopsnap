@@ -99,8 +99,11 @@ Without a paid request, on the 16 paid clips we have and 17 of ffmpeg:
 2. whether "nothing new appears" keeps birds and other things out;
 3. whether the blended seam looks good, and the limit for a hard cut is right, on clips that were not used to set it. Only one clip has a hard cut, so that limit is a careful guess.
 
-## The first real loop from a square photo (2026-12-31)
-The human made one real loop from a square photo. It looked good and cost $0.26. One clip is a good sign for the filled-up shape, not a proof: the three points above stay **unproven** until there are more clips, also from 4:5 photos.
+## The first real loops (2026-12-31 and 2027-01-01)
+- **Square photo (2026-12-31)**: the human made one real loop. It looked good and cost $0.26.
+- **Portrait photo, about 3:4 (2027-01-01)**: the human made one with "Water and sky" from a photo of a church. Only the sky and the clouds moved, and the human saw no fault. The exact bill was not checked.
+
+Two good clips are a good sign for the filled-up shape, not a proof: the three points above stay **unproven** until there are more clips, also from 4:5 photos.
 
 ## Consequences
 - T-B.3 builds one fal adapter that serves both models, next to `mock` and `ffmpeg`. The model is a setting.

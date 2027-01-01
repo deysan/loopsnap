@@ -121,6 +121,10 @@ describe('the request to OpenAI', () => {
 });
 
 describe('the verdict', () => {
+  const warnings = () => logged[1]?.mock.calls.map(([message]) => message as unknown);
+  const noAnswerAbout = (part: 'prompt' | 'photo', code: string) =>
+    `Cannot tell who is to blame: no answer about the ${part} alone (${code})`;
+
   /** Answers each request by what it holds, as OpenAI does: the types are those that were looked at. */
   const respondTo = (answers: Record<'both' | 'prompt' | 'photo', () => Promise<Response>>) =>
     fetch.mockImplementation((_url, init) => {
@@ -153,6 +157,7 @@ describe('the verdict', () => {
     );
     const [text, image] = inputs[0] ?? [];
     expect(inputs).toEqual([[text, image], [text], [image]]);
+    expect(warnings()).toEqual([]);
   });
 
   it('asks about each one also when only one of several categories applies to the photo', async () => {
@@ -185,19 +190,39 @@ describe('the verdict', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it.each<[string, () => Promise<Response>]>([
-    ['a cut connection', () => Promise.reject(new TypeError(`fetch failed: ${PROMPT}`))],
-    ['429', respond(429, { error: 'free text' })],
-    ['500', respond(500, 'free text')],
-    ['another shape', respond(200, { flagged: false })],
-  ])('stays a refusal after %s to the question who is to blame', async (_name, broken) => {
-    respondTo({ both: violent, prompt: violentPrompt, photo: broken });
-    expect(await create().check(request, never)).toEqual(refused('both'));
+  it.each<[string, () => Promise<Response>, string]>([
+    [
+      'a cut connection',
+      () => Promise.reject(new TypeError(`fetch failed: ${PROMPT}`)),
+      'no_answer',
+    ],
+    ['429', respond(429, { error: 'free text' }), 'status_429'],
+    ['500', respond(500, 'free text'), 'status_500'],
+    ['another shape', respond(200, { flagged: false }), 'bad_answer'],
+  ])(
+    'stays a refusal after %s to the question who is to blame, and logs why',
+    async (_name, broken, code) => {
+      respondTo({ both: violent, prompt: violentPrompt, photo: broken });
+      expect(await create().check(request, never)).toEqual(refused('both'));
+      expect(warnings()).toEqual([noAnswerAbout('photo', code)]);
 
-    respondTo({ both: violent, prompt: broken, photo: harmless });
+      respondTo({ both: violent, prompt: broken, photo: harmless });
+      expect(await create().check(request, never)).toEqual(refused('both'));
+      expect(warnings()?.slice(1)).toEqual([noAnswerAbout('prompt', code)]);
+      // One try each.
+      expect(fetch).toHaveBeenCalledTimes(6);
+    },
+  );
+
+  it('logs one line for each of the two when nobody answers', async () => {
+    const broken = respond(500, 'free text');
+    respondTo({ both: violent, prompt: broken, photo: broken });
+
     expect(await create().check(request, never)).toEqual(refused('both'));
-    // One try each.
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(warnings()?.toSorted()).toEqual([
+      noAnswerAbout('photo', 'status_500'),
+      noAnswerAbout('prompt', 'status_500'),
+    ]);
   });
 
   it('does not wait long for who is to blame', async () => {
@@ -220,6 +245,7 @@ describe('the verdict', () => {
     });
 
     expect(await create().check(request, stopping.signal)).toEqual(refused('both'));
+    expect(warnings()).toContain(noAnswerAbout('prompt', 'stopped'));
   });
 
   it('always blames the photo when there is no prompt', async () => {

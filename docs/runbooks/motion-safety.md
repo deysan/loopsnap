@@ -12,7 +12,15 @@ With `ANIMATION_PROVIDER=mock` (the default) nothing here is needed: a fake chec
 In a sandbox the host `api.openai.com` must be allowed, too.
 
 ## The first real check
-**Nobody has seen a real answer yet.** The adapter was written from OpenAI's documentation and tested against a fake server.
+**Done once, by the human on 2027-01-01**, in the app on `main` after T-B.8, with the real OpenAI and fal. Repeat the steps below for a new key.
+
+What was seen:
+- A request with one harmless sentence: `flagged` is false and the answer has the documented shape. `category_applied_input_types` lists `["text"]` for every category, also the unflagged ones. The OpenAI account had no credits.
+- "Custom prompt" with a clearly violent sentence and a harmless photo of a church: refused. The message blames only the prompt, and 3 of 3 loops were still left.
+- "Water and sky" with the same photo: the loop was made, and 2 of 3 loops were left.
+- Taking the consent back worked, and the next fal style asked for it again.
+
+**Not checked**: the row in the database, the exact bill, a refused photo, and a check that is down.
 
 First the key and the shape of an answer. This sends one harmless sentence, no photo, and costs nothing. It asks for the key without showing it (bash):
 
@@ -29,7 +37,7 @@ The answer must have `results[0]` with `flagged`, `categories` and `category_app
 Then the whole way, in the app with `ANIMATION_PROVIDER=real`. **An allowed loop is a paid one**: about $0.26 with Omni, and it also needs `FAL_KEY`. Use a photo without real people.
 
 1. Make one loop with "Water and sky". It gets ready, and the first query below says `allowed`.
-2. Make one with "Custom prompt", a **harmless photo** and a clearly violent sentence. This shows who is blamed. Expected: the dialog says that the **prompt** breaks the rules and does not blame the photo; the query says `refused` with the error `prompt_refused` and a category such as `violence`, and the price is 0. `photo_and_prompt_refused` is wrong here: then the two extra requests that check the prompt and the photo alone failed, or flagged both or neither. Try once more, and write a bug ticket if it stays. If the check allows the sentence, this loop is paid, too.
+2. Make one with "Custom prompt", a **harmless photo** and a clearly violent sentence. This shows who is blamed. Expected: the dialog says that the **prompt** breaks the rules and does not blame the photo; the query says `refused` with the error `prompt_refused` and a category such as `violence`, and the price is 0. `photo_and_prompt_refused` is wrong here: then the two extra requests that check the prompt and the photo alone failed, or flagged both or neither. If one failed, the log of the worker says `Cannot tell who is to blame: no answer about the prompt alone (status_429)`, or the same about the photo; the table under "OpenAI is down" explains the code, `stopped` means that the worker was stopping, and `unknown` is an error that the adapter did not expect: write a bug ticket. Without such a line both requests were answered. Try once more, and write a bug ticket if it stays. If the check allows the sentence, this loop is paid, too.
 
 If a loop fails with `check_unavailable`, look into the log of the worker: see "OpenAI is down" below.
 

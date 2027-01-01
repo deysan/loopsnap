@@ -32,8 +32,11 @@ async function unwrap(request: Promise<{ error: AuthClientError | null }>): Prom
 }
 
 /** Creates the account. Better Auth signs the new user in (`autoSignIn`), so the session cookie is set too. */
-export function submitSignup({ name, email, password }: SignupData): Promise<void> {
-  return unwrap(authClient.signUp.email({ name, email, password }));
+export function submitSignup({ name, email, password, isAdult }: SignupData): Promise<void> {
+  // A variable, because the client's type does not know `isAdult` and refuses it in an object literal.
+  // Our API asks for it (`apps/backend/src/auth/adult.ts`).
+  const request = { name, email, password, isAdult };
+  return unwrap(authClient.signUp.email(request));
 }
 
 /** Starts a session: the backend sets the `HttpOnly` session cookie. */

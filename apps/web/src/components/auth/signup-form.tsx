@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { CheckboxField } from '@/components/form/checkbox-field';
 import { FormRootError } from '@/components/form/form-root-error';
 import { TextField } from '@/components/form/text-field';
 import { useFormSubmit } from '@/components/form/use-form-submit';
@@ -25,7 +26,7 @@ type SignupFormProps = {
 export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
   const form = useForm<SignupFormValues, unknown, SignupData>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
+    defaultValues: { name: '', email: '', password: '', confirmPassword: '', isAdult: false },
   });
   const router = useRouter();
   const { submit, isBusy } = useFormSubmit(form, {
@@ -83,6 +84,7 @@ export function SignupForm({ onSubmit = submitSignup }: SignupFormProps) {
             autoComplete="new-password"
             placeholder="Confirm your password"
           />
+          <CheckboxField control={form.control} name="isAdult" label="I am 18 or older" />
           <Button ref={submitButton} type="submit" className="w-full">
             {isBusy ? 'Creating account…' : 'Create account'}
           </Button>
