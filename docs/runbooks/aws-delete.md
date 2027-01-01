@@ -53,12 +53,19 @@ q "alarms"                 cloudwatch describe-alarms --query 'MetricAlarms[].Al
 q "log groups"             logs describe-log-groups --query 'logGroups[].[logGroupName,storedBytes]'
 q "image repositories"     ecr describe-repositories --query 'repositories[].repositoryName'
 q "buckets"                s3api list-buckets --query 'Buckets[].Name'
-q "own keys"               kms list-aliases --query "Aliases[?!starts_with(AliasName,'alias/aws/')].AliasName"
+q "own keys"               kms list-aliases --query 'Aliases[?!starts_with(AliasName, `"alias/aws/"`)].AliasName'
 q "CloudFront"             cloudfront list-distributions --query 'DistributionList.Items[].[Id,Status,Enabled]'
+q "CloudFront origins"     cloudfront list-vpc-origins --query 'VpcOriginList.Items[].Name'
+q "own networks"           ec2 describe-vpcs --filters Name=is-default,Values=false --query 'Vpcs[].VpcId'
+q "own roles"              iam list-roles --query 'Roles[?!starts_with(Path, `"/aws-service-role/"`)].RoleName'
+q "OIDC providers"         iam list-open-id-connect-providers --query 'length(OpenIDConnectProviderList)'
+q "DynamoDB tables"        dynamodb list-tables --query 'TableNames'
+q "Lambda functions"       lambda list-functions --query 'Functions[].FunctionName'
+q "Amplify apps"           amplify list-apps --query 'apps[].name'
 ```
 
-- **Between sessions**: only log groups, image repositories, buckets and, if you wanted it, one snapshot may show up. Everything else is empty, `None` or 0.
-- **At the end**: everything is empty, `None` or 0.
+- **Between sessions**: only log groups, image repositories, buckets, one network, roles, the OIDC provider and, if you wanted it, one snapshot may show up. Everything else is empty, `None` or 0.
+- **At the end**: everything is empty, `None` or 0. Look at the roles twice: one that GitHub can use must not stay. If AWS made a role that you do not know, ask the agent before you delete it.
 
 Did something land in another Region by mistake? This looks for the expensive parts in all of them:
 

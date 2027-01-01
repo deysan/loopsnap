@@ -451,7 +451,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
   - `/api/health` returns the version (commit) that runs.
   - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
 - **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. T-13.4 checks it for real.
-- **Follow-up of T-12.1**: `pnpm db:seed` refuses a managed database by its roles (`MANAGED_ROLES` in `production-guard.ts`), and must also refuse to write demo pictures into a production bucket. The demo in AWS needs the seed. Add a switch that allows it for the demo environment only, and keep refusing everything else.
+- **Follow-up of T-12.1**: the demo in AWS needs the seed, and `production-guard.ts` refuses it there on purpose: with `NODE_ENV=production`, with a `UI_URL`, `BETTER_AUTH_URL` or database that is not local, and with a managed database (`MANAGED_ROLES`). The reason is that the passwords of the demo users are public: on a public URL anybody could sign in and start loops that cost real money. So add a switch for the demo environment only, and with it take the password of the demo users from a secret; without that secret the seed refuses. Everything else stays refused, also writing demo pictures into a bucket that is not the demo's.
 - **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
 
 ### T-13.5 AWS account · light · beyond course
@@ -468,7 +468,10 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Lessons**: 085 CodePipeline, 086 Build & Deploy
 - **Reference**: `apps/backend/buildspec.yml`, `apps/backend/Procfile`
 - **Learn**: what an OIDC token says, and how a role trusts one repository, branch and environment. **Compare** CodePipeline and CodeBuild in the learning note; they are not built.
-- **Build** (human gate): the OIDC provider and a role that may only push images; a workflow that builds both images and pushes them to ECR, named after the commit. The human pushes the workflow file.
+- **Build** (human gate), in this order:
+  1. The human makes the GitHub environment: only the branch `main`, and the human as required reviewer. The agent checks it with `gh api`. *If a workflow names an environment that does not exist, GitHub makes one without any protection.*
+  2. The OIDC provider and a role that may only push images. Its trust policy names the exact subject, with that environment. Read the real prefix first: `gh api repos/deysan/loopsnap/actions/oidc/customization/sub`. This repository has the new format, which contains the ids of the owner and the repository, so examples without ids do not work.
+  3. A workflow that builds both images and pushes them to ECR, named after the commit. The human pushes the workflow file.
 - **Commercial bar**: Node runtime = current LTS (the course uses 18); explain the risk of running migrations on app start (Procfile). Here they are a task of their own (T-13.7).
 - **Delete**: role and provider may stay ($0); old images.
 
@@ -509,9 +512,9 @@ Needs no AWS account.
 
 ### T-14.3 S3 bucket and the role of the task · beyond course
 - **Lessons**: 090 S3 Bucket (the console part)
-- **Build** (human gate): the bucket; a role for the API that may read, write and delete only there. Record the public-bucket choice as tech debt to fix in T-16.4.
+- **Build** (human gate): the bucket; two task roles, one for the API and one for the worker (T-B.10), that may read, write and delete only there. Then the demo data: the seed runs once as a task of its own, like the migrations, because nothing outside of the network reaches the database. Record the public-bucket choice as tech debt to fix in T-16.4.
 - **Follow-up of T-B.7**: "Download GIF" reads the file with `fetch`. When the files are on another domain than the app, the bucket or CDN needs CORS for the origin of the web app, or the download shows an error.
-- **Done when**: a photo uploaded on the public URL is in the bucket, shows in the feed, and its GIF downloads; there is no AWS key in any setting.
+- **Done when**: a photo uploaded on the public URL is in the bucket and shows in the feed; `fetch` from the origin of the web app can read a file of the bucket (CORS; the GIF itself comes with T-B.10); there is no AWS key in any setting.
 - **Delete**: empty the bucket, delete it, then the rest as in T-13.7.
 
 ### T-14.2 Custom domain and HTTPS · light
@@ -704,7 +707,7 @@ Facts, checked on 2026-12-29. This market changes monthly, so check them again b
 ### T-B.5 Media pipeline
 - ffmpeg: MP4 (H.264, `faststart`, muted) for the feed, GIF with a generated palette (`palettegen` + `paletteuse`, about 12 fps, 480 px wide, infinite loop) for download, JPEG poster. Optional boomerang loop for a seamless seam.
 - Size budget: GIF under 8 MB, MP4 under 2 MB; reject or downscale above it. Store through `StorageProvider`.
-- Tests run the pipeline on tiny fixtures. The Docker image of the worker with ffmpeg is part of T-B.10 (decided by the human on 2026-12-30).
+- Tests run the pipeline on tiny fixtures. The Docker image of the worker with ffmpeg is part of T-15.5 (moved out of this ticket by the human on 2026-12-30).
 - Delete `scripts/spike/motion/`, but only after the live check of T-B.3 has passed. Take over `measure.mjs` first if the check of the seam needs it.
 - **Follow-up of T-B.1** ([ADR 0011](adr/0011-motion-video-provider.md)), without paid clips (see the decision at the top of this epic):
   - Shape: Omni makes only 9:16 and 16:9. Fill a square or 4:5 photo up to the nearer of the two before the request, and cut the filling off afterwards (AB.24). Test the geometry with ffmpeg: a filled photo becomes a clip, and after the cut the clip has the shape of the photo and nothing of the filling.
@@ -791,12 +794,13 @@ What Motion still needs before it is deployed, and what needs no AWS account. Be
 - **Follow-up of T-B.8**: "Suggest a prompt" sends the photo to a company, too, so the consent must cover it before the first photo leaves (open point in `epic-b.md`). If the companies or what they do change, raise the version in `MOTION_CONSENT`.
 
 ### T-B.10 Deploy Motion
-- The worker as its own ECS service, by hand with a runbook, from the image of T-15.5 (the queue needs no service of its own: pg-boss runs on the database of T-13.3). Its security group lets nobody in. Alarms on job failure rate and daily spend. All of it is a human gate; Terraform follows in T-16.1.
+- The worker as its own ECS service, by hand with a runbook, from the image of T-15.5 (the queue needs no service of its own: pg-boss runs on the database of T-13.3). Its security group lets nobody in, and its task role from T-14.3 reaches only the bucket. Alarms on job failure rate and daily spend. All of it is a human gate; Terraform follows in T-16.1.
 - (Moved to T-B.12) the follow-ups that need no account: refusing the mock provider, the time to stop, the missing backend tests.
 - **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the time that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`): 75 seconds today, T-B.12 measures it again. Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
 - **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
 - **Follow-up of T-B.8**: set `OPENAI_API_KEY` for the API and the worker, and `ANIMATION_ATTEMPTS_PER_10_MINUTES`. Add an alarm for loops whose check is `unreachable`: while OpenAI is down, or the key is wrong, no style of fal works. Empty the queue before the first update with real users: a loop from before T-B.8 would be checked by OpenAI although its user agreed to version 1.
 - **Follow-up of T-B.11**: the first real safety check (`docs/runbooks/motion-safety.md`) did not cover a refused photo, a check that is down, the row in the database and the exact bill. Check them with the real services before real users; the human starts every paid loop.
+- **Done when**: a "Slow zoom" loop made on the public URL plays in the feed and its GIF downloads; a deploy of the worker while a loop is being made loses nothing; the alarms were seen to fire once.
 - **Delete**: the service, its alarms, logs and secrets, then the rest as in T-13.7.
 
 **Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs. The human also decides two ideas from T-B.7 that no scenario asks for: a message outside the dialog when a loop is ready, and pausing the loops of the feed while a dialog lies on top of it.

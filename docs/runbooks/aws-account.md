@@ -86,17 +86,20 @@ An IAM user with a passkey, and short-lived credentials on the command line.
 Open **CloudShell** in the console (or use your terminal) and ask whether the two free sizes of the database exist with PostgreSQL 18:
 
 ```bash
-for c in db.t4g.micro db.t3.micro; do
-  echo "$c: $(aws rds describe-orderable-db-instance-options --region eu-central-1 --engine postgres \
-    --engine-version 18.7 --db-instance-class $c --query 'length(OrderableDBInstanceOptions)' --output text)"
+for v in $(aws rds describe-db-engine-versions --region eu-central-1 --engine postgres \
+  --query 'DBEngineVersions[?starts_with(EngineVersion, `"18."`)].EngineVersion' --output text); do
+  for c in db.t4g.micro db.t3.micro; do
+    echo "$v on $c: $(aws rds describe-orderable-db-instance-options --region eu-central-1 --engine postgres \
+      --engine-version "$v" --db-instance-class "$c" --query 'length(OrderableDBInstanceOptions)' --output text)"
+  done
 done
 ```
 
-A number above 0: fine. 0 for both: tell the agent, and T-13.3 takes PostgreSQL 17 with a function `uuidv7()` of our own, as the ADR describes.
+It shows each version 18 that RDS has, and a number for both sizes. Any number above 0 is fine: tell the agent the version and the size. If all are 0, T-13.3 takes PostgreSQL 17 with a function `uuidv7()` of our own, as the ADR describes.
 *Why: AWS's table of instance classes names these sizes only up to version 17. This asks the service itself, and creates nothing.*
 
 ## 7. Earn the other $100
-In the widget **Explore AWS**, filter by "Earn AWS credits". Each activity brings $20, five are enough, and the credits appear within about 30 minutes. Each has a date until which it counts. **Delete what an activity created.**
+In the widget **Explore AWS**, filter by "Earn AWS credits". Each activity brings $20, five are enough, and the credits appear within about 30 minutes. Each has a date until which it counts. **Delete what an activity created**, and prove it with the [check](aws-delete.md#check-that-nothing-is-left).
 
 | Activity | For us |
 |---|---|
@@ -128,7 +131,7 @@ export AWS_PROFILE=loopsnap-admin AWS_PAGER=""
 | 3. No other users | `aws iam list-users --query 'Users[].UserName'` | only `admin` |
 | 4. Region | `aws configure get region` | `eu-central-1` |
 | 5. Budgets | `aws budgets describe-budgets --account-id "$(aws sts get-caller-identity --query Account --output text)" --query 'Budgets[].[BudgetName,TimeUnit,BudgetLimit.Amount]'` | the three budgets |
-| 6. PostgreSQL 18 | the command of step 6 | above 0 for one of the sizes |
+| 6. PostgreSQL 18 | the command of step 6 | above 0 at least once |
 
 Only you can see these: the second passkey of root, two-factor sign-in of the mailbox, the calendar entries, and that a budget email arrives.
 
@@ -138,7 +141,7 @@ Do not use the Cost Explorer on the command line (`aws ce …`): each request co
 
 | What | What to do |
 |---|---|
-| A key or a session may have leaked | As `admin`: remove the console access and the keys of that user, attach `AWSDenyAll` to it, then look at CloudTrail → Event history |
+| A key or a session of `admin` may have leaked | Sign in **as root**, not as `admin`: you would lock yourself out. Attach `AWSDenyAll` to `admin`, remove its console access and its keys, then look at CloudTrail → Event history. Afterwards make a new admin (step 3) and delete the old one |
 | You see costs you do not know | Billing → **Bills**, by service and Region. Then the [check for what is left](aws-delete.md#check-that-nothing-is-left), in every Region |
 | Lost the passkey of `admin` | Sign in as root, remove the old device, add a new one |
 | Lost all passkeys of root | AWS's recovery with the email and phone number of the account |
