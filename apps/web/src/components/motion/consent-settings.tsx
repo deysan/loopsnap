@@ -46,7 +46,7 @@ export function ConsentSettings() {
       ref={section}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="grid justify-items-start gap-2 border-t pt-4 outline-none"
+      className="grid justify-items-start gap-2 border-t pt-4 outline-none focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <h3 id={headingId} className="font-medium">
         Motion

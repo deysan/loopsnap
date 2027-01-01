@@ -21,7 +21,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -133,13 +132,14 @@ function EditProfileForm({ profile, onSave, onSaved }: EditProfileFormProps) {
           placeholder="https://example.com"
         />
         <FormRootError error={errors.root} />
-        <DialogFooter>
+        {/* Not a `DialogFooter`, which looks like the end of the dialog: a part follows below. */}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button ref={saveButton} type="submit">
             {isBusy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
             Save
           </Button>
-        </DialogFooter>
+        </div>
       </fieldset>
     </form>
   );
