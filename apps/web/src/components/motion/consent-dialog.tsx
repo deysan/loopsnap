@@ -53,8 +53,8 @@ function ConsentQuestion({
 }: Pick<ConsentDialogProps, 'onAgreed'> & { onBusyChange: (isBusy: boolean) => void }) {
   const [isAdult, setIsAdult] = useState(false);
   const rightsId = useId();
-  const { version, companies } = MOTION_CONSENT;
-  const names = new Intl.ListFormat('en').format(companies);
+  const { version, companies, checkedBy, madeBy, keepsUnknownTime } = MOTION_CONSENT;
+  const list = new Intl.ListFormat('en');
   const consent = useMutation(
     useTRPC().animations.consent.mutationOptions({
       onMutate: () => onBusyChange(true),
@@ -69,7 +69,7 @@ function ConsentQuestion({
       <DialogHeader>
         <DialogTitle>Send your photo to other companies?</DialogTitle>
         <DialogDescription>
-          {`This style is made by AI of other companies. Your photo and your prompt are sent to ${names}: first OpenAI checks them, then fal and Google make the loop. We do not know how long Google keeps your photo. “Slow zoom” and “Parallax” are made by us, and your photo is not sent to anybody.`}
+          {`This style is made by AI of other companies. Your photo and your prompt are sent to ${list.format(companies)}: first ${checkedBy} checks them, then ${list.format(madeBy)} make the loop. We do not know how long ${keepsUnknownTime} keeps your photo. “Slow zoom” and “Parallax” are made by us, and your photo is not sent to anybody.`}
         </DialogDescription>
       </DialogHeader>
       <label className="flex w-fit cursor-pointer items-center gap-2 font-medium">

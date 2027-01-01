@@ -25,7 +25,8 @@ const LOOP_FAILED = failureMessage('other');
 
 /** The text of the consent. A test can change it, as a release with other companies does. */
 const consentText = vi.hoisted(() => ({
-  changed: undefined as { version: number; companies: string[] } | undefined,
+  changed: undefined as
+    Record<keyof typeof import('@repo/trpc/schemas').MOTION_CONSENT, unknown> | undefined,
 }));
 
 vi.mock('@repo/trpc/schemas', async (importOriginal) => {
@@ -409,13 +410,22 @@ describe('the consent', () => {
 
   it('names the new companies after a change, and agrees to that version', async () => {
     // The user agreed to version 2. For the server that is no consent any more.
-    consentText.changed = { version: 3, companies: ['fal', 'Example Labs'] };
+    consentText.changed = {
+      version: 3,
+      companies: ['fal', 'Example Labs', 'Example Check'],
+      checkedBy: 'Example Check',
+      madeBy: ['fal', 'Example Labs'],
+      keepsUnknownTime: 'Example Labs',
+    };
     const { user, openMotion, chooseCustom, create } = renderPage();
     await openMotion();
     await chooseCustom('Waves');
     await create();
     const dialogOfConsent = await question();
-    expect(dialogOfConsent).toHaveTextContent(/sent to fal and Example Labs:/);
+    expect(dialogOfConsent).toHaveTextContent(
+      /sent to fal, Example Labs, and Example Check: first Example Check checks them, then fal and Example Labs make the loop\. We do not know how long Example Labs keeps/,
+    );
+    expect(dialogOfConsent).not.toHaveTextContent(/Google|OpenAI/);
     const asked = within(dialogOfConsent);
     expect(asked.getByRole('checkbox')).not.toBeChecked();
     await user.click(asked.getByRole('checkbox'));

@@ -107,11 +107,24 @@ export const animationSchema = z.object({
 
 export const animationPageSchema = pageSchema(animationSchema);
 
+const MADE_BY = ['fal', 'Google'] as const;
+const CHECKED_BY = 'OpenAI';
+
 /**
- * What a user agrees to before a photo leaves the app. A change of the companies needs a new
- * version: then everybody is asked again.
+ * What a user agrees to before a photo leaves the app. A change of the companies, or of what they do,
+ * needs a new version: then everybody is asked again. The text of the consent is built from this.
  */
-export const MOTION_CONSENT = { version: 2, companies: ['fal', 'Google', 'OpenAI'] } as const;
+export const MOTION_CONSENT = {
+  version: 2,
+  /** Everybody who gets a photo. */
+  companies: [...MADE_BY, CHECKED_BY],
+  /** Who checks the photo and the prompt first. */
+  checkedBy: CHECKED_BY,
+  /** Who makes the loop. */
+  madeBy: MADE_BY,
+  /** Who keeps a photo for a time that we do not know. */
+  keepsUnknownTime: 'Google',
+} as const;
 
 export const motionConsentInput = z.object({
   /** The version of the text the user has read. The server compares it with the current one. */

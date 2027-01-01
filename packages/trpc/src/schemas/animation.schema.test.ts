@@ -174,8 +174,14 @@ describe('motionConsentInput', () => {
 });
 
 describe('MOTION_CONSENT', () => {
-  it('names everybody who gets a photo, in the version of T-B.8', () => {
-    expect(MOTION_CONSENT).toEqual({ version: 2, companies: ['fal', 'Google', 'OpenAI'] });
+  it('names everybody who gets a photo and why, in the version of T-B.8', () => {
+    expect(MOTION_CONSENT).toEqual({
+      version: 2,
+      companies: ['fal', 'Google', 'OpenAI'],
+      checkedBy: 'OpenAI',
+      madeBy: ['fal', 'Google'],
+      keepsUnknownTime: 'Google',
+    });
   });
 });
 
