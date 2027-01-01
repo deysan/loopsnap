@@ -546,3 +546,4 @@ A temporary Playwright test (deleted) did the two browser checks of fixes 1 and 
 | polish | done | 17265ea06d83 | claude-opus-5-6 | 26 | 4.3 | 12725 | 934119 | 1.36 |
 | verify | PASS | 17265ea06d83 | claude-opus-5-6 | 28 | 13.4 | 12275 | 945653 | 1.13 |
 | review | APPROVE | 17265ea06d83 | claude-opus-5-6 | 27 | 0.8 | 5612 | 681526 | 2 |
+| verify | PASS | 2e5f319d6c0b | claude-opus-5-6 | 23 | 11.7 | 8985 | 885054 | 1.05 |
