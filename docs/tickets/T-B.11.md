@@ -1,6 +1,6 @@
 # T-B.11 — The app is for people who are 18 or older
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.11-the-app-is-for-people
 PR: —
