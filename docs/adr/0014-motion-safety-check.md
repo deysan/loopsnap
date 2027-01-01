@@ -34,6 +34,9 @@ Checked in OpenAI's documentation on 2026-12-31: the [guide](https://developers.
 5. **The whole app is for people who are 18 or older.** Sign-up gets a checkbox "I am 18 or older", not ticked, and the API refuses a sign-up without it (T-B.11, before real users). Existing accounts need no confirmation later, because there are no real users yet.
 6. **The limit of 10 attempts in 10 minutes counts requests for every style**, also the free ones. An attempt is a request that passed all the earlier reasons for a refusal. It still counts when the check refuses it or is down.
 
+## The first real check (2027-01-01)
+The human tried it in the app with the real OpenAI and fal. A violent prompt with a harmless photo was refused, only the prompt was blamed, and no loop of the day was used. A harmless request became a loop. Taking the consent back worked, and the next fal style asked again. A refused photo, a check that is down, the database row and the exact bill were not checked. Details: `docs/runbooks/motion-safety.md`.
+
 ## Known gaps
 - **Photos**: the check looks for sexual content, violence and self-harm. It knows sexual content with minors, hate, harassment and illicit content only in text. For a photo alone these get the score 0, which means "not checked", not "harmless".
 - **Suspected child abuse material must not be sent to it**; OpenAI's guide says so. Our app cannot recognize such a photo before it sends it. OpenAI has a separate model for this, only for approved organizations.

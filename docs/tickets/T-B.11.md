@@ -7,7 +7,7 @@ PR: —
 Learning note: docs/learning/T-B.11-the-app-is-for-people.md
 
 ## Roadmap entry
-After T-B.8 and before real users. Decided by the human on 2026-12-31, because Google forbids apps that people under 18 are likely to use ([ADR 0014](adr/0014-motion-safety-check.md)). It lowers the risk; nobody has confirmed that it is enough for Google.
+After T-B.8 and before real users. Decided by the human on 2026-12-31, because Google forbids apps that people under 18 are likely to use ([ADR 0014](../adr/0014-motion-safety-check.md)). It lowers the risk; nobody has confirmed that it is enough for Google.
 - Sign-up gets a checkbox "I am 18 or older", not ticked, between "Confirm Password" and "Create account". The API refuses a sign-up without `isAdult: true`, whoever sends it (scenarios A1.18, A1.19 and A3.16).
 - Existing accounts need no confirmation later, because there are no real users yet.
 - `fillSignup` and `registerUser` in `e2e/support/auth.ts` do not know the checkbox yet: the PR with the scenarios may change only `e2e/acceptance/`. Change them here, and look for other code that signs up users, such as the seed and the integration tests.
@@ -199,7 +199,7 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: no important findings)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
