@@ -15,7 +15,7 @@ type Input = {
   postId?: string;
   reason?: string;
 };
-type Rule = 'refuse' | 'lose' | 'hold';
+type Rule = 'refuse' | 'drop' | 'lose' | 'hold';
 type Refusal = { status: number; message?: string };
 
 class RefusedError extends Error {
@@ -26,8 +26,8 @@ class RefusedError extends Error {
 
 /**
  * A small backend that remembers its loops and posts, for the tests of the create-post dialog. The next
- * request of a procedure can be refused, held back, or answered into the void: then the change is made,
- * but the page gets no answer.
+ * request of a procedure can be refused, held back, lost on its way, or answered into the void: then the
+ * change is made, but the page gets no answer.
  */
 export class MotionServer {
   loops: Animation[] = [];
@@ -46,6 +46,11 @@ export class MotionServer {
   /** The next request of this procedure is refused, and changes nothing. */
   refuse(name: string, status: number, message?: string): void {
     this.rules.push({ name, rule: 'refuse', refusal: { status, message } });
+  }
+
+  /** The next request of this procedure never arrives: nothing is done, and there is no answer. */
+  drop(name: string): void {
+    this.rules.push({ name, rule: 'drop' });
   }
 
   /** The next request of this procedure is done, but its answer is lost. */
@@ -114,6 +119,7 @@ export class MotionServer {
     const rule = this.takeRule(name);
     try {
       if (rule?.refusal) throw new RefusedError(rule.refusal);
+      if (rule?.rule === 'drop') throw new TypeError('Failed to fetch');
       const data = this.run(name, input);
       if (rule?.rule === 'lose') throw new TypeError('Failed to fetch');
       await rule?.gate;

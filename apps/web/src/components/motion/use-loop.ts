@@ -121,20 +121,41 @@ export function useLoop(isActive: boolean) {
       const image = photo instanceof File ? await withRetries(() => uploadImage(photo)) : photo;
       if (photo instanceof File) onUploaded(image);
 
-      const before = queryClient.getQueryData(list.queryKey)?.items[0]?.id;
+      const newestLoop = async () => (await client.animations.list.query()).items[0];
+      // Asked now: the cache may be empty, or older than a loop from another tab. A photo that was
+      // uploaded just now has a new key, so no older loop can have it.
+      const before = photo instanceof File ? undefined : (await withRetries(newestLoop))?.id;
       const input =
         preset === 'custom_prompt'
           ? { preset, prompt, image: image.key }
           : { preset, image: image.key };
+      const isNew = (loop: Animation) => loop.imageKey === image.key && loop.id !== before;
+      /** An earlier click has started it, and its answer never came. */
+      const isSameRequest = (loop: Animation) =>
+        isOpenLoop(loop) &&
+        loop.imageKey === image.key &&
+        loop.preset === preset &&
+        loop.prompt === (preset === 'custom_prompt' ? prompt.trim() : null);
+
+      /** The last try that got no answer. */
+      let unanswered: unknown;
       const createOnce = async (): Promise<Animation> => {
+        if (unanswered !== undefined) {
+          // That try may have started a loop that is over by now. Then the server would take the same
+          // request as a new attempt, so nothing is sent before the list was read.
+          const newest = await newestLoop().catch((error: unknown) => {
+            throw isClientError(error) ? error : unanswered;
+          });
+          if (newest && isNew(newest)) return newest;
+        }
         try {
           return await client.animations.create.mutate(input);
         } catch (error) {
           if (isClientError(error) && !isConflict(error)) throw error;
-          // The loop may have been started and only the answer was lost, now or on the try before.
-          const page = await client.animations.list.query().catch(() => undefined);
-          const newest = page?.items[0];
-          if (newest && newest.id !== before && newest.imageKey === image.key) return newest;
+          if (isUnanswered(error)) unanswered = error;
+          // The loop may have been started and only the answer was lost.
+          const newest = await newestLoop().catch(() => undefined);
+          if (newest && (isNew(newest) || isSameRequest(newest))) return newest;
           // Another loop is open, for example from another tab. Now the page knows it.
           if (newest && isOpenLoop(newest)) {
             await write(newest);
@@ -143,7 +164,6 @@ export function useLoop(isActive: boolean) {
           throw error;
         }
       };
-      // Safe to repeat: the server makes only one loop at a time, and `createOnce` finds that one.
       return withRetries(createOnce);
     },
     onSuccess: write,

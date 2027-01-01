@@ -643,16 +643,89 @@ describe('lost answers', () => {
     expect(server.loops).toHaveLength(1);
   });
 
-  it('asks again when the list could not be read either, and still makes one loop', async () => {
+  it('sends nothing again before it could read the list, and finds the loop there', async () => {
     const { openMotion, create } = renderPage();
     await openMotion();
     server.lose('animations.create');
     server.refuse('animations.list', 500);
+    server.drop('animations.list');
+    server.refuse('animations.list', 500);
     await create();
+    await poll();
+    await poll();
     expect(status()).toHaveTextContent(LOOP_MAKING);
+    expect(button('Cancel')).toBeDisabled();
+    await poll();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.count('animations.create')).toBe(1);
+  });
+
+  it('shows the failure of a loop that ended before the connection came back', async () => {
+    const { openMotion, chooseCustom, create } = renderPage();
+    await openMotion();
+    await chooseCustom('Waves');
+    server.lose('animations.create');
+    server.drop('animations.list');
+    await create();
+    await waitFor(() => expect(server.loops).toHaveLength(1));
+    server.fail('prompt_refused');
+    await poll();
+
+    const alert = await within(dialog()).findByRole('alert');
+    expect(alert).toHaveTextContent(failureMessage('prompt_refused'));
+    expect(button('Create loop')).toBeDisabled();
+    expect(prompt()).toHaveValue('Waves');
+    expect(server.count('animations.create')).toBe(1);
+  });
+
+  it('sends the request again when it never arrived', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.drop('animations.create');
+    await create();
     await poll();
     await waitFor(() => expect(button('Cancel')).toBeEnabled());
     expect(server.count('animations.create')).toBe(2);
+    expect(server.loops).toHaveLength(1);
+  });
+
+  it.each([
+    ['was read before that loop', false],
+    ['was never read', true],
+  ])(
+    'does not take a failed loop from another tab for the new one when the list %s',
+    async (_name, isNeverRead) => {
+      if (isNeverRead) server.refuse('animations.list', 400);
+      const { openMotion, create } = renderPage();
+      await openMotion();
+      // The photo is stored now, and no loop was made.
+      server.refuse('animations.create', 500);
+      await create();
+      expect(await within(dialog()).findByText(START_FAILED)).toBeInTheDocument();
+      const old = makeLoop({ imageKey: 'photo-1.webp', status: 'failed', failure: 'other' });
+      server.loops = [old];
+
+      server.drop('animations.create');
+      await create();
+      await poll();
+      await waitFor(() => expect(button('Cancel')).toBeEnabled());
+      expect(server.count('animations.create')).toBe(3);
+      expect(server.loops).toHaveLength(2);
+    },
+  );
+
+  it('finds on the next click the loop that an earlier click has started', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.lose('animations.create');
+    for (let count = 0; count < 6; count += 1) server.drop('animations.list');
+    await create();
+    for (let round = 0; round < 6; round += 1) await poll();
+    expect(await within(dialog()).findByText(OFFLINE_MESSAGE)).toBeInTheDocument();
+
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(status()).toHaveTextContent(LOOP_MAKING);
     expect(server.loops).toHaveLength(1);
   });
 
