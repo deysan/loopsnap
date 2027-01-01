@@ -1,6 +1,6 @@
 # T-B.8 — Безпека Motion
 
-> Уроки курсу: немає (поза курсом) · PR: — · Статус: чернетка
+> Уроки курсу: немає (поза курсом) · PR: [#167](https://github.com/deysan/loopsnap/pull/167) · Статус: фінал
 
 ## Ідея простими словами
 Стилі через fal надсилають фото й опис користувача іншим компаніям і коштують грошей. Тому перед відправленням щось має подивитися на фото й текст, а користувач має знати, хто саме їх отримає. І він повинен мати змогу передумати.
@@ -75,7 +75,26 @@ sequenceDiagram
 Нічого: у курсі немає Motion.
 
 ## Де це в нашому коді
-<!-- ship-ticket -->
+Шляхи на сервері — від `apps/backend/src/`, у вебі — від `apps/web/src/`.
+
+| Файл | Що там |
+|---|---|
+| `animations/safety/safety-check.ts` | Інтерфейс `SafetyCheck`: відповідь «дозволено» або «відмова», а без відповіді — `SafetyCheckError` |
+| `animations/safety/openai-safety-check.ts` | `OpenAiSafetyCheck`: справжня перевірка. `askWhoIsToBlame` окремо питає про текст і про фото |
+| `animations/safety/mock-safety-check.ts`, `create-safety-check.ts` | Підробка для тестів і вибір між ними. Вибирає той самий `ANIMATION_PROVIDER`, що й провайдера |
+| `animations/worker/loop-runner.ts` | `mayLeave`: чи можна надсилати фото. `refuse`: що робити, якщо ні |
+| `animations/worker/loop-store.ts` | `claim` бере лише анімацію з результатом `allowed` або `not_needed`. Це останній замок перед платним запитом |
+| `animations/motion-limits.ts` | `tryAgainAt`: ковзне вікно спроб. `lockUser`: блокування, щоб одночасні запити не обійшли ліміт |
+| `animations/animations.service.ts` | `request`: порядок відмов. `withdrawConsent`: чекає на те саме блокування, потім видаляє згоду |
+| `posts/posts.service.ts`, `posts/posts.schema.ts` | `reportPost` і таблиця `post_report` з унікальною парою «користувач, допис» |
+| `lib/motion/messages.ts` | `failureMessage`: текст для кожної причини. `mayWorkAgain`: чи має сенс «Try again» |
+| `components/motion/consent-dialog.tsx`, `consent-settings.tsx` | Дати згоду й забрати її |
+| `components/motion/report-loop.tsx` | `ReportLoop`: кнопка «Report» і діалог із причиною |
+| `components/motion/use-loop.ts` | `useLoop`: після втраченої відповіді спершу читає список і лише тоді повторює запит |
+
+Назви компаній і версія згоди спільні для сервера й вебу: `MOTION_CONSENT` у `packages/trpc/src/schemas/animation.schema.ts`.
+
+Почніть із `apps/backend/test/motion-safety.int.test.ts`: там видно, що після відмови чи збою провайдера ніхто не викликає. Як поставити ключ і читати скарги, описано в [runbook](../runbooks/motion-safety.md).
 
 ## Типові помилки
 - Викликати інший сервіс усередині транзакції з блокуванням: доки він думає, усі інші чекають.
@@ -90,3 +109,4 @@ sequenceDiagram
 2. Що станеться з лімітом спроб, якщо відмова відкотить транзакцію?
 3. Чому оцінка 0 для фото в категорії `hate` нічого не доводить?
 4. Користувач забрав згоду, поки його анімація робиться. Що буде з нею і чому?
+5. Відповідь на `create` загубилася. Чому сторінка спершу читає список, а не одразу повторює запит?

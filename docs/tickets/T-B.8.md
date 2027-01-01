@@ -1,9 +1,9 @@
 # T-B.8 — Safety
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.8-safety
-PR: —
+PR: https://github.com/deysan/loopsnap/pull/167
 Learning note: docs/learning/T-B.8-safety.md
 
 ## Roadmap entry
@@ -539,15 +539,15 @@ High risk: yes — The change touches Motion cost control (the condition of `cla
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 1.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: 3 findings, all fixed)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2026-12-31 / 2027-01-01 (PR open)
+- Review rounds: 3
+- Findings (blocker / major / minor / nit): 0 / 0 / 5 / 3 (5 minor and 1 nit in round 1 and 1 nit in round 2, all fixed; 1 nit in round 3, open: follow-up in T-B.11)
+- Acceptance scenarios run (passed / total): 7 / 7 of this ticket (6 in the browser; AB.28 by an integration test). The scenarios of T-B.6 and T-B.7 and of Epics 1 to 12 passed, too
+- CI runs until green: 1 so far (no red run; the green one is still to come)
+- Rescue interventions (count, reasons): 1 (the agent ran Prettier on 12 merged migration snapshots by mistake, uncommitted; the guard does not let an agent put them back, so the human restored them)
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |

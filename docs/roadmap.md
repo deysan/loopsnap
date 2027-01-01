@@ -466,6 +466,8 @@ All console work is a human gate. The agent writes a runbook in the ticket file 
 - `helmet`, rate limiting (`@nestjs/throttler`) on auth and upload, strict CORS, cookie settings in production, dependency audit in CI, secret scanning (gitleaks), an OWASP Top 10 checklist in the ticket with each item answered. Decide email verification on sign-up and whether the sign-up response may reveal that an email is already registered (follow-up of the Epic 3 security review).
 - **Follow-up of T-7.2** (security review): when a session lookup fails in the database, Better Auth logs the raw error, and Drizzle's error message includes the query parameters, so the session token could reach the server log (read in the sources, not reproduced). Reproduce it and redact tokens in the logs.
 - **Follow-up of T-6.6**: Better Auth's `get-session` answer includes the session token, so `SessionKeepAlive` puts it in page memory and an injected script could read it despite `HttpOnly`. Check whether the answer can leave the token out.
+- **Follow-up of T-B.8** (second review, finding 1, the part that is not closed): `animations.create` has no key for the click that sent it. A request that is still on its way while the page reads the list, and arrives and ends before the next `create`, counts as two attempts. Send a key made in the browser and store it with a unique constraint per user, so a repeated request gets the same loop.
+- **Follow-up of T-B.8**: a request that Motion refuses is no attempt, so many of them at once can still hold all connections of the pool for a moment. Let the general limit cover all of the API, not only auth and upload.
 
 ### T-15.3 Performance and data
 - `EXPLAIN ANALYZE` for feed, profile and stories on seeded data with 10k posts; indexes; remove N+1; image sizes and cache headers; Lighthouse score in the ticket. Server-side `statement_timeout` for the pool, chosen from the measured slowest queries (follow-up of T-2.3 review finding 4: the health check's client-side timeout leaves a stalled query holding a pool client).
@@ -686,9 +688,11 @@ After T-B.8 and before real users. Decided by the human on 2026-12-31, because G
 - Existing accounts need no confirmation later, because there are no real users yet.
 - `fillSignup` and `registerUser` in `e2e/support/auth.ts` do not know the checkbox yet: the PR with the scenarios may change only `e2e/acceptance/`. Change them here, and look for other code that signs up users, such as the seed and the integration tests.
 - **Afterwards**, on a `test/*` branch: the helpers in `e2e/acceptance/helpers/sign-up.ts` work with and without the checkbox only until this ticket has shipped. Let them insist on it.
+- **Follow-up of T-B.8** (review round 3, a nit): `askWhoIsToBlame` in `openai-safety-check.ts` drops the error when one of the two extra requests fails, so the refusal becomes `photo_and_prompt_refused` and nobody sees why. Log a warning with only the code of the `SafetyCheckError`, never the text of an answer, and name that line in `docs/runbooks/motion-safety.md`. It is here because this is the next ticket, not because it belongs to the sign-up.
 
 ### T-B.9 Prompt helper (optional)
 - A vision model suggests a short motion prompt from the photo (structured output). Compare the suggested prompts with the prompts of the preset styles on the spike photos, as text, without generating clips, and record the result.
+- **Follow-up of T-B.8**: "Suggest a prompt" sends the photo to a company, too, so the consent must cover it before the first photo leaves (open point in `epic-b.md`). If the companies or what they do change, raise the version in `MOTION_CONSENT`.
 
 ### T-B.10 Deploy Motion
 - Docker image of the worker with ffmpeg 7.1 (moved here from T-B.5 by the human on 2026-12-30), pushed to ECR (the queue needs no service of its own: pg-boss runs on the database of T-13.3), IaC, alarms on job failure rate and daily spend. `apply` is a human gate.
@@ -696,8 +700,9 @@ After T-B.8 and before real users. Decided by the human on 2026-12-31, because G
 - **Follow-up of T-B.4**: the grace period of the host (`stopTimeout` on ECS) must be longer than the 75 seconds that the worker takes at most to stop (`STOP_TIMEOUT_MS` in `animation-worker.ts`). Otherwise a deploy can kill it while a paid request is on its way, and the id of that job is lost.
 - **Follow-up of T-B.6**: the 75 seconds have no reserve left. A request may take 60, and the 5 tries of a late cancel about 15 more, without the time that fal needs to answer them. Measure it and give the worker and the host more time.
 - **Follow-up of T-B.6**: set `ANIMATION_DAILY_BUDGET_USD`, `ANIMATION_FAL_ENABLED` and `ANIMATION_DAILY_LOOPS_PER_USER` in production, and write into the runbook how to stop Motion: a budget of 0 stops every new loop, `ANIMATION_FAL_ENABLED=false` only the paid styles. Both need a restart of the API.
+- **Follow-up of T-B.8**: set `OPENAI_API_KEY` for the API and the worker, and `ANIMATION_ATTEMPTS_PER_10_MINUTES`. Add an alarm for loops whose check is `unreachable`: while OpenAI is down, or the key is wrong, no style of fal works. Empty the queue before the first update with real users: a loop from before T-B.8 would be checked by OpenAI although its user agreed to version 1.
 
-**Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs.
+**Epic B gate**: demo video of Motion, cost per clip, failure rate, and the ADRs. The human also decides two ideas from T-B.7 that no scenario asks for: a message outside the dialog when a loop is ready, and pausing the loops of the feed while a dialog lies on top of it.
 
 ---
 
