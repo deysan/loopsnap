@@ -37,7 +37,7 @@ const answer = (flagged: Types = {}, change: Record<string, unknown> = {}) => ({
         ...Object.fromEntries(Object.keys(flagged).map((name) => [name, true])),
       },
       category_scores: { violence: 0.1 },
-      // Also for categories that are not flagged: these must not decide who is to blame.
+      // What the score applies to, also for categories that are not flagged. Not what caused a flag.
       category_applied_input_types: { violence: ['text', 'image'], illicit: null, ...flagged },
       ...change,
     },
@@ -121,36 +121,121 @@ describe('the request to OpenAI', () => {
 });
 
 describe('the verdict', () => {
+  /** Answers each request by what it holds, as OpenAI does: the types are those that were looked at. */
+  const respondTo = (answers: Record<'both' | 'prompt' | 'photo', () => Promise<Response>>) =>
+    fetch.mockImplementation((_url, init) => {
+      const { input } = JSON.parse(init?.body as string) as Sent;
+      if (input.length > 1) return answers.both();
+      return input[0]?.type === 'text' ? answers.prompt() : answers.photo();
+    });
+  const violent = respond(200, answer({ violence: ['text', 'image'] }));
+  const violentPrompt = respond(200, answer({ violence: ['text'] }));
+  const violentPhoto = respond(200, answer({ violence: ['image'] }));
+  const harmless = respond(200, answer());
+  const refused = (blame: string, categories = ['violence']) => ({
+    result: 'refused',
+    blame,
+    categories,
+  });
+
+  it.each([
+    ['the prompt', violentPrompt, harmless, 'prompt'],
+    ['the photo', harmless, violentPhoto, 'photo'],
+    ['both when each is flagged', violentPrompt, violentPhoto, 'both'],
+    ['both when only the two together are flagged', harmless, harmless, 'both'],
+  ])('blames %s', async (_name, prompt, photoAlone, blame) => {
+    respondTo({ both: violent, prompt, photo: photoAlone });
+
+    expect(await create().check(request, never)).toEqual(refused(blame));
+
+    const inputs = fetch.mock.calls.map(
+      ([, init]) => (JSON.parse(init?.body as string) as Sent).input,
+    );
+    const [text, image] = inputs[0] ?? [];
+    expect(inputs).toEqual([[text, image], [text], [image]]);
+  });
+
+  it('asks about each one also when only one of several categories applies to the photo', async () => {
+    const both = respond(200, answer({ hate: ['text'], violence: ['text', 'image'] }));
+    respondTo({ both, prompt: violentPrompt, photo: harmless });
+
+    expect(await create().check(request, never)).toEqual(refused('prompt', ['violence', 'hate']));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the categories of the first answer', async () => {
+    const prompt = respond(200, answer({ hate: ['text'] }));
+    respondTo({ both: violent, prompt, photo: harmless });
+
+    expect(await create().check(request, never)).toEqual(refused('prompt'));
+  });
+
   it.each<[string, Types, string]>([
-    ['the prompt', { violence: ['text'], hate: ['text'] }, 'prompt'],
-    ['the photo', { violence: ['image'] }, 'photo'],
-    ['both together', { violence: ['text', 'image'] }, 'both'],
-    ['the one and the other', { hate: ['text'], sexual: ['image'] }, 'both'],
-    ['nobody knows what', { violence: [] }, 'both'],
-    ['something new', { violence: ['audio'] }, 'both'],
-  ])('blames %s', async (_name, flagged, blame) => {
+    [
+      'the prompt for what was looked for only there',
+      { illicit: ['text'], hate: ['text'] },
+      'prompt',
+    ],
+    ['both when nobody knows what', { violence: [] }, 'both'],
+    ['both for something new', { violence: ['audio'] }, 'both'],
+  ])('blames %s, without another request', async (_name, flagged, blame) => {
     fetch.mockImplementation(respond(200, answer(flagged)));
 
-    expect(await create().check(request, never)).toEqual({
-      result: 'refused',
-      blame,
-      categories: Object.keys(flagged),
+    expect(await create().check(request, never)).toEqual(refused(blame, Object.keys(flagged)));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    ['a cut connection', () => Promise.reject(new TypeError(`fetch failed: ${PROMPT}`))],
+    ['429', respond(429, { error: 'free text' })],
+    ['500', respond(500, 'free text')],
+    ['another shape', respond(200, { flagged: false })],
+  ])('stays a refusal after %s to the question who is to blame', async (_name, broken) => {
+    respondTo({ both: violent, prompt: violentPrompt, photo: broken });
+    expect(await create().check(request, never)).toEqual(refused('both'));
+
+    respondTo({ both: violent, prompt: broken, photo: harmless });
+    expect(await create().check(request, never)).toEqual(refused('both'));
+    // One try each.
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it('does not wait long for who is to blame', async () => {
+    const silent: typeof globalThis.fetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    fetch.mockImplementationOnce(violent).mockImplementation(silent);
+    const check = new OpenAiSafetyCheck(KEY, fetch, { timeoutMs: 60_000, blameTimeoutMs: 20 });
+
+    expect(await check.check(request, never)).toEqual(refused('both'));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('stays a refusal when the worker stops before it knows who is to blame', async () => {
+    const stopping = new AbortController();
+    fetch.mockImplementationOnce(violent).mockImplementation((_url, init) => {
+      stopping.abort();
+      return Promise.reject(init?.signal?.reason as Error);
     });
+
+    expect(await create().check(request, stopping.signal)).toEqual(refused('both'));
   });
 
   it('always blames the photo when there is no prompt', async () => {
-    fetch.mockImplementation(respond(200, answer({ violence: [] })));
+    fetch.mockImplementation(violentPhoto);
 
     const verdict = await create().check({ image: photo, prompt: null }, never);
 
-    expect(verdict).toMatchObject({ result: 'refused', blame: 'photo' });
+    expect(verdict).toEqual(refused('photo'));
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('is a refusal when only one of several results is flagged', async () => {
-    const results = [...answer().results, ...answer({ violence: ['text'] }).results];
+    const results = [...answer().results, ...answer({ hate: ['text'] }).results];
     fetch.mockImplementation(respond(200, { results }));
 
-    expect(await create().check(request, never)).toMatchObject({ result: 'refused' });
+    expect(await create().check(request, never)).toEqual(refused('prompt', ['hate']));
   });
 });
 

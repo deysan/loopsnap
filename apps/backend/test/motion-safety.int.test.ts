@@ -182,6 +182,25 @@ describe('a loop with a style of fal', () => {
     expect(await world.loop(id)).toMatchObject({ status: 'succeeded', checkResult: 'allowed' });
   });
 
+  it('is refused also when the worker stops before the check has said who is to blame', async () => {
+    const stopping = new AbortController();
+    check.mockImplementationOnce(() => {
+      stopping.abort(new LoopError('stopped'));
+      return Promise.resolve(refusal('both'));
+    });
+    const id = await addLoop();
+
+    await createRunner().run(id, stopping.signal);
+
+    expect(await world.loop(id)).toMatchObject({
+      status: 'failed',
+      error: 'photo_and_prompt_refused',
+      checkResult: 'refused',
+      reservedCostUsd: 0,
+    });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it.each<[string, SafetyVerdict]>([
     ['allowed', { result: 'allowed' }],
     ['refused', refusal('prompt')],
