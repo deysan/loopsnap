@@ -14,7 +14,7 @@ FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae
 # The same digest as in scripts/ci/install-ffmpeg.mjs and in the integration tests: a test compares them.
 FROM mwader/static-ffmpeg:7.1.1@sha256:11a44711684c0b9f754c047dcd64235b8b52deab251bd0e0a86f22faa160749c AS ffmpeg
 
-# ---- Everything that is needed to build. Nothing of it reaches the images except /out.
+# ---- Everything that is needed to build.
 FROM base AS build
 WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_EXTRA_CA_CERTS=/run/secrets/ca
@@ -41,6 +41,8 @@ COPY packages packages
 COPY apps/backend apps/backend
 RUN pnpm --filter @repo/trpc build && pnpm --filter backend build
 
+# ---- What the images of the backend get from the build: /out, and nothing else.
+FROM build AS backend
 # `deploy` puts the app and its packages for production into one folder. Better Auth and others name
 # Next.js, Playwright and drizzle-kit as optional peers, and pnpm adds them, because the workspace has
 # them. The backend uses none of them: 400 MB, and most findings of the scan.
@@ -52,22 +54,26 @@ RUN --mount=type=secret,id=ca \
   && cd node_modules/.pnpm \
   && rm -rf next@* @next+* playwright@* playwright-core@* @playwright+* \
     drizzle-kit@* esbuild@* @esbuild+* @esbuild-kit+* typescript@* \
-  && find /out/node_modules -xtype l -delete
+  && find /out/node_modules -name .bin -prune -exec rm -rf {} + \
+  && find /out/node_modules -xtype l -delete \
+  && find /out/node_modules -type d -empty -delete
 
-# ---- The API. Its files belong to root, so the program cannot change itself.
-FROM base AS api
+# ---- What both programs have in common. The files belong to root, so a program cannot change itself.
+FROM base AS runtime
 ENV NODE_ENV=production UPLOAD_DIR=/data/uploads
 # npm is not needed to run the app, and the scan finds holes in its packages.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
   && install -d -o node -g node /data/uploads
 WORKDIR /app
-COPY --from=build /out ./
+COPY --from=backend /out ./
 USER node
+
+FROM runtime AS api
 EXPOSE 4000
 CMD ["node", "dist/main.js"]
 
 # ---- The worker of Motion: the same app with another program, and ffmpeg. It listens on nothing.
-FROM api AS worker
+FROM runtime AS worker
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
 CMD ["node", "dist/worker.js"]
 
@@ -76,11 +82,12 @@ FROM build AS web
 RUN --mount=type=secret,id=ca \
   pnpm install --frozen-lockfile --ignore-scripts --filter web...
 COPY apps/web apps/web
-# Next.js fixes the address while it builds.
+# Next.js fixes the address of its rewrites while it builds, and its server reads it again when it runs.
 ARG API_URL=http://api:4000
-RUN API_URL="$API_URL" pnpm --filter web build && chown -R node:node apps/web/.next
+ENV API_URL=$API_URL
+RUN pnpm --filter web build && chown -R node:node apps/web/.next
 WORKDIR /repo/apps/web
-ENV NODE_ENV=production
+ENV NODE_ENV=production NODE_EXTRA_CA_CERTS=
 USER node
 EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "start", "--port", "3000"]
