@@ -12,8 +12,10 @@ type Input = {
   prompt?: string;
   preset?: Animation['preset'];
   version?: number;
+  postId?: string;
+  reason?: string;
 };
-type Rule = 'refuse' | 'lose' | 'hold';
+type Rule = 'refuse' | 'drop' | 'lose' | 'hold';
 type Refusal = { status: number; message?: string };
 
 class RefusedError extends Error {
@@ -24,12 +26,14 @@ class RefusedError extends Error {
 
 /**
  * A small backend that remembers its loops and posts, for the tests of the create-post dialog. The next
- * request of a procedure can be refused, held back, or answered into the void: then the change is made,
- * but the page gets no answer.
+ * request of a procedure can be refused, held back, lost on its way, or answered into the void: then the
+ * change is made, but the page gets no answer.
  */
 export class MotionServer {
   loops: Animation[] = [];
   posts: Post[] = [];
+  /** The ids of the reported posts, with the first reason. */
+  reports = new Map<string, string>();
   limits: MotionLimits = makeLimits();
   /** Every call in the order of arrival, with its input. */
   calls: { name: string; input: Input }[] = [];
@@ -42,6 +46,11 @@ export class MotionServer {
   /** The next request of this procedure is refused, and changes nothing. */
   refuse(name: string, status: number, message?: string): void {
     this.rules.push({ name, rule: 'refuse', refusal: { status, message } });
+  }
+
+  /** The next request of this procedure never arrives: nothing is done, and there is no answer. */
+  drop(name: string): void {
+    this.rules.push({ name, rule: 'drop' });
   }
 
   /** The next request of this procedure is done, but its answer is lost. */
@@ -72,8 +81,8 @@ export class MotionServer {
 
   finish = (): void => this.update(ready());
 
-  fail(): void {
-    this.update({ status: 'failed' });
+  fail(failure: Animation['failure'] = 'other'): void {
+    this.update({ status: 'failed', failure });
     this.limits = { ...this.limits, loopsLeft: this.limits.loopsLeft + 1 };
   }
 
@@ -110,6 +119,7 @@ export class MotionServer {
     const rule = this.takeRule(name);
     try {
       if (rule?.refusal) throw new RefusedError(rule.refusal);
+      if (rule?.rule === 'drop') throw new TypeError('Failed to fetch');
       const data = this.run(name, input);
       if (rule?.rule === 'lose') throw new TypeError('Failed to fetch');
       await rule?.gate;
@@ -146,6 +156,15 @@ export class MotionServer {
       case 'animations.consent':
         this.limits = { ...this.limits, hasConsent: true };
         return { version: input.version };
+      case 'animations.withdrawConsent':
+        this.limits = { ...this.limits, hasConsent: false };
+        return { hasConsent: false };
+      case 'posts.reportPost': {
+        const { postId = '', reason = '' } = input;
+        const wasReported = this.reports.has(postId);
+        if (!wasReported) this.reports.set(postId, reason);
+        return { wasReported };
+      }
       case 'animations.create': {
         const { image, preset, prompt = null } = input;
         const open = this.loops.some(

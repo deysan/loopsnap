@@ -11,6 +11,7 @@ import {
   MOTION_CONSENT,
   motionConsentInput,
   motionLimitsSchema,
+  withdrawConsentOutput,
 } from './animation.schema.js';
 
 const ID = '0193b6a0-7c1e-7000-8000-1a2b3c4d5e6f';
@@ -24,6 +25,7 @@ const waiting = {
   imageKey: 'a.webp',
   files: { video: '/api/uploads/a.mp4', gif: '/api/uploads/a.gif', poster: '/api/uploads/b.webp' },
   closedReason: null,
+  failure: null,
   createdAt: '2026-12-29T10:00:00.000Z',
   expiresAt: '2026-12-30T10:01:00.000Z',
 };
@@ -108,7 +110,7 @@ describe('listAnimationsInput', () => {
 });
 
 describe('animationSchema', () => {
-  const failed = { ...waiting, status: 'failed', files: null, expiresAt: null };
+  const failed = { ...waiting, status: 'failed', failure: 'other', files: null, expiresAt: null };
   const discarded = { ...waiting, files: null, closedReason: 'discarded', expiresAt: null };
 
   it.each([
@@ -136,6 +138,8 @@ describe('animationSchema', () => {
   it.each([
     ['an unknown status', { status: 'done' }],
     ['an unknown reason', { closedReason: 'lost' }],
+    ['the stored code of a failure', { failure: 'content_policy_violation' }],
+    ['a missing failure instead of null', { failure: undefined }],
     ['only some of the files', { files: { video: '/api/uploads/a.mp4' } }],
     ['a missing prompt instead of null', { prompt: undefined }],
     ['an address instead of a key', { imageKey: '/api/uploads/a.webp' }],
@@ -169,6 +173,25 @@ describe('motionConsentInput', () => {
   });
 });
 
+describe('MOTION_CONSENT', () => {
+  it('names everybody who gets a photo and why, in the version of T-B.8', () => {
+    expect(MOTION_CONSENT).toEqual({
+      version: 2,
+      companies: ['fal', 'Google', 'OpenAI'],
+      checkedBy: 'OpenAI',
+      madeBy: ['fal', 'Google'],
+      keepsUnknownTime: 'Google',
+    });
+  });
+});
+
+describe('withdrawConsentOutput', () => {
+  it('can only say that the consent is gone', () => {
+    expect(withdrawConsentOutput.parse({ hasConsent: false })).toEqual({ hasConsent: false });
+    expect(withdrawConsentOutput.safeParse({ hasConsent: true }).success).toBe(false);
+  });
+});
+
 describe('motionLimitsSchema', () => {
   const limits = {
     isAvailable: true,
@@ -177,16 +200,26 @@ describe('motionLimitsSchema', () => {
     loopsPerDay: 3,
     loopsLeft: 0,
     resetsAt: '2026-12-30T00:00:00.000Z',
+    tryAgainAt: null,
   };
 
   it('has no amount of money', () => {
     expect(motionLimitsSchema.parse({ ...limits, spentUsd: 0.54, budgetUsd: 1 })).toEqual(limits);
   });
 
-  it.each([{ loopsLeft: -1 }, { loopsPerDay: 0 }, { falStyles: 'off' }, { resetsAt: 'tomorrow' }])(
-    'refuses %j',
-    (change) => {
-      expect(motionLimitsSchema.safeParse({ ...limits, ...change }).success).toBe(false);
-    },
-  );
+  it('says when the next attempt is allowed', () => {
+    const waiting = { ...limits, tryAgainAt: '2026-12-29T10:07:00.000Z' };
+
+    expect(motionLimitsSchema.parse(waiting)).toEqual(waiting);
+  });
+
+  it.each([
+    { loopsLeft: -1 },
+    { loopsPerDay: 0 },
+    { falStyles: 'off' },
+    { resetsAt: 'tomorrow' },
+    { tryAgainAt: 7 },
+  ])('refuses %j', (change) => {
+    expect(motionLimitsSchema.safeParse({ ...limits, ...change }).success).toBe(false);
+  });
 });

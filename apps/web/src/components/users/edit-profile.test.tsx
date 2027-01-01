@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
+import { makeLimits } from '@/test/loops';
 import { router } from '@/test/router';
 import { addressOf, callsTo, pageOf, trpcData, trpcError } from '@/test/trpc';
 
@@ -21,6 +22,11 @@ let answerSave: () => Promise<Response>;
 let isReadingLost: boolean;
 
 const fetchMock = vi.fn<typeof fetch>();
+
+function read(name: string): unknown {
+  if (name === 'posts.findAll') return pageOf([]);
+  return name === 'animations.limits' ? makeLimits() : stored;
+}
 
 beforeEach(() => {
   stored = {
@@ -48,11 +54,7 @@ beforeEach(() => {
     // Calls of the same tick travel in one request.
     const procedures = new URL(address, 'http://localhost').pathname.split('/').at(-1)?.split(',');
     return Promise.resolve(
-      Response.json(
-        procedures?.map((name) => ({
-          result: { data: name === 'posts.findAll' ? pageOf([]) : stored },
-        })),
-      ),
+      Response.json(procedures?.map((name) => ({ result: { data: read(name) } }))),
     );
   });
 });
@@ -176,5 +178,26 @@ describe('EditProfile', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     answer();
     await dialogCloses();
+  });
+
+  it('asks nothing about the consent while the save is on its way', async () => {
+    const { user, dialog, save } = await openDialog();
+    const takeBack = await dialog.findByRole('button', { name: 'Take back consent' });
+    let fail = () => {};
+    answerSave = () =>
+      new Promise((resolve) => {
+        fail = () => resolve(trpcError(500, 'INTERNAL_SERVER_ERROR'));
+      });
+    await user.click(save);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(takeBack).toBeDisabled();
+
+    fail();
+    expect(await dialog.findByRole('alert')).toHaveTextContent(UPDATE_PROFILE_FAILED_MESSAGE);
+    expect(takeBack).toBeEnabled();
+    await user.click(takeBack);
+    expect(
+      await screen.findByRole('dialog', { name: 'Take back your consent?' }),
+    ).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Logger } from '@nestjs/common';
+import type { AnimationFailure } from '@repo/trpc/schemas';
 
 import { describeError } from '../../database/describe-error.js';
 import type { StorageProvider } from '../../storage/storage.provider.js';
@@ -13,10 +14,12 @@ import {
   type AnimationProviderName,
   type AnimationResult,
 } from '../providers/animation.provider.js';
+import { isFalPreset } from '../providers/animation-presets.js';
 import type { AnimationProviders } from '../providers/animation-providers.js';
 import { waitForResult, type WaitOptions } from '../providers/wait-for-result.js';
+import type { SafetyCheck, SafetyVerdict } from '../safety/safety-check.js';
 import type { LoopFiles } from './loop-files.js';
-import type { LoopCost, LoopFileKeys, LoopStore } from './loop-store.js';
+import type { LoopCost, LoopFileKeys, LoopStore, StoredCheck } from './loop-store.js';
 
 /** Ends a run that the queue should repeat. Its message is only a short code: pg-boss stores it. */
 export class LoopError extends Error {
@@ -35,6 +38,14 @@ const BILL_WAIT_MS = 30_000;
 const CANCEL_TRIES = 5;
 const CANCEL_AGAIN_MS = 1_000;
 
+/** The stored reason of a refused loop. Its user reads the same one. */
+const REFUSED = {
+  prompt: 'prompt_refused',
+  photo: 'photo_refused',
+  both: 'photo_and_prompt_refused',
+} as const satisfies Record<string, AnimationFailure>;
+const NOT_CHECKED = 'check_unavailable' satisfies AnimationFailure;
+
 /** Warn the human when this many of the last finished loops of one model have failed. */
 const FAILS_OFTEN = { failures: 3, of: 5 };
 
@@ -43,6 +54,7 @@ export interface LoopRunnerParts {
   files: LoopFiles;
   storage: StorageProvider;
   providers: Pick<AnimationProviders, 'get'>;
+  safetyCheck: SafetyCheck;
   /** From `started_at`, so a restart does not extend it. */
   timeLimitMs: number;
   now?: () => number;
@@ -62,6 +74,7 @@ export class LoopRunner {
   private readonly files: LoopFiles;
   private readonly storage: StorageProvider;
   private readonly providers: Pick<AnimationProviders, 'get'>;
+  private readonly safetyCheck: SafetyCheck;
   private readonly timeLimitMs: number;
   private readonly now: () => number;
   private readonly sleep: WaitOptions['sleep'];
@@ -71,6 +84,7 @@ export class LoopRunner {
     this.files = parts.files;
     this.storage = parts.storage;
     this.providers = parts.providers;
+    this.safetyCheck = parts.safetyCheck;
     this.timeLimitMs = parts.timeLimitMs;
     this.now = parts.now ?? Date.now;
     this.sleep = parts.sleep ?? sleepUntilAborted;
@@ -139,6 +153,8 @@ export class LoopRunner {
     const image = await this.photoOf(loop);
     await this.files.checkReady(signal);
     signal.throwIfAborted();
+    if (!(await this.mayLeave(loop, image, signal))) return;
+    signal.throwIfAborted();
 
     const startedAt = new Date(this.now());
     if (await this.store.claim(loop.id, startedAt)) {
@@ -148,6 +164,51 @@ export class LoopRunner {
     if ((await this.store.statusOf(loop.id)) === 'processing') {
       throw new LoopError('claimed_by_another');
     }
+  }
+
+  /**
+   * Whether the photo and the prompt may go to the provider (ADR 0014). Without a lock, because it asks
+   * another company. The answer is stored first, so a run after a crash does not ask again.
+   */
+  private async mayLeave(loop: Animation, image: Buffer, signal: AbortSignal): Promise<boolean> {
+    if (loop.checkResult === 'allowed' || loop.checkResult === 'not_needed') return true;
+    if (!isFalPreset(loop.preset)) {
+      await this.store.saveCheck(loop.id, { checkResult: 'not_needed' });
+      return true;
+    }
+    let verdict: SafetyVerdict;
+    try {
+      verdict = await this.safetyCheck.check({ image, prompt: loop.prompt }, signal);
+    } catch (error) {
+      // That says nothing about the check: the next run asks again.
+      if (signal.aborted) throw new LoopError('check_stopped');
+      this.logger.error(`Loop ${loop.id} is not checked: ${describeError(error)}`);
+      const checkedAt = new Date(this.now());
+      await this.refuse(loop, NOT_CHECKED, { checkResult: 'unreachable', checkedAt });
+      return false;
+    }
+    const checkedAt = new Date(this.now());
+    if (verdict.result === 'allowed') {
+      await this.store.saveCheck(loop.id, { checkResult: 'allowed', checkedAt });
+      return true;
+    }
+    const { blame, categories: checkCategories } = verdict;
+    await this.refuse(loop, REFUSED[blame], { checkResult: 'refused', checkedAt, checkCategories });
+    return false;
+  }
+
+  /**
+   * The user can have canceled during the check. Then only its result is stored. Or another worker has
+   * the loop, too, and its check let the loop through. That one may die, so the job must stay in the queue.
+   */
+  private async refuse(loop: Animation, reason: string, check: StoredCheck): Promise<void> {
+    if (await this.store.refuse(loop.id, reason, check, new Date(this.now()))) {
+      this.logger.log(`Loop ${loop.id} was not sent: ${reason}`);
+      return;
+    }
+    await this.store.saveCheck(loop.id, check);
+    const status = await this.store.statusOf(loop.id);
+    if (status === 'queued' || status === 'processing') throw new LoopError('checked_by_another');
   }
 
   private async goOn(loop: Animation, signal: AbortSignal): Promise<void> {

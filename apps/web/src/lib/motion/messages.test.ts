@@ -1,10 +1,18 @@
-import type { MotionLimits } from '@repo/trpc/schemas';
+import { ANIMATION_FAILURES, type MotionLimits } from '@repo/trpc/schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeLimits } from '@/test/loops';
 
 import * as messages from './messages';
-import { canStartLoop, isStyleAvailable, loopsLeftText, motionNotice } from './messages';
+import {
+  canStartLoop,
+  failureMessage,
+  isOnlyWaiting,
+  isStyleAvailable,
+  loopsLeftText,
+  mayWorkAgain,
+  motionNotice,
+} from './messages';
 import { MOTION_STYLES } from './styles';
 
 const { keptText } = messages;
@@ -59,6 +67,7 @@ describe('motionNotice', () => {
         motionNotice(limits, true),
       ]),
       ...Object.values(messages).filter((value) => typeof value === 'string'),
+      ...ANIMATION_FAILURES.map(failureMessage),
     ];
 
     expect(texts.length).toBeGreaterThan(12);
@@ -75,4 +84,33 @@ it('tells how many loops are left', () => {
 
 it('tells until when a loop is kept', () => {
   expect(keptText('2027-01-02T00:00:00.000Z')).toMatch(/24 hours, until Saturday at 5:45/);
+});
+
+describe('failureMessage', () => {
+  it('says what the user can do, and that the loop did not count', () => {
+    for (const failure of ANIMATION_FAILURES) {
+      expect(failureMessage(failure)).toMatch(/did not count for today's limit/);
+    }
+    expect(failureMessage('prompt_refused')).toMatch(/prompt breaks the rules.*change the prompt/);
+    expect(failureMessage('prompt_refused')).not.toMatch(/photo/);
+    expect(failureMessage('photo_refused')).toMatch(/photo breaks the rules.*use another one/);
+    expect(failureMessage('photo_refused')).not.toMatch(/prompt/i);
+    expect(failureMessage('photo_and_prompt_refused')).toMatch(/photo and its prompt.*change one/);
+    expect(failureMessage('refused_by_company')).toMatch(/company.*prompt or use another photo/);
+    expect(failureMessage('check_unavailable')).toMatch(/at the moment.*again later/);
+    expect(failureMessage('check_unavailable')).not.toMatch(/rule|allowed/i);
+  });
+
+  it('offers the same loop again only when nobody refused it', () => {
+    expect(ANIMATION_FAILURES.filter(mayWorkAgain)).toEqual(['check_unavailable', 'other']);
+  });
+});
+
+it('knows when only too many attempts are in the way', () => {
+  const tryAgainAt = '2027-01-01T10:07:00.000Z';
+  expect(isOnlyWaiting(makeLimits({ tryAgainAt }))).toBe(true);
+  expect(isOnlyWaiting(makeLimits({ tryAgainAt, falStyles: 'budget_used_up' }))).toBe(true);
+  expect(isOnlyWaiting(makeLimits())).toBe(false);
+  expect(isOnlyWaiting(makeLimits({ tryAgainAt, loopsLeft: 0 }))).toBe(false);
+  expect(isOnlyWaiting(makeLimits({ tryAgainAt, isAvailable: false }))).toBe(false);
 });

@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -10,6 +12,8 @@ import type {
   LikePostOutput,
   Post,
   PostPage,
+  ReportPostInput,
+  ReportPostOutput,
   SavePostOutput,
 } from '@repo/trpc/schemas';
 import { and, desc, eq, exists, inArray, sql } from 'drizzle-orm';
@@ -28,12 +32,14 @@ import type { TrpcUser } from '../trpc/app-context.js';
 import { requireOwnUpload } from '../uploads/upload-ownership.js';
 import { followedAndSelf } from '../users/followed-users.js';
 import { toPost, type PostActivity } from './post.mapper.js';
-import { like, post, savedPost, type Post as PostRow } from './posts.schema.js';
+import { like, post, postReport, savedPost, type Post as PostRow } from './posts.schema.js';
 
 const NEWEST: Keyset = { time: post.createdAt, id: post.id };
 const LAST_SAVED: Keyset = { time: savedPost.createdAt, id: savedPost.id };
 
 export const UNKNOWN_POST = 'This post no longer exists';
+export const OWN_POST = 'You cannot report your own post';
+export const NOT_A_LOOP = 'Only a loop can be reported';
 
 @Injectable()
 export class PostsService {
@@ -160,6 +166,38 @@ export class PostsService {
       'saved_post_post_id_post_id_fk',
     );
     return { isSaved };
+  }
+
+  /**
+   * Stores that the user reports a loop. It hides nothing, and nobody is told. A second time changes
+   * nothing, so the first reason stays.
+   *
+   * @throws NotFoundException (404) when there is no such post.
+   * @throws ForbiddenException (403) when it is the user's own post.
+   * @throws BadRequestException (400) when it is a photo.
+   */
+  async reportPost(userId: string, { postId, reason }: ReportPostInput): Promise<ReportPostOutput> {
+    const [reported] = await this.db
+      .select({ authorId: post.userId, mediaType: post.mediaType })
+      .from(post)
+      .where(eq(post.id, postId));
+    if (!reported) throw new NotFoundException(UNKNOWN_POST);
+    if (reported.authorId === userId) throw new ForbiddenException(OWN_POST);
+    if (reported.mediaType !== 'animation') throw new BadRequestException(NOT_A_LOOP);
+
+    try {
+      const added = await this.db
+        .insert(postReport)
+        .values({ userId, postId, reason })
+        .onConflictDoNothing({ target: [postReport.userId, postReport.postId] })
+        .returning({ id: postReport.id });
+      return { wasReported: added.length === 0 };
+    } catch (error) {
+      // Deleted since the first query.
+      throw violatesForeignKey(error, 'post_report_post_id_post_id_fk')
+        ? new NotFoundException(UNKNOWN_POST)
+        : error;
+    }
   }
 
   /** Posts with their author and what `readerId` sees of them. The caller filters and sorts. */

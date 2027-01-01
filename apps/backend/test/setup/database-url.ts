@@ -9,3 +9,4 @@ process.env.ANIMATION_PROVIDER = 'mock';
 process.env.ANIMATION_DAILY_BUDGET_USD = '1000';
 process.env.ANIMATION_FAL_ENABLED = 'true';
 process.env.ANIMATION_DAILY_LOOPS_PER_USER = '3';
+process.env.ANIMATION_ATTEMPTS_PER_10_MINUTES = '10';

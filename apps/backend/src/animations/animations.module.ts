@@ -37,6 +37,9 @@ import { AnimationQueue } from './queue/animation-queue.js';
           ANIMATION_DAILY_LOOPS_PER_USER: config.get('ANIMATION_DAILY_LOOPS_PER_USER', {
             infer: true,
           }),
+          ANIMATION_ATTEMPTS_PER_10_MINUTES: config.get('ANIMATION_ATTEMPTS_PER_10_MINUTES', {
+            infer: true,
+          }),
         }),
       inject: [ConfigService],
     },

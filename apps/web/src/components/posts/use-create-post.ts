@@ -1,7 +1,7 @@
 'use client';
 
 import type { Animation } from '@repo/trpc/schemas';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { LoopGoneError, useLoop } from '@/components/motion/use-loop';
 import { isConsentMissing, refusalMessage } from '@/lib/api-errors';
@@ -38,6 +38,13 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   /** The failed loop after which the user has changed the style or the prompt. */
   const [changedAfter, setChangedAfter] = useState<string | null>(null);
   const [question, setQuestion] = useState<'consent' | 'discard' | 'replace' | null>(null);
+  /** The last loop that was closed. `reason` is null when the user did it here, and so knows about it. */
+  const [lastClosed, setLastClosed] = useState<{
+    id: string;
+    place: Place;
+    reason: Animation['closedReason'];
+  } | null>(null);
+  const toldClosed = useRef<typeof lastClosed>(null);
   // A second click can come before React has rendered the first one.
   const isRunning = useRef(false);
   /** Whether an answer may still switch the view to the open loop: once in each opening. */
@@ -53,6 +60,26 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   }
   const ownLoop = own && loops.latest?.id === own.id ? loops.latest : undefined;
   const isAtOwn = own?.place === current;
+
+  // The loop was closed in another tab, or after its 24 hours. However the page learns about it: at the
+  // next opening, or while the loop is on screen.
+  const closedReason = ownLoop?.closedReason ?? null;
+  if (own && closedReason && lastClosed?.id !== own.id) {
+    const { variables: discardedId, isError } = loops.discard;
+    // Also when only the answer to that was lost.
+    const isDiscardedHere =
+      discardedId === own.id &&
+      (closedReason === 'discarded' || (closedReason === 'expired' && !isError));
+    // `share` handles its own errors.
+    const isOwnDoing = shared?.id === own.id || isDiscardedHere;
+    setLastClosed({ ...own, reason: isOwnDoing ? null : closedReason });
+    if (!isOwnDoing) {
+      setStep(own.place, 'photo');
+      if (closedReason === 'shared') setOwn(null);
+      // There is nothing left to discard.
+      if (isAtOwn && question === 'discard') setQuestion(null);
+    }
+  }
   const loop = shared ?? (isAtOwn && ownLoop && isOpenLoop(ownLoop) ? ownLoop : undefined);
   const isReadyLoop = loop !== undefined && isReady(loop);
   const view = isStarting ? 'making' : !loop ? steps[current] : isReadyLoop ? 'preview' : 'making';
@@ -74,6 +101,15 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   const drafts = [usePostDraft(options), usePostDraft(options)] as const;
   const draft = drafts[current];
   const other = drafts[otherPlace(current)];
+
+  // The form is not a state of React, so it follows after the render. Once for each closed loop.
+  useEffect(() => {
+    if (!lastClosed?.reason || toldClosed.current === lastClosed) return;
+    toldClosed.current = lastClosed;
+    const closed = drafts[lastClosed.place];
+    if (lastClosed.reason === 'shared') closed.clear();
+    else closed.form.setError('root', { message: LOOP_GONE });
+  });
 
   const failed = ownLoop?.status === 'failed' && ownLoop.id !== changedAfter ? ownLoop : undefined;
   const isSamePhoto =
@@ -110,18 +146,7 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
 
   /** Asks the server for the open loop, whenever the dialog opens. `from` is the draft on screen. */
   const refresh = async (from: Place) => {
-    const newest = await loops.read();
-    if (!newest) return;
-    const wasOpen = ownLoop && isOpenLoop(ownLoop) && ownLoop.id === newest.id;
-    if (!own || !wasOpen || newest.closedReason === null) return switchTo(newest, from);
-    // The loop was closed while the page did not look: in another tab, or after its 24 hours.
-    if (newest.closedReason === 'shared') {
-      drafts[own.place].clear();
-      setOwn(null);
-    } else {
-      drafts[own.place].form.setError('root', { message: LOOP_GONE });
-    }
-    setStep(own.place, 'photo');
+    switchTo(await loops.read(), from);
   };
 
   const onOpenChange = (next: boolean) => {
@@ -189,6 +214,8 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
   const hasEnded = failed !== undefined || (ownLoop !== undefined && isDropped(ownLoop));
   /** The loop failed or was closed while the user was looking at the other draft. */
   const endedElsewhere = elsewhere && hasEnded && !isAtOwn ? ownLoop : undefined;
+  /** The button for the open loop leads to the draft that is not on screen. */
+  const isLoopOfOther = otherLoop !== undefined && otherLoop.id === own?.id && !isAtOwn;
 
   return {
     open,
@@ -207,9 +234,9 @@ export function useCreatePost(onSharePhoto: (data: CreatePostFormData) => Promis
     isMaking: view === 'making' || (elsewhere !== undefined && isBeingMade(elsewhere)),
     endedElsewhere,
     /** The other draft holds something, and no button for a loop leads to it. */
-    hasOtherDraft: other.hasInput && !isStarting && !otherLoop && !endedElsewhere,
-    /** The loop of this draft failed, and nothing has been changed since. */
-    hasFailed: failed !== undefined && isAtOwn && isSamePhoto,
+    hasOtherDraft: other.hasInput && !isStarting && !isLoopOfOther && !endedElsewhere,
+    /** The loop of this draft, when it failed and nothing has been changed since. */
+    failedLoop: isAtOwn && isSamePhoto ? failed : undefined,
     refusal,
     animate: () => {
       draft.form.clearErrors('root');

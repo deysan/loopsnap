@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeFiles } from '@/test/loops';
 import { fakeVideos, setReducedMotion } from '@/test/media';
-import { scrollTo } from '@/test/scroll';
+import { scrollTo, WINDOW_HEIGHT } from '@/test/scroll';
 
 import { LoopPlayer } from './loop-player';
 
@@ -55,6 +55,20 @@ describe('LoopPlayer', () => {
     expect(video.paused).toBe(true);
     scrollTo(video, 1);
     expect(video.paused).toBe(false);
+  });
+
+  it('plays when it fills half of the window, however high it is', () => {
+    const video = renderPlayer();
+    const height = 2.5 * WINDOW_HEIGHT;
+
+    scrollTo(video, 0.15, height);
+    expect(video.paused).toBe(true);
+    scrollTo(video, 0.2, height);
+    expect(video.paused).toBe(false);
+    scrollTo(video, 0.4, height); // all that fits
+    expect(video.paused).toBe(false);
+    scrollTo(video, 0.15, height);
+    expect(video.paused).toBe(true);
   });
 
   it('stays paused after the user paused it, also after scrolling', async () => {

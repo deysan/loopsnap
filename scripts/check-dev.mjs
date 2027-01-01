@@ -67,7 +67,7 @@ const LOOK_EVERY_MS = 100;
 const SHOWN_LINES = 30;
 
 /** Optional settings that would change the run: other ports, or a provider that costs money. */
-const LEFT_OUT = /^(ANIMATION_\w+|FAL_KEY|PORT|API_URL|BETTER_AUTH_URL|UPLOAD_DIR)$/;
+const LEFT_OUT = /^(ANIMATION_\w+|FAL_KEY|OPENAI_API_KEY|PORT|API_URL|BETTER_AUTH_URL|UPLOAD_DIR)$/;
 
 /**
  * The shell without the optional settings, and with the example values on top.

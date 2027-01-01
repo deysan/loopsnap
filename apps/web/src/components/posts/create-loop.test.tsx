@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import {
-  LOOP_FAILED,
+  failureMessage,
   LOOP_GONE,
   LOOP_MAKING,
   LOOP_READY,
   START_FAILED,
 } from '@/lib/motion/messages';
 import { OFFLINE_MESSAGE } from '@/lib/api-messages';
+import { RIGHTS } from '@/lib/motion/messages';
 import { makeLimits, makeLoop, ready } from '@/test/loops';
 import { fakeVideos } from '@/test/media';
 import { MotionServer } from '@/test/motion-server';
@@ -20,9 +21,12 @@ import { router } from '@/test/router';
 import { CreatePost } from './create-post';
 import { PostFeed } from './post-feed';
 
+const LOOP_FAILED = failureMessage('other');
+
 /** The text of the consent. A test can change it, as a release with other companies does. */
 const consentText = vi.hoisted(() => ({
-  changed: undefined as { version: number; companies: string[] } | undefined,
+  changed: undefined as
+    Record<keyof typeof import('@repo/trpc/schemas').MOTION_CONSENT, unknown> | undefined,
 }));
 
 vi.mock('@repo/trpc/schemas', async (importOriginal) => {
@@ -283,6 +287,40 @@ describe('what cannot be used', () => {
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent('Please wait a minute');
   });
 
+  it.each(['available', 'budget_used_up'] as const)(
+    'shows how long to wait after too many attempts, while the fal styles are %s',
+    async (falStyles) => {
+      const { user, openMotion, chooseCustom, create } = renderPage();
+      await openMotion('Sunset');
+      await chooseCustom('Waves');
+      server.limits = makeLimits({ falStyles, tryAgainAt: new Date().toISOString() });
+      server.refuse('animations.create', 429, 'Please wait 7 minutes.');
+      await create();
+
+      const alert = await within(dialog()).findByRole('alert');
+      expect(alert).toHaveTextContent(/^Please wait 7 minutes\.$/);
+      expect(prompt()).toHaveValue('Waves');
+      expect(within(dialog()).getByText('3 of 3 loops left today')).toBeInTheDocument();
+      if (falStyles === 'available') expect(button('Create loop')).toBeEnabled();
+
+      // The photo can still be shared.
+      await user.click(button('Use photo without motion'));
+      expect(caption()).toHaveValue('Sunset');
+      await user.click(button('Share'));
+      await isClosed();
+      expect(server.posts).toHaveLength(1);
+    },
+  );
+
+  it('tells the reason that comes before too many attempts', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.limits = makeLimits({ loopsLeft: 0, tryAgainAt: new Date().toISOString() });
+    server.refuse('animations.create', 429, 'server text');
+    await create();
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(/all your loops of today/);
+  });
+
   it('starts nothing without loops left', async () => {
     server.limits = makeLimits({ loopsLeft: 0 });
     const { user, open, fill } = renderPage();
@@ -331,7 +369,13 @@ describe('the consent', () => {
     ]) {
       await create();
       const asked = await question();
-      expect(asked).toHaveTextContent(/fal and Google/);
+      expect(asked).toHaveTextContent(/sent to fal, Google, and OpenAI: first OpenAI checks them/);
+      expect(asked).toHaveTextContent(/do not know how long Google keeps your photo/);
+      expect(within(asked).getByText(RIGHTS)).toBeInTheDocument();
+      expect(within(asked).getAllByRole('checkbox')).toHaveLength(1);
+      expect(within(asked).getByRole('button', { name: 'Agree' })).toHaveAccessibleDescription(
+        `By choosing “Agree” you also say: ${RIGHTS}`,
+      );
       expect(within(asked).getByRole('checkbox', { name: 'I am 18 or older' })).not.toBeChecked();
       expect(within(asked).getByRole('button', { name: 'Agree' })).toBeDisabled();
       await leave();
@@ -360,20 +404,28 @@ describe('the consent', () => {
 
     await user.click(asked.getByRole('button', { name: 'Agree' }));
     await waitFor(() => expect(server.count('animations.create')).toBe(1));
-    expect(server.last('animations.consent')).toEqual({ version: 1, isAdult: true });
+    expect(server.last('animations.consent')).toEqual({ version: 2, isAdult: true });
     await waitFor(() => expect(button('Cancel')).toBeEnabled());
   });
 
   it('names the new companies after a change, and agrees to that version', async () => {
-    // The user agreed to version 1. For the server that is no consent any more.
-    consentText.changed = { version: 2, companies: ['fal', 'Example Labs'] };
+    // The user agreed to version 2. For the server that is no consent any more.
+    consentText.changed = {
+      version: 3,
+      companies: ['fal', 'Example Labs', 'Example Check'],
+      checkedBy: 'Example Check',
+      madeBy: ['fal', 'Example Labs'],
+      keepsUnknownTime: 'Example Labs',
+    };
     const { user, openMotion, chooseCustom, create } = renderPage();
     await openMotion();
     await chooseCustom('Waves');
     await create();
     const dialogOfConsent = await question();
-    expect(dialogOfConsent).toHaveTextContent(/sent to fal and Example Labs\./);
-    expect(dialogOfConsent).not.toHaveTextContent(/Google/);
+    expect(dialogOfConsent).toHaveTextContent(
+      /sent to fal, Example Labs, and Example Check: first Example Check checks them, then fal and Example Labs make the loop\. We do not know how long Example Labs keeps/,
+    );
+    expect(dialogOfConsent).not.toHaveTextContent(/Google|OpenAI/);
     const asked = within(dialogOfConsent);
     expect(asked.getByRole('checkbox')).not.toBeChecked();
     await user.click(asked.getByRole('checkbox'));
@@ -383,7 +435,7 @@ describe('the consent', () => {
 
     await user.click(asked.getByRole('button', { name: 'Agree' }));
     await waitFor(() => expect(server.count('animations.create')).toBe(1));
-    expect(server.last('animations.consent')).toEqual({ version: 2, isAdult: true });
+    expect(server.last('animations.consent')).toEqual({ version: 3, isAdult: true });
   });
 
   it('says that the text is out of date', async () => {
@@ -441,6 +493,64 @@ describe('when it does not work', () => {
     await isClosed();
     expect(server.last('posts.create')).toEqual({ image: 'photo-1.webp', caption: 'Sunset' });
     expect(server.count('upload')).toBe(1);
+  });
+
+  it.each([
+    'prompt_refused',
+    'photo_refused',
+    'photo_and_prompt_refused',
+    'refused_by_company',
+  ] as const)('offers no second try of the same loop after %s, only a change', async (failure) => {
+    const { user, openMotion, chooseCustom, create } = renderPage();
+    await openMotion('Sunset');
+    await chooseCustom('Waves');
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    server.fail(failure);
+    await poll();
+
+    const alert = await within(dialog()).findByRole('alert');
+    expect(alert).toHaveTextContent(failureMessage(failure));
+    expect(await within(dialog()).findByText('3 of 3 loops left today')).toBeInTheDocument();
+    expect(queryButton('Try again')).toBeNull();
+    expect(button('Create loop')).toBeDisabled();
+    expect(prompt()).toHaveValue('Waves');
+    expect(style('Custom prompt')).toBeChecked();
+
+    await user.type(prompt(), '!');
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.last('animations.create')).toMatchObject({ prompt: 'Waves!' });
+    expect(server.count('upload')).toBe(1);
+  });
+
+  it('offers the same loop again when the check did not answer', async () => {
+    const { openMotion, chooseCustom, create } = renderPage();
+    await openMotion();
+    await chooseCustom('Waves');
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    server.fail('check_unavailable');
+    await poll();
+
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(/try again later/);
+    await create('Try again');
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.last('animations.create')).toMatchObject({ prompt: 'Waves' });
+  });
+
+  it('says beside another photo why its loop was refused', async () => {
+    const { user, startLoop, fill } = renderPage();
+    await startLoop();
+    await user.click(button('New photo'));
+    await fill('Second');
+    server.fail('photo_refused');
+    await poll();
+    const alert = await within(dialog()).findByRole('alert');
+    expect(alert).toHaveTextContent(failureMessage('photo_refused'));
+    await user.click(button('Show loop'));
+    expect(button('Create loop')).toBeDisabled();
   });
 
   it('cancels, and shows the new number of loops at once', async () => {
@@ -533,16 +643,89 @@ describe('lost answers', () => {
     expect(server.loops).toHaveLength(1);
   });
 
-  it('asks again when the list could not be read either, and still makes one loop', async () => {
+  it('sends nothing again before it could read the list, and finds the loop there', async () => {
     const { openMotion, create } = renderPage();
     await openMotion();
     server.lose('animations.create');
     server.refuse('animations.list', 500);
+    server.drop('animations.list');
+    server.refuse('animations.list', 500);
     await create();
+    await poll();
+    await poll();
     expect(status()).toHaveTextContent(LOOP_MAKING);
+    expect(button('Cancel')).toBeDisabled();
+    await poll();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(server.count('animations.create')).toBe(1);
+  });
+
+  it('shows the failure of a loop that ended before the connection came back', async () => {
+    const { openMotion, chooseCustom, create } = renderPage();
+    await openMotion();
+    await chooseCustom('Waves');
+    server.lose('animations.create');
+    server.drop('animations.list');
+    await create();
+    await waitFor(() => expect(server.loops).toHaveLength(1));
+    server.fail('prompt_refused');
+    await poll();
+
+    const alert = await within(dialog()).findByRole('alert');
+    expect(alert).toHaveTextContent(failureMessage('prompt_refused'));
+    expect(button('Create loop')).toBeDisabled();
+    expect(prompt()).toHaveValue('Waves');
+    expect(server.count('animations.create')).toBe(1);
+  });
+
+  it('sends the request again when it never arrived', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.drop('animations.create');
+    await create();
     await poll();
     await waitFor(() => expect(button('Cancel')).toBeEnabled());
     expect(server.count('animations.create')).toBe(2);
+    expect(server.loops).toHaveLength(1);
+  });
+
+  it.each([
+    ['was read before that loop', false],
+    ['was never read', true],
+  ])(
+    'does not take a failed loop from another tab for the new one when the list %s',
+    async (_name, isNeverRead) => {
+      if (isNeverRead) server.refuse('animations.list', 400);
+      const { openMotion, create } = renderPage();
+      await openMotion();
+      // The photo is stored now, and no loop was made.
+      server.refuse('animations.create', 500);
+      await create();
+      expect(await within(dialog()).findByText(START_FAILED)).toBeInTheDocument();
+      const old = makeLoop({ imageKey: 'photo-1.webp', status: 'failed', failure: 'other' });
+      server.loops = [old];
+
+      server.drop('animations.create');
+      await create();
+      await poll();
+      await waitFor(() => expect(button('Cancel')).toBeEnabled());
+      expect(server.count('animations.create')).toBe(3);
+      expect(server.loops).toHaveLength(2);
+    },
+  );
+
+  it('finds on the next click the loop that an earlier click has started', async () => {
+    const { openMotion, create } = renderPage();
+    await openMotion();
+    server.lose('animations.create');
+    for (let count = 0; count < 6; count += 1) server.drop('animations.list');
+    await create();
+    for (let round = 0; round < 6; round += 1) await poll();
+    expect(await within(dialog()).findByText(OFFLINE_MESSAGE)).toBeInTheDocument();
+
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    expect(status()).toHaveTextContent(LOOP_MAKING);
     expect(server.loops).toHaveLength(1);
   });
 
@@ -617,6 +800,14 @@ describe('lost answers', () => {
     await poll();
     server.loops = [makeLoop({ preset: 'parallax' }), ...server.loops];
     await create();
+    // The other draft can be reached at once, and is as the user left it.
+    await user.click(await findButton('Show other photo'));
+    expect(button('Show loop')).toBeEnabled();
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Sunset');
+    await user.click(button('Show other photo'));
+    await user.click(button('Use photo without motion'));
+    expect(caption()).toHaveValue('Second');
     await user.click(await findButton('Show loop'));
     const question = () => screen.findByRole('dialog', { name: 'Drop your other photo?' });
     await user.click(within(await question()).getByRole('button', { name: 'Keep photo' }));
@@ -625,8 +816,8 @@ describe('lost answers', () => {
     // When that loop is over, the first photo can be reached again.
     server.update({ status: 'canceled' });
     await poll();
+    expect(queryButton('Show loop')).toBeNull();
     await user.click(await findButton('Show other photo'));
-    await user.click(button('Use photo without motion'));
     expect(caption()).toHaveValue('Sunset');
 
     // The second one is given up.
@@ -933,6 +1124,57 @@ describe('the open loop', () => {
     await open();
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent(LOOP_GONE);
     expect(caption()).toHaveValue('Sunset');
+  });
+});
+
+describe('a loop on screen that is closed from outside', () => {
+  /** The user comes back to the window, and the page asks for the loop again. */
+  const focusWindow = () => {
+    act(() => void window.dispatchEvent(new Event('visibilitychange')));
+  };
+
+  it.each(['expired', 'discarded'] as const)(
+    'that was %s leads to its photo with a message, and to a new loop',
+    async (closedReason) => {
+      const { user, makePreview, create } = renderPage();
+      await makePreview();
+      server.update({ closedReason, files: null, expiresAt: null });
+      focusWindow();
+
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(LOOP_GONE);
+      expect(caption()).toHaveValue('Sunset');
+      expect(queryButton('Discard')).toBeNull();
+      await user.click(button('Animate'));
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      await create();
+      await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    },
+  );
+
+  it('that was shared leaves an empty form', async () => {
+    const { makePreview } = renderPage();
+    await makePreview();
+    server.update({ closedReason: 'shared', expiresAt: null });
+    focusWindow();
+
+    await waitFor(() => expect(queryButton('Discard')).toBeNull());
+    expect(caption()).toHaveValue('');
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    expect(button('Select from computer')).toBeInTheDocument();
+  });
+
+  it('closes the question whether to discard it', async () => {
+    const { user, makePreview } = renderPage();
+    await makePreview();
+    await user.click(button('Discard'));
+    await screen.findByRole('dialog', { name: 'Discard this loop?' });
+    server.update({ closedReason: 'expired', files: null, expiresAt: null });
+    focusWindow();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Discard this loop?' })).toBeNull(),
+    );
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(LOOP_GONE);
   });
 });
 

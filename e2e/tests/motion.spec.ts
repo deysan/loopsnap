@@ -3,10 +3,12 @@
 
 import { randomUUID } from 'node:crypto';
 
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 import { registerUser } from '../support/auth.ts';
 import { tinyPng } from '../support/photo.ts';
+import { WEB_URL } from '../support/urls.ts';
 
 // Motion against the real backend, the worker and the mock provider: from a photo to a loop that plays
 // in the feed, a double click on "Create loop", and answers of the server that never arrive.
@@ -25,24 +27,46 @@ async function openMotionStep(page: Page): Promise<{ dialog: Locator; caption: s
   await page.goto('/');
   await page.getByRole('button', { name: 'Create post' }).click();
   const dialog = page.getByRole('dialog', { name: 'Create new post' });
-  const chooser = page.waitForEvent('filechooser');
-  await dialog.getByRole('button', { name: 'Select from computer' }).click();
-  await (await chooser).setFiles({ name: 'sunset.png', mimeType: 'image/png', buffer: tinyPng() });
-  const caption = `Sunset ${randomUUID()}`;
-  await dialog.getByLabel('Caption').fill(caption);
+  const caption = await fillForm(page, dialog);
   await dialog.getByRole('button', { name: 'Animate' }).click();
   await expect(dialog.getByRole('button', { name: 'Create loop' })).toBeEnabled();
   return { dialog, caption };
 }
 
+/** Chooses a photo and writes a caption, which is returned. */
+async function fillForm(page: Page, dialog: Locator): Promise<string> {
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Select from computer' }).click();
+  await (await chooser).setFiles({ name: 'sunset.png', mimeType: 'image/png', buffer: tinyPng() });
+  const caption = `Sunset ${randomUUID()}`;
+  await dialog.getByLabel('Caption').fill(caption);
+  return caption;
+}
+
 const postWith = (page: Page, caption: string): Locator =>
   page.getByRole('main').getByRole('article').filter({ hasText: caption });
 
-/** The status of each loop of the user, the newest first. */
-async function statuses(page: Page): Promise<string[]> {
+interface Loop {
+  id: string;
+  status: string;
+  imageKey: string;
+}
+
+/** The loops of the user, the newest first. */
+async function loopsOf(page: Page): Promise<Loop[]> {
   const response = await page.request.get('/api/trpc/animations.list');
-  const body = (await response.json()) as { result: { data: { items: { status: string }[] } } };
-  return body.result.data.items.map(({ status }) => status);
+  const body = (await response.json()) as { result: { data: { items: Loop[] } } };
+  return body.result.data.items;
+}
+
+const statuses = async (page: Page): Promise<string[]> =>
+  (await loopsOf(page)).map(({ status }) => status);
+
+/** A change that this page does not know about, as from another tab. */
+async function changeElsewhere(page: Page, procedure: string, data: object): Promise<void> {
+  const headers = { Origin: WEB_URL };
+  const response = await page.request.post(`/api/trpc/${procedure}`, { data, headers });
+  expect(response.status(), await response.text()).toBe(200);
 }
 
 /** The request reaches the server, but the page never gets the answer. */
@@ -156,4 +180,45 @@ test('a browser that starts a video only for a click shows the picture and "Play
   await expect(dialog.getByRole('button', { name: 'Pause loop' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Play loop' }).click();
   await expect(dialog.getByRole('button', { name: 'Pause loop' })).toBeVisible();
+});
+
+test('the question "Drop your other photo?" has no serious accessibility problem', async ({
+  page,
+}) => {
+  const { dialog } = await openMotionStep(page);
+  await dialog.getByRole('button', { name: 'Create loop' }).click();
+  await dialog.getByRole('button', { name: 'New photo' }).click();
+  await fillForm(page, dialog);
+
+  // Now both photos have something to lose, and the open loop belongs to neither of them.
+  await expect.poll(() => statuses(page), LOOP_READY).toEqual(['succeeded']);
+  const [first] = await loopsOf(page);
+  if (!first) throw new Error('the loop is in the list');
+  await changeElsewhere(page, 'animations.discard', { id: first.id });
+  await changeElsewhere(page, 'animations.create', { image: first.imageKey, preset: 'parallax' });
+  // The page reads the open loop again whenever the dialog opens.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Create post' }).click();
+  await expect(dialog.getByRole('button', { name: 'Show other photo' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Show loop' }).click();
+  await expect(page.getByRole('dialog', { name: 'Drop your other photo?' })).toBeVisible();
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    // Half-faded text has too little contrast. Endless animations, such as a spinner, never end.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((animation) => animation.effect?.getComputedTiming().endTime === Infinity),
+    );
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const serious = violations.filter(
+      ({ impact }) => impact === 'serious' || impact === 'critical',
+    );
+    expect(
+      serious.map(({ id, help }) => `${id}: ${help}`),
+      colorScheme,
+    ).toEqual([]);
+  }
 });

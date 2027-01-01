@@ -1,5 +1,9 @@
 import { HttpException } from '@nestjs/common';
-import type { AnimationPreset, CreateAnimationInput } from '@repo/trpc/schemas';
+import {
+  type AnimationPreset,
+  type CreateAnimationInput,
+  MOTION_CONSENT,
+} from '@repo/trpc/schemas';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -14,6 +18,7 @@ import {
   NO_CONSENT,
   NO_LOOPS_LEFT,
   ONE_AT_A_TIME,
+  tooManyAttempts,
 } from '../src/animations/animations.service.js';
 import { MotionLimits } from '../src/animations/motion-limits.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
@@ -28,6 +33,7 @@ import { LoopWorld } from './support/loops.js';
 const NOON = new Date('2026-12-30T12:00:00.000Z');
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+const NEXT_VERSION = MOTION_CONSENT.version + 1;
 const FILES = { mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' };
 
 interface Maker {
@@ -137,6 +143,7 @@ describe('a loop that nothing speaks against', () => {
       imageKey: ada.image,
       files: null,
       closedReason: null,
+      failure: null,
       createdAt: NOON.toISOString(),
       expiresAt: null,
     });
@@ -168,6 +175,7 @@ describe('the order of the refusals', () => {
     ['no consent', 428, NO_CONSENT],
     ['an open loop', 409, ONE_AT_A_TIME],
     ['no loops left', 429, NO_LOOPS_LEFT],
+    ['too many attempts', 429, tooManyAttempts(10)],
     ['the budget', 429, BUDGET_USED_UP],
   ] as const;
 
@@ -179,10 +187,12 @@ describe('the order of the refusals', () => {
       const maker = await world.addMaker({ hasAgreed: !isTrue(3) });
       if (isTrue(4)) await addPast(maker.id, { closedAt: null, closedReason: null });
       else if (isTrue(5)) await addPast(maker.id);
+      if (isTrue(6)) await addPast(maker.id, failed);
       const service = createAnimations(world.db, {
         budgetUsd: isTrue(1) ? 0 : 0.1,
         isFalEnabled: !isTrue(2),
         loopsPerDay: 1,
+        attempts: isTrue(6) ? 1 : 10,
       });
       const before = await countLoops();
 
@@ -200,7 +210,7 @@ describe('the order of the refusals', () => {
     async (preset) => {
       const off = createAnimations(world.db, { isFalEnabled: false });
       const poor = createAnimations(world.db, { budgetUsd: 0.26 });
-      const newVersion = createAnimations(world.db, { consentVersion: 2 });
+      const newVersion = createAnimations(world.db, { consentVersion: NEXT_VERSION });
 
       expect(await answerOf(ask(off, ada, preset))).toEqual([412, FAL_OFF]);
       expect(await answerOf(ask(newVersion, ada, preset))).toEqual([428, NO_CONSENT]);
@@ -271,6 +281,110 @@ describe('the limit of a user', () => {
   });
 });
 
+describe('the limit of attempts', () => {
+  const FULL = [429, tooManyAttempts(10)];
+  /** Many loops for a day, so that only the attempts are in the way. */
+  const create = (attempts = 10) => createAnimations(world.db, { loopsPerDay: 1000, attempts });
+  const addPasts = async (count: number, change?: Partial<NewAnimation>) => {
+    for (let index = 0; index < count; index += 1) await addPast(ada.id, change);
+  };
+
+  it.each<[string, Partial<NewAnimation>]>([
+    ['finished', {}],
+    ['finished and free', { preset: 'slow_zoom', prompt: null, checkResult: 'not_needed' }],
+    ['failed', failed],
+    ['canceled', canceled],
+    ['canceled in the queue', canceledInQueue],
+    [
+      'refused by the check',
+      {
+        ...failed,
+        startedAt: null,
+        error: 'prompt_refused',
+        checkResult: 'refused',
+        checkedAt: NOON,
+      },
+    ],
+    [
+      'without a check',
+      {
+        ...failed,
+        startedAt: null,
+        error: 'check_unavailable',
+        checkResult: 'unreachable',
+        checkedAt: NOON,
+      },
+    ],
+  ])('counts ten loops that were %s, for every style', async (_name, change) => {
+    await addPasts(9, change);
+    expect((await create().limits(ada.id)).tryAgainAt).toBeNull();
+    await addPasts(1, change);
+
+    expect((await create().limits(ada.id)).tryAgainAt).toBe('2026-12-30T12:10:00.000Z');
+    expect(await answerOf(ask(create(), ada, 'custom_prompt'))).toEqual(FULL);
+    expect(await answerOf(ask(create(), ada, 'slow_zoom'))).toEqual(FULL);
+    // Another user is not affected.
+    expect(await answerOf(ask(create(), await world.addMaker(), 'custom_prompt'))).toBe('started');
+  });
+
+  it('allows the tenth one', async () => {
+    await addPasts(9);
+
+    expect(await answerOf(ask(create(), ada, 'slow_zoom'))).toBe('started');
+  });
+
+  it('ends exactly 10 minutes after the first one, whatever was refused meanwhile', async () => {
+    await addPasts(1);
+    setClock(NOON.getTime() + 3 * MINUTE);
+    await addPasts(9);
+    const before = await countLoops();
+
+    for (const [after, minutes] of [
+      [3 * MINUTE, 7],
+      [3 * MINUTE + 1, 7],
+      [4 * MINUTE, 6],
+      [9 * MINUTE, 1],
+      [10 * MINUTE - 1, 1],
+    ] as const) {
+      setClock(NOON.getTime() + after);
+      expect(await answerOf(ask(create(), ada, 'custom_prompt'))).toEqual([
+        429,
+        tooManyAttempts(minutes),
+      ]);
+    }
+    // They are not attempts, so nothing of them is stored or handed over.
+    expect(await countLoops()).toBe(before);
+    expect(await countJobs()).toBe(0);
+
+    setClock(NOON.getTime() + 10 * MINUTE);
+    expect(await answerOf(ask(create(), ada, 'custom_prompt'))).toBe('started');
+    // Now the second one is the oldest that counts.
+    await endLoopOf(ada.id);
+    expect((await create().limits(ada.id)).tryAgainAt).toBe('2026-12-30T12:13:00.000Z');
+  });
+
+  it('gives the last attempt to one of several requests at once', async () => {
+    await addPasts(9);
+    // One that starts and is over at once, so that an open loop does not stop the others.
+    const cancelAtOnce = async () => {
+      const service = create();
+      const { id } = await ask(service, ada, 'slow_zoom');
+      await service.cancel(ada.id, id);
+    };
+
+    const answers = await answersOf(Array.from({ length: 6 }, cancelAtOnce));
+
+    expect(startedIn(answers)).toBe(1);
+    expect(await countLoops()).toBe(10);
+  });
+
+  it('says how long to wait, and nothing about the day', () => {
+    expect(tooManyAttempts(1)).toMatch(/ 1 minute\.$/);
+    expect(tooManyAttempts(7)).toMatch(/ 7 minutes\.$/);
+    expect(tooManyAttempts(7)).not.toMatch(/today|daily/i);
+  });
+});
+
 describe('the budget of a day', () => {
   it.each([
     [0.6, 2],
@@ -319,6 +433,7 @@ describe('the budget of a day', () => {
       ANIMATION_DAILY_BUDGET_USD: 0.5,
       ANIMATION_FAL_ENABLED: true,
       ANIMATION_DAILY_LOOPS_PER_USER: 3,
+      ANIMATION_ATTEMPTS_PER_10_MINUTES: 10,
     });
     const [grace, alan] = [await world.addMaker(), await world.addMaker()];
     let answer: unknown;
@@ -365,6 +480,7 @@ describe('midnight UTC', () => {
       loopsPerDay: 1,
       loopsLeft: 0,
       resetsAt: '2026-12-31T00:00:00.000Z',
+      tryAgainAt: null,
     });
 
     setClock(MIDNIGHT);
@@ -400,6 +516,49 @@ describe('a finished loop that nobody shares', () => {
   });
 });
 
+describe('taking the consent back', () => {
+  it('stops the styles of fal, for this user only, and not the free ones', async () => {
+    const service = createAnimations(world.db);
+    const grace = await world.addMaker();
+
+    expect(await service.withdrawConsent(ada.id)).toEqual({ hasConsent: false });
+    expect(await service.withdrawConsent(ada.id)).toEqual({ hasConsent: false });
+
+    for (const preset of ['subtle_motion', 'water_and_sky', 'custom_prompt'] as const) {
+      expect(await answerOf(ask(service, ada, preset))).toEqual([428, NO_CONSENT]);
+    }
+    expect(await countJobs()).toBe(0);
+    expect(await answerOf(ask(service, ada, 'slow_zoom'))).toBe('started');
+    expect(await answerOf(ask(service, grace, 'custom_prompt'))).toBe('started');
+
+    await endLoopOf(ada.id);
+    await service.consent(ada.id, MOTION_CONSENT.version);
+    expect(await answerOf(ask(service, ada, 'custom_prompt'))).toBe('started');
+  });
+
+  it('waits for a request that has begun, and no later one goes by the old consent', async () => {
+    const service = createAnimations(world.db);
+    const limits = new MotionLimits({
+      ANIMATION_DAILY_BUDGET_USD: 1000,
+      ANIMATION_FAL_ENABLED: true,
+      ANIMATION_DAILY_LOOPS_PER_USER: 3,
+      ANIMATION_ATTEMPTS_PER_10_MINUTES: 10,
+    });
+    let withdrawn = false;
+    let waiting: Promise<void> | undefined;
+
+    await world.db.transaction(async (tx) => {
+      await limits.lockUser(tx, ada.id); // where every request begins
+      waiting = service.withdrawConsent(ada.id).then(() => void (withdrawn = true));
+      await world.waitForBlocked();
+      expect(withdrawn).toBe(false);
+    });
+    await waiting;
+
+    expect(await answerOf(ask(service, ada, 'custom_prompt'))).toEqual([428, NO_CONSENT]);
+  });
+});
+
 describe('limits', () => {
   it('says what is switched off, and whether the user has agreed', async () => {
     const stranger = await world.addMaker({ hasAgreed: false });
@@ -411,7 +570,7 @@ describe('limits', () => {
       hasConsent: false,
       loopsLeft: 3,
     });
-    const changed = createAnimations(world.db, { consentVersion: 2 });
+    const changed = createAnimations(world.db, { consentVersion: NEXT_VERSION });
     expect(await changed.limits(ada.id)).toMatchObject({ isAvailable: true, hasConsent: false });
   });
 });

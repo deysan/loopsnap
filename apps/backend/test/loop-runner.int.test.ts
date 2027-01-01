@@ -37,6 +37,7 @@ import {
 } from '../src/animations/providers/mock-animation.provider.js';
 import { cut, FakeFal, FILE_URL, json } from '../src/animations/providers/testing/fake-fal.js';
 import { FfmpegError } from '../src/animations/providers/run-ffmpeg.js';
+import { MockSafetyCheck } from '../src/animations/safety/mock-safety-check.js';
 import { LoopRunner, type LoopRunnerParts } from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import { user } from '../src/database/schema.js';
@@ -83,6 +84,7 @@ function createRunner(
         throw new Error(`No animation provider "${name}"`);
       },
     },
+    safetyCheck: new MockSafetyCheck(),
     timeLimitMs: TIME_LIMIT_MS,
     now: () => time,
     sleep,

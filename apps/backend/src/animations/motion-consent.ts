@@ -29,6 +29,14 @@ export class MotionConsents {
     return { version };
   }
 
+  /**
+   * Takes the consent back, to every version of the text: we keep no history of it. A second time
+   * changes nothing.
+   */
+  async withdraw(tx: Transaction, userId: string): Promise<void> {
+    await tx.delete(motionConsent).where(eq(motionConsent.userId, userId));
+  }
+
   /** Only the current version counts: an older one names other companies. */
   async isGiven(db: Database | Transaction, userId: string): Promise<boolean> {
     const given = await db.$count(

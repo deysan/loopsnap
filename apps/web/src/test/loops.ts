@@ -23,6 +23,7 @@ export function makeLoop(change: Partial<Animation> = {}): Animation {
     imageKey,
     files: null,
     closedReason: null,
+    failure: null,
     createdAt: new Date().toISOString(),
     expiresAt: null,
     ...change,
@@ -44,5 +45,6 @@ export const makeLimits = (change: Partial<MotionLimits> = {}): MotionLimits => 
   loopsPerDay: 3,
   loopsLeft: 3,
   resetsAt: '2027-01-02T00:00:00.000Z',
+  tryAgainAt: null,
   ...change,
 });

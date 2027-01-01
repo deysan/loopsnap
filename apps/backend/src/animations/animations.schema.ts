@@ -42,6 +42,12 @@ export const CLOSED_REASONS = [
 ] as const satisfies readonly AnimationClosedReason[];
 
 /**
+ * What the safety check said about the photo and the prompt (ADR 0014). `not_needed`: the style is made
+ * on our own machine. This list is not in the contract: no client ever gets it.
+ */
+export const CHECK_RESULTS = ['allowed', 'refused', 'unreachable', 'not_needed'] as const;
+
+/**
  * An open loop is being made, or is ready and waits for its user. The condition of the unique index
  * below, so an `on conflict` on that index needs exactly this one, too. It cannot look at the clock:
  * a loop that waited for 24 hours stays open until somebody closes it as `expired`.
@@ -87,6 +93,12 @@ export const animation = pgTable(
     // bill is empty while it is unknown, for good when the result was lost.
     reservedCostUsd: usd('reserved_cost_usd').notNull(),
     billedCostUsd: usd('billed_cost_usd'),
+    // Empty until the safety check is over, and in rows from before T-B.8.
+    checkResult: text('check_result', { enum: CHECK_RESULTS }),
+    // When the safety check answered or was given up.
+    checkedAt: time('checked_at'),
+    // What a refusal was for, for developers. Only the names of the categories, never a text.
+    checkCategories: text('check_categories').array(),
     createdAt: createdAt(),
     // When the job was handed to the provider: from then on a canceled loop counts for the user.
     startedAt: time('started_at'),
@@ -115,6 +127,11 @@ export const animation = pgTable(
     check('animation_preset_known', oneOf(table.preset, PRESETS)),
     check('animation_status_known', oneOf(table.status, STATUSES)),
     check('animation_closed_reason_known', oneOf(table.closedReason, CLOSED_REASONS)),
+    check('animation_check_result_known', oneOf(table.checkResult, CHECK_RESULTS)),
+    check(
+      'animation_checked_at_matches',
+      sql`(${table.checkResult} is not null and ${table.checkResult} <> 'not_needed') = (${table.checkedAt} is not null)`,
+    ),
     check(
       'animation_prompt_matches_preset',
       sql`case when ${table.preset} = 'custom_prompt' then ${table.prompt} is not null and ${table.prompt} ~ '[^[:space:]]' else ${table.prompt} is null end`,

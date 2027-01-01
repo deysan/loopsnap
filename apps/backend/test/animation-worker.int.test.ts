@@ -23,6 +23,7 @@ import {
 } from '../src/animations/providers/mock-animation.provider.js';
 import { FfmpegError } from '../src/animations/providers/run-ffmpeg.js';
 import { AnimationQueue, createBoss, LOOPS } from '../src/animations/queue/animation-queue.js';
+import { MockSafetyCheck } from '../src/animations/safety/mock-safety-check.js';
 import { AnimationWorker } from '../src/animations/worker/animation-worker.js';
 import { LoopRunner } from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
@@ -97,6 +98,7 @@ const createRunner = () =>
     files: world.createFiles(),
     storage: world.storage,
     providers: { get: () => mock },
+    safetyCheck: new MockSafetyCheck(),
     timeLimitMs: 60_000,
   });
 

@@ -79,6 +79,22 @@ export const savePostInput = z.object({ postId: z.uuid() });
 /** What `posts.savePost` left behind: true after saving, false after taking the post out. */
 export const savePostOutput = z.object({ isSaved: z.boolean() });
 
+/** Why somebody reports a loop. */
+export const REPORT_REASONS = [
+  'sexual',
+  'violence',
+  'hate',
+  'person_without_consent',
+  'other',
+] as const;
+
+export const reportReasonSchema = z.enum(REPORT_REASONS);
+
+export const reportPostInput = z.object({ postId: z.uuid(), reason: reportReasonSchema });
+
+/** `wasReported`: the user had reported this post before. Then the first reason stays. */
+export const reportPostOutput = z.object({ wasReported: z.boolean() });
+
 export type PostMediaType = z.infer<typeof postMediaTypeSchema>;
 export type CreatePostInput = z.infer<typeof createPostInput>;
 export type FindPostsInput = z.infer<typeof findPostsInput>;
@@ -88,5 +104,8 @@ export type LikePostInput = z.infer<typeof likePostInput>;
 export type LikePostOutput = z.infer<typeof likePostOutput>;
 export type SavePostInput = z.infer<typeof savePostInput>;
 export type SavePostOutput = z.infer<typeof savePostOutput>;
+export type ReportReason = z.infer<typeof reportReasonSchema>;
+export type ReportPostInput = z.infer<typeof reportPostInput>;
+export type ReportPostOutput = z.infer<typeof reportPostOutput>;
 export type Post = z.infer<typeof postSchema>;
 export type PostPage = z.infer<typeof postPageSchema>;

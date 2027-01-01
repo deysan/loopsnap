@@ -29,12 +29,18 @@ const PUBLIC_SECRET_PREFIXES = ['dev-only', 'test-only'];
 /** The shape of a fal key. Also keeps out a line break, which would end the header it is sent in. */
 export const FAL_KEY_PATTERN = /^[\w:.-]{20,300}$/;
 
+/** The shape of a key of OpenAI, for the same reason. */
+export const OPENAI_KEY_PATTERN = /^[\w.-]{20,300}$/;
+
 /** The longest `ANIMATION_TIME_LIMIT_SECONDS`. A job in the queue must live longer than this. */
 export const MAX_TIME_LIMIT_SECONDS = 3600;
 const TIME_LIMIT_HINT = `must be a whole number between 5 and ${MAX_TIME_LIMIT_SECONDS}`;
 
 const MAX_DAILY_LOOPS = 1000;
 const DAILY_LOOPS_HINT = `must be a whole number between 1 and ${MAX_DAILY_LOOPS}`;
+
+const MAX_ATTEMPTS = 1000;
+const ATTEMPTS_HINT = `must be a whole number between 1 and ${MAX_ATTEMPTS}`;
 
 // A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
 export const envSchema = z
@@ -128,18 +134,37 @@ export const envSchema = z
       .default('3')
       .transform(Number)
       .refine((loops) => loops >= 1 && loops <= MAX_DAILY_LOOPS, { error: DAILY_LOOPS_HINT }),
+    /**
+     * How many loops one user may ask for in 10 minutes, whatever becomes of them (T-B.8). It stops a
+     * user whose requests never count for the day, because they fail or are refused.
+     */
+    ANIMATION_ATTEMPTS_PER_10_MINUTES: z
+      .string()
+      .regex(/^\d{1,4}$/, { error: ATTEMPTS_HINT })
+      .default('10')
+      .transform(Number)
+      .refine((attempts) => attempts >= 1 && attempts <= MAX_ATTEMPTS, { error: ATTEMPTS_HINT }),
     FAL_KEY: z
       .string()
       .regex(FAL_KEY_PATTERN, { error: 'must be one fal key, without spaces or quotes' })
       .optional(),
+    /** For the safety check of the styles that use fal (ADR 0014). The check itself is free. */
+    OPENAI_API_KEY: z
+      .string()
+      .regex(OPENAI_KEY_PATTERN, { error: 'must be one OpenAI key, without spaces or quotes' })
+      .optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.ANIMATION_PROVIDER === 'real' && env.FAL_KEY === undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['FAL_KEY'],
-        message: 'is required when ANIMATION_PROVIDER is real',
-      });
+    if (env.ANIMATION_PROVIDER === 'real') {
+      // One switch for both, so no setting can send unchecked photos to a paid provider.
+      for (const key of ['FAL_KEY', 'OPENAI_API_KEY'] as const) {
+        if (env[key] !== undefined) continue;
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'is required when ANIMATION_PROVIDER is real',
+        });
+      }
     }
     if (env.NODE_ENV !== 'production') return;
     if (env.BETTER_AUTH_URL === undefined) {

@@ -93,7 +93,7 @@ export function CreatePostDialog({ onShare }: CreatePostDialogProps) {
               prompt={draft.prompt}
               onChange={post.change}
               hasOtherLoop={post.otherLoop !== undefined}
-              hasFailed={post.hasFailed}
+              failedLoop={post.failedLoop}
               refusal={post.refusal}
               onSkip={post.skipMotion}
               onCreate={post.createLoop}

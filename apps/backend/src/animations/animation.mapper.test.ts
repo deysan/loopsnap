@@ -29,6 +29,9 @@ const waiting: AnimationRow = {
   finishedAt: FINISHED,
   closedAt: null,
   closedReason: null,
+  checkResult: 'allowed',
+  checkedAt: new Date('2026-12-30T09:59:00.500Z'),
+  checkCategories: null,
 };
 const noFiles = { mp4Key: null, gifKey: null, posterKey: null };
 const files = { video: '/files/a.mp4', gif: '/files/a.gif', poster: '/files/a.webp' };
@@ -51,10 +54,26 @@ describe('toAnimation', () => {
       imageKey: 'photo.webp',
       files,
       closedReason: null,
+      failure: null,
       createdAt: '2026-12-30T09:59:00.000Z',
       expiresAt: '2026-12-31T10:00:00.000Z',
     });
     expect(animationSchema.parse(loop)).toEqual(loop);
+  });
+
+  it.each([
+    ['prompt_refused', 'prompt_refused'],
+    ['photo_refused', 'photo_refused'],
+    ['photo_and_prompt_refused', 'photo_and_prompt_refused'],
+    ['check_unavailable', 'check_unavailable'],
+    ['content_policy_violation', 'refused_by_company'],
+    ['time_limit', 'other'],
+    ['constructor', 'other'],
+  ])('shows the failure %s as %s, and not the code itself', (error, failure) => {
+    const loop = show({ ...noFiles, status: 'failed', error, checkCategories: ['violence'] });
+
+    expect(loop.failure).toBe(failure);
+    expect(animationSchema.parse(loop)).toStrictEqual(loop);
   });
 
   it('ends the waiting after exactly 24 hours, without a cleanup', () => {

@@ -7,6 +7,7 @@ import {
   motionConsentInput,
   motionConsentOutput,
   motionLimitsSchema,
+  withdrawConsentOutput,
   type Animation,
   type AnimationIdInput,
   type AnimationPage,
@@ -15,6 +16,7 @@ import {
   type MotionConsentInput,
   type MotionConsentOutput,
   type MotionLimits,
+  type WithdrawConsentOutput,
 } from '@repo/trpc/schemas';
 import { Ctx, Input, Mutation, Query, Router, UseMiddlewares } from 'nestjs-trpc';
 
@@ -61,6 +63,12 @@ export class AnimationsRouter {
     @Ctx() ctx: AuthedTrpcContext,
   ): Promise<MotionConsentOutput> {
     return this.animationsService.consent(ctx.user.id, input.version);
+  }
+
+  /** The user takes that back. Takes no user id: it is always their own consent. */
+  @Mutation({ output: withdrawConsentOutput })
+  withdrawConsent(@Ctx() ctx: AuthedTrpcContext): Promise<WithdrawConsentOutput> {
+    return this.animationsService.withdrawConsent(ctx.user.id);
   }
 
   @Query({ output: motionLimitsSchema })

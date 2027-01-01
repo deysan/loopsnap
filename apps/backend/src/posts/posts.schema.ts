@@ -1,4 +1,4 @@
-import type { PostMediaType } from '@repo/trpc/schemas';
+import type { PostMediaType, ReportReason } from '@repo/trpc/schemas';
 import { relations, sql } from 'drizzle-orm';
 import { check, index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 
@@ -9,6 +9,15 @@ import { oneOf } from '../database/one-of.js';
 
 /** The same list as in `@repo/trpc/schemas`, for the reason given in `animations.schema.ts`. */
 export const MEDIA_TYPES = ['image', 'animation'] as const satisfies readonly PostMediaType[];
+
+/** The same list as in `@repo/trpc/schemas`, too. */
+export const REPORT_REASONS = [
+  'sexual',
+  'violence',
+  'hate',
+  'person_without_consent',
+  'other',
+] as const satisfies readonly ReportReason[];
 
 /**
  * A photo shared by a user, or a loop made from it. Posts cannot be edited, so there is no
@@ -101,6 +110,34 @@ export const savedPost = pgTable(
     index('saved_post_user_id_created_at_id_idx').on(table.userId, table.createdAt, table.id),
     // The cascade when a post is deleted.
     index('saved_post_post_id_idx').on(table.postId),
+  ],
+);
+
+/**
+ * A user tells us that somebody else's loop is not all right. It hides nothing: a person reads the
+ * reports in this table (docs/runbooks/motion-safety.md).
+ */
+export const postReport = pgTable(
+  'post_report',
+  {
+    id: primaryId(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    // Who reports. The author of the post is not told.
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason', { enum: REPORT_REASONS }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One report per user and post, however many requests arrive at once: `reportPost` relies on it.
+    // Its leading column also serves the foreign key to `user`.
+    unique('post_report_user_id_post_id_unique').on(table.userId, table.postId),
+    // The reports of a post, and the cascade when it is deleted.
+    index('post_report_post_id_idx').on(table.postId),
+    check('post_report_reason_known', oneOf(table.reason, REPORT_REASONS)),
   ],
 );
 

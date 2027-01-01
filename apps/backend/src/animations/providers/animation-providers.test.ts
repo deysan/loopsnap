@@ -127,6 +127,7 @@ describe('AnimationProvidersModule', () => {
     vi.stubEnv('ANIMATION_PROVIDER', 'real');
     vi.stubEnv('ANIMATION_FAL_MODEL', H3);
     vi.stubEnv('FAL_KEY', FAL_KEY);
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-0123456789_abcdef');
     const close = vi.spyOn(FfmpegAnimationProvider.prototype, 'close');
 
     const moduleRef = await start();

@@ -14,6 +14,7 @@ import type {
   CreateAnimationInput,
   MotionConsentOutput,
   MotionLimits as MotionLimitsAnswer,
+  WithdrawConsentOutput,
 } from '@repo/trpc/schemas';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
@@ -51,6 +52,8 @@ export const ONE_AT_A_TIME =
 export const NO_LOOPS_LEFT = 'You have used all your loops of today';
 export const BUDGET_USED_UP =
   'The app has reached its limit for this style today. This is not your own limit';
+export const tooManyAttempts = (minutes: number) =>
+  `You have tried to make too many loops in a short time. Please wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 export const CANNOT_DISCARD = 'Only a finished loop that is not shared can be discarded';
 
 const NEWEST: Keyset = { time: animation.createdAt, id: animation.id };
@@ -85,6 +88,7 @@ export class AnimationsService {
       await requireOwnUpload(tx, userId, image);
       await this.requireStyle(tx, userId, preset);
       await this.requireFreePlace(tx, userId, now);
+      await this.requirePause(tx, userId, now);
       await this.requireBudget(tx, preset, now);
 
       const loop = { userId, sourceImage: image, preset, prompt, createdAt: now };
@@ -111,6 +115,8 @@ export class AnimationsService {
         provider,
         model: isToFail ? MOCK_FAIL_MODEL : model,
         reservedCostUsd: maxCostUsd,
+        // The worker checks the others before it sends them (ADR 0015).
+        checkResult: isFalPreset(loop.preset) ? null : 'not_needed',
       })
       .onConflictDoNothing({ target: animation.userId, where: isOpenAnimation(animation) })
       .returning({ id: animation.id, provider: animation.provider });
@@ -186,13 +192,26 @@ export class AnimationsService {
     return this.consents.give(userId, version);
   }
 
+  /**
+   * The user takes the consent back. Loops that are being made, wait or are shared stay. It waits for a
+   * request of the same user that has begun, so after the answer no request can go by the old consent.
+   */
+  async withdrawConsent(userId: string): Promise<WithdrawConsentOutput> {
+    await this.db.transaction(async (tx) => {
+      await this.motionLimits.lockUser(tx, userId);
+      await this.consents.withdraw(tx, userId);
+    });
+    return { hasConsent: false };
+  }
+
   /** What the user can do now. Only for showing it: `request` checks everything again. */
   async limits(userId: string): Promise<MotionLimitsAnswer> {
     const now = new Date();
-    const [falStyles, hasConsent, loopsLeft] = await Promise.all([
+    const [falStyles, hasConsent, loopsLeft, tryAgainAt] = await Promise.all([
       this.stateOfFal(now),
       this.consents.isGiven(this.db, userId),
       this.motionLimits.loopsLeft(this.db, userId, now),
+      this.motionLimits.tryAgainAt(this.db, userId, now),
     ]);
     return {
       isAvailable: this.motionLimits.isAvailable,
@@ -201,6 +220,7 @@ export class AnimationsService {
       loopsPerDay: this.motionLimits.loopsPerDay,
       loopsLeft,
       resetsAt: endOfDay(now).toISOString(),
+      tryAgainAt: tryAgainAt?.toISOString() ?? null,
     };
   }
 
@@ -237,6 +257,14 @@ export class AnimationsService {
     if ((await this.motionLimits.loopsLeft(tx, userId, now)) === 0) {
       throw new HttpException(NO_LOOPS_LEFT, HttpStatus.TOO_MANY_REQUESTS);
     }
+  }
+
+  /** Not too many attempts in a short time. Needs the lock of the user. */
+  private async requirePause(tx: Transaction, userId: string, now: Date): Promise<void> {
+    const tryAgainAt = await this.motionLimits.tryAgainAt(tx, userId, now);
+    if (tryAgainAt === null) return;
+    const minutes = Math.max(1, Math.ceil((tryAgainAt.getTime() - now.getTime()) / 60_000));
+    throw new HttpException(tooManyAttempts(minutes), HttpStatus.TOO_MANY_REQUESTS);
   }
 
   /** The lock of the budget is held until the loop with its price is stored. */

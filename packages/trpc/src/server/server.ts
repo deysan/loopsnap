@@ -13,7 +13,7 @@ import { z } from "zod";
 
 const t = initTRPC.create();
 const publicProcedure = t.procedure;
-import { createAnimationInput, animationSchema, animationIdInput, listAnimationsInput, animationPageSchema, motionConsentInput, motionConsentOutput, motionLimitsSchema, createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
+import { createAnimationInput, animationSchema, animationIdInput, listAnimationsInput, animationPageSchema, motionConsentInput, motionConsentOutput, withdrawConsentOutput, motionLimitsSchema, createCommentInput, createCommentOutput, findCommentsInput, commentPageSchema, deleteCommentInput, deleteCommentOutput, createPostInput, postSchema, findPostsInput, postPageSchema, likePostInput, likePostOutput, savePostInput, savePostOutput, reportPostInput, reportPostOutput, savedPostsInput, createStoryInput, storySchema, storyGroupListSchema, userIdInput, followOutput, followListInput, userPageSchema, userListSchema, userProfileSchema, updateProfileInput } from "@repo/trpc/schemas";
 
 const appRouter = t.router({
   animations: t.router({
@@ -40,6 +40,9 @@ const appRouter = t.router({
     consent: publicProcedure
       .input(motionConsentInput)
       .output(motionConsentOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    withdrawConsent: publicProcedure
+      .output(withdrawConsentOutput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     limits: publicProcedure
       .output(motionLimitsSchema)
@@ -80,6 +83,10 @@ const appRouter = t.router({
     savePost: publicProcedure
       .input(savePostInput)
       .output(savePostOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    reportPost: publicProcedure
+      .input(reportPostInput)
+      .output(reportPostOutput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     getSavedPosts: publicProcedure
       .input(savedPostsInput)
