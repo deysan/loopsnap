@@ -1,6 +1,6 @@
 # T-B.11 — Застосунок для людей від 18 років
 
-> Уроки курсу: немає (поза курсом) · PR: — · Статус: чернетка
+> Уроки курсу: немає (поза курсом) · PR: [#168](https://github.com/deysan/loopsnap/pull/168) · Статус: фінал
 
 ## Ідея простими словами
 Google не дозволяє використовувати свої моделі в застосунках, якими, ймовірно, користуватимуться люди до 18 років. Тому під час реєстрації людина має підтвердити, що їй уже є 18. Без цього акаунт не створюється.
@@ -59,7 +59,16 @@ sequenceDiagram
 Реєстрація вимагає підтвердити вік. У базі ми цього не зберігаємо: після цього тікета через API не можна створити акаунт без підтвердження.
 
 ## Де це в нашому коді
-<!-- ship-ticket -->
+| Файл | Що там |
+|---|---|
+| `packages/trpc/src/schemas/user.schema.ts` | `isAdultSchema`: одне правило й один текст помилки для форми та API |
+| `apps/backend/src/auth/adult.ts` | `assertAdult`: відмова 400 з кодом `ADULT_CONFIRMATION_REQUIRED` для всього, крім `true` |
+| `apps/backend/src/auth/auth.config.ts` | `hooks.before`: викликає `assertAdult` лише для шляху `/sign-up/email` |
+| `apps/web/src/components/form/checkbox-field.tsx` | `CheckboxField`: галочка з підписом і помилкою для React Hook Form |
+| `apps/web/src/components/auth/signup-form.tsx` | `SignupForm`: галочка між «Confirm Password» і кнопкою, спершу порожня |
+| `apps/web/src/lib/auth/schemas.ts`, `submit.ts` | `signupSchema` перевіряє галочку, `submitSignup` надсилає її справжнє значення |
+| `apps/backend/src/animations/safety/openai-safety-check.ts` | `askWhoIsToBlame`: попередження в лог, де є лише частина (`prompt` або `photo`) і код |
+| `apps/backend/test/auth-flow.http.test.ts` | Запити без підтвердження: жодного користувача й жодної cookie |
 
 ## Типові помилки
 - Перевірити вік лише у формі. Запит напряму до API тоді створить акаунт.

@@ -1,9 +1,9 @@
 # T-B.11 — The app is for people who are 18 or older
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.11-the-app-is-for-people
-PR: —
+PR: https://github.com/deysan/loopsnap/pull/168
 Learning note: docs/learning/T-B.11-the-app-is-for-people.md
 
 ## Roadmap entry
@@ -180,9 +180,6 @@ A temporary Playwright test (deleted) filled in the form without the tick and wi
 2. `docs/tickets/assets/T-B.11-signup-mobile-dark.png`
 
 ## Review (round 1)
-<!-- review-change: findings table · verdict -->
-
-## Review (round 1)
 
 Headless reviewer with Read, Grep and Glob only.
 
@@ -197,16 +194,18 @@ High risk: yes — The change adds a `hooks.before` to the Better Auth configura
 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
+Both nits were fixed after the review, in 0abf693.
+
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (/code-review high: no important findings)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2027-01-01 / 2027-01-01 (PR open)
+- Review rounds: 1
+- Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2 (both fixed)
+- Acceptance scenarios run (passed / total): 3 / 3 of this ticket. The browser scenarios of all shipped tickets passed, too
+- CI runs until green: 1 so far (no red run; the green one is still to come)
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
