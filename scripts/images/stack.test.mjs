@@ -36,31 +36,41 @@ describe('stack', () => {
     ['up', () => false],
     ['up', (/** @type {string[]} */ args) => args.includes('up')],
     ['down', () => false],
-  ])('names its own project and its own port in each call: %s', async (command, fails) => {
-    const { composed } = await run(command, {
-      fails,
-      // The values of the development database, as `docker compose` would read them.
-      env: { POSTGRES_PORT: '5432', POSTGRES_DB: 'mine', COMPOSE_PROJECT_NAME: 'loopsnap' },
-    });
+  ])(
+    'names its own project and no fixed port for the database in each call: %s',
+    async (command, fails) => {
+      const { composed } = await run(command, {
+        fails,
+        // The values of the development database, as `docker compose` would read them.
+        env: { POSTGRES_PORT: '5433', POSTGRES_DB: 'mine', COMPOSE_PROJECT_NAME: 'loopsnap' },
+      });
 
-    expect(composed.length).toBeGreaterThan(0);
-    for (const { args, env } of composed) {
-      expect(args.slice(0, 3)).toEqual(['compose', '-p', 'loopsnap-stack']);
-      expect(args.filter((arg) => arg === '-p' || arg === '--project-name')).toHaveLength(1);
-      expect(env).toMatchObject({ POSTGRES_PORT: '5433', POSTGRES_DB: 'loopsnap' });
-    }
-  });
+      expect(composed.length).toBeGreaterThan(0);
+      for (const { args, env } of composed) {
+        expect(args.slice(0, 3)).toEqual(['compose', '-p', 'loopsnap-stack']);
+        expect(args.filter((arg) => arg === '-p' || arg === '--project-name')).toHaveLength(1);
+        expect(env).toMatchObject({ POSTGRES_PORT: '0', POSTGRES_DB: 'loopsnap' });
+      }
+    },
+  );
 
   it('removes the data only with "down"', async () => {
     expect((await run('down')).composed[0]?.args).toContain('--volumes');
     for (const { args } of (await run('up')).composed) expect(args).not.toContain('--volumes');
   });
 
-  it.each([3000, 5433])('starts nothing when port %i is taken', async (taken) => {
-    const { calls, problem } = await run('up', { taken });
+  it('starts nothing when the port of the web app is taken', async () => {
+    const { calls, problem } = await run('up', { taken: 3000 });
 
-    expect(problem).toContain(`port ${taken} is taken`);
+    expect(problem).toContain('port 3000 is taken');
     expect(calls).toEqual([]);
+  });
+
+  it.each([5432, 5433])('does not mind another database on port %i', async (taken) => {
+    const { composed, problem } = await run('up', { taken });
+
+    expect(problem).toBe('');
+    expect(composed).toHaveLength(1);
   });
 
   it('starts nothing when an image cannot be built', async () => {

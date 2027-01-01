@@ -47,7 +47,7 @@ pnpm stack:up      # builds the images and starts web, API, worker and database;
 pnpm stack:down    # removes the containers and their data
 ```
 
-This needs Docker, Node.js and pnpm, but no ffmpeg, no `pnpm install` and no env file. It has a database of its own (port 5433), so your development data stays as it is. Loops come from the free mock provider. Stop `pnpm dev` first, because both use port 3000. The first build takes some minutes and several GB of Docker's disk. To check the finished images, also with two real loops: `node scripts/images/check.mjs` (arm64 only) and `node scripts/images/scan.mjs`.
+This needs Docker, Node.js and pnpm, but no ffmpeg, no `pnpm install` and no env file. It has a database of its own, on a free port that Docker chooses, so your development data stays as it is and its port does not matter. Loops come from the free mock provider. Stop `pnpm dev` first, because both use port 3000. The first build takes some minutes and several GB of Docker's disk. To check the finished images, also with two real loops: `node scripts/images/check.mjs` (arm64 only) and `node scripts/images/scan.mjs`.
 
 ### Good to know
 

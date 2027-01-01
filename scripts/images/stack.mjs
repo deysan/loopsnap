@@ -3,8 +3,8 @@
 //   pnpm stack:up      builds the images and starts everything; then open http://localhost:3000
 //   pnpm stack:down    removes the containers and their data
 //
-// It has its own compose project and its own port for the database, so the development database of
-// `docker compose up` is never touched. Loops come from the free mock provider.
+// It has its own compose project, and Docker chooses a free port for its database, so the development
+// database of `docker compose up` is never touched. Loops come from the free mock provider.
 // Needs Docker. Only Node built-ins.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,7 +19,8 @@ const ROOT = resolve(import.meta.dirname, '../..');
 /** `down -v` deletes the data of this project, so it must never be the one of the development data. */
 const PROJECT = 'loopsnap-stack';
 const WEB_PORT = 3000;
-const DATABASE_PORT = 5433;
+/** Docker chooses a free one: nobody needs this database from outside, and any fixed port may be taken. */
+const ANY_FREE_PORT = '0';
 const TARGETS = ['api', 'worker', 'web'];
 
 /**
@@ -49,19 +50,17 @@ function compose({ run, env }, ...args) {
       ...['--profile', 'stack', ...args],
     ],
     // The shell wins over --env-file, and may hold the values of the development database.
-    { ...env, ...example, POSTGRES_PORT: String(DATABASE_PORT) },
+    { ...env, ...example, POSTGRES_PORT: ANY_FREE_PORT },
   );
 }
 
 /** @param {System} system */
 async function up(system) {
   const { run, isTaken, env, log } = system;
-  for (const port of [WEB_PORT, DATABASE_PORT]) {
-    if (await isTaken(port)) {
-      throw new Error(
-        `port ${port} is taken, and nothing was started. Stop \`pnpm dev\`, or an earlier stack with \`pnpm stack:down\`.`,
-      );
-    }
+  if (await isTaken(WEB_PORT)) {
+    throw new Error(
+      `port ${WEB_PORT} is taken, and nothing was started. Stop what uses it: \`pnpm dev\`, an earlier stack (\`pnpm stack:down\`) or another program.`,
+    );
   }
   // Behind a proxy with a certificate of its own, as in the agent's sandbox.
   const ca = env.NODE_EXTRA_CA_CERTS;
