@@ -13,8 +13,13 @@ import { useTRPC } from '@/lib/trpc/client';
 
 import { useLimitsCache, useMotionLimits } from './use-motion-limits';
 
+type ConsentSettingsProps = {
+  /** The dialog around this part is about to close, and would take the question with it. */
+  isDisabled: boolean;
+};
+
 /** The part "Motion" in the settings of one's own profile: whether photos may go to other companies. */
-export function ConsentSettings() {
+export function ConsentSettings({ isDisabled }: ConsentSettingsProps) {
   const { data: limits, error, isFetching, refetch } = useMotionLimits();
   const cache = useLimitsCache();
   const [isAsking, setIsAsking] = useState(false);
@@ -61,7 +66,14 @@ export function ConsentSettings() {
           <p className="text-muted-foreground">
             {`You have agreed that your photos and prompts are sent to ${names} when you make a loop with “Subtle motion”, “Water and sky” or “Custom prompt”.`}
           </p>
-          <Button ref={button} type="button" variant="outline" size="sm" onClick={ask}>
+          <Button
+            ref={button}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isDisabled}
+            onClick={ask}
+          >
             Take back consent
           </Button>
         </>

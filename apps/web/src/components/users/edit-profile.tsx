@@ -63,7 +63,8 @@ export function EditProfile({ profile }: EditProfileProps) {
           onSaved={() => setOpen(false)}
         />
         {/* Outside of the form: it is saved at once, and never sends or resets what is typed there. */}
-        <ConsentSettings />
+        {/* Its question would close together with this dialog, when the save ends. */}
+        <ConsentSettings isDisabled={isPending || !open} />
       </DialogContent>
     </Dialog>
   );
