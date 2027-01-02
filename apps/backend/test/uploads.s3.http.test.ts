@@ -1,5 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { type AddressInfo, connect, type Socket } from 'node:net';
+import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { type INestApplication, Logger } from '@nestjs/common';
@@ -281,6 +282,24 @@ describe('when S3 fails', () => {
 
     await expectCut(browser);
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['logs a failure of S3', 'Error', 1],
+    ['does not log that the connection was silent', 'TimeoutError', 0],
+  ])('%s while the browser is behind', async (_name, name, logs) => {
+    // A stream of the test instead of a real S3: only so is it sure that the answer waits just then.
+    const Body = new Readable({ read: () => undefined });
+    Body.push(LARGE);
+    const file = { Body, ContentLength: LARGE.length + 1, $metadata: {} };
+    const app = createExpress();
+    app.use('/api/uploads', serveS3Files({ open: () => Promise.resolve(file as never) }));
+    const browser = await addPausedReader(await listen(app));
+
+    Body.destroy(Object.assign(new Error('the connection ended'), { name }));
+
+    await expectCut(browser);
+    expect(logged).toHaveBeenCalledTimes(logs);
   });
 
   it.each([

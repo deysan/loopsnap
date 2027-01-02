@@ -32,7 +32,10 @@ const logger = new Logger('S3Files');
  *
  * `If-Range` is ignored: it asks whether the file is still the same, and ours never change.
  */
-export function serveS3Files(storage: S3StorageProvider, limits = LIMITS): RequestHandler {
+export function serveS3Files(
+  storage: Pick<S3StorageProvider, 'open'>,
+  limits = LIMITS,
+): RequestHandler {
   return (req, res, next) => {
     const key = req.path.slice(1);
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !SERVED_KEY.test(key)) {
@@ -53,7 +56,7 @@ const ONLY_HEAD = new Error('The browser asked only for the headers');
 
 /** Answers, or returns false when there is no such file. Never rejects. */
 async function sendFile(
-  storage: S3StorageProvider,
+  storage: Pick<S3StorageProvider, 'open'>,
   key: string,
   req: Request,
   res: Response,
@@ -72,12 +75,11 @@ async function sendFile(
     const file = await storage.open(key, { range, ifNoneMatch, signal });
     clearTimeout(timer);
     timer = setTimeout(() => request.abort(TOO_LONG), limits.downloadMs);
-    file.Body.once('error', () => {
-      // Not when we ended it, and not when the browser had stopped reading: then the connection was
-      // silent for too long, which is no failure of S3.
-      if (!signal.aborted && !res.writableNeedDrain) {
-        logger.error(`S3 stopped in the middle of ${key}`);
-      }
+    file.Body.once('error', (error: Error) => {
+      // Not when we ended it, and not when the connection was silent because the browser had stopped
+      // reading (`IDLE_LIMIT_MS`): neither is a failure of S3.
+      const hasPaused = error.name === 'TimeoutError' && res.writableNeedDrain;
+      if (!signal.aborted && !hasPaused) logger.error(`S3 stopped in the middle of ${key}`);
     });
     setHeaders(res, file);
     if (req.method === 'HEAD') {
