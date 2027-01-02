@@ -7,6 +7,9 @@
 //   from its path. They win over the shell and the root env file, which hold the values of the main
 //   checkout.
 //
+// Both keep files in the uploads folder. Only `E2E_STORAGE=s3` in the shell takes S3 instead, and then it
+// must be a server on this machine (`storageOf`).
+//
 // Both always start their own servers, with the settings in `MOTION`. A running `pnpm dev` is never
 // reused: nobody can see from outside whether it makes loops with the real provider, which costs money.
 //
@@ -63,6 +66,34 @@ export const MOTION = {
   FAL_KEY: 'end-to-end-tests-have-no-key',
 };
 
+/** This machine, as `URL` writes it: 127.1 becomes 127.0.0.1. */
+const THIS_MACHINE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+
+/**
+ * Where a run keeps its files. It leaves hundreds of them behind, so it must never reach a real bucket.
+ * `STORAGE_TYPE` does not count, neither in the shell nor in the root env file: there it is meant for
+ * `pnpm dev`. Bucket, region and keys of the local server come from the shell as they are.
+ * @param {NodeJS.ProcessEnv} shell
+ * @returns {Record<string, string>}
+ */
+export function storageOf({ E2E_STORAGE: wanted, AWS_ENDPOINT_URL_S3: endpoint }) {
+  if (!wanted || wanted === 'local') return { STORAGE_TYPE: 'local' };
+  if (wanted !== 's3') throw new Error(`E2E_STORAGE is "${wanted}", but it must be local or s3.`);
+  const url = URL.parse(endpoint ?? '');
+  if (!endpoint || !url || !/^https?:$/.test(url.protocol) || !THIS_MACHINE.test(url.hostname)) {
+    throw new Error(
+      'E2E_STORAGE=s3 needs AWS_ENDPOINT_URL_S3 with the address of an S3 server on this machine, for ' +
+        'example http://127.0.0.1:7070. The end-to-end tests never use a real bucket.',
+    );
+  }
+  return {
+    STORAGE_TYPE: 's3',
+    AWS_ENDPOINT_URL_S3: endpoint,
+    // With `true`, here or in a profile of AWS, the SDK would forget the address and call the real S3.
+    AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'false',
+  };
+}
+
 /**
  * In a worktree made by `git worktree add`, `.git` is a file that points into the main repository.
  * @param {string} root
@@ -75,9 +106,11 @@ export function isExtraWorktree(root) {
 
 /**
  * @param {string} [root]
+ * @param {NodeJS.ProcessEnv} [shell]
  * @returns {Stack}
  */
-export function loadStack(root = ROOT) {
+export function loadStack(root = ROOT, shell = process.env) {
+  const always = { ...MOTION, ...storageOf(shell) };
   if (!isExtraWorktree(root)) {
     return {
       root,
@@ -87,7 +120,7 @@ export function loadStack(root = ROOT) {
       webUrl: 'http://localhost:3000',
       apiUrl: 'http://localhost:4000',
       project: null,
-      env: { ...MOTION },
+      env: always,
     };
   }
 
@@ -125,7 +158,7 @@ export function loadStack(root = ROOT) {
     apiUrl,
     project: `loopsnap-e2e-${name}-${hash.toString('hex').slice(0, 8)}`,
     env: {
-      ...MOTION,
+      ...always,
       POSTGRES_USER: valueOf('POSTGRES_USER'),
       POSTGRES_PASSWORD: valueOf('POSTGRES_PASSWORD'),
       POSTGRES_DB: valueOf('POSTGRES_DB'),

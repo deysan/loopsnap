@@ -77,14 +77,53 @@ async function serverIn(folder) {
 }
 
 describe('loadStack', () => {
-  it('keeps the usual ports in the main checkout, and changes only the settings of Motion', () => {
+  it('keeps the usual ports in the main checkout, and sets only Motion and the storage', () => {
     expect(loadStack(mainCheckout('main'))).toMatchObject({
       isExtraWorktree: false,
       webUrl: 'http://localhost:3000',
       apiUrl: 'http://localhost:4000',
       project: null,
-      env: MOTION,
+      env: { ...MOTION, STORAGE_TYPE: 'local' },
     });
+  });
+
+  it('keeps files in the folder, whatever STORAGE_TYPE says', () => {
+    const shell = { STORAGE_TYPE: 's3', AWS_S3_BUCKET: 'real', AWS_S3_REGION: 'eu-central-1' };
+    for (const root of [mainCheckout('main'), worktree('a')]) {
+      expect(loadStack(root, shell).env.STORAGE_TYPE).toBe('local');
+    }
+  });
+
+  it.each(['http://localhost:7070', 'http://127.0.0.1:7070', 'http://127.1', 'https://[::1]:7070'])(
+    'takes S3 on request, from a server on this machine: %s',
+    (endpoint) => {
+      const shell = { E2E_STORAGE: 's3', AWS_ENDPOINT_URL_S3: endpoint };
+      for (const root of [mainCheckout('main'), worktree('a')]) {
+        expect(loadStack(root, shell).env).toMatchObject({
+          STORAGE_TYPE: 's3',
+          AWS_ENDPOINT_URL_S3: endpoint,
+          AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'false',
+        });
+      }
+    },
+  );
+
+  it.each([
+    undefined,
+    '',
+    'localhost:7070',
+    'https://s3.eu-central-1.amazonaws.com',
+    'http://localhost.example.com',
+    'http://127.0.0.1.example.com',
+    'http://localhost@example.com',
+    'http://192.168.1.5:7070',
+  ])('stops when S3 is not on this machine: %s', (endpoint) => {
+    const shell = { E2E_STORAGE: 's3', AWS_ENDPOINT_URL_S3: endpoint };
+    expect(() => loadStack(mainCheckout('main'), shell)).toThrow('never use a real bucket');
+  });
+
+  it('stops at a storage that it does not know', () => {
+    expect(() => loadStack(mainCheckout('main'), { E2E_STORAGE: 'S3' })).toThrow('local or s3');
   });
 
   it('never lets a run pay for a loop, and gives it a short time limit', () => {
@@ -115,6 +154,7 @@ describe('loadStack', () => {
     expect(project).toMatch(/^loopsnap-e2e-fix-t-1-2-[0-9a-f]{8}$/);
     expect(env).toEqual({
       ...MOTION,
+      STORAGE_TYPE: 'local',
       POSTGRES_USER: 'u',
       POSTGRES_PASSWORD: 'p',
       POSTGRES_DB: 'd',

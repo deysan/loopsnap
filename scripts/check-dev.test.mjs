@@ -81,7 +81,7 @@ function spawnMain({ command, limits, env, ready = 'never' }) {
 }
 
 describe('devEnvironment', () => {
-  it('leaves out the provider, the key and other ports, and the example wins', () => {
+  it('leaves out the provider, the keys, the bucket and other ports, and the example wins', () => {
     const shell = {
       HOME: '/h',
       DATABASE_URL: 'mine',
@@ -91,6 +91,11 @@ describe('devEnvironment', () => {
       OPENAI_API_KEY: 'k',
       PORT: '5000',
       API_URL: 'http://elsewhere',
+      STORAGE_TYPE: 's3',
+      AWS_S3_BUCKET: 'real-bucket',
+      AWS_S3_REGION: 'eu-central-1',
+      AWS_PROFILE: 'p',
+      AWS_SECRET_ACCESS_KEY: 'k',
     };
     expect(devEnvironment(shell, 'DATABASE_URL=example\n# FAL_KEY=\n')).toEqual({
       HOME: '/h',
