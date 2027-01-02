@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "UNLICENSED",
-  "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type and the Zod schemas of every procedure",
+  "description": "The tRPC contract shared by the backend and the web app: the generated AppRouter type and the Zod schemas of every procedure. Also the headers between the two servers",
   "type": "module",
   "exports": {
     ".": {
