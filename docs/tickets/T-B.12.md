@@ -100,8 +100,8 @@ Two traps for `loops.http.test.ts`:
 - [x] Measure again with the new code and write the numbers down
 - [x] Tests for AB.16 and both parts of AB.34 in `motion-limits.int.test.ts`
 - [x] The key of fal is in no log line: `loop-runner.int.test.ts`
-- [ ] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
-- [ ] `loops.http.test.ts`: the cookie of a real session is in no log line
+- [x] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
+- [x] `loops.http.test.ts`: the cookie of a real session is in no log line
 - [ ] Documents: the 75 seconds in `architecture.md`, ADR 0012 and ADR 0016; the mock in production in `architecture.md` and `motion-safety.md`; in the roadmap `stopTimeout` = 120 for T-B.10 with the measured time, and follow-ups 2 and 3 in T-13.6 and T-13.7
 
 ### Test plan
@@ -150,6 +150,18 @@ On 2027-01-02, in the worker image with 0.5 vCPU and 1 GB, `docker stop --time 1
 - No request went anywhere but to the fake, and the made-up keys were not in the log.
 - For the new code its compiled `dist` was mounted over the one in the image: the disk of Docker was too full for a second image. The packages are the same.
 - Production settings without `ANIMATION_PROVIDER` and with `mock`, run the same way, `dist/main.js` and `dist/worker.js`: all four end with exit code 1 and `ANIMATION_PROVIDER: must be real in production: mock gives every user the same test clip`. No secret is in the log.
+
+## Each test was seen to fail
+The behaviour was broken for a moment, the test was run, and the change was taken back.
+
+| Gap | The change | What failed |
+|---|---|---|
+| AB.16 | `request` asks for no free place when the style is `parallax` | 'gives everybody new loops and the app a new budget': `started` instead of 429 |
+| AB.28, cookie | `TrpcErrorLogger` adds the headers of the request | 'has the loop and the error of a user, but never the cookie of the session': the cookie is in the log |
+| AB.28, key of fal | `cancel` throws the text of the answer; and, separately, `safeReason` lets every text through | 'is in no log line when fal repeats it in every answer' and the check after each test, both times |
+| AB.31 | the cleanup forgets the GIF | 'answer 404 once a loop has waited for 24 hours, and not before' and 'answer 404 after the loop was discarded', with both storages: the GIF answers 200 |
+| AB.34, later loops | `request` sets `agreed_at` to now | 'keeps its date and its version when the user makes loops later' |
+| AB.34, changed text | `isGiven` looks for the version of the code, not for the current one | 'is needed again after the text has changed, and only for the styles of fal': `started` instead of 428 |
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
