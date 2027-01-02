@@ -16,6 +16,7 @@ import {
 } from '../providers/animation.provider.js';
 import { isFalPreset } from '../providers/animation-presets.js';
 import type { AnimationProviders } from '../providers/animation-providers.js';
+import { CANCEL_TIMEOUT_MS } from '../providers/fal-animation.provider.js';
 import { waitForResult, type WaitOptions } from '../providers/wait-for-result.js';
 import type { SafetyCheck, SafetyVerdict } from '../safety/safety-check.js';
 import type { LoopFiles } from './loop-files.js';
@@ -37,6 +38,12 @@ const BILL_WAIT_MS = 30_000;
 /** Only for a job that perhaps no later run cancels. The pauses double: 1, 2, 4 and 8 seconds. */
 const CANCEL_TRIES = 5;
 const CANCEL_AGAIN_MS = 1_000;
+const pauseAfter = (tries: number) => CANCEL_AGAIN_MS * 2 ** (tries - 1);
+
+/** The longest time that all tries take together. A worker that stops waits for them. */
+export const LATE_CANCEL_MS = Array.from({ length: CANCEL_TRIES - 1 }, (_, index) =>
+  pauseAfter(index + 1),
+).reduce((sum, pause) => sum + pause, CANCEL_TRIES * CANCEL_TIMEOUT_MS);
 
 /** The stored reason of a refused loop. Its user reads the same one. */
 const REFUSED = {
@@ -417,7 +424,7 @@ export class LoopRunner {
         this.logCancelFailed(loop, error);
         if (tries === CANCEL_TRIES || (!isLastChance && (await this.hasRow(loop.id)))) throw error;
       }
-      await this.sleep(CANCEL_AGAIN_MS * 2 ** (tries - 1));
+      await this.sleep(pauseAfter(tries));
     }
   }
 

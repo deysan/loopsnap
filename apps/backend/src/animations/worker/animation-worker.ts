@@ -15,7 +15,7 @@ import {
   type QueueName,
   QUEUES,
 } from '../queue/animation-queue.js';
-import { LoopError, type LoopRunner } from './loop-runner.js';
+import { LATE_CANCEL_MS, LoopError, type LoopRunner } from './loop-runner.js';
 
 /** How many loops of a queue one worker makes at the same time. */
 const AT_ONCE: Record<QueueName, number> = {
@@ -26,10 +26,13 @@ const AT_ONCE: Record<QueueName, number> = {
 };
 
 /**
- * For a request on its way: its answer has the id of a paid job, which must be stored. The host has to
- * wait longer than this before it kills the process.
+ * For a request on its way: its answer has the id of a paid job, which must be stored, or canceled when
+ * the loop has ended meanwhile. 10 seconds more are for the photo before it and for the database.
+ *
+ * The host must wait 10 seconds longer than this before it kills the process: then unfinished jobs go
+ * back into their queue. Fargate waits 120 seconds at most.
  */
-const STOP_TIMEOUT_MS = REQUEST_TIMEOUT_MS + 15_000;
+export const STOP_TIMEOUT_MS = REQUEST_TIMEOUT_MS + LATE_CANCEL_MS + 10_000;
 
 const OPTIONS: Partial<ConstructorOptions> = {
   // How often it looks for workers that are gone, in this and in all other processes.

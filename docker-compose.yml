@@ -90,8 +90,9 @@ services:
         condition: service_completed_successfully
     volumes:
       - uploads:/data/uploads
-    # It may take 75 seconds to end a request that costs money (STOP_TIMEOUT_MS).
-    stop_grace_period: 90s
+    # It may take 110 seconds to end a request that costs money (STOP_TIMEOUT_MS). The same time as on
+    # Fargate, which allows no more.
+    stop_grace_period: 120s
 
   web:
     profiles: [stack]

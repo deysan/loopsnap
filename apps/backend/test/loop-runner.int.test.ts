@@ -28,7 +28,10 @@ import {
   AnimationProviderError,
   isMp4,
 } from '../src/animations/providers/animation.provider.js';
-import { FalAnimationProvider } from '../src/animations/providers/fal-animation.provider.js';
+import {
+  CANCEL_TIMEOUT_MS,
+  FalAnimationProvider,
+} from '../src/animations/providers/fal-animation.provider.js';
 import { FfmpegAnimationProvider } from '../src/animations/providers/ffmpeg-animation.provider.js';
 import { MOCK_CLIP } from '../src/animations/providers/mock-clip.js';
 import {
@@ -38,7 +41,11 @@ import {
 import { cut, FakeFal, FILE_URL, json } from '../src/animations/providers/testing/fake-fal.js';
 import { FfmpegError } from '../src/animations/providers/run-ffmpeg.js';
 import { MockSafetyCheck } from '../src/animations/safety/mock-safety-check.js';
-import { LoopRunner, type LoopRunnerParts } from '../src/animations/worker/loop-runner.js';
+import {
+  LATE_CANCEL_MS,
+  LoopRunner,
+  type LoopRunnerParts,
+} from '../src/animations/worker/loop-runner.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import { user } from '../src/database/schema.js';
 import { containerRunner, pullFfmpeg } from './support/ffmpeg-container.js';
@@ -970,6 +977,8 @@ describe('a late job that must be canceled', () => {
     await expect(run).rejects.toMatchObject({ kind: 'unavailable' });
 
     expect(fal.sent('cancel')).toHaveLength(5);
+    // Nothing else moved the clock. The worker relies on this sum when it stops.
+    expect(time - START + 5 * CANCEL_TIMEOUT_MS).toBe(LATE_CANCEL_MS);
   });
 
   it('is canceled in the same run when its id could not be stored', async () => {
