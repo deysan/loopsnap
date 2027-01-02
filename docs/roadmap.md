@@ -465,6 +465,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. The address of CloudFront is public, so anybody can send that header past Vercel, with a new IP for each try, and guess passwords without a limit. So the web app sends a secret header with each forwarded request, and without it the API ignores the client-IP header (or refuses the request). T-13.4 checks it for real.
 - **Follow-up of T-12.1**: the demo in AWS needs the seed, and `production-guard.ts` refuses it there on purpose: with `NODE_ENV=production`, with a `UI_URL`, `BETTER_AUTH_URL` or database that is not local, and with a managed database (`MANAGED_ROLES`). The reason is that the passwords of the demo users are public: on a public URL anybody could sign in and start loops that cost real money. So add a switch for the demo environment only, and with it take the password of the demo users from a secret; without that secret the seed refuses. Everything else stays refused, also writing demo pictures into a bucket that is not the demo's.
 - **Follow-up of T-15.5**: `pnpm stack:up` starts without demo data, because the database is on the host `db` and the seed accepts only `localhost`. The switch for the seed solves this, too.
+- **Follow-up of T-14.1**: both images with S3 storage use the same test server, `versity/versitygw`, in the same Docker network. Its endpoint is then a host name, so the SDK looks for the host `<bucket>.s3`. No setting of ours is needed: give the server the network alias `<bucket>.s3` next to `s3`, and its own option `VGW_VIRTUAL_DOMAIN=s3`; the containers of the app get `AWS_ENDPOINT_URL_S3=http://s3:7070` and test keys, which only the SDK reads. Somebody has to create the bucket first. Tried in [T-14.1](tickets/T-14.1.md#both-images-with-versitygw-in-docker).
 - **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
 
 ### T-13.5 AWS account · light · beyond course
@@ -529,9 +530,8 @@ Needs no AWS account.
 
 ### T-14.3 S3 bucket and the role of the task · beyond course
 - **Lessons**: 090 S3 Bucket (the console part)
-- **Build** (human gate): the bucket; two task roles, one for the API and one for the worker (T-B.10), that may read, write and delete only there. Then the demo data: the seed runs once as a task of its own, like the migrations, because nothing outside of the network reaches the database. Record the public-bucket choice as tech debt to fix in T-16.4.
-- **Follow-up of T-B.7**: "Download GIF" reads the file with `fetch`. When the files are on another domain than the app, the bucket or CDN needs CORS for the origin of the web app, or the download shows an error.
-- **Done when**: a photo uploaded on the public URL is in the bucket and shows in the feed; `fetch` from the origin of the web app can read a file of the bucket (CORS; the GIF itself comes with T-B.10); there is no AWS key in any setting.
+- **Build** (human gate): the bucket; two task roles, one for the API and one for the worker (T-B.10), that may read, write and delete only there. Then the demo data: the seed runs once as a task of its own, like the migrations, because nothing outside of the network reaches the database. The bucket is private: "Block all public access" stays on, and the API passes the files on ([ADR 0018](adr/0018-serving-stored-files.md)). Each role gets `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the files, and `s3:ListBucket` on the bucket: without it S3 answers 403 instead of 404 for a deleted file, and the app shows that as an error (502).
+- **Done when**: a photo uploaded on the public URL is in the bucket, shows in the feed and opens at the address of the app (`/api/uploads/…`); the bucket's own address of the same photo answers 403; the address of a deleted photo answers 404; there is no AWS key in any setting.
 - **Delete**: empty the bucket, delete it, then the rest as in T-13.7.
 
 ### T-14.2 Custom domain and HTTPS · light
@@ -609,6 +609,7 @@ The [rules for AWS tickets](#rules-for-every-ticket-that-creates-something-in-aw
 
 ### T-16.4 Private media
 - Private S3 bucket behind CloudFront with Origin Access Control; long cache for immutable keys; no AWS keys in app env.
+- **Follow-up of T-14.1**: the bucket is private already, and the API passes the files on ([ADR 0018](adr/0018-serving-stored-files.md)). Here CloudFront takes that over. If the files then have another address than the app, "Download GIF" needs CORS, because it reads the file with `fetch`, and Next.js needs the image host.
 - Evaluate presigned direct-to-S3 uploads (the browser uploads to S3, the API only signs and validates) against the course's upload through the API; ADR.
 - **Delete**: with Terraform. CloudFront takes some minutes.
 

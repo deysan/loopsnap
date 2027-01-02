@@ -5,7 +5,13 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import type { Env } from './config/env.js';
-import { UPLOADS_ROUTE } from './storage/storage.provider.js';
+import { S3StorageProvider } from './storage/s3-storage.provider.js';
+import { serveS3Files } from './storage/serve-s3-files.js';
+import {
+  STORAGE_PROVIDER,
+  type StorageProvider,
+  UPLOADS_ROUTE,
+} from './storage/storage.provider.js';
 
 /** Options for creating the app, shared by `main.ts` and the HTTP tests. */
 export const APP_OPTIONS = {
@@ -27,12 +33,18 @@ export function configureApp<T extends NestExpressApplication>(app: T): T {
 }
 
 /**
- * Serves the local storage folder at `/api/uploads/<key>` (T-6.4). Under `/api` because the web
+ * Serves the stored files at `/api/uploads/<key>`, from the local folder (T-6.4) or from the private
+ * S3 bucket (T-14.1, ADR 0018). Under `/api` because the web
  * app forwards only `/api/*` to the backend, so the browser loads images from its own origin.
  * Express serves the files before Nest's router, so no auth guard applies: post images are
  * public until private media (T-16.4). An unknown key falls through to Nest's JSON 404.
  */
 function serveUploads(app: NestExpressApplication): void {
+  const storage = app.get<StorageProvider>(STORAGE_PROVIDER);
+  if (storage instanceof S3StorageProvider) {
+    app.use(UPLOADS_ROUTE, serveS3Files(storage));
+    return;
+  }
   const dir = app.get(ConfigService<Env, true>).get('UPLOAD_DIR', { infer: true });
   app.useStaticAssets(dir, {
     prefix: `${UPLOADS_ROUTE}/`,

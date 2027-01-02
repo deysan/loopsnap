@@ -207,7 +207,7 @@ describe('sharing a loop', () => {
 
   it('keeps its photo when the story with the same photo is cleaned up meanwhile', async () => {
     const id = await addLoop();
-    await world.storage.save(ada.photo, Buffer.from('photo'));
+    await world.storage.save(ada.photo, Buffer.from('photo'), 'image/webp');
     await world.db.insert(story).values({
       userId: ada.id,
       image: ada.photo,

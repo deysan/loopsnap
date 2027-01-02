@@ -148,6 +148,14 @@ In the browser the lists are infinite queries. `LoadMore` stands below a list an
 
 A change cancels a page that is on its way, because React Query would add that page to the list as it was before the change. `LoadMore` and the button of the comments then ask for it again by themselves.
 
+### Stored files (T-6.4, T-14.1)
+
+`StorageModule` picks the `StorageProvider` by `STORAGE_TYPE`, for the API, the worker and the seed: a folder (default) or a private S3 bucket. Both pass the same tests (`test/storage.int.test.ts`). The database keeps only keys, and with both the address is `/api/uploads/<key>`.
+
+With S3 the API passes the files on ([ADR 0018](adr/0018-serving-stored-files.md)): `storage/serve-s3-files.ts` streams them, with parts for videos (`Range`), 304 and a cache time of a year. An unknown key is a 404, a failure of S3 a 502 that nobody caches. There is no setting for an access key; the SDK finds the role of the ECS task. Saving, reading and deleting end after 30 seconds, because `StoriesCleanup` deletes the file inside a transaction. Their errors (`S3OperationError`) have only the operation, the name and the status: the message of AWS can name the account, the role and the bucket, and the callers log it. The seed refuses S3.
+
+Tests never reach a real bucket. The integration tests and `pnpm test:e2e` use the folder, whatever `STORAGE_TYPE` says. `E2E_STORAGE=s3` in the shell runs the end-to-end tests with S3, and `scripts/e2e-stack.mjs` stops unless `AWS_ENDPOINT_URL_S3` is a server on this machine.
+
 ### Demo data (T-12.1)
 
 `pnpm db:seed` runs `apps/backend/src/seed/main.ts`: a Nest application context with the app's own config, database and storage. `demo-data.ts` makes the same users, follows, posts and stories at every run (a random generator with a fixed seed, fixed ids), `pictures.ts` draws their photos, and `seed.ts` inserts what is missing. It is compiled into `apps/backend/build`, not `dist`, which a running `pnpm dev` uses.

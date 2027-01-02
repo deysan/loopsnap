@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,15 +19,19 @@ import { createPool } from '../../src/database/database.pool.js';
 import type { Database } from '../../src/database/database.tokens.js';
 import * as schema from '../../src/database/schema.js';
 import { animation, motionConsent, upload, user } from '../../src/database/schema.js';
-import { LocalStorageProvider } from '../../src/storage/local-storage.provider.js';
+import type { StorageProvider } from '../../src/storage/storage.provider.js';
 import { createAnimations } from './animations.js';
 import { createFreshDatabase } from './fresh-database.js';
+import { localFiles, type TestFiles } from './storages.js';
 
 export const PHOTO = 'photo.webp';
 /** In the prompt of every loop here, and never anywhere outside `animation`. */
 export const SECRET = 'my secret garden';
 
-/** A database and a folder of files for the tests of the worker, with one photo and no loops. */
+/**
+ * A database and a storage for the tests of the worker, with one photo and no loops. The storage is a
+ * folder unless a test brings its own.
+ */
 export class LoopWorld {
   private constructor(
     private readonly drop: () => Promise<void>,
@@ -35,18 +39,22 @@ export class LoopWorld {
     readonly pool: Pool,
     readonly db: Database,
     private readonly root: string,
-    readonly storage: LocalStorageProvider,
+    private readonly stored: TestFiles,
   ) {}
 
-  static async create(): Promise<LoopWorld> {
+  get storage(): StorageProvider {
+    return this.stored.storage;
+  }
+
+  static async create(files?: TestFiles): Promise<LoopWorld> {
     const database = await createFreshDatabase();
     const pool = createPool(database.url, new Logger('TestPool'));
     // On macOS the temp folder is a link, which Docker does not follow.
     const root = await realpath(await mkdtemp(join(tmpdir(), 'loopsnap-loops-')));
     await mkdir(join(root, 'scratch'));
     const db = drizzle(pool, { schema });
-    const storage = new LocalStorageProvider(join(root, 'files'));
-    const world = new LoopWorld(database.drop, database.url, pool, db, root, storage);
+    const stored = files ?? localFiles(join(root, 'files'));
+    const world = new LoopWorld(database.drop, database.url, pool, db, root, stored);
     await world.savePhoto();
     return world;
   }
@@ -58,7 +66,7 @@ export class LoopWorld {
 
   async savePhoto(): Promise<void> {
     const photo = sharp({ create: { width: 90, height: 160, channels: 3, background: '#369' } });
-    await this.storage.save(PHOTO, await photo.webp().toBuffer());
+    await this.storage.save(PHOTO, await photo.webp().toBuffer(), 'image/webp');
   }
 
   /** A new user with one loop. It has no job in the queue. */
@@ -143,7 +151,7 @@ export class LoopWorld {
 
   /** The files of the loops, without the photo. */
   async files(): Promise<string[]> {
-    return (await readdir(join(this.root, 'files'))).filter((name) => name !== PHOTO).sort();
+    return (await this.stored.names()).filter((name) => name !== PHOTO);
   }
 
   /** Deletes every loop and its files. */

@@ -66,8 +66,9 @@ const LIMITS = { start: 4 * 60_000, stop: 15_000, cleanup: 4_000 };
 const LOOK_EVERY_MS = 100;
 const SHOWN_LINES = 30;
 
-/** Optional settings that would change the run: other ports, or a provider that costs money. */
-const LEFT_OUT = /^(ANIMATION_\w+|FAL_KEY|OPENAI_API_KEY|PORT|API_URL|BETTER_AUTH_URL|UPLOAD_DIR)$/;
+/** Optional settings that would change the run: other ports, a provider that costs money, or a bucket. */
+const LEFT_OUT =
+  /^(ANIMATION_\w+|FAL_KEY|OPENAI_API_KEY|PORT|API_URL|BETTER_AUTH_URL|UPLOAD_DIR|STORAGE_TYPE|AWS_\w+)$/;
 
 /**
  * The shell without the optional settings, and with the example values on top.

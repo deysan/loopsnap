@@ -20,11 +20,22 @@
     },
     // Not run through Turbo today (`pnpm test:e2e` calls Playwright directly), but declared so the
     // env rule knows it: Playwright reads CI to pick the server commands and retries,
-    // ACCEPTANCE_TICKETS to add tickets still in work to the acceptance filter, and
-    // E2E_PORTS_CHECKED, which it sets itself, to check the ports once per run.
+    // ACCEPTANCE_TICKETS to add tickets still in work to the acceptance filter,
+    // E2E_PORTS_CHECKED, which it sets itself, to check the ports once per run, and the rest to keep
+    // files in an S3 server on this machine (scripts/e2e-stack.mjs).
     "test:e2e": {
       "cache": false,
-      "passThroughEnv": ["CI", "ACCEPTANCE_TICKETS", "E2E_PORTS_CHECKED"]
+      "passThroughEnv": [
+        "CI",
+        "ACCEPTANCE_TICKETS",
+        "E2E_PORTS_CHECKED",
+        "E2E_STORAGE",
+        "AWS_ENDPOINT_URL_S3",
+        "AWS_S3_BUCKET",
+        "AWS_S3_REGION",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
+      ]
     }
   }
 }

@@ -5,6 +5,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { LocalStorageProvider } from '../src/storage/local-storage.provider.js';
+import { STORAGE_PROVIDER } from '../src/storage/storage.provider.js';
 import { createApp } from './support/app.js';
 
 /** A localhost port with nothing listening on it: connections are refused at once. */
@@ -34,6 +36,12 @@ describe('HTTP API', () => {
     expect(response.status).toBe(200);
     expect(response.type).toBe('application/json');
     expect(response.body).toEqual({ status: 'ok', database: 'up' });
+  });
+
+  it('keeps files in a folder, never in the bucket of a developer', () => {
+    // Set by `setup/database-url.ts`, whatever the shell or the root env file says.
+    expect(process.env.STORAGE_TYPE).toBe('local');
+    expect(app.get(STORAGE_PROVIDER)).toBeInstanceOf(LocalStorageProvider);
   });
 
   it('an unknown /api route is a short JSON 404 without internals', async () => {

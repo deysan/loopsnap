@@ -24,17 +24,23 @@ const MANAGED_ROLES = [
 ];
 
 /** The settings that tell where the seed would write. */
-export type SeedTarget = Pick<Env, 'NODE_ENV' | 'DATABASE_URL' | 'UI_URL' | 'BETTER_AUTH_URL'>;
+export type SeedTarget = Pick<
+  Env,
+  'NODE_ENV' | 'DATABASE_URL' | 'UI_URL' | 'BETTER_AUTH_URL' | 'STORAGE_TYPE'
+>;
 
 /**
  * Lets only a database on this machine through. The passwords of the demo users are public, so in
  * production they would be open doors. A list of what is allowed, not of what is forbidden: an
  * address nobody thought of is refused. There is no switch to turn this off.
  *
- * @throws SeedRefusedError in production, and for any other host.
+ * @throws SeedRefusedError in production, for any other host, and for an S3 bucket.
  */
 export function assertLocalTarget(env: SeedTarget): void {
   if (env.NODE_ENV === 'production') throw new SeedRefusedError('NODE_ENV is production.');
+
+  // The pictures would land in a real bucket, next to those of real users.
+  if (env.STORAGE_TYPE === 's3') throw new SeedRefusedError('STORAGE_TYPE is s3.');
 
   // Production settings in which NODE_ENV was forgotten: it is "development" by default.
   for (const name of ['UI_URL', 'BETTER_AUTH_URL'] as const) {

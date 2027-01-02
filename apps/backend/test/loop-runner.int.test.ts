@@ -989,8 +989,8 @@ describe('the files of a loop without a clip', () => {
   /** The clip is stored, and then the disk is full. */
   const fillDisk = () => {
     const save = world.storage.save.bind(world.storage);
-    vi.spyOn(world.storage, 'save').mockImplementation((key, data) =>
-      key.endsWith('.gif') ? Promise.reject(new Error('disk full')) : save(key, data),
+    vi.spyOn(world.storage, 'save').mockImplementation((key, data, type) =>
+      key.endsWith('.gif') ? Promise.reject(new Error('disk full')) : save(key, data, type),
     );
   };
   /** A loop whose clip is on the disk, and whose run ended with an error. */
@@ -1143,7 +1143,7 @@ describe('a loop of ffmpeg', () => {
     const { provider, submit } = createFfmpeg();
     submit.mockRejectedValue(new AnimationProviderError('refused', 'bad_image'));
     const id = await world.addLoop({ ...FFMPEG, ...PROCESSING, providerJobId: 'lost-job' });
-    await world.storage.save(`${id}.mp4`, MOCK_CLIP);
+    await world.storage.save(`${id}.mp4`, MOCK_CLIP, 'video/mp4');
 
     await createRunner(provider).run(id, never);
 

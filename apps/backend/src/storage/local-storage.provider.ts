@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 
-import { type StorageProvider, UPLOADS_ROUTE } from './storage.provider.js';
+import { assertStorageKey, uploadsPath } from './storage-key.js';
+import type { StorageProvider } from './storage.provider.js';
 
 /** Development storage: files in one folder on disk, served by the app itself (`app.setup.ts`). */
 export class LocalStorageProvider implements StorageProvider {
@@ -31,17 +32,11 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   publicUrl(key: string): string {
-    return `${UPLOADS_ROUTE}/${encodeURIComponent(key)}`;
+    return uploadsPath(key);
   }
 
-  /**
-   * Callers validate keys already (`imageKeySchema`); this is the last line against a path
-   * outside the folder. A bad key here is our bug, not the client's, so a plain 500 is right.
-   */
   private pathOf(key: string): string {
-    if (key.length === 0 || key.startsWith('.') || basename(key) !== key || key.includes('\\')) {
-      throw new RangeError(`Not a storage key: ${JSON.stringify(key)}`);
-    }
+    assertStorageKey(key);
     return join(this.dir, key);
   }
 }
