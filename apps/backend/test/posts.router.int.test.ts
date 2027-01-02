@@ -122,6 +122,42 @@ describe('posts.create through a caller', () => {
     expect(feed.items.map((item) => item.id)).toEqual([created.id]);
   });
 
+  it.each(['', '   ', '\u0085'])('stores the blank caption %j as an empty one', async (caption) => {
+    const author = await createUser();
+    const image = await uploadedBy(author.id);
+
+    const created = postSchema.parse(await callerFor(author).posts.create({ image, caption }));
+
+    expect(created.caption).toBe('');
+    await expect(db.select({ caption: post.caption }).from(post)).resolves.toEqual([
+      { caption: '' },
+    ]);
+    const feed = postPageSchema.parse(await callerFor(author).posts.findAll());
+    expect(feed.items).toEqual([created]);
+  });
+
+  it('stores a loop with a caption of spaces as one without a caption', async () => {
+    const author = await createUser();
+    const now = new Date();
+    const [loop] = await db
+      .insert(animation)
+      .values({
+        ...{ userId: author.id, sourceImage: await uploadedBy(author.id) },
+        ...{ preset: 'slow_zoom', provider: 'mock', reservedCostUsd: 0 },
+        ...{ status: 'succeeded', startedAt: now, finishedAt: now },
+        ...{ mp4Key: 'a.mp4', gifKey: 'a.gif', posterKey: 'a.webp' },
+      })
+      .returning({ id: animation.id });
+
+    const created = postSchema.parse(
+      await callerFor(author).posts.create({ animationId: loop?.id, caption: '   ' }),
+    );
+
+    expect(created).toMatchObject({ caption: '', animation: { video: '/api/uploads/a.mp4' } });
+    const feed = postPageSchema.parse(await callerFor(author).posts.findAll());
+    expect(feed.items).toEqual([created]);
+  });
+
   it('refuses a call without a signed-in user and stores nothing', async () => {
     await expect(
       codeOf(callerFor(null).posts.create({ image: 'a.webp', caption: 'Hi' })),
@@ -130,9 +166,7 @@ describe('posts.create through a caller', () => {
   });
 
   it.each([
-    ['a blank caption', { image: 'a.webp', caption: '   ' }],
     ['a caption with a NUL character', { image: 'a.webp', caption: 'a\0b' }],
-    ['a caption of one next-line character', { image: 'a.webp', caption: '\u0085' }],
     ['a caption over 2,200 characters', { image: 'a.webp', caption: 'a'.repeat(2201) }],
     ['no caption', { image: 'a.webp' }],
     ['an image key with a path', { image: '../secret.png', caption: 'Hi' }],
