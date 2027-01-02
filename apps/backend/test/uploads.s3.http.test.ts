@@ -1,0 +1,240 @@
+import { createServer, type RequestListener, type Server } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
+
+import { type INestApplication, Logger } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import type { Express } from 'express';
+import sharp from 'sharp';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { S3StorageProvider } from '../src/storage/s3-storage.provider.js';
+import { serveS3Files } from '../src/storage/serve-s3-files.js';
+import { createApp } from './support/app.js';
+import { freshEmail, signUp, TRUSTED_ORIGIN } from './support/auth.js';
+import { clientFor, S3Server } from './support/storages.js';
+
+// The files of a private bucket, at the same addresses as those of the local folder.
+
+const VIDEO = Buffer.from('0123456789');
+/** Express alone, without our app. */
+const createExpress = () => new ExpressAdapter().getInstance<Express>();
+const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+beforeEach(() => logged.mockClear());
+
+describe('files in S3 over HTTP', () => {
+  let server: S3Server;
+  let files: Awaited<ReturnType<S3Server['createBucket']>>;
+  let app: INestApplication<App>;
+
+  const get = (path: string) => request(app.getHttpServer()).get(path);
+
+  beforeAll(async () => {
+    server = await S3Server.start();
+    files = await server.createBucket();
+    app = await createApp(undefined, [], files.storage);
+    await files.storage.save('a.mp4', VIDEO, 'video/mp4');
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await server.stop();
+  });
+
+  it('stores an upload in the bucket and serves it without a session, only through the app', async () => {
+    const { cookie } = await signUp(app, { email: freshEmail() });
+    const photo = sharp({ create: { width: 8, height: 6, channels: 3, background: '#c33' } });
+
+    const uploaded = await request(app.getHttpServer())
+      .post('/api/upload/image')
+      .set({ Cookie: cookie, Origin: TRUSTED_ORIGIN })
+      .attach('image', await photo.png().toBuffer(), {
+        filename: 'a.png',
+        contentType: 'image/png',
+      });
+
+    expect(uploaded.status).toBe(201);
+    const { key, url } = uploaded.body as { key: string; url: string };
+    expect(url).toBe(`/api/uploads/${key}`);
+    expect(await files.names()).toContain(key);
+
+    const response = await get(url).buffer(true);
+    expect(response.status).toBe(200);
+    expect(response.headers).toMatchObject({
+      'content-type': 'image/webp',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'accept-ranges': 'bytes',
+    });
+    expect((await sharp(response.body as Buffer).metadata()).format).toBe('webp');
+    expect((await fetch(`${files.url}/${key}`)).status).toBe(403);
+  });
+
+  it.each([
+    ['from the middle', 'bytes=2-4', 'bytes 2-4/10', '234'],
+    ['to the end', 'bytes=7-', 'bytes 7-9/10', '789'],
+    ['the last bytes', 'bytes=-2', 'bytes 8-9/10', '89'],
+  ])('sends a part of a video: %s', async (_name, range, contentRange, text) => {
+    const response = await get('/api/uploads/a.mp4').set('Range', range).buffer(true);
+
+    expect(response.status).toBe(206);
+    expect(response.headers).toMatchObject({
+      'content-range': contentRange,
+      'content-length': String(text.length),
+      'content-type': 'video/mp4',
+    });
+    expect((response.body as Buffer).toString()).toBe(text);
+  });
+
+  it('answers 416 for a part outside of the file', async () => {
+    const response = await get('/api/uploads/a.mp4').set('Range', 'bytes=50-');
+    expect(response.status).toBe(416);
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it.each(['bytes=0-1,4-5', 'lines=1-2', 'bytes=-'])(
+    'sends the whole file for the range %s',
+    async (range) => {
+      const response = await get('/api/uploads/a.mp4').set('Range', range).buffer(true);
+      expect(response.status).toBe(200);
+      expect((response.body as Buffer).equals(VIDEO)).toBe(true);
+    },
+  );
+
+  it('answers 304 when the browser has the file already', async () => {
+    const etag = (await get('/api/uploads/a.mp4')).headers.etag ?? '';
+    expect(etag).toMatch(/^".+"$/);
+
+    for (const known of [etag, `W/${etag}`]) {
+      const response = await get('/api/uploads/a.mp4').set('If-None-Match', known);
+      expect(response.status).toBe(304);
+      expect(response.headers.etag).toBe(etag);
+    }
+    expect((await get('/api/uploads/a.mp4').set('If-None-Match', '"other"')).status).toBe(200);
+  });
+
+  it('answers HEAD without the file', async () => {
+    const response = await request(app.getHttpServer()).head('/api/uploads/a.mp4');
+    expect(response.status).toBe(200);
+    expect(response.headers).toMatchObject({ 'content-length': '10', 'content-type': 'video/mp4' });
+    expect((await request(app.getHttpServer()).head('/api/uploads/b.mp4')).status).toBe(404);
+  });
+
+  it.each([
+    'b.mp4',
+    '',
+    '.secret.tmp',
+    '..%2F..%2Fpackage.json',
+    'sub/a.mp4',
+    'a%00.mp4',
+    `${'a'.repeat(2000)}.webp`,
+  ])('answers %j with a JSON 404', async (path) => {
+    const response = await get(`/api/uploads/${path}`);
+    expect(response.status).toBe(404);
+    expect(response.type).toBe('application/json');
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for a deleted file', async () => {
+    await files.storage.save('gone.webp', Buffer.from('a'), 'image/webp');
+    expect((await get('/api/uploads/gone.webp')).status).toBe(200);
+    await files.storage.delete('gone.webp');
+    expect((await get('/api/uploads/gone.webp')).status).toBe(404);
+  });
+
+  it('does not take a missing bucket for a missing file', async () => {
+    const lost = new S3StorageProvider(clientFor(server.endpoint), 'no-such-bucket');
+    const broken = createExpress().use('/api/uploads', serveS3Files(lost));
+
+    const response = await request(broken).get('/api/uploads/a.mp4');
+
+    expect(response.status).toBe(502);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.text).not.toMatch(/no-such-bucket|127\.0\.0\.1|stack/);
+    expect(logged.mock.calls).toEqual([['Could not send a.mp4 from S3: NoSuchBucket (404)']]);
+  });
+});
+
+describe('when S3 fails', () => {
+  const LIMIT_MS = 300;
+  const servers: Server[] = [];
+
+  async function listen(listener: RequestListener): Promise<number> {
+    const server = createServer(listener);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as AddressInfo).port;
+  }
+
+  /** Our handler in front of an S3 that behaves as the test says. Answers its port. */
+  async function serveFrom(s3: RequestListener): Promise<number> {
+    const client = clientFor(`http://127.0.0.1:${await listen(s3)}`, { maxAttempts: 1 });
+    const app = createExpress();
+    app.use('/api/uploads', serveS3Files(new S3StorageProvider(client, 'any'), LIMIT_MS));
+    return listen(app);
+  }
+
+  afterEach(() => {
+    for (const server of servers.splice(0)) {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it.each<[string, RequestListener]>([
+    ['refuses us', (_req, res) => void res.writeHead(403).end()],
+    ['is broken', (_req, res) => void res.writeHead(500).end()],
+    ['never answers', () => undefined],
+  ])('answers 502 when it %s', async (_name, s3) => {
+    const port = await serveFrom(s3);
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/uploads/a.mp4`);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      statusCode: 502,
+      message: 'The file could not be loaded',
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('cuts the connection and logs it when S3 stops in the middle', async () => {
+    const port = await serveFrom((_req, res) => {
+      res.writeHead(200, { 'Content-Length': 100 }).write('the start');
+      setTimeout(() => res.destroy(), 50);
+    });
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/uploads/a.mp4`);
+
+    await expect(response.text()).rejects.toThrow();
+    await vi.waitFor(() =>
+      expect(logged.mock.calls).toEqual([['S3 stopped in the middle of a.mp4']]),
+    );
+  });
+
+  it.each([
+    ['in the middle of the file', true],
+    ['before S3 answers', false],
+  ])('ends the request to S3 when the browser leaves %s, without a log', async (_name, sends) => {
+    const ended = vi.fn();
+    const started = vi.fn();
+    const port = await serveFrom((_req, res) => {
+      res.on('close', ended);
+      if (sends) res.writeHead(200, { 'Content-Length': 100 }).write('the start');
+      started();
+    });
+    const browser = connect(port, '127.0.0.1');
+    browser.write('GET /api/uploads/a.mp4 HTTP/1.1\r\nHost: localhost\r\n\r\n');
+    if (sends) await new Promise((resolve) => browser.once('data', resolve));
+    else await vi.waitFor(() => expect(started).toHaveBeenCalled());
+
+    browser.destroy();
+
+    // Sooner than the limit for the start of an answer.
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled(), { timeout: LIMIT_MS - 50 });
+    expect(logged).not.toHaveBeenCalled();
+  });
+});
