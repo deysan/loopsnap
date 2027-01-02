@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts"
     },
+    "./proxy-headers": {
+      "types": "./dist/proxy-headers.d.ts",
+      "default": "./dist/proxy-headers.js"
+    },
     "./schemas": {
       "types": "./dist/schemas/index.d.ts",
       "default": "./dist/schemas/index.js"

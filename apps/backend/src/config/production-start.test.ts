@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
 
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -50,6 +51,37 @@ describe.each(['API', 'worker'] as const)('the %s in production', (program) => {
     expect(message).toContain(setting);
     expect(message).toContain(problem);
     for (const name of ['UI_URL', 'BETTER_AUTH', '_KEY', KEY]) expect(message).not.toContain(name);
+  });
+});
+
+describe('without PROXY_SECRET in production', { timeout: 30_000 }, () => {
+  beforeEach(() => vi.stubEnv('PROXY_SECRET', undefined));
+
+  /** As in main.ts, without the database. */
+  async function configureApi() {
+    const module = await Test.createTestingModule({ imports: [await PROGRAMS.API()] }).compile();
+    const { APP_OPTIONS, configureApp } = await import('../app.setup.js');
+    const options = { ...APP_OPTIONS, logger: false } as const;
+    configureApp(module.createNestApplication<NestExpressApplication>(options));
+  }
+
+  it('the API does not start, and names the setting', async () => {
+    await expect(configureApi()).rejects.toThrow(/^PROXY_SECRET is required in production/);
+  });
+
+  it('the API does not start with only the previous one', async () => {
+    vi.stubEnv('PROXY_SECRET_PREVIOUS', 'made-up-previous-secret-0123456789abcdef');
+    await expect(configureApi()).rejects.toThrow(/^PROXY_SECRET is required in production/);
+  });
+
+  it('the API starts with it', async () => {
+    vi.stubEnv('PROXY_SECRET', 'made-up-proxy-secret-0123456789abcdef');
+    await expect(configureApi()).resolves.toBeUndefined();
+  });
+
+  it('the worker starts', async () => {
+    const module = Test.createTestingModule({ imports: [await PROGRAMS.worker()] });
+    await expect(module.compile()).resolves.toBeDefined();
   });
 });
 

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { ConfigModule } from '@nestjs/config';
@@ -99,6 +99,27 @@ describe('envSchema', () => {
     expect(issuePaths({ ...valid, BETTER_AUTH_SECRET: secret })).toEqual(['BETTER_AUTH_SECRET']);
   });
 
+  describe.each(['PROXY_SECRET', 'PROXY_SECRET_PREVIOUS'])('%s', (name) => {
+    it('is optional, and takes what openssl makes', () => {
+      const secret = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=';
+      expect(envSchema.parse(valid)).not.toHaveProperty(name);
+      expect(envSchema.parse({ ...valid, [name]: secret })).toMatchObject({ [name]: secret });
+    });
+
+    it.each([
+      ['empty', ''],
+      ['31 characters', 'x'.repeat(31)],
+      ['a comma', `${'x'.repeat(32)},y`],
+      ['a space', `${'x'.repeat(32)} y`],
+      ['a line break', `${'x'.repeat(32)}\n`],
+      ['not ASCII', 'é'.repeat(32)],
+    ])('is rejected, and not printed: %s', (_name, secret) => {
+      const { error } = envSchema.safeParse({ ...valid, [name]: secret });
+      expect(error?.issues.map((issue) => issue.path)).toEqual([[name]]);
+      if (secret) expect(JSON.stringify(error?.issues)).not.toContain(secret.trim());
+    });
+  });
+
   it.each([
     ['missing', undefined],
     ['not a URL', 'not-a-url'],
@@ -159,6 +180,16 @@ describe('envSchema', () => {
       expect(issuePaths({ ...production, DATABASE_CA_FILE: undefined })).toEqual([
         'DATABASE_CA_FILE',
       ]);
+    });
+
+    it.each(['PROXY_SECRET', 'PROXY_SECRET_PREVIOUS'])('refuses a public example as %s', (name) => {
+      const file = join(dirname(ROOT_ENV_FILE), '.env.example');
+      const example = /^# PROXY_SECRET=(.+)$/m.exec(readFileSync(file, 'utf8'))?.[1];
+      expect(example).toBeDefined();
+      for (const secret of [example, `test-only-${'x'.repeat(32)}`]) {
+        expect(issuePaths({ ...valid, [name]: secret })).toEqual([]);
+        expect(issuePaths({ ...production, [name]: secret })).toEqual([name]);
+      }
     });
 
     it('requires BETTER_AUTH_URL', () => {

@@ -7,6 +7,7 @@ Every setting of the API, the Motion worker and the migrations, and the one of t
 - **Kind**: a `secret` lives in Secrets Manager in AWS, and only the human sets it. Never in Git, in a chat, in a log or in an image. Everything else is `plain` and may be read by anybody.
 - **In production**: `required` means that the program does not start without it. `with s3` means: only when `STORAGE_TYPE` is `s3`.
 - **Who sets it in AWS**: `human` in Secrets Manager; `task` in the ECS task definition, by hand in Epic 13 and with Terraform in Epic 16; `image` while the image is built.
+- `required, API only` means: the API does not start without it, the worker does, and must not get it.
 - API and worker check the same schema. So both need the required settings, also one that only the other uses.
 
 ## API, worker and migrations
@@ -20,6 +21,8 @@ Every setting of the API, the Motion worker and the migrations, and the one of t
 | `PORT` | API | plain | optional | task | Port of the API, 4000 by default |
 | `BETTER_AUTH_SECRET` | API | secret | required | human | Signs the session cookies. A new one signs everybody out |
 | `BETTER_AUTH_URL` | API | plain | required | task | Public https address of the API (CloudFront) |
+| `PROXY_SECRET` | API, web | secret | required, API only | human, in AWS and on Vercel | The same value in both. Proves that a request comes from the web app, so the client IP in it counts. The worker does not get it |
+| `PROXY_SECRET_PREVIOUS` | API | secret | optional | human | The old `PROXY_SECRET`, only while it is changed |
 | `UI_URL` | API | plain | required | task | Public https address of the web app (Vercel) |
 | `STORAGE_TYPE` | API, worker | plain | optional | task | `s3` in AWS; `local` by default, and then files are lost with the task |
 | `AWS_S3_BUCKET` | API, worker | plain | with s3 | task | Name of the bucket. There is no setting for a key: the role of the task has the right |
@@ -37,7 +40,7 @@ Every setting of the API, the Motion worker and the migrations, and the one of t
 
 ## Web app
 
-Next.js fixes its settings while it builds: after a change, build and deploy again.
+Next.js fixes `API_URL` while it builds, and a deployment on Vercel keeps the settings it was made with: after a change, also of `PROXY_SECRET` (above), build and deploy again. The web app starts without `PROXY_SECRET`, or with one of a wrong form, and then sends none: the API logs a warning. It sends the client IP only when `VERCEL` is `1`, which Vercel sets itself.
 
 | Setting | Programs | Kind | In production | Who sets it | What |
 |---|---|---|---|---|---|

@@ -81,7 +81,14 @@ describe('SETTINGS.md', () => {
 
   it('calls everything a secret that can hold one', () => {
     const secrets = rows.filter(({ kind }) => kind === 'secret').map(({ name }) => name);
-    expect(secrets).toEqual(['DATABASE_URL', 'BETTER_AUTH_SECRET', 'FAL_KEY', 'OPENAI_API_KEY']);
+    expect(secrets).toEqual([
+      'DATABASE_URL',
+      'BETTER_AUTH_SECRET',
+      'PROXY_SECRET',
+      'PROXY_SECRET_PREVIOUS',
+      'FAL_KEY',
+      'OPENAI_API_KEY',
+    ]);
     expect(rows.filter(({ kind }) => kind !== 'secret' && kind !== 'plain')).toEqual([]);
     // The other direction, for a new one that somebody lists as plain.
     const suspicious = rows.filter(({ name }) =>
@@ -94,7 +101,12 @@ describe('SETTINGS.md', () => {
 
   it('says what production requires', () => {
     expect(starts(PRODUCTION)).toBe(true);
-    for (const { name, inProduction } of rows.filter((row) => inSchema.includes(row.name))) {
+    // The schema cannot say `API only`, because the worker reads the same one. production-start.test.ts
+    // starts both programs without it.
+    const apiOnly = rows.filter((row) => row.inProduction === 'required, API only');
+    expect(apiOnly.map(({ name }) => name)).toEqual(['PROXY_SECRET']);
+    const others = rows.filter((row) => inSchema.includes(row.name) && !apiOnly.includes(row));
+    for (const { name, inProduction } of others) {
       const withS3 = starts(without(PRODUCTION, name));
       const withFolder = starts(without({ ...PRODUCTION, STORAGE_TYPE: 'local' }, name));
       const found = withS3 ? 'optional' : withFolder ? 'with s3' : 'required';

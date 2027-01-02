@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 
 import type { ConfigModuleOptions } from '@nestjs/config';
+import { PROXY_SECRET_PATTERN } from '@repo/trpc/proxy-headers';
 import { z } from 'zod';
 
 import { FAL_MODEL_IDS } from '../animations/providers/fal-models.js';
@@ -21,6 +22,9 @@ export const DEFAULT_UPLOAD_DIR = resolve(REPO_ROOT, 'uploads');
 const HTTP_URL = /^https?$/;
 const MIN_SECRET_LENGTH = 32;
 const SECRET_HINT = `must be a random string of at least ${MIN_SECRET_LENGTH} characters (e.g. openssl rand -base64 32)`;
+
+const PROXY_SECRET_HINT = `must be a random string of 32 to 256 characters without spaces and commas (e.g. openssl rand -base64 32)`;
+const proxySecret = z.string().regex(PROXY_SECRET_PATTERN, { error: PROXY_SECRET_HINT }).optional();
 
 const HTTPS_IN_PRODUCTION = 'must use https:// in production';
 /** Prefixes of the secrets committed in the example env file and the test config. */
@@ -71,6 +75,14 @@ export const envSchema = z
         error: (issue) => (issue.input === undefined ? `is required: ${SECRET_HINT}` : SECRET_HINT),
       })
       .min(MIN_SECRET_LENGTH, { error: SECRET_HINT }),
+    /**
+     * With it the web app proves that a request comes from it, and only then the API believes the client IP
+     * (T-13.9). The API requires it in production, when it starts (`auth/client-ip.ts`). Not here, because
+     * the worker and the seed read the same schema and must not get it.
+     */
+    PROXY_SECRET: proxySecret,
+    /** The old one, also accepted while the web app changes to a new one. */
+    PROXY_SECRET_PREVIOUS: proxySecret,
     /** The web app's address: the only browser origin the auth endpoints trust. */
     UI_URL: z
       .url({
@@ -213,11 +225,13 @@ export const envSchema = z
     if (!env.UI_URL.startsWith('https://')) {
       ctx.addIssue({ code: 'custom', path: ['UI_URL'], message: HTTPS_IN_PRODUCTION });
     }
-    // The example and test secrets are public: anyone could forge session cookies with them.
-    if (PUBLIC_SECRET_PREFIXES.some((prefix) => env.BETTER_AUTH_SECRET.startsWith(prefix))) {
+    // The example and test secrets are public: anyone could forge session cookies or a client IP
+    // with them.
+    for (const key of ['BETTER_AUTH_SECRET', 'PROXY_SECRET', 'PROXY_SECRET_PREVIOUS'] as const) {
+      if (!PUBLIC_SECRET_PREFIXES.some((prefix) => env[key]?.startsWith(prefix))) continue;
       ctx.addIssue({
         code: 'custom',
-        path: ['BETTER_AUTH_SECRET'],
+        path: [key],
         message: 'is a public example value: generate a new one for production',
       });
     }

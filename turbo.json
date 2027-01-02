@@ -35,6 +35,8 @@
         "APP_VERSION",
         "BETTER_AUTH_SECRET",
         "BETTER_AUTH_URL",
+        "PROXY_SECRET",
+        "PROXY_SECRET_PREVIOUS",
         "UI_URL",
         "UPLOAD_DIR",
         "STORAGE_TYPE",
