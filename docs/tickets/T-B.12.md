@@ -85,7 +85,7 @@ sequenceDiagram
 | AB.28, cookie | New file `loops.http.test.ts`: sign-up, sign-in, a loop from `create` to its end by the worker's `LoopRunner`, a refused request and a 500. Everything logged is collected (all levels of `Logger`, `console`, stdout and stderr). It holds the id of the loop and the error of the 500, and not the cookie: not as sent, not decoded, not the token alone | logging the headers of the request in an error |
 | AB.28, key of fal | `loop-runner.int.test.ts`: a recognisable key, all log levels collected, checked after **each** test. One new test in which fal repeats the key in its answers to submit, status, result and cancel, and cuts a connection. It also checks that the key was sent, or the test would prove nothing | the text of an answer in `AnimationProviderError` |
 | AB.31 | `loops.http.test.ts`, for the local folder and for S3: the addresses of the video, the GIF and the still picture, as the API gives them, answer 200 before 24 hours; after `AnimationsCleanup` all three answer a JSON 404. The same for a discarded loop. The files of a shared loop still answer 200 | a cleanup that forgets the GIF |
-| AB.34, later loops | `motion-limits.int.test.ts`: consent, then loops on that and on the next day; the stored rows are still exactly the first one | a `give` in `request` |
+| AB.34, later loops | `motion-limits.int.test.ts`: consent, then loops on that and on the next day; the stored rows are still exactly the first one | an update of `agreed_at` in `request` (a `give` there changes nothing, as it keeps the first date) |
 | AB.34, changed text | The same file: after the change all fal styles get 428, "Slow zoom" and "Parallax" start; the old version is refused; after the new one a fal style starts, and both versions are stored with their own dates | `isGiven` that looks for the first version |
 
 Two traps for `loops.http.test.ts`:
@@ -94,11 +94,11 @@ Two traps for `loops.http.test.ts`:
 
 ### Tasks
 - [x] Refuse the mock in production in `config/env.ts`. Tests in `env.test.ts` (the default and an explicit `mock` are refused, `real` with both keys is accepted, development and test keep the mock; the two existing production cases get `real`). A test that loads `AppModule` and `WorkerModule` with production settings: both reject and name `ANIMATION_PROVIDER`. Comments in `.env.example`
-- [ ] Measure the stop with the code as it is, as described above, and write the numbers under "Measured" in this ticket
-- [ ] `CANCEL_TIMEOUT_MS` in the fal adapter, with tests: a cancel without an answer and one whose body never ends are `unavailable` after that limit; a submit keeps 60 s
-- [ ] `LATE_CANCEL_MS` and the new `STOP_TIMEOUT_MS`, with tests: the pauses that a runner really makes plus 5 limits are `LATE_CANCEL_MS`; `STOP_TIMEOUT_MS` leaves at least 10 of 120 seconds. `stop_grace_period: 120s`
-- [ ] Measure again with the new code and write the numbers down
-- [ ] Tests for AB.16 and both parts of AB.34 in `motion-limits.int.test.ts`
+- [x] Measure the stop with the code as it is, as described above, and write the numbers under "Measured" in this ticket
+- [x] `CANCEL_TIMEOUT_MS` in the fal adapter, with tests: a cancel without an answer and one whose body never ends are `unavailable` after that limit; a submit keeps 60 s
+- [x] `LATE_CANCEL_MS` and the new `STOP_TIMEOUT_MS`, with tests: the pauses that a runner really makes plus 5 limits are `LATE_CANCEL_MS`; `STOP_TIMEOUT_MS` leaves at least 10 of 120 seconds. `stop_grace_period: 120s`
+- [x] Measure again with the new code and write the numbers down
+- [x] Tests for AB.16 and both parts of AB.34 in `motion-limits.int.test.ts`
 - [ ] The key of fal is in no log line: `loop-runner.int.test.ts`
 - [ ] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
 - [ ] `loops.http.test.ts`: the cookie of a real session is in no log line
@@ -137,6 +137,19 @@ None: beyond the course.
 1. After the merge, on a `test/*` branch through `write-acceptance` (the human merges): replace the "No test" lines for AB.16, AB.28, AB.31 and AB.34 in `checked-elsewhere.md` by the names of the new tests, and the sentence about the key of fal.
 2. T-13.6: running both images "as in production" needs `ANIMATION_PROVIDER=real`. With made-up keys and `ANIMATION_FAL_ENABLED=false` nothing is sent, and "Slow zoom" and "Parallax" work.
 3. T-13.7: the API goes live before the worker (T-B.10). It needs `real` and both keys from the start, and `ANIMATION_DAILY_BUDGET_USD=0` until the worker runs, or loops wait in the queue for nobody.
+
+## Measured
+On 2027-01-02, in the worker image with 0.5 vCPU and 1 GB, `docker stop --time 120`, a network without a way out and a fake fal. The times count from the signal.
+
+| Case | Code of `main` | New code |
+|---|---|---|
+| No work | 0.2 s, exit code 0 | 0.1 s, exit code 0 |
+| A loop that waits for its clip | 0.1 s, exit code 0 | 0.1 s, exit code 0 |
+| **Worst case**: fal answers the request after 59 s, the user was deleted meanwhile, no cancel is answered | **killed after 120.2 s** (exit code 137), **1 of 5** cancels sent | **99.1 s**, exit code 0, **5 of 5** cancels sent (at 58.9, 64.9, 71.9, 80.9 and 94.0 s) |
+
+- No request went anywhere but to the fake, and the made-up keys were not in the log.
+- For the new code its compiled `dist` was mounted over the one in the image: the disk of Docker was too full for a second image. The packages are the same.
+- Production settings without `ANIMATION_PROVIDER` and with `mock`, run the same way, `dist/main.js` and `dist/worker.js`: all four end with exit code 1 and `ANIMATION_PROVIDER: must be real in production: mock gives every user the same test clip`. No secret is in the log.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->

@@ -4,7 +4,7 @@ import {
   type CreateAnimationInput,
   MOTION_CONSENT,
 } from '@repo/trpc/schemas';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,10 +20,11 @@ import {
   ONE_AT_A_TIME,
   tooManyAttempts,
 } from '../src/animations/animations.service.js';
+import { OLD_CONSENT } from '../src/animations/motion-consent.js';
 import { MotionLimits } from '../src/animations/motion-limits.js';
 import { LoopStore } from '../src/animations/worker/loop-store.js';
 import * as schema from '../src/database/schema.js';
-import { animation } from '../src/database/schema.js';
+import { animation, motionConsent } from '../src/database/schema.js';
 import { UNKNOWN_IMAGE } from '../src/uploads/upload-ownership.js';
 import { createAnimations } from './support/animations.js';
 import { LoopWorld } from './support/loops.js';
@@ -468,11 +469,15 @@ describe('midnight UTC', () => {
     setClock(MIDNIGHT - MINUTE);
     const grace = await world.addMaker();
     await ask(service, grace, 'custom_prompt');
+    const alan = await world.addMaker();
+    await addPast(alan.id);
+    expect(await answerOf(ask(service, alan, 'parallax'))).toEqual([429, NO_LOOPS_LEFT]);
     // Billed on the next day, but it was made on this one.
     setClock(MIDNIGHT - 1);
     expect(await answerOf(ask(service, ada, 'custom_prompt'))).toEqual([429, BUDGET_USED_UP]);
     await addPast(ada.id);
     expect(await answerOf(ask(service, ada, 'slow_zoom'))).toEqual([429, NO_LOOPS_LEFT]);
+    expect(await answerOf(ask(service, alan, 'parallax'))).toEqual([429, NO_LOOPS_LEFT]);
     expect(await service.limits(ada.id)).toEqual({
       isAvailable: true,
       falStyles: 'budget_used_up',
@@ -496,6 +501,7 @@ describe('midnight UTC', () => {
       resetsAt: '2027-01-01T00:00:00.000Z',
     });
     expect(await answerOf(ask(service, ada, 'custom_prompt'))).toBe('started');
+    expect(await answerOf(ask(service, alan, 'parallax'))).toBe('started');
   });
 });
 
@@ -513,6 +519,62 @@ describe('a finished loop that nobody shares', () => {
       closedReason: 'expired',
       closedAt: new Date(NOON.getTime() + DAY),
     });
+  });
+});
+
+describe('the stored consent', () => {
+  const FAL_STYLES = ['subtle_motion', 'water_and_sky', 'custom_prompt'] as const;
+  const { version } = MOTION_CONSENT;
+  const consentsOf = (userId: string) =>
+    world.db
+      .select({ version: motionConsent.version, agreedAt: motionConsent.agreedAt })
+      .from(motionConsent)
+      .where(eq(motionConsent.userId, userId))
+      .orderBy(asc(motionConsent.version));
+
+  it('keeps its date and its version when the user makes loops later', async () => {
+    const service = createAnimations(world.db);
+    const maker = await world.addMaker({ hasAgreed: false });
+    await service.consent(maker.id, version);
+    const first = [{ version, agreedAt: NOON }];
+    expect(await consentsOf(maker.id)).toEqual(first);
+
+    for (const after of [0, MINUTE, DAY]) {
+      setClock(NOON.getTime() + after);
+      expect(await answerOf(ask(service, maker, 'custom_prompt'))).toBe('started');
+      await endLoopOf(maker.id);
+      expect(await consentsOf(maker.id)).toEqual(first);
+    }
+  });
+
+  it('is needed again after the text has changed, and only for the styles of fal', async () => {
+    // Before the change, with a loop that was made.
+    await ask(createAnimations(world.db), ada, 'custom_prompt');
+    await endLoopOf(ada.id);
+    const changed = createAnimations(world.db, { consentVersion: NEXT_VERSION, loopsPerDay: 10 });
+    const later = new Date(NOON.getTime() + MINUTE);
+    setClock(later);
+
+    for (const preset of FAL_STYLES) {
+      expect(await answerOf(ask(changed, ada, preset))).toEqual([428, NO_CONSENT]);
+    }
+    for (const preset of ['slow_zoom', 'parallax'] as const) {
+      expect(await answerOf(ask(changed, ada, preset))).toBe('started');
+      await endLoopOf(ada.id);
+    }
+    expect(await answerOf(changed.consent(ada.id, version))).toEqual([409, OLD_CONSENT]);
+    expect(await answerOf(ask(changed, ada, 'custom_prompt'))).toEqual([428, NO_CONSENT]);
+
+    await changed.consent(ada.id, NEXT_VERSION);
+
+    for (const preset of FAL_STYLES) {
+      expect(await answerOf(ask(changed, ada, preset))).toBe('started');
+      await endLoopOf(ada.id);
+    }
+    expect(await consentsOf(ada.id)).toEqual([
+      { version, agreedAt: NOON },
+      { version: NEXT_VERSION, agreedAt: later },
+    ]);
   });
 });
 
