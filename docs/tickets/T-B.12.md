@@ -251,3 +251,4 @@ No other address was asked for, and none of the made-up secrets was in the log.
 |---|---|---|---|---|---|---|---|---|
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 27 | 3 | 20033 | 1089292 | 2.17 |
 | implement | done | ff973c472893 | claude-opus-5-6 | 51 | 15 | 39376 | 4304363 | 3.38 |
+| verify | PASS | ff973c472893 | claude-opus-5-6 | 32 | 23.1 | 20718 | 1723739 | 1.69 |
