@@ -3,17 +3,14 @@ import { z } from 'zod';
 import { animationFilesSchema } from './animation.schema.js';
 import { imageKeySchema } from './media.schema.js';
 import { cursorSchema, pageSchema } from './page.js';
-import { requiredText } from './text.js';
+import { optionalText } from './text.js';
 import { userIdSchema } from './user.schema.js';
 
 /** Longest caption, counted after trimming. */
 export const CAPTION_MAX_LENGTH = 2200;
 
-export const captionSchema = requiredText({
-  name: 'Caption',
-  blank: 'Write a caption',
-  maxLength: CAPTION_MAX_LENGTH,
-});
+/** A post needs no caption. "No caption" is always `''`, whatever blank text was sent. */
+export const captionSchema = optionalText({ name: 'Caption', maxLength: CAPTION_MAX_LENGTH });
 
 /** What a post shows: its photo, or a loop made from the photo. */
 export const POST_MEDIA_TYPES = ['image', 'animation'] as const;
