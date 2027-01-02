@@ -65,7 +65,11 @@ function PostCount() {
 }
 
 /** Opens the dashboard's feed and dialog, fills the dialog in and presses "Share". */
-async function share({ feedLoaded = true, beside = <PostFeed viewerId="u1" /> } = {}) {
+async function share({
+  feedLoaded = true,
+  beside = <PostFeed viewerId="u1" />,
+  caption = '  Fresh post ',
+} = {}) {
   const user = userEvent.setup();
   render(
     <TrpcProvider>
@@ -78,7 +82,7 @@ async function share({ feedLoaded = true, beside = <PostFeed viewerId="u1" /> } 
   const dialog = await screen.findByRole('dialog');
   const photo = new File([new Uint8Array(10)], 'photo.png', { type: 'image/png' });
   await user.upload(within(dialog).getByLabelText('Photo file'), photo);
-  await user.type(within(dialog).getByLabelText('Caption'), '  Fresh post ');
+  await user.type(within(dialog).getByLabelText('Caption'), caption);
   await user.click(within(dialog).getByRole('button', { name: 'Share' }));
   return dialog;
 }
@@ -96,6 +100,26 @@ describe('CreatePost', () => {
     expect(JSON.parse(call?.[1]?.body as string)).toEqual({
       0: { image: KEY, caption: 'Fresh post' },
     });
+  });
+
+  it('shares a photo with a caption of spaces as a post without a caption', async () => {
+    const bare = makePost({ author: 'Grace Hopper', caption: '' });
+    let isCreated = false;
+    backend({
+      feed: () => Promise.resolve(trpcPage(isCreated ? [bare, older] : [older])),
+      create: () => {
+        isCreated = true;
+        return Promise.resolve(trpcData(bare));
+      },
+    });
+    await share({ caption: '   ' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const call = fetchMock.mock.calls.find(([input]) => addressOf(input).includes('posts.create'));
+    expect(JSON.parse(call?.[1]?.body as string)).toEqual({ 0: { image: KEY, caption: '' } });
+    expect(
+      screen.getAllByRole('article').map((article) => article.getAttribute('aria-label')),
+    ).toEqual(['Post by Grace Hopper', 'Post by Ada Lovelace']);
   });
 
   it('shows the new post on top at once, before the feed has loaded again', async () => {

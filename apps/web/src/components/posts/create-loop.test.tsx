@@ -173,6 +173,25 @@ describe('making a loop', () => {
     expect(button('Select from computer')).toBeInTheDocument();
   });
 
+  it('shares a loop whose caption was never written', async () => {
+    server.posts = [makePost({ caption: 'Older' })];
+    const { user, openMotion, create } = renderPage();
+    await openMotion('');
+    await create();
+    await waitFor(() => expect(button('Cancel')).toBeEnabled());
+    server.finish();
+    await poll();
+    expect(caption()).toHaveValue('');
+    expect(button('Share')).toBeEnabled();
+
+    await user.click(button('Share'));
+    await isClosed();
+    expect(server.last('posts.create')).toEqual({ animationId: server.loops[0]?.id, caption: '' });
+    await waitFor(() => expect(captions()).toHaveLength(2));
+    expect(captions()[0]).toContain('AI-generated');
+    expect(captions()[1]).toContain('Older');
+  });
+
   it('asks for nothing about loops before the dialog opens', async () => {
     renderPage();
     await waitFor(() => expect(server.count('posts.findAll')).toBe(1));

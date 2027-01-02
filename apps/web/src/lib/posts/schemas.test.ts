@@ -41,11 +41,13 @@ describe('createPostFormSchema', () => {
     expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['photo'], message })]);
   });
 
-  it.each([
-    ['an empty caption', ''],
-    ['a caption of spaces', '   '],
-    ['a caption over 2200 characters', 'a'.repeat(2201)],
-  ])('refuses %s', (_name, caption) => {
+  it.each(['', '   '])('passes a photo with the blank caption %j as an empty one', (caption) => {
+    const photo = fileOf('image/png');
+    expect(createPostFormSchema.parse({ photo, caption })).toEqual({ photo, caption: '' });
+  });
+
+  it('refuses a caption over 2200 characters', () => {
+    const caption = 'a'.repeat(2201);
     const result = createPostFormSchema.safeParse({ photo: fileOf('image/png'), caption });
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([['caption']]);
   });
