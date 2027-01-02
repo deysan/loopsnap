@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
+import { inspect } from 'node:util';
 
 import { Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -58,6 +59,8 @@ const MODEL = 'h3-max-turbo';
 const TIME_LIMIT_MS = 60_000;
 const START = Date.parse('2026-12-30T10:00:00.000Z');
 const FAL = { provider: 'fal', model: MODEL, reservedCostUsd: 0.16 } as const;
+/** Easy to find in a log. */
+const KEY = 'test-key-id:key-of-fal-0123456789';
 const PROCESSING = { status: 'processing', startedAt: new Date(START) } as const;
 
 let world: LoopWorld;
@@ -65,6 +68,8 @@ let fal: FakeFal;
 let time: number;
 let warned: MockInstance<Logger['warn']>;
 let errors: MockInstance<Logger['error']>;
+/** Every level, also those that nothing uses yet. */
+let logs: MockInstance[];
 /** The file that "ffmpeg" writes. Real work, so the clock waits for it. */
 let writing: Promise<void>;
 
@@ -78,7 +83,7 @@ const sleep = async (ms: number) => {
 
 /** One worker process: it has its own providers. */
 function createRunner(
-  provider: AnimationProvider = new FalAnimationProvider('test-key', fal.fetch),
+  provider: AnimationProvider = new FalAnimationProvider(KEY, fal.fetch),
   parts: Partial<LoopRunnerParts> = {},
 ): LoopRunner {
   return new LoopRunner({
@@ -133,11 +138,21 @@ beforeEach(async () => {
   fal.on('cancel', json(200, {}));
   warned = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-  vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  const others = (['log', 'debug', 'verbose', 'fatal'] as const).map((level) =>
+    vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined),
+  );
+  logs = [warned, errors, ...others];
 });
 
+/** Everything that was logged, with all that is inside an error. */
+const logged = () =>
+  inspect(
+    logs.map((log) => log.mock.calls),
+    { depth: 10, maxArrayLength: null, maxStringLength: null },
+  );
+
 afterEach(async () => {
-  for (const spy of [warned, errors]) expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+  for (const secret of [SECRET, KEY]) expect(logged()).not.toContain(secret);
   expect(fal.strays).toEqual([]);
   await fal.close();
   await world.clear();
@@ -277,7 +292,7 @@ describe('a loop of fal', () => {
     });
 
     it('when the adapter has a bug', async () => {
-      const provider = new FalAnimationProvider('test-key', fal.fetch);
+      const provider = new FalAnimationProvider(KEY, fal.fetch);
       const submit = vi.spyOn(provider, 'submit').mockRejectedValue(new TypeError('a bug'));
       const id = await addFalLoop();
 
@@ -991,6 +1006,72 @@ describe('a late job that must be canceled', () => {
     await expect(run).rejects.toMatchObject({ code: 'job_not_stored' });
 
     expect(fal.sent('cancel')).toHaveLength(3);
+  });
+});
+
+describe('the key of fal', () => {
+  /** fal repeats the key in its answer, wherever a text or a code can be. */
+  const repeatKey =
+    (status: number, bodyOf: (key: string) => object): ReturnType<typeof json> =>
+    (response, request) =>
+      json(status, bodyOf(request.headers.authorization ?? 'no key'))(response, request);
+  const problem = (key: string) => ({
+    detail: [{ type: key, msg: key, input: key }],
+    error: key,
+    error_type: key,
+  });
+
+  it('is in no log line when fal repeats it in every answer', async () => {
+    // A submit that fal refuses, one that it loses, and one without an answer.
+    for (const handler of [repeatKey(422, problem), repeatKey(500, problem), cut]) {
+      fal.on('submit', handler);
+      const id = await addFalLoop();
+      await createRunner().run(id, never);
+      expect(await world.loop(id)).toMatchObject({ status: 'failed' });
+    }
+
+    // A job that fails, after two questions without a good answer.
+    const answers = [
+      repeatKey(500, problem),
+      cut,
+      repeatKey(200, (key) => ({ status: 'COMPLETED', ...problem(key) })),
+    ];
+    fal.on('submit', json(200, { request_id: 'request-1' }));
+    fal.on('status', (response, request) => (answers.shift() ?? cut)(response, request));
+    fal.on('result', repeatKey(422, problem));
+    const failed = await addFalLoop();
+    await createRunner().run(failed, never);
+    expect(await world.loop(failed)).toMatchObject({ status: 'failed', error: 'no_reason' });
+
+    // A result whose file is somewhere else.
+    fal.on('status', json(200, { status: 'COMPLETED' }));
+    fal.on(
+      'result',
+      repeatKey(200, (key) => ({
+        video: { url: `https://example.com/${encodeURI(key)}` },
+      })),
+    );
+    const foreign = await addFalLoop();
+    await createRunner().run(foreign, never);
+    expect(await world.loop(foreign)).toMatchObject({ error: 'foreign_file' });
+
+    // A late job that cannot be canceled.
+    fal.on('cancel', repeatKey(500, problem));
+    const submit = holdSubmit();
+    const canceled = await addFalLoop();
+    const run = createRunner().run(canceled, never);
+    await submit.arrived();
+    await world.cancel(canceled);
+    submit.answer('late-job');
+    await expect(run).rejects.toMatchObject({ reason: 'status_500' });
+
+    // Every route got the key, and every problem is in the log.
+    for (const route of ['submit', 'status', 'result', 'cancel'] as const) {
+      expect(fal.sent(route).map(({ headers }) => headers.authorization)).toContain(`Key ${KEY}`);
+    }
+    for (const id of [failed, foreign, canceled]) expect(logged()).toContain(id);
+    expect(logged()).toContain('status_500');
+    expect(logged()).not.toContain(KEY);
   });
 });
 

@@ -99,7 +99,7 @@ Two traps for `loops.http.test.ts`:
 - [x] `LATE_CANCEL_MS` and the new `STOP_TIMEOUT_MS`, with tests: the pauses that a runner really makes plus 5 limits are `LATE_CANCEL_MS`; `STOP_TIMEOUT_MS` leaves at least 10 of 120 seconds. `stop_grace_period: 120s`
 - [x] Measure again with the new code and write the numbers down
 - [x] Tests for AB.16 and both parts of AB.34 in `motion-limits.int.test.ts`
-- [ ] The key of fal is in no log line: `loop-runner.int.test.ts`
+- [x] The key of fal is in no log line: `loop-runner.int.test.ts`
 - [ ] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
 - [ ] `loops.http.test.ts`: the cookie of a real session is in no log line
 - [ ] Documents: the 75 seconds in `architecture.md`, ADR 0012 and ADR 0016; the mock in production in `architecture.md` and `motion-safety.md`; in the roadmap `stopTimeout` = 120 for T-B.10 with the measured time, and follow-ups 2 and 3 in T-13.6 and T-13.7
