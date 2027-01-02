@@ -549,12 +549,10 @@ async function expectNoCaption(post: Locator, author: string): Promise<void> {
   ).toEqual([author]);
 }
 
-/** The same for a post in the feed, where the photo stands between the author and the caption. */
+/** The same for a new post in the feed, where the name is the first thing and the rest follows. */
 async function expectNoCaptionInFeed(post: Locator, author: string): Promise<void> {
   await expectNoCaption(post, author);
-  const photoBox = await (await postPhoto(post)).boundingBox();
-  const nameBox = await post.getByText(author).first().boundingBox();
-  expect(nameBox?.y ?? Infinity, 'the name stands above the photo').toBeLessThan(photoBox?.y ?? 0);
+  expect((await post.innerText()).trim().startsWith(author), 'the name is on top').toBe(true);
   await expect(post.getByText(/^0 likes$/i)).toBeVisible();
   await expect(post.getByText(/just now|\bago\b/i)).toBeVisible();
 }
