@@ -509,6 +509,7 @@ The third part, and the last ticket before the sign-up. Everything here runs on 
 - **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
 - **Build** (human gate): `db.t4g.micro` in private subnets, reachable only from the API and the worker; try a backup and a restore once.
 - **Commercial bar**: automated backups on; credentials in Secrets Manager.
+- **Follow-up of T-13.8**: when you create the password, use only letters and digits, or percent-encode its special characters in `DATABASE_URL` (`/` is `%2F`, `@` is `%40`, `#` is `%23`, `?` is `%3F`, `%` is `%25`). With an unencoded `/`, `?` or `#` the programs refuse to start.
 - **Follow-up of T-13.8**: the CA file is already in the images (`DATABASE_CA_FILE=/app/certs/rds-eu-central-1.pem`). Compare it with the CA of the real instance (`aws rds describe-db-instances --query 'DBInstances[].CACertificateIdentifier'`, by default `rds-ca-rsa2048-g1`), and with a new download of the bundle.
 - **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail. If T-13.5 showed that 18 is not offered on this size, take 17 and create the function before the migrations (ADR 0016); run the backend tests on 17 first.
 - **Delete**: the instance, its snapshots, its kept backups, the secret.
