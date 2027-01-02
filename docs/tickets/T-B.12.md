@@ -269,3 +269,4 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 | implement | done | ff973c472893 | claude-opus-5-6 | 51 | 15 | 39376 | 4304363 | 3.38 |
 | verify | PASS | ff973c472893 | claude-opus-5-6 | 32 | 23.1 | 20718 | 1723739 | 1.69 |
 | review | APPROVE | ff973c472893 | claude-opus-5-6 | 25 | 0.9 | 6083 | 310031 | 1.07 |
+| ship | done | ff973c472893 | claude-opus-5-6 | 15 | 1.4 | 7779 | 576541 | 0.87 |
