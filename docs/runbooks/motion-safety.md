@@ -2,7 +2,7 @@
 
 For the human. What is checked and why: [ADR 0014](../adr/0014-motion-safety-check.md). How: `docs/architecture.md → The safety check`.
 
-With `ANIMATION_PROVIDER=mock` (the default) nothing here is needed: a fake check runs and nothing leaves the machine.
+With `ANIMATION_PROVIDER=mock` (the default) nothing here is needed: a fake check runs and nothing leaves the machine. Production does not start with it.
 
 ## Set the key
 1. Create a key in the dashboard of OpenAI. The moderation API is free, but the key could also pay for other things: give it only the right for moderations if the dashboard offers that, and set no automatic top-up.

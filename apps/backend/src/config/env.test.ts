@@ -12,6 +12,13 @@ const valid = {
   UI_URL: 'http://localhost:3000',
 };
 
+/** What the real providers need. Made-up keys: nothing is sent here. */
+const realMotion = {
+  ANIMATION_PROVIDER: 'real',
+  FAL_KEY: 'test-key-id:0123456789abcdef',
+  OPENAI_API_KEY: 'sk-test-0123456789_abcdef',
+};
+
 function issuePaths(input: Record<string, unknown>): string[] {
   const result = envSchema.safeParse(input);
   return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
@@ -39,6 +46,7 @@ describe('envSchema', () => {
   it('accepts the short postgres:// scheme and coerces PORT from a string', () => {
     const parsed = envSchema.parse({
       ...valid,
+      ...realMotion,
       DATABASE_URL: 'postgres://u:p@db:5432/app',
       PORT: '4000',
       NODE_ENV: 'production',
@@ -110,14 +118,33 @@ describe('envSchema', () => {
   describe('in production', () => {
     const production = {
       ...valid,
+      ...realMotion,
       NODE_ENV: 'production',
       BETTER_AUTH_SECRET: 'a-real-random-production-secret-0123456789',
       BETTER_AUTH_URL: 'https://api.loopsnap.example',
       UI_URL: 'https://loopsnap.example',
     };
 
-    it('accepts https addresses and a private secret', () => {
+    it('accepts https addresses, a private secret and the real providers of Motion', () => {
       expect(issuePaths(production)).toEqual([]);
+    });
+
+    it.each([
+      ['not set', undefined],
+      ['set to mock', 'mock'],
+    ])('refuses the mock provider of Motion when it is %s', (_name, provider) => {
+      const result = envSchema.safeParse({ ...production, ANIMATION_PROVIDER: provider });
+      expect(result.error?.issues).toMatchObject([
+        {
+          path: ['ANIMATION_PROVIDER'],
+          message: 'must be real in production: mock gives every user the same test clip',
+        },
+      ]);
+    });
+
+    it.each(['development', 'test'])('allows the mock provider in %s', (mode) => {
+      const settings = { ...production, NODE_ENV: mode, ANIMATION_PROVIDER: undefined };
+      expect(issuePaths(settings)).toEqual([]);
     });
 
     it('requires BETTER_AUTH_URL', () => {
@@ -197,12 +224,7 @@ describe('envSchema', () => {
   });
 
   describe('for Motion', () => {
-    const real = {
-      ...valid,
-      ANIMATION_PROVIDER: 'real',
-      FAL_KEY: 'test-key-id:0123456789abcdef',
-      OPENAI_API_KEY: 'sk-test-0123456789_abcdef',
-    };
+    const real = { ...valid, ...realMotion };
 
     it.each(['gemini-omni-flash-1.2', 'h3-max-turbo'])('takes the model %s', (model) => {
       expect(envSchema.parse({ ...real, ANIMATION_FAL_MODEL: model })).toMatchObject({

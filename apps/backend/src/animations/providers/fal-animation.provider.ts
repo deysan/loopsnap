@@ -27,6 +27,11 @@ const FILE_HOST = /(^|\.)fal\.media$/;
 
 /** Also for `submit`: the worker must be able to wait that long when it stops. */
 export const REQUEST_TIMEOUT_MS = 60_000;
+/**
+ * Shorter, because a worker that stops may have to cancel several times (`LATE_CANCEL_MS`). A cancel
+ * that fal took after this is no problem: the next one gets "already completed".
+ */
+export const CANCEL_TIMEOUT_MS = 5_000;
 const MAX_ANSWER_BYTES = 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /** Longest edge of the photo we send. The clips are 720p, so more is only a bigger request. */
@@ -165,7 +170,7 @@ export class FalAnimationProvider implements AnimationProvider {
   }
 
   async cancel(job: AnimationJob): Promise<CancelOutcome> {
-    const answer = await this.ask(`${requestUrl(job)}/cancel`, 'PUT');
+    const answer = await this.ask(`${requestUrl(job)}/cancel`, 'PUT', CANCEL_TIMEOUT_MS);
     if (answer.status === 200) return 'canceled';
     if (answer.status === 202) return 'requested';
     if (answer.status === 400 && cancelSchema.safeParse(answer.body).success) return 'finished';
@@ -173,18 +178,18 @@ export class FalAnimationProvider implements AnimationProvider {
   }
 
   /** A question about a job. It costs nothing, so without an answer it can be asked again. */
-  private async ask(url: string, method = 'GET'): Promise<Answer> {
+  private async ask(url: string, method = 'GET', timeoutMs?: number): Promise<Answer> {
     try {
-      return await this.call(url, { method });
+      return await this.call(url, { method }, timeoutMs);
     } catch {
       throw unavailable('no_answer');
     }
   }
 
-  private async call(url: string, init: RequestInit): Promise<Answer> {
+  private async call(url: string, init: RequestInit, timeoutMs?: number): Promise<Answer> {
     const response = await this.fetch(url, {
       ...init,
-      ...limits(),
+      ...limits(timeoutMs),
       headers: { ...init.headers, Authorization: `Key ${this.key}` },
     });
     const text = await readAtMost(response, MAX_ANSWER_BYTES);
@@ -192,9 +197,9 @@ export class FalAnimationProvider implements AnimationProvider {
   }
 }
 
-/** A redirect could take the key or the photo to another host. */
-const limits = () =>
-  ({ redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }) satisfies RequestInit;
+/** The time is for the whole answer. A redirect could take the key or the photo to another host. */
+const limits = (timeoutMs = REQUEST_TIMEOUT_MS) =>
+  ({ redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }) satisfies RequestInit;
 
 const isSuccess = ({ status }: Answer) => status >= 200 && status < 300;
 

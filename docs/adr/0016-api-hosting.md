@@ -5,7 +5,7 @@
 - Ticket: T-13.0
 
 ## Context
-The backend is two processes of one package: the API, and the Motion worker, which needs ffmpeg 7.1 and up to 75 seconds to stop ([ADR 0012](0012-job-queue.md)). Both need PostgreSQL, 18 or newer ([ADR 0003](0003-primary-keys-uuidv7.md)). The web app goes to Vercel, which forwards `/api/*` over the internet, so the API needs HTTPS: the session cookie travels on that way.
+The backend is two processes of one package: the API, and the Motion worker, which needs ffmpeg 7.1 and up to 110 seconds to stop ([ADR 0012](0012-job-queue.md)). Both need PostgreSQL, 18 or newer ([ADR 0003](0003-primary-keys-uuidv7.md)). The web app goes to Vercel, which forwards `/api/*` over the internet, so the API needs HTTPS: the session cookie travels on that way.
 
 **The goal decides here.** The human wants to learn and to show as many relevant services as possible. The app does not have to stay online, and no real money may be spent. The first version of this ADR looked for the cheapest way to stay online and proposed option D.
 
@@ -73,7 +73,7 @@ The last two columns of A, B and D include $0.37 a month for files and images. C
 
 ### C. ECS on Fargate, with RDS — chosen
 - Pros: runs our Docker images; the worker has its own size and its own deploys; no server to patch; good fit with Terraform; common in companies.
-- Cons: the most expensive per hour; most parts to set up and to delete. A container on Fargate gets at most 120 seconds to stop. That is enough for the 75 of the worker, but caps the longer time that a follow-up of T-B.6 asks for.
+- Cons: the most expensive per hour; most parts to set up and to delete. A container on Fargate gets at most 120 seconds to stop. That is just enough for the 110 of the worker (T-B.12), and leaves no room for more.
 
 ### D. One EC2 instance with Docker Compose
 - Pros: the cheapest that could stay online all the time.

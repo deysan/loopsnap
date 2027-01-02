@@ -4,7 +4,12 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AnimationJob, AnimationProviderError } from './animation.provider.js';
-import { FalAnimationProvider, MAX_VIDEO_BYTES } from './fal-animation.provider.js';
+import {
+  CANCEL_TIMEOUT_MS,
+  FalAnimationProvider,
+  MAX_VIDEO_BYTES,
+  REQUEST_TIMEOUT_MS,
+} from './fal-animation.provider.js';
 import { FAL_MODEL_IDS, FAL_MODELS } from './fal-models.js';
 import { MOCK_CLIP } from './mock-clip.js';
 import { describeAnimationProvider } from './testing/animation-provider.contract.js';
@@ -431,6 +436,53 @@ describe('FalAnimationProvider.cancel', () => {
     fal.on('cancel', handler);
 
     expect((await errorOf(provider.cancel(job))).kind).toBe('unavailable');
+  });
+});
+
+describe('the time limits', () => {
+  /** The limits that were asked for. The one of a cancel is over at once, so nobody waits for it. */
+  let limits: number[];
+
+  beforeEach(() => {
+    limits = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      limits.push(ms);
+      return timeout(ms === CANCEL_TIMEOUT_MS ? 100 : ms);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each<[string, Parameters<FakeFal['on']>[1]]>([
+    ['without an answer', () => undefined],
+    [
+      'whose answer never ends',
+      (response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.write('{"status":');
+      },
+    ],
+  ])('end a cancel %s after 5 seconds', async (_name, handler) => {
+    fal.on('cancel', handler);
+
+    expect(await errorOf(provider.cancel(job))).toMatchObject({
+      kind: 'unavailable',
+      reason: 'no_answer',
+    });
+    expect(limits).toEqual([5_000]);
+  });
+
+  it('give every other request 60 seconds', async () => {
+    const submitted = await provider.submit(request);
+    await provider.getStatus(submitted);
+    await provider.fetchResult(submitted);
+
+    // The last one is the download.
+    expect(limits).toEqual(Array.from({ length: 4 }, () => REQUEST_TIMEOUT_MS));
+    expect(REQUEST_TIMEOUT_MS).toBe(60_000);
   });
 });
 
