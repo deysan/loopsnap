@@ -235,6 +235,21 @@ No other address was asked for, and none of the made-up secrets was in the log.
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
 
+## Review (round 1)
+
+Headless reviewer with Read, Grep and Glob only.
+
+Summary: I read the whole diff, the ticket with its plan and verification, and the full current code of loop-runner.ts, animation-worker.ts and fal-animation.provider.ts, the relevant part of env.ts, and the test helpers (LoopWorld, storages, createApp, vitest config). Checked: - Mock refused in production: the rule is in the schema that both programs use. Compose and scripts/images/check.mjs set NODE_ENV=development, and a comment in ci.yml says the same, so I found no user of the mock that breaks. - Time to stop: 60 s for the request + 5 x 5 s + 15 s of pauses = 100 s, with STOP_TIMEOUT_MS at 110 s and the host at 120 s. The sum is derived from the constants and tested against the pauses the runner really makes. The cancel limit also covers the body of the answer. Submit, status, result and download keep 60 s. An ordinary cancel that fails is still repeated by the queue. - Gap tests: AB.16, AB.28 (cookie and key of fal), AB.31 with both storages, and both parts of AB.34 assert behaviour. The log tests also assert that the log is not empty and that the key was sent. The new HTTP test has its own database and upload folder. - Documents: the places that said 75 seconds are updated in the architecture document, ADR 0012, ADR 0016 and the roadmap entry of T-B.10. - Scope: e2e/acceptance and the files with a code owner are not in the list of changed files. Updating checked-elsewhere.md is correctly left as a follow-up. No blocker, major or minor finding; two nits about wording. Could not check without running a command: the test, lint, type and e2e results, the measured stop times, the exit codes of the real programs, that each gap test fails when its behaviour is broken, and that pg-boss keeps the job's heartbeat during the longer stop. For the first five I rely on the verification record; for the heartbeat, on the existing test 'waits for a request on its way when it stops, and keeps its job meanwhile', which I did not read in full. That 5 seconds is enough for the real fal to answer a cancel is an unmeasured assumption, which the plan names as a risk.
+
+| # | Severity | File:line | Finding | Suggested fix |
+|---|---|---|---|---|
+| 1 | nit | docs/tickets/T-B.12.md:151 | The note under "Measured" says "The packages are the same". Verification round 1 found that the worker image now on this machine was built before T-14.1, has no @aws-sdk/client-s3, and cannot start the dist of this branch. The roadmap (T-B.10) links to this section, so a reader who repeats the measurement as described gets a worker that does not start. | Correct the sentence, or add that verification repeated the run with the node_modules of the checkout (99.2 s, 5 of 5 cancels) because the local image was too old. |
+| 2 | nit | apps/backend/src/animations/providers/fal-animation.provider.ts:31 | The comment says that after a cancel fal took too late, "the next one gets 'already completed'". The plan says the next one may also simply be accepted again (200 or 202, which `cancel` handles). The comment also does not say that 5 seconds is an assumption about fal, which the plan does say. Somebody who tunes the constant would not learn that from the code. | Write that the next one is accepted again or gets "already completed", and that 5 seconds is assumed to be enough for a healthy fal, not measured. |
+
+High risk: yes — The change touches Motion cost control: it shortens the time limit of every cancel of a paid fal job from 60 to 5 seconds, and changes how long a stopping worker waits to store or cancel a paid job. It also decides when production starts with the paid provider. There is no change to auth, uploads or migrations, and nothing is deployed.
+
+Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
+
 ## Metrics
 - Model:
 - Second review (`/security-review` or `/code-review`, high-risk tickets only):
@@ -252,3 +267,4 @@ No other address was asked for, and none of the made-up secrets was in the log.
 | plan | done | e3b0c44298fc | claude-opus-5-6 | 27 | 3 | 20033 | 1089292 | 2.17 |
 | implement | done | ff973c472893 | claude-opus-5-6 | 51 | 15 | 39376 | 4304363 | 3.38 |
 | verify | PASS | ff973c472893 | claude-opus-5-6 | 32 | 23.1 | 20718 | 1723739 | 1.69 |
+| review | APPROVE | ff973c472893 | claude-opus-5-6 | 25 | 0.9 | 6083 | 310031 | 1.07 |
