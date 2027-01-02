@@ -1,6 +1,6 @@
 # T-B.12 — Motion ready for production
 
-Status: planned
+Status: in-progress
 Lane: full
 Branch: feat/T-B.12-motion-ready-for-production
 PR: —
@@ -93,7 +93,7 @@ Two traps for `loops.http.test.ts`:
 - `LoopWorld.clear` deletes every file of its storage, and the app serves the local files from `UPLOAD_DIR`, which all test files share. So set `UPLOAD_DIR` to a folder of its own in `vi.hoisted`, before `AppModule` is loaded, and give the world that folder.
 
 ### Tasks
-- [ ] Refuse the mock in production in `config/env.ts`. Tests in `env.test.ts` (the default and an explicit `mock` are refused, `real` with both keys is accepted, development and test keep the mock; the two existing production cases get `real`). A test that loads `AppModule` and `WorkerModule` with production settings: both reject and name `ANIMATION_PROVIDER`. Comments in `.env.example`
+- [x] Refuse the mock in production in `config/env.ts`. Tests in `env.test.ts` (the default and an explicit `mock` are refused, `real` with both keys is accepted, development and test keep the mock; the two existing production cases get `real`). A test that loads `AppModule` and `WorkerModule` with production settings: both reject and name `ANIMATION_PROVIDER`. Comments in `.env.example`
 - [ ] Measure the stop with the code as it is, as described above, and write the numbers under "Measured" in this ticket
 - [ ] `CANCEL_TIMEOUT_MS` in the fal adapter, with tests: a cancel without an answer and one whose body never ends are `unavailable` after that limit; a submit keeps 60 s
 - [ ] `LATE_CANCEL_MS` and the new `STOP_TIMEOUT_MS`, with tests: the pauses that a runner really makes plus 5 limits are `LATE_CANCEL_MS`; `STOP_TIMEOUT_MS` leaves at least 10 of 120 seconds. `stop_grace_period: 120s`

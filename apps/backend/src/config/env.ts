@@ -110,7 +110,7 @@ export const envSchema = z
       .transform((dir) => (isAbsolute(dir) ? dir : resolve(REPO_ROOT, dir))),
     /**
      * Who makes the loops of Motion (T-B.3). `mock` is free and sends nothing. `real` lets the style
-     * decide between ffmpeg on this machine and fal, which costs money.
+     * decide between ffmpeg on this machine and fal, which costs money. Production takes only `real`.
      */
     ANIMATION_PROVIDER: z.enum(['mock', 'real'], { error: 'must be mock or real' }).default('mock'),
     /** The model of new loops at fal. A loop that has started keeps its own (ADR 0011). */
@@ -214,6 +214,14 @@ export const envSchema = z
         code: 'custom',
         path: ['BETTER_AUTH_SECRET'],
         message: 'is a public example value: generate a new one for production',
+      });
+    }
+    // It is the default, so a forgotten setting would give every user the same clip (T-B.12).
+    if (env.ANIMATION_PROVIDER === 'mock') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ANIMATION_PROVIDER'],
+        message: 'must be real in production: mock gives every user the same test clip',
       });
     }
   })
