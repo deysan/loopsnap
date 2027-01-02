@@ -1,6 +1,6 @@
 # T-B.12 — Motion ready for production
 
-Status: verifying
+Status: in-review
 Lane: full
 Branch: feat/T-B.12-motion-ready-for-production
 PR: —
@@ -167,7 +167,70 @@ The behaviour was broken for a moment, the test was run, and the change was take
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
 
 ## Verification (round 1)
-<!-- verify-change: commands and results · acceptance criteria table · screenshots · verdict -->
+
+2027-01-02, on 9d5a083. `origin/main` has nothing that this branch does not have.
+
+Verdict: **PASS**
+
+### Commands
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass, 8 tasks (all from the Turbo cache, for the same files) |
+| `pnpm check-types` | pass, 6 tasks (all from the Turbo cache) |
+| `pnpm test` | pass: backend 1487, web 645, trpc 220, scripts 962 tests (the backend ran, the others came from the Turbo cache) |
+| `pnpm build` | pass, 4 tasks (3 from the Turbo cache) |
+| `ACCEPTANCE_TICKETS=T-B.12 pnpm test:e2e`, in two parts at the same time | pass, 294 tests, no repeat: our own e2e tests and Epics 1 to 9 (172) in the main checkout, Epics 10 to 12 and B (122) in an extra worktree |
+| `node scripts/check-dev.mjs` (A2.3) | pass, exit code 0 |
+| `node scripts/ci/guards.mjs` | pass, 21 files, no violations, no warnings |
+| Scan of the diff | no secret (only made-up keys in tests), env file, transcript, disabled check or new `any`; no file with a code owner |
+| `git diff origin/main...HEAD -- e2e/acceptance` | empty |
+
+Not due: migrations on an empty database and `db:generate` (no schema or migration changed), and the UI smoke test (no UI changed).
+
+### The stop, measured again
+With a new script, not the one of the step before: `dist/worker.js` of this branch as process 1, 0.5 vCPU and 1 GB, `NODE_ENV=production`, `docker stop --time 120`, a fake fal; every other address is refused and written down.
+
+| Case | Time from the signal | Exit code | Cancels sent |
+|---|---|---|---|
+| No work | 0.0 s | 0 | none |
+| A loop that waits for its clip | 0.1 s | 0 | none |
+| Worst case | **99.2 s** | 0 | 5 of 5, at 59.0, 65.1, 72.1, 81.1 and 94.1 s |
+
+No other address was asked for, and none of the made-up secrets was in the log.
+
+**A note under "Measured" does not hold for the image that is here now**: "The packages are the same". `loopsnap-worker` was built on 2027-01-01, before T-14.1 (#181). It has no `@aws-sdk/client-s3`, and the `dist` of this branch does not start with its packages. So this run took only Node and ffmpeg from the image, and the code and `node_modules` from the checkout. The result is the same. The time of `main` (killed after 120.2 s) was not measured again.
+
+### Acceptance criteria
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | ✅ | `dist/main.js` and `dist/worker.js` in a container, each without the setting and with `mock`: all four end with exit code 1 and `ANIMATION_PROVIDER: must be real in production: mock gives every user the same test clip`; no secret in the log. `production-start.test.ts`; `env.test.ts`, "refuses the mock provider of Motion when it is …" |
+| 2 | ✅ | The worker of the measurement started with production settings, `real` and both keys. `env.test.ts`, "accepts https addresses, a private secret and the real providers of Motion" and "allows the mock provider in …". The e2e run and `pnpm dev` use the mock. `pnpm stack:up` and `scripts/images/check.mjs` set `NODE_ENV=development`: read, not run here; CI runs `check.mjs` on the PR |
+| 3 | ✅ | "Measured" has both numbers; measured again: 99.2 s, exit code 0, 5 of 5 cancels |
+| 4 | ✅ | `animation-worker.test.ts`, "can end a paid request and cancel it before the host kills the worker"; `loop-runner.int.test.ts` compares the real pauses with `LATE_CANCEL_MS`; `fal-animation.provider.test.ts`, "end a cancel … after 5 seconds" and "give every other request 60 seconds" |
+| 5 | ✅ | T-B.10 in the roadmap: `stopTimeout` 120, the worst case took 99; `stop_grace_period: 120s` in `docker-compose.yml`, checked by "gets the same time from Docker Compose" |
+| 6 | ✅ | `motion-limits.int.test.ts`, "gives everybody new loops and the app a new budget" |
+| 7 | ✅ | `loops.http.test.ts`, "has the loop and the error of a user, but never the cookie of the session"; `loop-runner.int.test.ts`, "is in no log line when fal repeats it in every answer" and the check after each test |
+| 8 | ✅ | `loops.http.test.ts`, with the local folder and S3: "answer 404 once a loop has waited for 24 hours, and not before", "answer 404 after the loop was discarded", "still load for a loop that was shared" |
+| 9 | ✅ | `motion-limits.int.test.ts`, "keeps its date and its version when the user makes loops later" and "is needed again after the text has changed, and only for the styles of fal" |
+| 10 | ✅ | The table above, and seen again here: with all six behaviours broken, each of these tests failed (see below) |
+| 11 | ✅ | The tests and the e2e run use the mock and fake servers, the measurement refused every address but the fake, and no real key is in this sandbox's settings |
+
+**Criterion 10 again.** In the extra worktree: no day limit for "Parallax", the headers in the error of tRPC, a cleanup that forgets the GIF, `agreed_at` set by `request`, `isGiven` with the version of the code. The tests of AB.16, AB.28 (cookie), AB.31 (both storages) and both parts of AB.34 failed for the expected reason. For the key of fal, the text of the answer in `cancel` was not enough: `AnimationProviderError` filters it, so the test failed only because the reason was another one. With `safeReason` letting every text through, the key was in the log and the check after the test failed. All changes were taken back.
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| Epics 1 to 12, every scenario with a test | ✅ | The e2e run |
+| AB.1 to AB.15, AB.17 to AB.27, AB.29, AB.32 to AB.39 | ✅ | The e2e run |
+| AB.16, AB.28, AB.31 | ✅ | No Playwright test (`checked-elsewhere.md`). The backend tests named there passed in `pnpm test`, and the gaps are closed by criteria 6, 7 and 8 |
+| AB.34, the stored consent | ✅ | Criterion 9 |
+| AB.30 | not due | Belongs to T-B.9, which is not shipped |
+| A2.2 | ✅ | `docker-compose.yml` changed, so by hand in the throwaway project: the row was there after `down` and `up`; after `down -v` and `up` the database was there and the table was gone |
+| A2.3 | ✅ | `check-dev.mjs`: web, backend and worker ready, both addresses answer, nothing left 0.8 s after Ctrl+C |
+| A2.1, A2.8, A2.9, A3.4, A3.15 | CI | As `checked-elsewhere.md` says |
 
 ## Review (round 1)
 <!-- review-change: findings table · verdict -->
