@@ -83,6 +83,13 @@ describe('SETTINGS.md', () => {
     const secrets = rows.filter(({ kind }) => kind === 'secret').map(({ name }) => name);
     expect(secrets).toEqual(['DATABASE_URL', 'BETTER_AUTH_SECRET', 'FAL_KEY', 'OPENAI_API_KEY']);
     expect(rows.filter(({ kind }) => kind !== 'secret' && kind !== 'plain')).toEqual([]);
+    // The other direction, for a new one that somebody lists as plain.
+    const suspicious = rows.filter(({ name }) =>
+      /SECRET|KEY|TOKEN|PASSWORD|DATABASE_URL/.test(name),
+    );
+    const plain = suspicious.filter(({ kind }) => kind !== 'secret').map(({ name }) => name);
+    // Public, and only for the database on this machine.
+    expect(plain).toEqual(['POSTGRES_PASSWORD']);
   });
 
   it('says what production requires', () => {

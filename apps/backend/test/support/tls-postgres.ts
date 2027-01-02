@@ -72,8 +72,17 @@ export class TlsPostgres {
   }
 }
 
-const openssl = (dir: string, ...args: string[]) =>
-  execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+function openssl(dir: string, ...args: string[]): void {
+  try {
+    execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    throw new Error(
+      'The tests of TLS need the program `openssl` in PATH. On Windows, Git brings one: C:\\Program Files\\Git\\usr\\bin.',
+      { cause: error },
+    );
+  }
+}
 
 const NEW_KEY = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes'];
 

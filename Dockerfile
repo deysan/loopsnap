@@ -66,19 +66,21 @@ RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
   && install -d -o node -g node /data/uploads
 WORKDIR /app
 COPY --from=backend /out ./
-# The commit, shown by /api/health: `--build-arg APP_VERSION=$(git rev-parse HEAD)`. Last, because a new
-# value builds everything after it again.
-ARG APP_VERSION=unknown
-ENV APP_VERSION=$APP_VERSION
 USER node
 
 FROM runtime AS api
 EXPOSE 4000
+# The commit, shown by /api/health: `--build-arg APP_VERSION=$(git rev-parse HEAD)`. Last, because a new
+# value builds everything after it again. An empty one counts as unknown, or the app would not start.
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION:-unknown}
 CMD ["node", "dist/main.js"]
 
 # ---- The worker of Motion: the same app with another program, and ffmpeg. It listens on nothing.
 FROM runtime AS worker
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION:-unknown}
 CMD ["node", "dist/worker.js"]
 
 # ---- The web app, only for `pnpm stack:up` on our own machine: large, not scanned, never pushed.
