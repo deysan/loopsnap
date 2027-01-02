@@ -23,6 +23,8 @@ CLAUDE.local.md @deysan
 /scripts/acceptance-grep.mjs @deysan
 # It can delete a database volume.
 /scripts/e2e-stack.mjs @deysan
+# They check and scan the images in the job `images`, and `stack.mjs` deletes a database volume.
+/scripts/images/ @deysan
 # They run on the owner's machine: at every install and at every commit.
 /scripts/prepare.mjs @deysan
 lefthook.* @deysan
