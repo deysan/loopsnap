@@ -5,7 +5,21 @@ import { expect, type APIResponse, type Locator, type Page } from '@playwright/t
 
 import { SESSION_COOKIE } from '../support/auth.ts';
 import { WEB_URL } from '../support/urls.ts';
+import { expectAnimationsOver } from './helpers/animations.ts';
 import { follow, userId } from './helpers/api.ts';
+import { expectComments, submitComment } from './helpers/comments.ts';
+import { expectShown, heart } from './helpers/likes.ts';
+import {
+  askForLoop,
+  expectAnimated,
+  expectOrdinary,
+  expectPreview,
+  expectStillPicture,
+  makeLoop,
+  sendShare,
+  shareFrom,
+  startPost,
+} from './helpers/motion.ts';
 import {
   EXIF_HEADER,
   TINY_GIF,
@@ -35,10 +49,13 @@ import {
   postPhotoUrls,
   type TestFile,
 } from './helpers/posts.ts';
+import { closeDialog, openProfile, openedPost, tab } from './helpers/profiles.ts';
+import { bookmark, expectSaved } from './helpers/saved.ts';
+import { uploadFile } from './helpers/stories.ts';
 import { test } from './helpers/test.ts';
 
 // Acceptance scenarios of Epic 6, one test per scenario in epic-6.md (A6.1 is a developer check
-// without a test). Locators use only roles, labels and text, so these tests do not depend on our
+// without a test, A6.16 is withdrawn). Locators use only roles, labels and text, so these tests do not depend on our
 // markup.
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -231,7 +248,6 @@ test.describe('Epic 6 create-post dialog', () => {
     await expect(preview.first()).toBeVisible();
     await expectPictureLoaded(preview.first());
     await expect(selectPhotoButton(dialog)).toBeHidden();
-    await expect(shareButton(dialog)).toBeDisabled();
 
     await dialog.getByLabel('Caption').fill('A sunny day');
     await expect(shareButton(dialog)).toBeEnabled();
@@ -435,40 +451,6 @@ test.describe('Epic 6 creating posts', () => {
     await expect(postWithCaption(page, caption)).toHaveCount(0);
   });
 
-  test('A6.16 a blank caption cannot be shared @T-6.6', async ({ page }) => {
-    await signedInOnDashboard(page);
-    await waitForFeed(page);
-    const before = new Set(await postPhotoUrls(page));
-    const dialog = await openCreatePost(page);
-    await choosePhoto(page, dialog, await photo(page));
-    await dialog.getByLabel('Caption').fill('     ');
-
-    if (await shareButton(dialog).isEnabled()) {
-      await shareButton(dialog).click();
-      await expect(alertIn(dialog)).toBeVisible({ timeout: 15_000 });
-      await expect(dialog).toBeVisible();
-    } else {
-      await expect(shareButton(dialog)).toBeDisabled();
-    }
-
-    // No post was created: every post that is new since the start (parallel tests may add some)
-    // has a real caption, a "<author> <caption>" line with text after the author's name.
-    await page.reload();
-    await waitForFeed(page);
-    for (const post of (await posts(page).all()).slice(0, 20)) {
-      if (before.has(await postPhotoUrl(post))) continue;
-      const lines = (await post.innerText())
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean);
-      const author = lines[0] ?? '';
-      const hasCaption = lines.some(
-        (line, index) => index > 0 && line.startsWith(`${author} `) && line.length > author.length,
-      );
-      expect(hasCaption, `post by ${author} has a caption`).toBe(true);
-    }
-  });
-
   test('A6.17 a caption is shown as plain text @T-6.6', async ({ page }) => {
     await signedInOnDashboard(page);
     const tag = uniqueTag();
@@ -544,6 +526,189 @@ test.describe('Epic 6 authorship', () => {
     await expect(postWithCaption(otherPage, caption)).toBeVisible();
     await expectAuthor(otherPage);
     await other.close();
+  });
+});
+
+/** What the name of a post or its photo has to say when there is no caption to name it. */
+const SAYS_WHAT_IT_IS = /\b(photo|picture|image|post|loop)\b/i;
+/** What is left of a name when a text is put together around a caption that is not there. */
+const BROKEN_NAME = /\b(undefined|null)\b|""|''|“”|‘’|«»|[:,]\s*[:,.]|[:,–—-]\s*$|^\s*[:,.–—-]/i;
+
+async function expectNameWithoutCaption(element: Locator): Promise<void> {
+  await expect(element).toHaveAccessibleName(SAYS_WHAT_IT_IS);
+  await expect(element).not.toHaveAccessibleName(BROKEN_NAME);
+}
+
+/** The author's name stands there once, as the author, and not again where the caption would be. */
+async function expectNoCaption(post: Locator, author: string): Promise<void> {
+  await expect(post.getByText(author).first()).toBeVisible();
+  const lines = (await post.innerText()).split('\n').map((line) => line.trim());
+  expect(
+    lines.filter((line) => line === author || line.startsWith(`${author} `)),
+    'the name of the author is there once',
+  ).toEqual([author]);
+}
+
+/** The same for a new post in the feed, where the name is the first thing and the rest follows. */
+async function expectNoCaptionInFeed(post: Locator, author: string): Promise<void> {
+  await expectNoCaption(post, author);
+  expect((await post.innerText()).trim().startsWith(author), 'the name is on top').toBe(true);
+  await expect(post.getByText(/^0 likes$/i)).toBeVisible();
+  await expect(post.getByText(/just now|\bago\b/i)).toBeVisible();
+}
+
+const heightOf = async (post: Locator): Promise<number> =>
+  (await post.boundingBox())?.height ?? Number.NaN;
+
+test.describe('Epic 6 posts without a caption', () => {
+  test.use({ viewport: DESKTOP });
+  // Two of these tests wait for loops.
+  test.describe.configure({ timeout: 120_000 });
+
+  test('A6.22 a photo can be shared without a caption @T-6.7', async ({ page, browser }) => {
+    const { name } = await signedInOnDashboard(page, `Ada ${uniqueTag()}`);
+    await waitForFeed(page);
+    const { caption } = await createPost(page);
+    const navigations = countNavigations(page);
+
+    // Her feed holds only her own posts, so the number of posts tells when a new one is there.
+    for (const [index, blank] of ['', '     '].entries()) {
+      const dialog = await openCreatePost(page);
+      await choosePhoto(page, dialog, await photo(page));
+      if (blank) await dialog.getByLabel('Caption').fill(blank);
+      await expect(shareButton(dialog)).toBeEnabled();
+      await shareButton(dialog).click();
+      await expect(dialog).toBeHidden({ timeout: 15_000 });
+      await expect(posts(page)).toHaveCount(index + 2);
+      await expect(posts(page).last()).toContainText(caption);
+    }
+    expect(navigations()).toBe(0);
+
+    const expectFeed = async (viewer: Page) => {
+      await expect(posts(viewer)).toHaveCount(3);
+      const withCaption = posts(viewer).last();
+      await expect(withCaption).toContainText(`${name} ${caption}`);
+      for (const post of [posts(viewer).nth(0), posts(viewer).nth(1)]) {
+        const image = await postPhoto(post);
+        await expectPictureLoaded(image);
+        await expectNoCaptionInFeed(post, name);
+        await expectNameWithoutCaption(image);
+        // All photos have the same size, so the only difference in height is the caption.
+        expect(await heightOf(post), 'no empty line').toBeLessThan(
+          (await heightOf(withCaption)) - 10,
+        );
+      }
+    };
+    await expectFeed(page);
+    await page.reload();
+    await expectFeed(page);
+
+    const context = await browser.newContext({ viewport: DESKTOP });
+    const alan = await context.newPage();
+    await signUpAs(alan, `Alan ${uniqueTag()}`);
+    await follow(alan, await userId(page));
+    await openDashboard(alan);
+    await expectFeed(alan);
+  });
+
+  test('A6.23 a loop can be shared without a caption @T-6.7', async ({ page }) => {
+    const { name } = await signedInOnDashboard(page, `Ada ${uniqueTag()}`);
+    await waitForFeed(page);
+    const navigations = countNavigations(page);
+
+    const expectLoops = async (count: number) => {
+      await expect(posts(page)).toHaveCount(count);
+      for (const post of await posts(page).all()) {
+        await post.scrollIntoViewIfNeeded();
+        await expectAnimated(post);
+        await expectNoCaptionInFeed(post, name);
+      }
+    };
+    for (const [index, blank] of [undefined, '     '].entries()) {
+      const { dialog } = await startPost(page, { caption: '' });
+      await askForLoop(dialog, 'Slow zoom');
+      await expectPreview(dialog);
+      await expect(shareButton(dialog)).toBeEnabled();
+      await shareFrom(dialog, blank);
+      await expectLoops(index + 1);
+    }
+    expect(navigations()).toBe(0);
+
+    await page.reload();
+    await expectLoops(2);
+  });
+
+  test('A6.24 a post without a caption works on the profile and in the dialog @T-6.7', async ({
+    page,
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: DESKTOP });
+    const grace = await context.newPage();
+    const { name } = await signUpAs(grace, `Grace ${uniqueTag()}`);
+    const shared = await grace.request.post('/api/trpc/posts.create', {
+      data: { image: await uploadFile(grace.request, await photo(grace)), caption: '' },
+      headers: { Origin: WEB_URL },
+    });
+    expect(shared.status(), await shared.text()).toBe(200);
+    const image = await uploadFile(grace.request, await photo(grace));
+    const loopId = await makeLoop(grace.request, image);
+    const sharedLoop = await sendShare(grace.request, loopId, '     ');
+    expect(sharedLoop.status(), await sharedLoop.text()).toBe(200);
+
+    const alan = await signUpAs(page, `Alan ${uniqueTag()}`);
+    await openProfile(page, await userId(grace), name);
+    // Without a caption nothing tells the posts apart but their order: the newest is the first.
+    const panel = page.getByRole('main').getByRole('tabpanel');
+    const tiles = panel.getByRole('button').or(panel.getByRole('link'));
+    await expect(tiles).toHaveCount(2);
+    const [loopTile, photoTile] = [tiles.nth(0), tiles.nth(1)];
+    for (const tile of [loopTile, photoTile]) {
+      await expectStillPicture(tile);
+      await expectNameWithoutCaption(tile);
+    }
+    const loopSign = /\b(loop|animated|animation|motion|ai[- ]generated)\b/i;
+    await expect(loopTile).toHaveAccessibleName(loopSign);
+    await expect(photoTile).not.toHaveAccessibleName(loopSign);
+    await expectAnimationsOver(page);
+    expect(await seriousViolations(page)).toEqual([]);
+
+    const dialog = openedPost(page);
+    await photoTile.click();
+    await expect(dialog).toBeVisible();
+    const opened = await postPhoto(dialog);
+    await expectPictureLoaded(opened);
+    await expectNameWithoutCaption(opened);
+    await expectOrdinary(dialog);
+    await expectShown(dialog, { likes: 0, isLiked: false });
+    await expectComments(dialog, []);
+    await expectNoCaption(dialog, name);
+    await expectAnimationsOver(page);
+    expect(await seriousViolations(page)).toEqual([]);
+
+    await heart(dialog).click();
+    await expectShown(dialog, { likes: 1, isLiked: true });
+    const comment = `Nice ${uniqueTag()}`;
+    await submitComment(dialog, comment);
+    await expectComments(dialog, [comment]);
+    await bookmark(dialog).click();
+    await expectSaved(dialog, true);
+    await closeDialog(dialog);
+
+    await loopTile.click();
+    await expect(dialog).toBeVisible();
+    await expectAnimated(dialog);
+    await expectNoCaption(dialog, name);
+    await closeDialog(dialog);
+
+    await openProfile(page, await userId(page), alan.name);
+    await tab(page, 'Saved').click();
+    await expect(tiles).toHaveCount(1);
+    await expectNameWithoutCaption(tiles);
+    await tiles.click();
+    await expect(dialog).toBeVisible();
+    await expectSaved(dialog, true);
+    await expectComments(dialog, [comment]);
+    await expectNoCaption(dialog, name);
   });
 });
 

@@ -1157,8 +1157,9 @@ describe('a loop on screen that is closed from outside', () => {
     server.update({ closedReason: 'shared', expiresAt: null });
     focusWindow();
 
-    await waitFor(() => expect(queryButton('Discard')).toBeNull());
-    expect(caption()).toHaveValue('');
+    // The form is cleared after the preview has gone, and shows that one render later.
+    await waitFor(() => expect(caption()).toHaveValue(''));
+    expect(queryButton('Discard')).toBeNull();
     expect(within(dialog()).queryByRole('alert')).toBeNull();
     expect(button('Select from computer')).toBeInTheDocument();
   });
@@ -1267,8 +1268,9 @@ describe('slow answers', () => {
     expect(within(dialog()).getByLabelText('Your loop')).toBeInTheDocument();
     release();
     await isClosed();
-    // The feed is read again, and until then it has the new post.
-    expect(captions()).toHaveLength(1);
+    // The feed is read again, and until then it has the new post. It can show it a render after the
+    // dialog has closed.
+    await waitFor(() => expect(captions()).toHaveLength(1));
     feed();
     expect(server.count('posts.create')).toBe(1);
   });
