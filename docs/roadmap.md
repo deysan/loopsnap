@@ -421,26 +421,28 @@ The free plan ends 6 months after the sign-up, so what needs no account comes fi
 | 1 | T-15.5 | Docker images of the API and the worker | no |
 | 2 | T-14.1 | S3 storage provider, tested against a local S3 server | no |
 | 3 | T-B.12 | Motion ready for production: the follow-ups that need no account | no |
-| 4 | **T-13.6** | Settings for the cloud. **The last ticket before the sign-up** | no |
-| 5 | T-13.5 | **Sign-up**, safe account, budgets, credits. The 6 months start | $0 |
-| 6 | T-13.1 | Network and image registry | about $0 |
-| 7 | T-13.2 | GitHub Actions pushes images with OIDC | about $0 |
-| 8 | T-13.3 | RDS PostgreSQL | $0.55 a day |
-| 9 | T-13.7 | API on ECS, with HTTPS | $2.06 a day, with the database |
-| 10 | T-13.4 | Web on Vercel | the same |
-| 11 | T-14.2 | Lessons about the custom domain: a note, nothing is built | no |
-| 12 | T-14.3 | S3 bucket and the role of the task | the same |
-| 13 | T-B.10 | Motion worker on ECS | $2.87 a day, all of it |
+| 4 | T-13.8 | TLS to the database, liveness, version, list of settings | no |
+| 5 | T-13.9 | Real client IP behind Vercel and CloudFront | no |
+| 6 | **T-13.6** | Demo seed and the run as in production. **The last ticket before the sign-up** | no |
+| 7 | T-13.5 | **Sign-up**, safe account, budgets, credits. The 6 months start | $0 |
+| 8 | T-13.1 | Network and image registry | about $0 |
+| 9 | T-13.2 | GitHub Actions pushes images with OIDC | about $0 |
+| 10 | T-13.3 | RDS PostgreSQL | $0.55 a day |
+| 11 | T-13.7 | API on ECS, with HTTPS | $2.06 a day, with the database |
+| 12 | T-13.4 | Web on Vercel | the same |
+| 13 | T-14.2 | Lessons about the custom domain: a note, nothing is built | no |
+| 14 | T-14.3 | S3 bucket and the role of the task | the same |
+| 15 | T-B.10 | Motion worker on ECS | $2.87 a day, all of it |
 | | | Epic 13–14 gate, Epic B gate | |
-| 14 | T-16.1 | Terraform for all of it | while testing |
-| 15 | T-16.4 | Private media | while testing |
-| 16 | T-16.2 | Deploy from GitHub Actions | while testing |
-| 17 | T-16.3 | Second environment and rollback | while testing, twice the price |
-| 18 | T-16.5 | Record it, delete everything | one last day |
+| 16 | T-16.1 | Terraform for all of it | while testing |
+| 17 | T-16.4 | Private media | while testing |
+| 18 | T-16.2 | Deploy from GitHub Actions | while testing |
+| 19 | T-16.3 | Second environment and rollback | while testing, twice the price |
+| 20 | T-16.5 | Record it, delete everything | one last day |
 
 - T-6.7 (optional caption) is not about AWS, but it comes before T-14.1.
 - T-B.10 comes before Epic 16, so that everything was built by hand once.
-- Do 8 to 13 close together: each new session builds by hand what the last one deleted.
+- Do 10 to 15 close together: each new session builds by hand what the last one deleted.
 - The other tickets of Epic 15, and T-B.9, need no account. Do them before T-13.5 or after T-16.5, not in between.
 
 ### Rules for every ticket that creates something in AWS
@@ -455,19 +457,27 @@ The free plan ends 6 months after the sign-up, so what needs no account comes fi
 ### T-13.0 Cloud account safety · beyond course
 - **Build**: ADR for the hosting and the deploy tool, costs, the runbooks for the account and for deleting, and the order of the tickets. The account itself is made in T-13.5.
 
-### T-13.6 Settings for the cloud · beyond course
-The last ticket before the sign-up. Everything here is tested on our own machine.
+### T-13.8 TLS to the database, liveness, version, list of settings · beyond course
+The first of three parts of T-13.6, which was too large for one PR. Needs no account.
 - **Build**:
-  - TLS to the database with the CA bundle of RDS, switched on by a setting.
-  - The health check of the load balancer must not ask the database: otherwise a short failure of the database restarts every API task. This is the liveness part of T-15.4.
+  - TLS to the database with the CA bundle of RDS, switched on by a setting. In production the API, the worker and the migrations refuse to start without it.
+  - `/api/live`, the health check of the load balancer. It must not ask the database: otherwise a short failure of the database restarts every API task. This is the liveness part of T-15.4. `/api/health` keeps asking the database (A2.7).
   - `/api/health` returns the version (commit) that runs.
-  - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them.
+  - A list of all settings of the API and the worker: which are secrets, which are plain, and who sets them. A test compares it with the schema.
+- **Done when**: the API, the worker with pg-boss and the migrations work with a database that accepts only TLS, and refuse a wrong CA, a wrong host name and a server without TLS; `/api/live` answers 200 while the database is down; a setting that is missing in the list fails a test.
+
+### T-13.9 Real client IP behind Vercel and CloudFront · beyond course
+The second part. Needs no account. The plan is approved: [T-13.9](tickets/T-13.9.md).
 - **Follow-up of T-4.1**: behind the Vercel rewrite, the backend sees Vercel's IP or `X-Forwarded-For`. Configure Better Auth's client-IP header (`advanced.ipAddress`) so its per-IP rate limit counts real users, and trust only the proxy's header. With CloudFront there is one more hop. The address of CloudFront is public, so anybody can send that header past Vercel, with a new IP for each try, and guess passwords without a limit. So the web app sends a secret header with each forwarded request, and without it the API ignores the client-IP header (or refuses the request). T-13.4 checks it for real.
+- **Done when**: two users have limits of their own, a forged IP gets no new limit, and the secret reaches neither the browser nor a log line. When the web app has no secret or an old one, the API log says so, at most once a minute and without the values.
+
+### T-13.6 Demo seed and the run as in production · beyond course
+The third part, and the last ticket before the sign-up. Everything here runs on our own machine. The plan is approved: [T-13.6](tickets/T-13.6.md).
 - **Follow-up of T-12.1**: the demo in AWS needs the seed, and `production-guard.ts` refuses it there on purpose: with `NODE_ENV=production`, with a `UI_URL`, `BETTER_AUTH_URL` or database that is not local, and with a managed database (`MANAGED_ROLES`). The reason is that the passwords of the demo users are public: on a public URL anybody could sign in and start loops that cost real money. So add a switch for the demo environment only, and with it take the password of the demo users from a secret; without that secret the seed refuses. Everything else stays refused, also writing demo pictures into a bucket that is not the demo's.
 - **Follow-up of T-15.5**: `pnpm stack:up` starts without demo data, because the database is on the host `db` and the seed accepts only `localhost`. The switch for the seed solves this, too.
 - **Follow-up of T-14.1**: both images with S3 storage use the same test server, `versity/versitygw`, in the same Docker network. Its endpoint is then a host name, so the SDK looks for the host `<bucket>.s3`. No setting of ours is needed: give the server the network alias `<bucket>.s3` next to `s3`, and its own option `VGW_VIRTUAL_DOMAIN=s3`; the containers of the app get `AWS_ENDPOINT_URL_S3=http://s3:7070` and test keys, which only the SDK reads. Somebody has to create the bucket first. Tried in [T-14.1](tickets/T-14.1.md#both-images-with-versitygw-in-docker).
 - **Follow-up of T-B.12**: as in production, both images need `ANIMATION_PROVIDER=real`, or they do not start. With made-up keys and `ANIMATION_FAL_ENABLED=false` nothing is sent, and "Slow zoom" and "Parallax" work.
-- **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, TLS to the database and S3 storage, and the human is ready to sign up.
+- **Done when**: both images of T-15.5 run together on our own machine as in production, with the settings of T-B.12, T-13.8 and T-13.9, TLS to the database and S3 storage, and the human is ready to sign up.
 
 ### T-13.5 AWS account · light · beyond course
 - **Build** (human with the [runbook](runbooks/aws-account.md)): first the check that there never was an AWS account; then the sign-up on the free plan, root MFA, an admin identity that is not root, Frankfurt, three budgets, the other $100 of credits.
@@ -499,6 +509,7 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Learn**: security group to security group rules; TLS to RDS with the CA bundle; why the DB is not public.
 - **Build** (human gate): `db.t4g.micro` in private subnets, reachable only from the API and the worker; try a backup and a restore once.
 - **Commercial bar**: automated backups on; credentials in Secrets Manager.
+- **Follow-up of T-13.8**: the CA file is already in the images (`DATABASE_CA_FILE=/app/certs/rds-eu-central-1.pem`). Compare it with the CA of the real instance (`aws rds describe-db-instances --query 'DBInstances[].CACertificateIdentifier'`, by default `rds-ca-rsa2048-g1`), and with a new download of the bundle.
 - **Follow-up of T-6.1**: the engine must be PostgreSQL 18 or newer: our tables default their ids to `uuidv7()` ([ADR 0003](adr/0003-primary-keys-uuidv7.md)). Below 18 the migrations fail. If T-13.5 showed that 18 is not offered on this size, take 17 and create the function before the migrations (ADR 0016); run the backend tests on 17 first.
 - **Delete**: the instance, its snapshots, its kept backups, the secret.
 
@@ -507,6 +518,8 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Build** (human gate), with plain ECS (ADR 0016): cluster, logs, secrets, a private load balancer, CloudFront without caching for the API, the service, and **the migrations as a task of their own before it**.
 - **Follow-up of T-15.5**: the task for the migrations is the API image with the command `node dist/database/migrate.js`. It ends with exit code 1 when a migration fails; then the new API must not start.
 - **Follow-up of T-B.12**: the API goes live before the worker (T-B.10), and in production it does not start without `ANIMATION_PROVIDER=real`, `FAL_KEY` and `OPENAI_API_KEY`. Set `ANIMATION_DAILY_BUDGET_USD=0` until the worker runs: otherwise loops wait in the queue for nobody.
+- **Follow-up of T-13.8**: the health check of the target group is `/api/live`. It is also green when the API cannot reach the database, for example with a wrong CA file, so a deploy is good only when `/api/health` answers 200 with the new version, too.
+- **Follow-up of T-13.9**: CloudFront must pass our two headers, the secret and the client IP, on to the API (origin request policy); without that every user is untrusted. Do not log request headers there (real-time logs can).
 - **Comparison**: run the API through Express Mode next to it for one hour (less than $0.10), compare both in the learning note, and delete it the same day.
 - **Done when**: `/api/health` answers over HTTPS with the right version; the load balancer and the database cannot be reached from outside; a broken image is rolled back by itself.
 - **Delete**: CloudFront and its VPC origin, service, cluster, load balancer, target group, secrets, logs, then the database.
@@ -515,7 +528,8 @@ The last ticket before the sign-up. Everything here is tested on our own machine
 - **Lessons**: 089 Vercel UI
 - **Build**: Vercel project for `apps/web`; `API_URL`; backend `UI_URL` for trusted origins.
 - **Commercial bar**: preview deployments for PRs. Without a running backend they show only pages that need none; say so in the README.
-- **Follow-up of T-4.1**: check that the rate limit of T-13.6 counts real users, and that a request straight to CloudFront with a forged IP header gets no new limit. `API_URL` is fixed at build time: set it per Vercel environment. It changes each time the API is made again, so write down how to set it and build again.
+- **Follow-up of T-4.1**: check that the rate limit of T-13.9 counts real users, and that a request straight to CloudFront with a forged IP header gets no new limit. `API_URL` is fixed at build time: set it per Vercel environment. It changes each time the API is made again, so write down how to set it and build again.
+- **Follow-up of T-13.9**: set `PROXY_SECRET` in the Vercel project and switch on "Enable access to System Environment Variables": the web app sends the IP only when `VERCEL` is `1`. Send a forged `X-Forwarded-For` through Vercel and check that it does not arrive: Vercel's documentation does not say it in so many words for an ordinary browser.
 - **Done when**: sign up, post, like and comment work on the public URLs; e2e smoke runs against them with a test account.
 - **Delete**: the AWS parts as in T-13.7. The Vercel project may stay ($0); without the API it must show an understandable message, not a broken page.
 
@@ -559,6 +573,13 @@ Needs no AWS account.
 - **Follow-up of T-6.6**: Better Auth's `get-session` answer includes the session token, so `SessionKeepAlive` puts it in page memory and an injected script could read it despite `HttpOnly`. Check whether the answer can leave the token out.
 - **Follow-up of T-B.8** (second review, finding 1, the part that is not closed): `animations.create` has no key for the click that sent it. A request that is still on its way while the page reads the list, and arrives and ends before the next `create`, counts as two attempts. Send a key made in the browser and store it with a unique constraint per user, so a repeated request gets the same loop.
 - **Follow-up of T-B.8**: a request that Motion refuses is no attempt, so many of them at once can still hold all connections of the pool for a moment. Let the general limit cover all of the API, not only auth and upload.
+- **Follow-up of T-13.9**: what a limit for the whole API needs. T-13.9 makes the client IP known only for `/api/auth/*`, because the web app adds its two headers in `proxy.ts`, and only Better Auth reads the IP.
+  - Count signed-in users by their id, not by IP: that needs no header. The IP is needed only for requests without a session.
+  - To send the IP with all of `/api/*`, widen the matcher of `proxy.ts`, **but not for uploads**: on Vercel a request body that passes it may have at most 4 MB, and our photos may have 5. Next.js itself keeps such a body in memory, and cuts it off without an error above 10 MB (`proxyClientMaxBodySize`). Uploads need a session, so their limit counts by user.
+  - The alternative without that limit is a `request.headers` transform in the routes of `vercel.json`. It cannot be tested on our own machine.
+  - Pages that the server renders ask `/api/me` from Vercel's own address, without the two headers (`lib/auth/session.ts`): all users would share one limit. Send the headers there, too, or leave that route out.
+  - Requests without the secret share one limit, apart from those of real users. `/api/live` has no limit.
+  - The counter of Better Auth is in memory, for each API task. With more than one task it has to move into the database.
 - **Follow-up of T-15.5** (second review, finding 2): the image scan does not see Node.js itself, because the base image has it without a Debian package. Add an automatic check that compares the Node.js version of the images with the security releases of Node.js and fails when a fix of HIGH or CRITICAL is missing.
 
 ### T-15.3 Performance and data
@@ -573,8 +594,8 @@ Needs no AWS account.
 - **Follow-up of T-12.3**: after a like, save or comment React Query reads all loaded pages of the open list again, one after another, and posts far off the screen stay in the page. Measure both after 20 pages; read only the changed post again, or draw only the visible posts, if it matters.
 
 ### T-15.4 Observability
-- Structured logs (pino) with request id; `/api/health` (liveness) and `/api/ready` (DB check); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.
-- **Follow-up of T-13.0**: the liveness part is built in T-13.6. The alarms need AWS: define them in Terraform (T-16.1). The rest needs no account.
+- Structured logs (pino) with request id; `/api/live` (liveness, built in T-13.8) and `/api/health` (asks the database, A2.7); error tracking (Sentry or similar free tier) for web and backend; CloudWatch alarms for 5xx rate, CPU and RDS storage.
+- **Follow-up of T-13.0**: the liveness part is built in T-13.8. The alarms need AWS: define them in Terraform (T-16.1). The rest needs no account.
 
 ### T-15.5 Docker images
 The first of the tickets that lead to AWS ([order](#order-of-the-tickets-that-lead-to-aws)). Needs no account.
@@ -637,7 +658,7 @@ At the latest 5 months after the sign-up.
 
 ## Epic B — Bonus: Motion (AI-animated photos) · beyond course
 
-Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 comes after T-14.3 and before Epic 16 ([order](#order-of-the-tickets-that-lead-to-aws)). T-B.11 comes after T-B.8 and before real users. T-B.12 comes before T-13.6.
+Order: T-B.1 to T-B.9 can start once Epic 12 is shipped (they need posts and uploads, not the cloud). T-B.10 comes after T-14.3 and before Epic 16 ([order](#order-of-the-tickets-that-lead-to-aws)). T-B.11 comes after T-B.8 and before real users. T-B.12 comes before T-13.8.
 
 Goal: a user uploads a photo, chooses a motion style (or writes a short prompt) and gets a seamless 2–4 second loop. The feed plays it as a muted looping MP4; the user can download a GIF. Provider costs are controlled per user and globally.
 

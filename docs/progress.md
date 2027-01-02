@@ -55,7 +55,9 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 12 | T-12.3 | Feed pagination | shipped | [#102](https://github.com/deysan/loopsnap/pull/102) |
 | Epic 12 | T-12.4 | Story viewer: go on to the next user | shipped | [#109](https://github.com/deysan/loopsnap/pull/109) |
 | Epic 13 | T-13.0 | Cloud account safety | shipped | [#171](https://github.com/deysan/loopsnap/pull/171) |
-| Epic 13 | T-13.6 | Settings for the cloud | todo | |
+| Epic 13 | T-13.8 | TLS to the database, liveness, version, list of settings | in-progress | |
+| Epic 13 | T-13.9 | Real client IP behind Vercel and CloudFront | planned | |
+| Epic 13 | T-13.6 | Demo seed and the run as in production | planned | |
 | Epic 13 | T-13.5 | AWS account | todo | |
 | Epic 13 | T-13.1 | Network and image registry | todo | |
 | Epic 13 | T-13.2 | Image build with GitHub Actions and OIDC | todo | |
