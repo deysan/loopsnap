@@ -1,4 +1,6 @@
 import { readdir } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 import {
   CreateBucketCommand,
@@ -85,6 +87,40 @@ export class S3Server {
   async stop(): Promise<void> {
     this.admin.destroy();
     await this.container.stop();
+  }
+}
+
+/**
+ * Refuses everything, as AWS does when the role lacks a permission. The message of AWS names the account,
+ * the role and the bucket; the one of `S3Server` does not.
+ */
+export class RefusingS3 {
+  /** What no log may show. */
+  readonly secrets = /123456789012|loopsnap-api-role|loopsnap-private-media|arn:aws/;
+  readonly storage: S3StorageProvider;
+
+  private constructor(private readonly server: Server) {
+    const { port } = server.address() as AddressInfo;
+    const client = clientFor(`http://127.0.0.1:${port}`);
+    this.storage = new S3StorageProvider(sameClient(client), 'loopsnap-private-media');
+  }
+
+  static async start(): Promise<RefusingS3> {
+    const message =
+      'User: arn:aws:sts::123456789012:assumed-role/loopsnap-api-role/task is not authorized to ' +
+      'perform this action on resource: arn:aws:s3:::loopsnap-private-media/a.webp';
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(403, { 'Content-Type': 'application/xml' });
+      res.end(`<Error><Code>AccessDenied</Code><Message>${message}</Message></Error>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return new RefusingS3(server);
+  }
+
+  stop(): void {
+    this.server.closeAllConnections();
+    this.server.close();
   }
 }
 

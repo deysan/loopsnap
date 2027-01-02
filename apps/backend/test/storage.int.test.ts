@@ -3,12 +3,20 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 
 import { HeadObjectCommand } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { S3StorageProvider } from '../src/storage/s3-storage.provider.js';
-import { clientFor, localFiles, S3Server, sameClient, type TestFiles } from './support/storages.js';
+import {
+  clientFor,
+  localFiles,
+  RefusingS3,
+  S3Server,
+  sameClient,
+  type TestFiles,
+} from './support/storages.js';
 
 // Both providers pass the same tests, so the rest of the app cannot tell them apart.
 
@@ -122,6 +130,40 @@ describe('S3StorageProvider', () => {
 
     await expect(stranger.delete('a.webp')).rejects.toMatchObject({
       name: 'SignatureDoesNotMatch',
+      status: 403,
+    });
+  });
+
+  it('names an error of the network by its code', async () => {
+    const storage = new S3StorageProvider(sameClient(clientFor('http://127.0.0.1:1')), 'any');
+
+    await expect(storage.read('a.webp')).rejects.toThrow(
+      /^S3 could not read a file: ECONNREFUSED \(no status\)$/,
+    );
+  });
+
+  describe('when S3 refuses', () => {
+    let refusing: RefusingS3;
+
+    beforeAll(async () => {
+      refusing = await RefusingS3.start();
+    });
+
+    afterAll(() => refusing.stop());
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['save', () => refusing.storage.save('a.webp', Buffer.from('a'), 'image/webp')],
+      ['read', () => refusing.storage.read('a.webp')],
+      ['delete', () => refusing.storage.delete('a.webp')],
+    ])('%s tells only the operation, the name and the status', async (operation, run) => {
+      const error: unknown = await run().catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({
+        message: `S3 could not ${operation} a file: AccessDenied (403)`,
+        ...{ name: 'AccessDenied', status: 403, operation },
+      });
+      // All that a logger could find in it, also a cause or a hidden property.
+      expect(inspect(error, { depth: null, showHidden: true })).not.toMatch(refusing.secrets);
     });
   });
 
@@ -153,14 +195,14 @@ describe('S3StorageProvider', () => {
       ['delete', () => storage.delete('a.webp')],
     ])('%s ends with an error in time, with all retries', async (_name, run) => {
       const startedAt = Date.now();
-      await expect(run()).rejects.toThrow();
+      await expect(run()).rejects.toMatchObject({ name: 'TimeoutError' });
       expect(Date.now() - startedAt).toBeLessThan(LIMIT_MS + 1_000);
     });
 
     it('read also ends when the file stops in the middle', async () => {
       sendsHeaders = true;
       const startedAt = Date.now();
-      await expect(storage.read('a.webp')).rejects.toThrow();
+      await expect(storage.read('a.webp')).rejects.toMatchObject({ name: 'TimeoutError' });
       expect(Date.now() - startedAt).toBeLessThan(LIMIT_MS + 1_000);
     });
   });

@@ -6,6 +6,7 @@ import {
   type GetObjectCommandOutput,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from '@aws-sdk/client-s3';
 
 import { assertStorageKey, uploadsPath } from './storage-key.js';
@@ -55,6 +56,41 @@ export const createS3Clients = (region: string): S3Clients => ({
   serving: createClient(region, SERVING_CONNECTIONS),
 });
 
+type Operation = 'save' | 'read' | 'delete';
+
+/** A name or a code, never a sentence. */
+const ERROR_NAME = /^\w{1,60}$/;
+
+/**
+ * A failed operation, safe to log: what failed, the name of the error and the status. The message of the
+ * SDK can name the account, the role and the bucket, so it is left out. The original is not the `cause`
+ * either, because loggers can print that, too.
+ */
+export class S3OperationError extends Error {
+  readonly status: number | undefined;
+
+  constructor(
+    readonly operation: Operation,
+    error: unknown,
+    isOutOfTime: boolean,
+  ) {
+    // When our own limit ends a request, the SDK says `AbortError`. Its own limits are a `TimeoutError`.
+    const name = isOutOfTime ? 'TimeoutError' : nameOf(error);
+    const status = error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
+    super(`S3 could not ${operation} a file: ${name} (${status ?? 'no status'})`);
+    this.name = name;
+    this.status = status;
+  }
+}
+
+/** Errors of the network are all called `Error`; their code says which one it is, like `ECONNREFUSED`. */
+function nameOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'UnknownError';
+  const code = 'code' in error ? error.code : undefined;
+  const name = error.name === 'Error' && typeof code === 'string' ? code : error.name;
+  return ERROR_NAME.test(name) ? name : 'UnknownError';
+}
+
 /** What a browser asks for besides the key. */
 export interface FileRequest {
   /** One range, as in the header `Range`. */
@@ -73,29 +109,29 @@ export class S3StorageProvider implements StorageProvider {
   ) {}
 
   async save(key: string, data: Buffer, contentType: string): Promise<void> {
-    await this.clients.own.send(
-      new PutObjectCommand({
-        ...this.address(key),
-        Body: data,
-        ContentType: contentType,
-        CacheControl: CACHE_FOR_GOOD,
-      }),
-      this.limit(),
-    );
+    const command = new PutObjectCommand({
+      ...this.address(key),
+      Body: data,
+      ContentType: contentType,
+      CacheControl: CACHE_FOR_GOOD,
+    });
+    await this.run('save', (limit) => this.clients.own.send(command, limit));
   }
 
   async read(key: string): Promise<Buffer> {
-    // The limit covers the body, too: the signal also ends a download that has begun.
-    const { Body } = await this.clients.own.send(
-      new GetObjectCommand(this.address(key)),
-      this.limit(),
-    );
-    if (!Body) throw new Error('S3 sent no body');
-    return Buffer.from(await Body.transformToByteArray());
+    const command = new GetObjectCommand(this.address(key));
+    const bytes = await this.run('read', async (limit) => {
+      const { Body } = await this.clients.own.send(command, limit);
+      // The limit covers the body, too: the signal also ends a download that has begun.
+      return Body?.transformToByteArray();
+    });
+    if (!bytes) throw new Error('S3 sent no body');
+    return Buffer.from(bytes);
   }
 
   async delete(key: string): Promise<void> {
-    await this.clients.own.send(new DeleteObjectCommand(this.address(key)), this.limit());
+    const command = new DeleteObjectCommand(this.address(key));
+    await this.run('delete', (limit) => this.clients.own.send(command, limit));
   }
 
   publicUrl(key: string): string {
@@ -120,7 +156,16 @@ export class S3StorageProvider implements StorageProvider {
     return { Bucket: this.bucket, Key: key };
   }
 
-  private limit(): { abortSignal: AbortSignal } {
-    return { abortSignal: AbortSignal.timeout(this.limitMs) };
+  /** Within the time limit. A failure is always an `S3OperationError`. */
+  private async run<T>(
+    operation: Operation,
+    send: (limit: { abortSignal: AbortSignal }) => Promise<T>,
+  ): Promise<T> {
+    const abortSignal = AbortSignal.timeout(this.limitMs);
+    try {
+      return await send({ abortSignal });
+    } catch (error) {
+      throw new S3OperationError(operation, error, abortSignal.aborted);
+    }
   }
 }
