@@ -28,29 +28,34 @@ export function PostsGrid({ posts, onOpen }: PostsGridProps) {
 /**
  * One post of the grid. The likes and comments are drawn only on hover and on keyboard focus, so
  * they are also part of the name, for touch screens with a screen reader. They come first there,
- * because a caption can be long, and only the sign of a loop stands before them.
+ * because a caption can be long, and only the sign of a loop stands before them. Without a caption
+ * the name says whose photo or loop it is.
  */
 function PostTile({ post, onOpen }: { post: Post; onOpen: OpenPost }) {
   const likes = formatCount(post.likes, 'like', 'likes');
   const comments = formatCount(post.comments, 'comment', 'comments');
-  const kind = post.animation ? 'AI-generated loop, ' : '';
+  const numbers = `${likes}, ${comments}`;
+  const { animation, caption, user } = post;
+  const name = caption
+    ? `${animation ? 'AI-generated loop, ' : ''}${numbers}: ${caption}`
+    : `${animation ? 'AI-generated loop' : 'Photo'} by ${user.name}, ${numbers}`;
 
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       onClick={(event) => onOpen(post, event.currentTarget)}
-      aria-label={`${kind}${likes}, ${comments}: ${post.caption}`}
+      aria-label={name}
       className="group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-sm bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <Image
-        src={post.animation?.poster ?? post.image}
-        alt={post.caption}
+        src={animation?.poster ?? post.image}
+        alt={caption || `${animation ? 'Loop' : 'Photo'} by ${user.name}`}
         fill
         sizes="(min-width: 896px) 277px, 33vw"
         className="object-cover"
       />
-      {post.animation && (
+      {animation && (
         <span
           aria-hidden="true"
           className="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1 text-white"

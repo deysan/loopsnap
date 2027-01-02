@@ -99,7 +99,7 @@ function PostDetails({
       {/* The bottom padding for scrolling keeps comments out from under the field. */}
       <div className="flex scroll-pb-24 flex-col gap-3 overflow-y-auto px-4 pt-4 md:col-start-2">
         {post.animation && <LoopDetails post={post} files={post.animation} viewerId={viewerId} />}
-        <p className="wrap-anywhere whitespace-pre-line">{post.caption}</p>
+        {post.caption && <p className="wrap-anywhere whitespace-pre-line">{post.caption}</p>}
         <time dateTime={post.createdAt} className="text-xs text-muted-foreground">
           {formatRelativeTime(new Date(post.createdAt), now)}
         </time>
