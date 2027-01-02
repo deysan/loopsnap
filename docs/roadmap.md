@@ -229,6 +229,17 @@ Tools and versions follow `docs/stack.md`, not the course. Where this roadmap na
 - **Follow-up of T-5.3**: the dashboard reads the session on the server with `disableRefresh=true` (a server render cannot set cookies), so nothing extends the browser's session cookie yet. Decide where the sliding refresh happens (a browser-side `get-session` call, or a Route Handler or Server Function that can set cookies) and test that an active user stays signed in past `updateAge`. tRPC calls do not refresh either (`disableRefresh`, T-7.2). Check whether the global `AuthGuard` on REST routes (`/api/me`, uploads) forwards the refreshed cookie: if it only extends the database row, the browser's cookie runs out under an active user.
 - **Follow-up of the Epic 7 acceptance scenarios (A7.16)**: Better Auth's `update-user` accepts any text as the user's `image`, and an address on another website already breaks that user's own dashboard. Once the feed shows real authors, one user could break it for everybody. Until T-7.1 makes A7.16 pass, either show the default picture for every author, or accept only the user's own uploads as `image` (sign-up included) in this ticket.
 
+### T-6.7 Optional caption · light · follow-up of T-6.6 · beyond course
+- **When**: before T-14.1. First its acceptance scenarios have to be merged.
+- **Why**: product decision of the human (2027-01-02): a photo and a loop can be shared without a caption, as on Instagram. The course requires a caption, so this is a deliberate deviation. The scenarios tagged `@T-6.7` in `e2e/acceptance/` define the behaviour.
+- **Build**:
+  - The forms: with a photo or a finished loop, "Share" is enabled also when the caption is empty or only spaces.
+  - The shared schema and the API: both kinds of post accept such a caption and store it in one way; the plan decides which. The limit of 2,200 characters and the refusal of the NUL character stay. The rule for a required text is shared with comments: change it for captions only. **Comments stay required.**
+  - The database: a new migration for the check `post_caption_not_blank`. It changes no rows: existing posts stay as they are. The migration that made the check is not edited.
+  - Every place that shows the caption: the feed, the post dialog, the grids of "Posts" and "Saved", for a photo and for a loop. Without a caption there is no empty line and no author name standing alone under the photo, and every accessible name that contains the caption still makes sense. Search for other places; this list may not be complete.
+- **Tests**: the current tests expect a blank caption to be refused (form, router, database check). Change them to the new rule. The scenarios do not see an empty line in the post dialog: cover it with a component test.
+- **Done when**: A6.22–A6.24 pass; a post with a caption looks as before, and a blank comment is still refused by the form, the API and the database.
+
 **Epic 5–6 gate**: demo report with a recording or screenshots of creating a post.
 
 ---
@@ -427,6 +438,7 @@ The free plan ends 6 months after the sign-up, so what needs no account comes fi
 | 17 | T-16.3 | Second environment and rollback | while testing, twice the price |
 | 18 | T-16.5 | Record it, delete everything | one last day |
 
+- T-6.7 (optional caption) is not about AWS, but it comes before T-14.1.
 - T-B.10 comes before Epic 16, so that everything was built by hand once.
 - Do 8 to 13 close together: each new session builds by hand what the last one deleted.
 - The other tickets of Epic 15, and T-B.9, need no account. Do them before T-13.5 or after T-16.5, not in between.
