@@ -35,7 +35,7 @@ const filesOf = (name: string) => [`${name}.gif`, `${name}.mp4`, `${name}.webp`]
 /** A loop of a new user that was ready at the start, with its three files and its photo. */
 async function addReady(name: string, change: Partial<NewAnimation> = {}): Promise<string> {
   const { id: userId, image } = await world.addMaker();
-  for (const file of filesOf(name)) await world.storage.save(file, Buffer.from(name));
+  for (const file of filesOf(name)) await world.storage.save(file, Buffer.from(name), 'image/webp');
   return world.addLoop({
     userId,
     sourceImage: image,

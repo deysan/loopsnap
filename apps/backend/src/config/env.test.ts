@@ -24,6 +24,7 @@ describe('envSchema', () => {
       PORT: 4000,
       NODE_ENV: 'development',
       BETTER_AUTH_URL: 'http://localhost:4000',
+      STORAGE_TYPE: 'local',
       UPLOAD_DIR: DEFAULT_UPLOAD_DIR,
       ANIMATION_PROVIDER: 'mock',
       ANIMATION_FAL_MODEL: 'gemini-omni-flash-1.2',
@@ -155,6 +156,44 @@ describe('envSchema', () => {
 
   it('rejects a blank UPLOAD_DIR', () => {
     expect(issuePaths({ ...valid, UPLOAD_DIR: '  ' })).toEqual(['UPLOAD_DIR']);
+  });
+
+  describe('for S3', () => {
+    const s3 = {
+      ...valid,
+      STORAGE_TYPE: 's3',
+      AWS_S3_BUCKET: 'loopsnap-media',
+      AWS_S3_REGION: 'eu-central-1',
+    };
+
+    it('takes a bucket and its region', () => {
+      expect(envSchema.parse(s3)).toMatchObject(s3);
+    });
+
+    it('requires both, and only for s3', () => {
+      expect(issuePaths({ ...valid, STORAGE_TYPE: 's3' })).toEqual([
+        'AWS_S3_BUCKET',
+        'AWS_S3_REGION',
+      ]);
+      expect(issuePaths({ ...valid, STORAGE_TYPE: 'local' })).toEqual([]);
+    });
+
+    it.each([
+      ['STORAGE_TYPE', 'S3'],
+      ['STORAGE_TYPE', ''],
+      ['AWS_S3_BUCKET', ''],
+      ['AWS_S3_BUCKET', 's3://loopsnap-media'],
+      ['AWS_S3_BUCKET', 'loopsnap-media/images'],
+      ['AWS_S3_REGION', ''],
+      ['AWS_S3_REGION', 'Frankfurt'],
+    ])('rejects %s=%j', (name, value) => {
+      expect(issuePaths({ ...s3, [name]: value })).toEqual([name]);
+    });
+
+    it('has no setting for an access key', () => {
+      const keys = { AWS_ACCESS_KEY_ID: 'test-only', AWS_SECRET_ACCESS_KEY: 'test-only' };
+      expect(envSchema.parse({ ...s3, ...keys })).not.toMatchObject(keys);
+    });
   });
 
   describe('for Motion', () => {

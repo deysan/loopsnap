@@ -36,6 +36,10 @@ export const OPENAI_KEY_PATTERN = /^[\w.-]{20,300}$/;
 export const MAX_TIME_LIMIT_SECONDS = 3600;
 const TIME_LIMIT_HINT = `must be a whole number between 5 and ${MAX_TIME_LIMIT_SECONDS}`;
 
+/** What S3 accepts as the name of a bucket, without the rarer rules. AWS checks those. */
+const BUCKET_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
 const MAX_DAILY_LOOPS = 1000;
 const DAILY_LOOPS_HINT = `must be a whole number between 1 and ${MAX_DAILY_LOOPS}`;
 
@@ -79,6 +83,20 @@ export const envSchema = z
      */
     BETTER_AUTH_URL: z
       .url({ protocol: HTTP_URL, error: 'must be an http(s) address like http://localhost:4000' })
+      .optional(),
+    /**
+     * Where photos and loops are kept (T-14.1): in a folder, or in a private S3 bucket. There is no
+     * setting for an access key, on purpose: the SDK of AWS finds the role of the task by itself.
+     */
+    STORAGE_TYPE: z.enum(['local', 's3'], { error: 'must be local or s3' }).default('local'),
+    /** Only for `s3`, and then required, like the region. */
+    AWS_S3_BUCKET: z
+      .string()
+      .regex(BUCKET_NAME, { error: 'must be the name of a bucket, without s3:// or a path' })
+      .optional(),
+    AWS_S3_REGION: z
+      .string()
+      .regex(AWS_REGION, { error: 'must be an AWS region like eu-central-1' })
       .optional(),
     /**
      * Folder of the local storage provider (T-6.4). A relative path counts from the repo root,
@@ -155,6 +173,16 @@ export const envSchema = z
       .optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.STORAGE_TYPE === 's3') {
+      for (const key of ['AWS_S3_BUCKET', 'AWS_S3_REGION'] as const) {
+        if (env[key] !== undefined) continue;
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'is required when STORAGE_TYPE is s3',
+        });
+      }
+    }
     if (env.ANIMATION_PROVIDER === 'real') {
       // One switch for both, so no setting can send unchecked photos to a paid provider.
       for (const key of ['FAL_KEY', 'OPENAI_API_KEY'] as const) {

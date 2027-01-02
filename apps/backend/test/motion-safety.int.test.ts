@@ -301,7 +301,7 @@ async function make(
 describe('the records of a day (AB.28)', () => {
   it('have the status, the times, the check and the price of every loop, and nothing private is in the log', async () => {
     const maker = await world.addMaker();
-    await world.storage.save(maker.image, await world.storage.read(PHOTO));
+    await world.storage.save(maker.image, await world.storage.read(PHOTO), 'image/webp');
     const service = createAnimations(world.db, { budgetUsd: 1 });
     const makeOne = (prompt: string | null) => make(service, maker.id, maker.image, prompt);
 
@@ -385,7 +385,7 @@ describe('the consent before the check', () => {
 
   it('can be taken back while a loop is being made, which still gets ready (AB.39)', async () => {
     const ada = await world.addMaker();
-    await world.storage.save(ada.image, await world.storage.read(PHOTO));
+    await world.storage.save(ada.image, await world.storage.read(PHOTO), 'image/webp');
     const service = createAnimations(world.db);
     const { id } = await service.request(ada.id, { preset: 'water_and_sky', image: ada.image });
 

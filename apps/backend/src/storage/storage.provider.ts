@@ -1,7 +1,7 @@
 /**
- * Where uploaded files live (strategy pattern). The local provider writes to disk; an S3
- * provider (T-14.1) will implement the same interface, so callers never change. The database
- * keeps only keys; `publicUrl` turns a key into the address a browser loads.
+ * Where uploaded files live (strategy pattern): in a folder or in an S3 bucket. Both pass the same
+ * tests (`test/storage.int.test.ts`), so callers never change. The database keeps only keys;
+ * `publicUrl` turns a key into the address a browser loads.
  */
 export interface StorageProvider {
   /** Stores `data` under `key`. Keys are bare file names (`imageKeySchema`). */
