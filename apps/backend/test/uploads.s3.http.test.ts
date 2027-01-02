@@ -1,5 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
-import { type AddressInfo, connect } from 'node:net';
+import { type AddressInfo, connect, type Socket } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { type INestApplication, Logger } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
@@ -13,7 +14,7 @@ import { S3StorageProvider } from '../src/storage/s3-storage.provider.js';
 import { serveS3Files } from '../src/storage/serve-s3-files.js';
 import { createApp } from './support/app.js';
 import { freshEmail, signUp, TRUSTED_ORIGIN } from './support/auth.js';
-import { clientFor, S3Server } from './support/storages.js';
+import { clientFor, S3Server, sameClient } from './support/storages.js';
 
 // The files of a private bucket, at the same addresses as those of the local folder.
 
@@ -91,6 +92,7 @@ describe('files in S3 over HTTP', () => {
   it('answers 416 for a part outside of the file', async () => {
     const response = await get('/api/uploads/a.mp4').set('Range', 'bytes=50-');
     expect(response.status).toBe(416);
+    expect(response.headers['content-range']).toBe('bytes */10');
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
@@ -145,7 +147,7 @@ describe('files in S3 over HTTP', () => {
   });
 
   it('does not take a missing bucket for a missing file', async () => {
-    const lost = new S3StorageProvider(clientFor(server.endpoint), 'no-such-bucket');
+    const lost = new S3StorageProvider(sameClient(clientFor(server.endpoint)), 'no-such-bucket');
     const broken = createExpress().use('/api/uploads', serveS3Files(lost));
 
     const response = await request(broken).get('/api/uploads/a.mp4');
@@ -154,12 +156,17 @@ describe('files in S3 over HTTP', () => {
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.text).not.toMatch(/no-such-bucket|127\.0\.0\.1|stack/);
     expect(logged.mock.calls).toEqual([['Could not send a.mp4 from S3: NoSuchBucket (404)']]);
+    expect((await request(broken).head('/api/uploads/a.mp4')).status).toBe(502);
   });
 });
 
 describe('when S3 fails', () => {
   const LIMIT_MS = 300;
+  /** More than the buffers between S3 and the browser hold. */
+  const LARGE = Buffer.alloc(30 * 1024 * 1024);
   const servers: Server[] = [];
+  const readers: Socket[] = [];
+  let storage: S3StorageProvider;
 
   async function listen(listener: RequestListener): Promise<number> {
     const server = createServer(listener);
@@ -169,14 +176,48 @@ describe('when S3 fails', () => {
   }
 
   /** Our handler in front of an S3 that behaves as the test says. Answers its port. */
-  async function serveFrom(s3: RequestListener): Promise<number> {
-    const client = clientFor(`http://127.0.0.1:${await listen(s3)}`, { maxAttempts: 1 });
+  async function serveFrom(
+    s3: RequestListener,
+    { handler = {}, downloadMs = 10_000 }: { handler?: object; downloadMs?: number } = {},
+  ): Promise<number> {
+    const endpoint = `http://127.0.0.1:${await listen(s3)}`;
+    const serving = clientFor(endpoint, { maxAttempts: 1, requestHandler: handler });
+    storage = new S3StorageProvider({ own: clientFor(endpoint), serving }, 'any', 2_000);
     const app = createExpress();
-    app.use('/api/uploads', serveS3Files(new S3StorageProvider(client, 'any'), LIMIT_MS));
+    app.use('/api/uploads', serveS3Files(storage, { answerMs: LIMIT_MS, downloadMs }));
     return listen(app);
   }
 
+  /** An S3 with one large file. It takes everything that it is asked to store or delete. */
+  const largeFile: RequestListener = (req, res) => {
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Length': LARGE.length }).end(LARGE);
+      return;
+    }
+    req.resume().on('end', () => res.writeHead(req.method === 'DELETE' ? 204 : 200).end());
+  };
+
+  /** A browser that asks for the file, reads the start and then nothing more. */
+  async function addPausedReader(port: number): Promise<Socket> {
+    const browser = connect(port, '127.0.0.1');
+    readers.push(browser);
+    browser.on('error', () => undefined);
+    browser.write('GET /api/uploads/a.gif HTTP/1.1\r\nHost: localhost\r\n\r\n');
+    await new Promise((resolve) => browser.once('data', resolve));
+    return browser.pause();
+  }
+
+  /** The browser reads on, and finds that we have cut the connection before the end. */
+  async function expectCut(browser: Socket): Promise<void> {
+    let bytes = 0;
+    browser.on('data', (data: Buffer) => (bytes += data.length));
+    browser.resume();
+    await vi.waitFor(() => expect(browser.destroyed).toBe(true), { timeout: 3_000 });
+    expect(bytes).toBeLessThan(LARGE.length);
+  }
+
   afterEach(() => {
+    for (const reader of readers.splice(0)) reader.destroy();
     for (const server of servers.splice(0)) {
       server.closeAllConnections();
       server.close();
@@ -213,6 +254,33 @@ describe('when S3 fails', () => {
     await vi.waitFor(() =>
       expect(logged.mock.calls).toEqual([['S3 stopped in the middle of a.mp4']]),
     );
+  });
+
+  it('still saves and deletes while slow readers hold every connection for serving', async () => {
+    const port = await serveFrom(largeFile, { handler: { httpAgent: { maxSockets: 2 } } });
+    for (let index = 0; index < 2; index += 1) await addPausedReader(port);
+
+    // Nothing is left for a third browser, so the two really hold them all.
+    expect((await fetch(`http://127.0.0.1:${port}/api/uploads/b.gif`)).status).toBe(502);
+    await storage.save('c.webp', Buffer.from('c'), 'image/webp');
+    await storage.delete('c.webp');
+  });
+
+  it('ends a download that takes too long, without a log', async () => {
+    const browser = await addPausedReader(await serveFrom(largeFile, { downloadMs: 200 }));
+    await delay(400);
+
+    await expectCut(browser);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('does not take a browser that stopped reading for a failure of S3', async () => {
+    const port = await serveFrom(largeFile, { handler: { socketTimeout: 200 } });
+    const browser = await addPausedReader(port);
+    await delay(600);
+
+    await expectCut(browser);
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it.each([

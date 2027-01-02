@@ -36,5 +36,6 @@ The course makes the bucket public. The roadmap expected the same for T-14.3, as
 
 ## Consequences
 - The bucket of T-14.3 is never public; its note about tech debt and its CORS step fall away.
+- A download holds a connection from the API to S3 for as long as the browser reads, and needs no session. Serving has 200 connections of its own and ends a download after 3 minutes, so uploads and cleanups go on. Somebody who opens 200 slow downloads can still stop the pictures. Accepted for a demo; CloudFront takes this over in T-16.4.
 - The API needs S3 to show pictures: when S3 fails, it answers 502 for them.
 - Look at it again in T-16.4, or earlier when serving files slows the API down.

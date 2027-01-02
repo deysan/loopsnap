@@ -1,19 +1,21 @@
 import { pipeline } from 'node:stream/promises';
 
-import {
-  type GetObjectCommandOutput,
-  type HeadObjectCommandOutput,
-  NoSuchKey,
-  NotFound,
-  S3ServiceException,
-} from '@aws-sdk/client-s3';
+import { type GetObjectCommandOutput, NoSuchKey, S3ServiceException } from '@aws-sdk/client-s3';
 import { Logger } from '@nestjs/common';
 import type { Request, RequestHandler, Response } from 'express';
 
 import { CACHE_FOR_GOOD, type S3StorageProvider } from './s3-storage.provider.js';
 
-/** How long S3 may take until it starts to answer. */
-const ANSWER_LIMIT_MS = 10_000;
+export interface ServingLimits {
+  /** How long S3 may take until it starts to answer. */
+  answerMs: number;
+  /**
+   * How long one download may take. Enough for our largest file (8 MB) at half a megabit a second, and
+   * an end for a reader that holds its connection on purpose.
+   */
+  downloadMs: number;
+}
+const LIMITS: ServingLimits = { answerMs: 10_000, downloadMs: 180_000 };
 
 /** Every key we make looks like this. Anything else is no file of ours, and S3 is not asked. */
 const SERVED_KEY = /^[a-zA-Z0-9][\w.-]{0,127}$/;
@@ -30,25 +32,24 @@ const logger = new Logger('S3Files');
  *
  * `If-Range` is ignored: it asks whether the file is still the same, and ours never change.
  */
-export function serveS3Files(
-  storage: S3StorageProvider,
-  limitMs = ANSWER_LIMIT_MS,
-): RequestHandler {
+export function serveS3Files(storage: S3StorageProvider, limits = LIMITS): RequestHandler {
   return (req, res, next) => {
     const key = req.path.slice(1);
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !SERVED_KEY.test(key)) {
       next();
       return;
     }
-    void sendFile(storage, key, req, res, limitMs).then((isFound) => {
+    void sendFile(storage, key, req, res, limits).then((isFound) => {
       if (!isFound) next();
     });
   };
 }
 
-/** Why a request to S3 was ended. */
+/** Why we ended a request to S3. */
 const LEFT = new Error('The browser left');
 const SLOW = new Error('S3 did not answer in time');
+const TOO_LONG = new Error('The download took too long');
+const ONLY_HEAD = new Error('The browser asked only for the headers');
 
 /** Answers, or returns false when there is no such file. Never rejects. */
 async function sendFile(
@@ -56,45 +57,42 @@ async function sendFile(
   key: string,
   req: Request,
   res: Response,
-  limitMs: number,
+  limits: ServingLimits,
 ): Promise<boolean> {
   const request = new AbortController();
   const { signal } = request;
   // When the browser leaves, S3 need not send the rest.
   const onClose = () => request.abort(LEFT);
   res.once('close', onClose);
-  const timer = setTimeout(() => request.abort(SLOW), limitMs);
+  let timer = setTimeout(() => request.abort(SLOW), limits.answerMs);
   const ifNoneMatch = ONE_ETAG.exec(req.get('if-none-match') ?? '')?.[1];
-  // `pipeline` closes the answer when S3 fails, which looks as if the browser had left.
-  let isBroken = false;
+  const range = req.method === 'GET' ? ONE_RANGE.exec(req.get('range') ?? '')?.[0] : undefined;
 
   try {
+    const file = await storage.open(key, { range, ifNoneMatch, signal });
+    clearTimeout(timer);
+    timer = setTimeout(() => request.abort(TOO_LONG), limits.downloadMs);
+    file.Body.once('error', () => {
+      // Not when we ended it, and not when the browser had stopped reading: then the connection was
+      // silent for too long, which is no failure of S3.
+      if (!signal.aborted && !res.writableNeedDrain) {
+        logger.error(`S3 stopped in the middle of ${key}`);
+      }
+    });
+    setHeaders(res, file);
     if (req.method === 'HEAD') {
-      setHeaders(res, await storage.describe(key, { ifNoneMatch, signal }));
+      // Asked with GET all the same: the answer of S3 to HEAD cannot say that the bucket is missing.
+      request.abort(ONLY_HEAD);
       res.status(200).end();
       return true;
     }
-    const range = req.get('range');
-    const file = await storage.open(key, {
-      range: range !== undefined && ONE_RANGE.test(range) ? range : undefined,
-      ifNoneMatch,
-      signal,
-    });
-    // Only the start of the answer has this limit. A slow phone may take longer for the rest.
-    clearTimeout(timer);
-    file.Body.once('error', () => (isBroken = !signal.aborted));
-    setHeaders(res, file);
     res.status(file.ContentRange === undefined ? 200 : 206);
-    await pipeline(file.Body, res);
+    // After an error the connection is cut. The browser sees that, and can ask again.
+    await pipeline(file.Body, res).catch(() => undefined);
     return true;
   } catch (error) {
     // Browsers leave all the time, and then nobody waits for an answer.
-    if (!isBroken && signal.reason === LEFT) return true;
-    if (isBroken) {
-      // Part of the file may be on its way. The browser sees a cut connection and can try again.
-      logger.error(`S3 stopped in the middle of ${key}`);
-      return true;
-    }
+    if (signal.reason === LEFT) return true;
     return answerError(error, key, ifNoneMatch, res);
   } finally {
     clearTimeout(timer);
@@ -102,11 +100,11 @@ async function sendFile(
   }
 }
 
-function setHeaders(res: Response, file: GetObjectCommandOutput | HeadObjectCommandOutput): void {
+function setHeaders(res: Response, file: GetObjectCommandOutput): void {
   const headers = {
     'Content-Type': file.ContentType,
     'Content-Length': file.ContentLength,
-    'Content-Range': 'ContentRange' in file ? file.ContentRange : undefined,
+    'Content-Range': file.ContentRange,
     ETag: file.ETag,
     'Last-Modified': file.LastModified?.toUTCString(),
   };
@@ -126,7 +124,7 @@ function answerError(
   res: Response,
 ): boolean {
   // By name: a missing bucket is a 404, too, but that is our mistake.
-  if (error instanceof NoSuchKey || error instanceof NotFound) return false;
+  if (error instanceof NoSuchKey) return false;
 
   const status = error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
   if (status === 304) {
@@ -137,6 +135,9 @@ function answerError(
   }
   res.setHeader('Cache-Control', 'no-store');
   if (status === 416) {
+    // The size of the file, which S3 adds to this error.
+    const size = (error as { ActualObjectSize?: string }).ActualObjectSize;
+    if (size !== undefined) res.setHeader('Content-Range', `bytes */${size}`);
     res.status(416).end();
     return true;
   }

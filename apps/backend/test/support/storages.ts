@@ -9,7 +9,7 @@ import {
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
 import { LocalStorageProvider } from '../../src/storage/local-storage.provider.js';
-import { S3StorageProvider } from '../../src/storage/s3-storage.provider.js';
+import { type S3Clients, S3StorageProvider } from '../../src/storage/s3-storage.provider.js';
 import type { StorageProvider } from '../../src/storage/storage.provider.js';
 
 /** A storage and a look into it that does not go through the provider. */
@@ -68,7 +68,7 @@ export class S3Server {
     return {
       bucket,
       url: `${this.endpoint}/${bucket}`,
-      storage: new S3StorageProvider(this.admin, bucket),
+      storage: new S3StorageProvider(sameClient(this.admin), bucket),
       names: async () => {
         const { Contents = [] } = await this.admin.send(
           new ListObjectsV2Command({ Bucket: bucket }),
@@ -87,6 +87,9 @@ export class S3Server {
     await this.container.stop();
   }
 }
+
+/** For tests in which it does not matter that there are two clients. */
+export const sameClient = (client: S3Client): S3Clients => ({ own: client, serving: client });
 
 /** A client for a local address, never for AWS. Only tests pass keys. */
 export const clientFor = (endpoint: string, config: S3ClientConfig = {}): S3Client =>

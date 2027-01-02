@@ -26,7 +26,7 @@ import { StoriesCleanup } from '../src/stories/stories.cleanup.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { createAnimations } from './support/animations.js';
 import { LoopWorld, PHOTO } from './support/loops.js';
-import { clientFor, S3Server } from './support/storages.js';
+import { clientFor, S3Server, sameClient } from './support/storages.js';
 
 // The worker and the two cleanup jobs with files in S3. What they do in every case is tested with the
 // local folder (`animation-worker`, `loop-runner`, `*.cleanup`); here is what touches files.
@@ -43,7 +43,7 @@ let broken: S3StorageProvider;
 beforeAll(async () => {
   server = await S3Server.start();
   world = await LoopWorld.create(await server.createBucket());
-  broken = new S3StorageProvider(clientFor(server.endpoint), 'no-such-bucket');
+  broken = new S3StorageProvider(sameClient(clientFor(server.endpoint)), 'no-such-bucket');
 });
 
 beforeEach(() => {

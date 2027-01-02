@@ -8,7 +8,7 @@ import { HeadObjectCommand } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { S3StorageProvider } from '../src/storage/s3-storage.provider.js';
-import { clientFor, localFiles, S3Server, type TestFiles } from './support/storages.js';
+import { clientFor, localFiles, S3Server, sameClient, type TestFiles } from './support/storages.js';
 
 // Both providers pass the same tests, so the rest of the app cannot tell them apart.
 
@@ -118,7 +118,7 @@ describe('S3StorageProvider', () => {
     const client = clientFor(server.endpoint, {
       credentials: { accessKeyId: 'test-only-access', secretAccessKey: 'wrong' },
     });
-    const stranger = new S3StorageProvider(client, bucket);
+    const stranger = new S3StorageProvider(sameClient(client), bucket);
 
     await expect(stranger.delete('a.webp')).rejects.toMatchObject({
       name: 'SignatureDoesNotMatch',
@@ -138,7 +138,8 @@ describe('S3StorageProvider', () => {
       });
       await new Promise<void>((resolve) => hanging.listen(0, '127.0.0.1', resolve));
       const { port } = hanging.address() as AddressInfo;
-      storage = new S3StorageProvider(clientFor(`http://127.0.0.1:${port}`), 'any', LIMIT_MS);
+      const client = clientFor(`http://127.0.0.1:${port}`);
+      storage = new S3StorageProvider(sameClient(client), 'any', LIMIT_MS);
     });
 
     afterEach(() => {
