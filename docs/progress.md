@@ -62,7 +62,7 @@ Epics 1–12 and B also need their acceptance scenarios (`e2e/acceptance/epic-<n
 | Epic 13 | T-13.3 | RDS PostgreSQL | todo | |
 | Epic 13 | T-13.7 | API on ECS, with HTTPS | todo | |
 | Epic 13 | T-13.4 | Web on Vercel | todo | |
-| Epic 14 | T-14.1 | S3 storage provider | in-review | |
+| Epic 14 | T-14.1 | S3 storage provider | shipped | [#181](https://github.com/deysan/loopsnap/pull/181) |
 | Epic 14 | T-14.3 | S3 bucket and the role of the task | todo | |
 | Epic 14 | T-14.2 | Custom domain and HTTPS | todo | |
 | Epic 15 | T-15.1 | Test pyramid | todo | |
