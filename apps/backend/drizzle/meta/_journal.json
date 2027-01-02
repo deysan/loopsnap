@@ -92,6 +92,13 @@
       "when": 1798760589335,
       "tag": "0012_motion_safety",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798880522657,
+      "tag": "0013_optional_caption",
+      "breakpoints": true
     }
   ]
 }

@@ -53,9 +53,13 @@ export const post = pgTable(
     index('post_user_id_created_at_idx').on(table.userId, table.createdAt),
     // Is a stored file still used by a post? File cleanup asks before it deletes one.
     index('post_image_idx').on(table.image),
-    // The API validates captions too; this keeps blank ones out of every other writer. A
-    // character class, not `btrim`, which strips only spaces and would let tabs and newlines in.
-    check('post_caption_not_blank', sql`${table.caption} ~ '[^[:space:]]'`),
+    // A post without a caption has `''`. The API sees to that; this keeps captions of spaces out
+    // of every other writer. A character class, not `btrim`, which strips only spaces and would let
+    // tabs and newlines in.
+    check(
+      'post_caption_blank_is_empty',
+      sql`${table.caption} = '' or ${table.caption} ~ '[^[:space:]]'`,
+    ),
     // One loop backs at most one post, however many requests arrive at once.
     unique('post_animation_id_unique').on(table.animationId),
     check('post_media_type_known', oneOf(table.mediaType, MEDIA_TYPES)),
