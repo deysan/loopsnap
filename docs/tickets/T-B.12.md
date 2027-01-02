@@ -102,7 +102,7 @@ Two traps for `loops.http.test.ts`:
 - [x] The key of fal is in no log line: `loop-runner.int.test.ts`
 - [x] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
 - [x] `loops.http.test.ts`: the cookie of a real session is in no log line
-- [ ] Documents: the 75 seconds in `architecture.md`, ADR 0012 and ADR 0016; the mock in production in `architecture.md` and `motion-safety.md`; in the roadmap `stopTimeout` = 120 for T-B.10 with the measured time, and follow-ups 2 and 3 in T-13.6 and T-13.7
+- [x] Documents: the 75 seconds in `architecture.md`, ADR 0012 and ADR 0016; the mock in production in `architecture.md` and `motion-safety.md`; in the roadmap `stopTimeout` = 120 for T-B.10 with the measured time, and follow-ups 2 and 3 in T-13.6 and T-13.7
 
 ### Test plan
 - **Unit**: the schema, both modules at the start, the limit of a cancel, the sums of the times.
