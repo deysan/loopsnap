@@ -69,20 +69,18 @@ describe('CreatePostDialog', () => {
     expect(click).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a preview of a picked photo and enables Share once there is a caption', async () => {
+  it('shows a preview of a picked photo and enables Share, also without a caption', async () => {
     const { user, dialog } = await openDialog();
-    await user.type(caption(dialog), '   ');
     await user.upload(fileInput(dialog), png());
 
     const preview = within(dialog).getByRole('img', { name: 'Preview of the selected photo' });
     expect(preview).toHaveAttribute('src', 'blob:test/photo.png');
     expect(within(dialog).queryByRole('button', { name: 'Select from computer' })).toBeNull();
-    // A caption of spaces is no caption.
-    expect(shareButton(dialog)).toBeDisabled();
+    expect(caption(dialog)).toHaveValue('');
+    expect(shareButton(dialog)).toBeEnabled();
 
-    await user.clear(caption(dialog));
-    await user.type(caption(dialog), 'Sunset');
-    await waitFor(() => expect(shareButton(dialog)).toBeEnabled());
+    await user.type(caption(dialog), '   ');
+    expect(shareButton(dialog)).toBeEnabled();
   });
 
   it('keeps Share disabled for a caption without a photo', async () => {

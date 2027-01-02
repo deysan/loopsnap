@@ -26,7 +26,7 @@ export const comment = pgTable(
     index('comment_post_id_created_at_id_idx').on(table.postId, table.createdAt, table.id),
     // The cascade when a user is deleted.
     index('comment_user_id_idx').on(table.userId),
-    // As for post captions: the API validates too, this covers every other writer.
+    // The API validates too, this covers every other writer. A character class, as for post captions.
     check('comment_text_not_blank', sql`${table.text} ~ '[^[:space:]]'`),
   ],
 );

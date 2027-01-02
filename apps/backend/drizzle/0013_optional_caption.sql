@@ -1,0 +1,2 @@
+ALTER TABLE "post" DROP CONSTRAINT "post_caption_not_blank";--> statement-breakpoint
+ALTER TABLE "post" ADD CONSTRAINT "post_caption_blank_is_empty" CHECK ("post"."caption" = '' or "post"."caption" ~ '[^[:space:]]');

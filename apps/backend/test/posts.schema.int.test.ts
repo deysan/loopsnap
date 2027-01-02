@@ -68,13 +68,17 @@ describe('post table', () => {
     expect(error.constraint).toBe('post_user_id_user_id_fk');
   });
 
-  it.each(['', '   ', '\t \n'])('rejects the blank caption %j', async (caption) => {
+  it('stores a post without a caption', async () => {
+    expect(await createPost(await createUser(), '')).toMatchObject({ caption: '' });
+  });
+
+  it.each(['   ', '\t \n'])('rejects the blank caption %j', async (caption) => {
     const userId = await createUser();
 
     const error = await databaseError(createPost(userId, caption));
 
     expect(error.code).toBe('23514'); // check_violation
-    expect(error.constraint).toBe('post_caption_not_blank');
+    expect(error.constraint).toBe('post_caption_blank_is_empty');
   });
 
   it("deletes a user's posts with the user, and nobody else's", async () => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { storedPhotoSchema } from '@/lib/photo/schemas';
 
-/** What an ordinary post needs: a photo that passes `checkPhoto`, or a stored one, and a caption. */
+/** An ordinary post: a photo that passes `checkPhoto`, or a stored one. The caption may be empty. */
 export const createPostFormSchema = z.object({
   photo: storedPhotoSchema,
   caption: captionSchema,

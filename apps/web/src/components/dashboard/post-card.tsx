@@ -94,9 +94,11 @@ export function PostCard({ post, now, viewerId, priority = false }: PostCardProp
 
           <p className="text-sm font-semibold">{formatCount(post.likes, 'like', 'likes')}</p>
 
-          <p className="text-sm break-words">
-            <UserLink user={post.user} className="font-semibold" /> {post.caption}
-          </p>
+          {post.caption && (
+            <p className="text-sm break-words">
+              <UserLink user={post.user} className="font-semibold" /> {post.caption}
+            </p>
+          )}
 
           {post.comments > 0 && (
             <button

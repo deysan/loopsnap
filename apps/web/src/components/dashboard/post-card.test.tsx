@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import type { Post } from '@/lib/dashboard/types';
+import { emptyParagraphs } from '@/test/empty-paragraphs';
 import { makeFiles } from '@/test/loops';
 
 import { PostCard } from './post-card';
@@ -54,6 +55,20 @@ describe('PostCard', () => {
     expect(screen.getByText('AI-generated')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play loop' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download GIF' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a photo', null],
+    ['a loop', makeFiles()],
+  ])('leaves no trace of a missing caption under %s', (_name, animation) => {
+    const { container } = render(
+      <PostCard post={post({ caption: '', animation })} now={now} viewerId="u1" />,
+      { wrapper: TrpcProvider },
+    );
+
+    expect(screen.getAllByText('Maya Chen')).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Maya Chen' })).toHaveLength(1);
+    expect(emptyParagraphs(container)).toEqual([]);
   });
 
   it('has nothing of a loop on an ordinary photo', () => {

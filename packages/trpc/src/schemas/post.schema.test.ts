@@ -45,10 +45,9 @@ describe('captionSchema', () => {
     ['spaces only', '   '],
     ['whitespace only', '\t\n \u00a0'],
     ['a next-line character only', '\u0085'],
-  ])('refuses a caption that is %s', (_name, caption) => {
-    const result = captionSchema.safeParse(caption);
-    expect(result.success).toBe(false);
-    expect(messages(result)).toEqual(['Write a caption']);
+    ['more spaces than a caption may have characters', ' '.repeat(CAPTION_MAX_LENGTH + 1)],
+  ])('turns a caption that is %s into an empty one', (_name, caption) => {
+    expect(captionSchema.parse(caption)).toBe('');
   });
 
   it('refuses the NUL character, which PostgreSQL cannot store', () => {
@@ -104,11 +103,10 @@ describe('createPostInput', () => {
   });
 
   it.each([{ image: 'a.webp' }, { animationId: validPost.id }])(
-    'says what is wrong with the caption of %j',
+    'takes %j with a blank caption, but not without one or with one that is too long',
     (media) => {
-      expect(messages(createPostInput.safeParse({ ...media, caption: ' ' }))).toEqual([
-        'Write a caption',
-      ]);
+      expect(createPostInput.parse({ ...media, caption: ' ' })).toEqual({ ...media, caption: '' });
+      expect(createPostInput.safeParse(media).success).toBe(false);
       const long = 'a'.repeat(CAPTION_MAX_LENGTH + 1);
       expect(messages(createPostInput.safeParse({ ...media, caption: long }))).toEqual([
         'Caption is too long',

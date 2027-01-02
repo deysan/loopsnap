@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrpcProvider } from '@/components/trpc/trpc-provider';
 import { UserPosts } from '@/components/users/user-posts';
+import { emptyParagraphs } from '@/test/empty-paragraphs';
 import { makeFiles } from '@/test/loops';
 import { makePost } from '@/test/posts';
 import { addressOf, pageOf } from '@/test/trpc';
@@ -84,8 +85,8 @@ afterEach(() => {
 
 const tile = (name: RegExp) => screen.findByRole('button', { name });
 
-/** Opens the post "Sunset" from the grid of its author. */
-async function openPost(beside?: React.ReactNode) {
+/** Opens a post, "Sunset" unless told otherwise, from the grid of its author. */
+async function openPost(beside?: React.ReactNode, name = /Sunset/) {
   const user = userEvent.setup();
   render(
     <TrpcProvider>
@@ -93,7 +94,7 @@ async function openPost(beside?: React.ReactNode) {
       {beside}
     </TrpcProvider>,
   );
-  await user.click(await tile(/Sunset/));
+  await user.click(await tile(name));
   const dialog = await screen.findByRole('dialog', { name: 'Post by Ada Lovelace' });
   return { user, dialog, inDialog: within(dialog) };
 }
@@ -152,6 +153,26 @@ describe('PostDialog', () => {
       screen.getByRole('button', { ...hidden, name: '0 likes, 0 comments: Harbour' }),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    ['photo', null, 'Photo by Ada Lovelace', 'Photo by Ada Lovelace'],
+    ['loop', makeFiles('waves'), 'AI-generated loop by Ada Lovelace', 'Loop by Ada Lovelace'],
+  ])(
+    'names a %s without a caption, and shows no empty line',
+    async (_kind, animation, name, alt) => {
+      posts = [makePost({ caption: '', animation })];
+      const { dialog, inDialog } = await openPost(undefined, / by Ada Lovelace/);
+
+      expect(await inDialog.findByText(/^No comments yet/)).toBeInTheDocument();
+      expect(emptyParagraphs(dialog)).toEqual([]);
+
+      const button = screen.getByRole('button', {
+        hidden: true,
+        name: `${name}, 0 likes, 0 comments`,
+      });
+      expect(button.querySelector('img')).toHaveAttribute('alt', alt);
+    },
+  );
 
   // Without another read, so the change itself has to reach both lists.
   it('shows a like in the dialog, in the grid and in the feed', async () => {
