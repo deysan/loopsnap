@@ -30,6 +30,9 @@ const apiUrlSchema = z
  * The backend's base URL for the `/api/*` rewrite, from `API_URL`. Unset or empty means the local
  * backend. Next.js resolves rewrites at startup and bakes them into `next build`, so this value
  * must be set when the app is built, not only when it runs.
+ *
+ * On Vercel it must be https: passwords, cookies and the secret of the web app (T-13.9) cross the internet,
+ * and a redirect to https would come after they were sent.
  */
 export function resolveApiUrl(env: Record<string, string | undefined>): string {
   const raw = env.API_URL?.trim();
@@ -38,6 +41,10 @@ export function resolveApiUrl(env: Record<string, string | undefined>): string {
   const result = apiUrlSchema.safeParse(raw);
   if (!result.success) {
     throw new Error(`Invalid API_URL: ${result.error.issues[0]?.message ?? 'not a valid URL'}`);
+  }
+  const { protocol, hostname } = new URL(result.data);
+  if (env.VERCEL === '1' && protocol !== 'https:' && hostname !== 'localhost') {
+    throw new Error('Invalid API_URL: must use https:// on Vercel');
   }
   return result.data;
 }
