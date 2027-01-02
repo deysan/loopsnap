@@ -137,6 +137,7 @@ None: beyond the course.
 1. After the merge, on a `test/*` branch through `write-acceptance` (the human merges): replace the "No test" lines for AB.16, AB.28, AB.31 and AB.34 in `checked-elsewhere.md` by the names of the new tests, and the sentence about the key of fal.
 2. T-13.6: running both images "as in production" needs `ANIMATION_PROVIDER=real`. With made-up keys and `ANIMATION_FAL_ENABLED=false` nothing is sent, and "Slow zoom" and "Parallax" work.
 3. T-13.7: the API goes live before the worker (T-B.10). It needs `real` and both keys from the start, and `ANIMATION_DAILY_BUDGET_USD=0` until the worker runs, or loops wait in the queue for nobody.
+4. With the next change of `fal-animation.provider.ts`: say in the comment of `CANCEL_TIMEOUT_MS` that a repeated cancel is accepted again or gets "already completed", and that 5 seconds is an assumption, not measured.
 
 ## Measured
 On 2027-01-02, in the worker image with 0.5 vCPU and 1 GB, `docker stop --time 120`, a network without a way out and a fake fal. The times count from the signal.
@@ -148,7 +149,7 @@ On 2027-01-02, in the worker image with 0.5 vCPU and 1 GB, `docker stop --time 1
 | **Worst case**: fal answers the request after 59 s, the user was deleted meanwhile, no cancel is answered | **killed after 120.2 s** (exit code 137), **1 of 5** cancels sent | **99.1 s**, exit code 0, **5 of 5** cancels sent (at 58.9, 64.9, 71.9, 80.9 and 94.0 s) |
 
 - No request went anywhere but to the fake, and the made-up keys were not in the log.
-- For the new code its compiled `dist` was mounted over the one in the image: the disk of Docker was too full for a second image. The packages are the same.
+- For the new code its compiled `dist` was mounted over the one in the image: the disk of Docker was too full for a second image. The packages are not the same: the local worker image was built before T-14.1 and lacks `@aws-sdk/client-s3`. Verification repeated the run with the `node_modules` of the checkout: 99.2 s, 5 of 5 cancels.
 - Production settings without `ANIMATION_PROVIDER` and with `mock`, run the same way, `dist/main.js` and `dist/worker.js`: all four end with exit code 1 and `ANIMATION_PROVIDER: must be real in production: mock gives every user the same test clip`. No secret is in the log.
 
 ## Each test was seen to fail
@@ -252,7 +253,7 @@ Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
 ## Metrics
 - Model:
-- Second review (`/security-review` or `/code-review`, high-risk tickets only):
+- Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2027-01-02, no important findings)
 - Started / shipped:
 - Review rounds:
 - Findings (blocker / major / minor / nit):
