@@ -1,7 +1,9 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
 
 import { withTimeout } from '../common/with-timeout.js';
+import type { Env } from '../config/env.js';
 import { DATABASE, type Database } from '../database/database.tokens.js';
 
 /** How long `GET /api/health` waits for the database before it reports it as down. */
@@ -11,12 +13,15 @@ export const HEALTH_TIMEOUT_MS = 2_000;
 export interface HealthStatus {
   status: 'ok';
   database: 'up';
+  /** The commit that runs (`APP_VERSION`). */
+  version: string;
 }
 
 /** Body of `GET /api/health` with status 503 (`ServiceUnavailableException`). */
 export interface HealthDownStatus {
   status: 'error';
   database: 'down';
+  version: string;
 }
 
 /**
@@ -39,17 +44,22 @@ function failureReason(error: unknown): string {
 export class HealthService {
   private readonly logger = new Logger(HealthService.name);
 
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   async check(): Promise<HealthStatus> {
+    const version = this.config.get('APP_VERSION', { infer: true });
     try {
       await withTimeout(this.db.execute(sql`select 1`), HEALTH_TIMEOUT_MS);
-      return { status: 'ok', database: 'up' };
+      return { status: 'ok', database: 'up', version };
     } catch (error) {
       this.logger.warn(`Database check failed: ${failureReason(error)}`);
       throw new ServiceUnavailableException({
         status: 'error',
         database: 'down',
+        version,
       } satisfies HealthDownStatus);
     }
   }

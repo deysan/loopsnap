@@ -50,7 +50,7 @@ RUN --mount=type=secret,id=ca \
   pnpm --filter backend deploy --prod --ignore-scripts /out \
   && cd /out \
   && find . -mindepth 1 -maxdepth 1 \
-    ! -name package.json ! -name dist ! -name drizzle ! -name node_modules -exec rm -rf {} + \
+    ! -name package.json ! -name dist ! -name drizzle ! -name certs ! -name node_modules -exec rm -rf {} + \
   && cd node_modules/.pnpm \
   && rm -rf next@* @next+* playwright@* playwright-core@* @playwright+* \
     drizzle-kit@* esbuild@* @esbuild+* @esbuild-kit+* typescript@* \
@@ -70,11 +70,17 @@ USER node
 
 FROM runtime AS api
 EXPOSE 4000
+# The commit, shown by /api/health: `--build-arg APP_VERSION=$(git rev-parse HEAD)`. Last, because a new
+# value builds everything after it again. An empty one counts as unknown, or the app would not start.
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION:-unknown}
 CMD ["node", "dist/main.js"]
 
 # ---- The worker of Motion: the same app with another program, and ffmpeg. It listens on nothing.
 FROM runtime AS worker
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
+ARG APP_VERSION
+ENV APP_VERSION=${APP_VERSION:-unknown}
 CMD ["node", "dist/worker.js"]
 
 # ---- The web app, only for `pnpm stack:up` on our own machine: large, not scanned, never pushed.

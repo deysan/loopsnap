@@ -30,7 +30,9 @@
       // purpose: `next dev` reads it too, and these servers are for development.
       "passThroughEnv": [
         "DATABASE_URL",
+        "DATABASE_CA_FILE",
         "PORT",
+        "APP_VERSION",
         "BETTER_AUTH_SECRET",
         "BETTER_AUTH_URL",
         "UI_URL",

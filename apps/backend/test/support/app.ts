@@ -8,6 +8,7 @@ import { APP_OPTIONS, configureApp } from '../../src/app.setup.js';
 import { createPool } from '../../src/database/database.pool.js';
 import { DATABASE_POOL } from '../../src/database/database.tokens.js';
 import { STORAGE_PROVIDER, type StorageProvider } from '../../src/storage/storage.provider.js';
+import { plain } from './plain.js';
 
 /**
  * The app as `main.ts` builds it, optionally with the pool or the storage swapped out and with extra
@@ -22,7 +23,7 @@ export async function createApp(
   if (databaseUrl !== undefined) {
     builder = builder
       .overrideProvider(DATABASE_POOL)
-      .useFactory({ factory: () => createPool(databaseUrl, new Logger('TestPool')) });
+      .useFactory({ factory: () => createPool(plain(databaseUrl), new Logger('TestPool')) });
   }
   if (storage !== undefined) builder = builder.overrideProvider(STORAGE_PROVIDER).useValue(storage);
   const moduleRef = await builder.compile();

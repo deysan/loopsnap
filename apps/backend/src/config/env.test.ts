@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { ConfigModule } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { RDS_CA_FILE } from '../database/testing/rds-ca-file.js';
 import { configModuleOptions, DEFAULT_UPLOAD_DIR, envSchema, ROOT_ENV_FILE } from './env.js';
 
 const valid = {
@@ -30,6 +31,7 @@ describe('envSchema', () => {
       ...valid,
       PORT: 4000,
       NODE_ENV: 'development',
+      APP_VERSION: 'unknown',
       BETTER_AUTH_URL: 'http://localhost:4000',
       STORAGE_TYPE: 'local',
       UPLOAD_DIR: DEFAULT_UPLOAD_DIR,
@@ -48,6 +50,7 @@ describe('envSchema', () => {
       ...valid,
       ...realMotion,
       DATABASE_URL: 'postgres://u:p@db:5432/app',
+      DATABASE_CA_FILE: RDS_CA_FILE,
       PORT: '4000',
       NODE_ENV: 'production',
       BETTER_AUTH_URL: 'https://api.example.com',
@@ -79,6 +82,10 @@ describe('envSchema', () => {
     for (const limit of ['', '4', '3601', '30.5', '5m']) {
       expect(issuePaths(parse(limit))).toEqual(['ANIMATION_TIME_LIMIT_SECONDS']);
     }
+  });
+
+  it.each(['', 'a b', 'x'.repeat(65)])('rejects APP_VERSION="%s"', (version) => {
+    expect(issuePaths({ ...valid, APP_VERSION: version })).toEqual(['APP_VERSION']);
   });
 
   it('rejects an unknown NODE_ENV', () => {
@@ -120,6 +127,7 @@ describe('envSchema', () => {
       ...valid,
       ...realMotion,
       NODE_ENV: 'production',
+      DATABASE_CA_FILE: RDS_CA_FILE,
       BETTER_AUTH_SECRET: 'a-real-random-production-secret-0123456789',
       BETTER_AUTH_URL: 'https://api.loopsnap.example',
       UI_URL: 'https://loopsnap.example',
@@ -145,6 +153,12 @@ describe('envSchema', () => {
     it.each(['development', 'test'])('allows the mock provider in %s', (mode) => {
       const settings = { ...production, NODE_ENV: mode, ANIMATION_PROVIDER: undefined };
       expect(issuePaths(settings)).toEqual([]);
+    });
+
+    it('requires the CA of the database', () => {
+      expect(issuePaths({ ...production, DATABASE_CA_FILE: undefined })).toEqual([
+        'DATABASE_CA_FILE',
+      ]);
     });
 
     it('requires BETTER_AUTH_URL', () => {

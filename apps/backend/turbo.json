@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // settings-list.test.ts reads these two files, which lie outside of the package. Without this line
+    // Turbo would replay an old pass after a change of them.
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env.example", "$TURBO_ROOT$/turbo.json"]
+    }
+  }
+}

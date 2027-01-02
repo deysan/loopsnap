@@ -51,9 +51,11 @@ This needs Docker, Node.js and pnpm, but no ffmpeg, no `pnpm install` and no env
 
 ### Good to know
 
-`curl http://localhost:4000/api/health` answers `{"status":"ok"}`. The backend checks its settings at startup and refuses to start, naming the variable, if `DATABASE_URL` is missing or invalid.
+`curl http://localhost:4000/api/health` answers `{"status":"ok",…}` when the database answers, too; `/api/live` only says that the backend runs. The backend checks its settings at startup and refuses to start, naming the variable, if `DATABASE_URL` is missing or invalid. All settings are listed in [`apps/backend/SETTINGS.md`](apps/backend/SETTINGS.md).
 
 `docker compose down` stops the database and keeps its data; `docker compose down -v` wipes it back to an empty database. If another PostgreSQL already uses port 5432, set `POSTGRES_PORT` in `.env` (and the port in `DATABASE_URL`).
+
+`pnpm test` needs Docker, and `openssl` in `PATH` for the tests of TLS (macOS and Linux have it; on Windows, Git brings one).
 
 `pnpm test:e2e` runs the browser tests against the database above, which must be migrated. It starts its own servers with the free mock provider, so stop `pnpm dev` first. In an extra git worktree the same command starts its own servers and database, so several worktrees can run it at the same time; `pnpm test:e2e:clean` then removes that database.
 

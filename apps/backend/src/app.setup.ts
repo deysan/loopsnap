@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import type { Env } from './config/env.js';
+import { serveLiveness } from './health/liveness.js';
 import { S3StorageProvider } from './storage/s3-storage.provider.js';
 import { serveS3Files } from './storage/serve-s3-files.js';
 import {
@@ -28,6 +29,7 @@ export function configureApp<T extends NestExpressApplication>(app: T): T {
   app.setGlobalPrefix('api');
   // Ctrl+C or a platform SIGTERM runs Nest's shutdown hooks (e.g. closing the DB pool from T-2.3).
   app.enableShutdownHooks();
+  serveLiveness(app);
   serveUploads(app);
   return app;
 }
