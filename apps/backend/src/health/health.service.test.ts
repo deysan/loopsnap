@@ -1,4 +1,5 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
@@ -6,12 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { DATABASE } from '../database/database.tokens.js';
 import { HEALTH_TIMEOUT_MS, type HealthDownStatus, HealthService } from './health.service.js';
 
-const DOWN: HealthDownStatus = { status: 'error', database: 'down' };
+const DOWN: HealthDownStatus = { status: 'error', database: 'down', version: 'abc123' };
 
 /** HealthService built through DI with a stub in place of the Drizzle instance. */
 async function serviceWith(execute: () => Promise<unknown>): Promise<HealthService> {
   const moduleRef = await Test.createTestingModule({
-    providers: [HealthService, { provide: DATABASE, useValue: { execute: vi.fn(execute) } }],
+    providers: [
+      HealthService,
+      { provide: DATABASE, useValue: { execute: vi.fn(execute) } },
+      { provide: ConfigService, useValue: new ConfigService({ APP_VERSION: 'abc123' }) },
+    ],
   }).compile();
   return moduleRef.get(HealthService);
 }
@@ -39,7 +44,11 @@ describe('HealthService', () => {
   it('reports the service and the database as up when the database answers', async () => {
     const service = await serviceWith(() => Promise.resolve({ rows: [{ '?column?': 1 }] }));
 
-    await expect(service.check()).resolves.toEqual({ status: 'ok', database: 'up' });
+    await expect(service.check()).resolves.toEqual({
+      status: 'ok',
+      database: 'up',
+      version: 'abc123',
+    });
     expect(warn).not.toHaveBeenCalled();
   });
 

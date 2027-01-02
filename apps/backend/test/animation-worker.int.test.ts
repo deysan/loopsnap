@@ -34,6 +34,7 @@ import { STORAGE_PROVIDER } from '../src/storage/storage.provider.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { createAnimations } from './support/animations.js';
 import { LoopWorld, PHOTO, SECRET } from './support/loops.js';
+import { plain } from './support/plain.js';
 
 // Loops through the real queue: from `create` to their end. A database of its own, because a worker
 // takes every job it finds.
@@ -143,7 +144,7 @@ describe('the worker', { timeout: TIMEOUT_MS }, () => {
   it('makes a loop from its job to its files, and stops with its module', async () => {
     const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(DATABASE_POOL)
-      .useFactory({ factory: () => createPool(world.url, new Logger('TestPool')) })
+      .useFactory({ factory: () => createPool(plain(world.url), new Logger('TestPool')) })
       .overrideProvider(STORAGE_PROVIDER)
       .useValue(world.storage)
       .overrideProvider(LoopMedia)

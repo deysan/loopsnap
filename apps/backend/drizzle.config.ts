@@ -22,6 +22,14 @@ if (!databaseUrl.success) {
   process.exit(1);
 }
 
+if (process.env.DATABASE_CA_FILE !== undefined) {
+  // drizzle-kit makes its own connection and would ignore the setting: no TLS, and nobody would notice.
+  console.error(
+    'DATABASE_CA_FILE is set, and drizzle-kit does not use it. Apply the migrations with `node dist/database/migrate.js`.',
+  );
+  process.exit(1);
+}
+
 export default defineConfig({
   dialect: 'postgresql',
   schema: './src/database/schema.ts',

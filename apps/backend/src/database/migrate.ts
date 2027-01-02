@@ -8,7 +8,7 @@ import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 
-import { databaseUrlSchema } from '../config/database-url.js';
+import { databaseSettingsSchema } from '../config/database-settings.js';
 import { createPool } from './database.pool.js';
 import { describeError } from './describe-error.js';
 
@@ -17,15 +17,18 @@ const MIGRATIONS_FOLDER = resolve(import.meta.dirname, '../../drizzle');
 
 /** Returns the exit code. What it logs never contains the address, because that holds the password. */
 export async function runMigrations(
-  databaseUrl: string | undefined,
+  env: NodeJS.ProcessEnv,
   logger: Pick<Logger, 'log' | 'error'>,
 ): Promise<0 | 1> {
-  const url = databaseUrlSchema.safeParse(databaseUrl);
-  if (!url.success) {
-    logger.error(`DATABASE_URL ${url.error.issues[0]?.message ?? 'is invalid'}`);
+  const settings = databaseSettingsSchema.safeParse(env);
+  if (!settings.success) {
+    for (const { path, message } of settings.error.issues) {
+      logger.error(`${path.join('.')} ${message}`);
+    }
     return 1;
   }
-  const pool = createPool(url.data, logger);
+  const { DATABASE_URL, DATABASE_CA_FILE } = settings.data;
+  const pool = createPool({ DATABASE_URL, DATABASE_CA_FILE }, logger);
   try {
     await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS_FOLDER });
     logger.log('The database has all migrations');
@@ -39,5 +42,5 @@ export async function runMigrations(
 }
 
 if (import.meta.main) {
-  process.exitCode = await runMigrations(process.env.DATABASE_URL, new Logger('Migrate'));
+  process.exitCode = await runMigrations(process.env, new Logger('Migrate'));
 }

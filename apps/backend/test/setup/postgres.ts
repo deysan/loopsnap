@@ -7,7 +7,7 @@ import { Pool } from 'pg';
 import type { TestProject } from 'vitest/node';
 
 /** Keep in step with the `db` image in docker-compose.yml. */
-const POSTGRES_IMAGE = 'postgres:18.7-alpine3.25';
+export const POSTGRES_IMAGE = 'postgres:18.7-alpine3.25';
 
 declare module 'vitest' {
   export interface ProvidedContext {

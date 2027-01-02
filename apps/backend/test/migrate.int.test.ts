@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,6 +7,7 @@ import { Client } from 'pg';
 import { afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
 import { runMigrations } from '../src/database/migrate.js';
+import { RDS_CA_FILE } from '../src/database/testing/rds-ca-file.js';
 
 async function query<Row extends object>(url: string, text: string): Promise<Row[]> {
   const client = new Client({ connectionString: url });
@@ -43,11 +45,11 @@ describe('runMigrations', () => {
   it('applies every migration to an empty database, and a second run changes nothing', async () => {
     const files = await readdir(resolve(import.meta.dirname, '../drizzle'));
 
-    expect(await runMigrations(url, logger)).toBe(0);
+    expect(await runMigrations({ DATABASE_URL: url }, logger)).toBe(0);
     const first = await applied();
     expect(first).toHaveLength(files.filter((file) => file.endsWith('.sql')).length);
 
-    expect(await runMigrations(url, logger)).toBe(0);
+    expect(await runMigrations({ DATABASE_URL: url }, logger)).toBe(0);
     expect(await applied()).toEqual(first);
     expect(logger.error).not.toHaveBeenCalled();
   });
@@ -56,7 +58,7 @@ describe('runMigrations', () => {
     const wrong = new URL(url);
     wrong.password = 'a-wrong-password';
 
-    expect(await runMigrations(wrong.toString(), logger)).toBe(1);
+    expect(await runMigrations({ DATABASE_URL: wrong.toString() }, logger)).toBe(1);
 
     // 28P01: the password is wrong.
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('28P01'));
@@ -66,16 +68,45 @@ describe('runMigrations', () => {
   it('fails when nothing listens at the address', async () => {
     const address = 'postgresql://somebody:a-secret-password@127.0.0.1:1/nothing';
 
-    expect(await runMigrations(address, logger)).toBe(1);
+    expect(await runMigrations({ DATABASE_URL: address }, logger)).toBe(1);
 
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('ECONNREFUSED'));
     expect(logged()).not.toContain('a-secret-password');
   });
 
+  it('refuses production without the CA of the database, before it connects', async () => {
+    expect(await runMigrations({ NODE_ENV: 'production', DATABASE_URL: url }, logger)).toBe(1);
+
+    expect(logger.error.mock.calls).toEqual([
+      [expect.stringMatching(/^DATABASE_CA_FILE is required in production/)],
+    ]);
+    const { rowCount } = await query<{ rowCount: number }>(
+      url,
+      `select count(*)::int as "rowCount" from pg_namespace where nspname = 'drizzle'`,
+    ).then(([row]) => row ?? { rowCount: -1 });
+    expect(rowCount).toBe(0);
+  });
+
+  it(
+    'drizzle-kit refuses to run with the CA file, which it would ignore',
+    { timeout: 30_000 },
+    () => {
+      const { status, stderr } = spawnSync('pnpm', ['exec', 'drizzle-kit', 'migrate'], {
+        cwd: resolve(import.meta.dirname, '..'),
+        env: { ...process.env, DATABASE_URL: url, DATABASE_CA_FILE: RDS_CA_FILE },
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+      });
+
+      expect(status).toBe(1);
+      expect(stderr).toContain('DATABASE_CA_FILE is set, and drizzle-kit does not use it');
+    },
+  );
+
   it.each([undefined, '', 'mysql://somebody:a-secret-password@localhost/db'])(
     'refuses the address %s and names the setting',
     async (address) => {
-      expect(await runMigrations(address, logger)).toBe(1);
+      expect(await runMigrations({ DATABASE_URL: address }, logger)).toBe(1);
 
       expect(logger.error).toHaveBeenCalledWith(expect.stringMatching(/^DATABASE_URL /));
       expect(logged()).not.toContain('a-secret-password');

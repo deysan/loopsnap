@@ -22,6 +22,7 @@ import { animation, motionConsent, upload, user } from '../../src/database/schem
 import type { StorageProvider } from '../../src/storage/storage.provider.js';
 import { createAnimations } from './animations.js';
 import { createFreshDatabase } from './fresh-database.js';
+import { plain } from './plain.js';
 import { localFiles, type TestFiles } from './storages.js';
 
 export const PHOTO = 'photo.webp';
@@ -48,7 +49,7 @@ export class LoopWorld {
 
   static async create(files?: TestFiles): Promise<LoopWorld> {
     const database = await createFreshDatabase();
-    const pool = createPool(database.url, new Logger('TestPool'));
+    const pool = createPool(plain(database.url), new Logger('TestPool'));
     // On macOS the temp folder is a link, which Docker does not follow.
     const root = await realpath(await mkdtemp(join(tmpdir(), 'loopsnap-loops-')));
     await mkdir(join(root, 'scratch'));

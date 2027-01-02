@@ -14,20 +14,20 @@ describe('createPool', () => {
   });
 
   it('uses the connection string and bounded timeouts', () => {
-    pool = createPool(URL, logger);
+    pool = createPool({ DATABASE_URL: URL, DATABASE_CA_FILE: undefined }, logger);
 
     expect(pool.options).toMatchObject({ connectionString: URL, ...POOL_OPTIONS });
     expect(pool.options.connectionTimeoutMillis).toBeGreaterThan(0);
   });
 
   it('does not connect until the first query', () => {
-    pool = createPool(URL, logger);
+    pool = createPool({ DATABASE_URL: URL, DATABASE_CA_FILE: undefined }, logger);
 
     expect(pool.totalCount).toBe(0);
   });
 
   it('logs a broken idle connection without the connection string and keeps going', () => {
-    pool = createPool(URL, logger);
+    pool = createPool({ DATABASE_URL: URL, DATABASE_CA_FILE: undefined }, logger);
     const created = pool;
 
     // Without a listener this emit would throw (unhandled 'error' event) and crash the process.

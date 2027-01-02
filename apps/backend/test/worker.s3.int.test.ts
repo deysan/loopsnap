@@ -28,6 +28,7 @@ import { StoriesCleanup } from '../src/stories/stories.cleanup.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { createAnimations } from './support/animations.js';
 import { LoopWorld, PHOTO } from './support/loops.js';
+import { plain } from './support/plain.js';
 import { clientFor, RefusingS3, S3Server, sameClient } from './support/storages.js';
 
 // The worker and the two cleanup jobs with files in S3. What they do in every case is tested with the
@@ -89,7 +90,7 @@ describe('the worker with S3', () => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(DATABASE_POOL)
-      .useFactory({ factory: () => createPool(world.url, new Logger('TestPool')) })
+      .useFactory({ factory: () => createPool(plain(world.url), new Logger('TestPool')) })
       .overrideProvider(STORAGE_PROVIDER)
       .useValue(storage)
       .overrideProvider(LoopMedia)

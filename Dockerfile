@@ -50,7 +50,7 @@ RUN --mount=type=secret,id=ca \
   pnpm --filter backend deploy --prod --ignore-scripts /out \
   && cd /out \
   && find . -mindepth 1 -maxdepth 1 \
-    ! -name package.json ! -name dist ! -name drizzle ! -name node_modules -exec rm -rf {} + \
+    ! -name package.json ! -name dist ! -name drizzle ! -name certs ! -name node_modules -exec rm -rf {} + \
   && cd node_modules/.pnpm \
   && rm -rf next@* @next+* playwright@* playwright-core@* @playwright+* \
     drizzle-kit@* esbuild@* @esbuild+* @esbuild-kit+* typescript@* \
@@ -66,6 +66,10 @@ RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
   && install -d -o node -g node /data/uploads
 WORKDIR /app
 COPY --from=backend /out ./
+# The commit, shown by /api/health: `--build-arg APP_VERSION=$(git rev-parse HEAD)`. Last, because a new
+# value builds everything after it again.
+ARG APP_VERSION=unknown
+ENV APP_VERSION=$APP_VERSION
 USER node
 
 FROM runtime AS api

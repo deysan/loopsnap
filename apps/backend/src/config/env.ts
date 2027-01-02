@@ -4,7 +4,7 @@ import type { ConfigModuleOptions } from '@nestjs/config';
 import { z } from 'zod';
 
 import { FAL_MODEL_IDS } from '../animations/providers/fal-models.js';
-import { databaseUrlSchema } from './database-url.js';
+import { checkDatabaseSettings, databaseFields } from './database-settings.js';
 
 /**
  * The repo-root env file shared with Docker Compose (T-2.1). Resolved from this module's
@@ -46,21 +46,25 @@ const DAILY_LOOPS_HINT = `must be a whole number between 1 and ${MAX_DAILY_LOOPS
 const MAX_ATTEMPTS = 1000;
 const ATTEMPTS_HINT = `must be a whole number between 1 and ${MAX_ATTEMPTS}`;
 
-// A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it.
+// A new variable also goes into `dev.passThroughEnv` in the root turbo.json, or `pnpm dev` hides it, and
+// into SETTINGS.md and .env.example. A test compares them (settings-list.test.ts).
 export const envSchema = z
   .object({
-    DATABASE_URL: databaseUrlSchema,
+    ...databaseFields,
     PORT: z.coerce
       .number({ error: 'must be a whole number between 1 and 65535' })
       .int({ error: 'must be a whole number between 1 and 65535' })
       .min(1, { error: 'must be a whole number between 1 and 65535' })
       .max(65535, { error: 'must be a whole number between 1 and 65535' })
       .default(4000),
-    NODE_ENV: z
-      .enum(['development', 'test', 'production'], {
-        error: 'must be development, test or production',
-      })
-      .default('development'),
+    /**
+     * The commit that the image was built from (T-13.8), for `GET /api/health`. The Dockerfile sets it
+     * from a build argument, nobody else.
+     */
+    APP_VERSION: z
+      .string()
+      .regex(/^[\w.-]{1,64}$/, { error: 'must be a commit or a version, without spaces' })
+      .default('unknown'),
     /** Signs session cookies and encrypts auth data. Rotating it signs every user out. */
     BETTER_AUTH_SECRET: z
       .string({
@@ -173,6 +177,7 @@ export const envSchema = z
       .optional(),
   })
   .superRefine((env, ctx) => {
+    checkDatabaseSettings(env, ctx);
     if (env.STORAGE_TYPE === 's3') {
       for (const key of ['AWS_S3_BUCKET', 'AWS_S3_REGION'] as const) {
         if (env[key] !== undefined) continue;

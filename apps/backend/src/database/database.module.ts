@@ -18,7 +18,13 @@ import * as schema from './schema.js';
     {
       provide: DATABASE_POOL,
       useFactory: (config: ConfigService<Env, true>) =>
-        createPool(config.get('DATABASE_URL', { infer: true }), new Logger('DatabasePool')),
+        createPool(
+          {
+            DATABASE_URL: config.get('DATABASE_URL', { infer: true }),
+            DATABASE_CA_FILE: config.get('DATABASE_CA_FILE', { infer: true }),
+          },
+          new Logger('DatabasePool'),
+        ),
       inject: [ConfigService],
     },
     {

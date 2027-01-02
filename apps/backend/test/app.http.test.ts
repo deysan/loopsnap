@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { createServer } from 'node:net';
 
 import { type INestApplication, Logger } from '@nestjs/common';
@@ -19,6 +20,18 @@ async function closedPort(): Promise<number> {
   return address.port;
 }
 
+/**
+ * A session cookie with a right signature, as Better Auth makes it. It refuses any other one without a
+ * look into the database, so only with this one a test sees whether a route asks the database.
+ */
+function signedCookie(): string {
+  const token = 'some-session-token';
+  const signature = createHmac('sha256', process.env.BETTER_AUTH_SECRET ?? '')
+    .update(token)
+    .digest('base64');
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+}
+
 describe('HTTP API', () => {
   let app: INestApplication<App>;
 
@@ -35,13 +48,21 @@ describe('HTTP API', () => {
 
     expect(response.status).toBe(200);
     expect(response.type).toBe('application/json');
-    expect(response.body).toEqual({ status: 'ok', database: 'up' });
+    expect(response.body).toEqual({ status: 'ok', database: 'up', version: 'unknown' });
   });
 
   it('keeps files in a folder, never in the bucket of a developer', () => {
     // Set by `setup/database-url.ts`, whatever the shell or the root env file says.
     expect(process.env.STORAGE_TYPE).toBe('local');
     expect(app.get(STORAGE_PROVIDER)).toBeInstanceOf(LocalStorageProvider);
+  });
+
+  it('GET /api/live answers 200 without any credentials, and only at its own address', async () => {
+    const response = await request(app.getHttpServer()).get('/api/live');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok' });
+    expect((await request(app.getHttpServer()).get('/api/live/x')).status).toBe(404);
   });
 
   it('an unknown /api route is a short JSON 404 without internals', async () => {
@@ -90,9 +111,28 @@ describe('HTTP API with the database unreachable', () => {
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(response.status).toBe(503);
     expect(response.type).toBe('application/json');
-    expect(response.body).toEqual({ status: 'error', database: 'down' });
+    expect(response.body).toEqual({ status: 'error', database: 'down', version: 'unknown' });
     expect(response.text).not.toContain(password);
     expect(response.text).not.toContain('postgresql://');
+  });
+
+  it('the signed cookie really makes other routes ask the database', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/health')
+      .set('cookie', signedCookie());
+
+    // From the session check, before the health check could say 503.
+    expect(response.status).toBe(500);
+  });
+
+  it.each([
+    ['without a cookie', {}],
+    ['with a session cookie', { cookie: signedCookie() }],
+  ])('GET /api/live still answers 200 %s', async (_name, headers) => {
+    const response = await request(app.getHttpServer()).get('/api/live').set(headers);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok' });
   });
 
   it('keeps running and still serves other routes', async () => {
