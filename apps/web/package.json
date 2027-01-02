@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@hookform/resolvers": "7.0.36",
+    "@hookform/resolvers": "7.1.0",
     "@repo/trpc": "workspace:*",
     "@tanstack/react-query": "5.109.0",
     "@trpc/client": "11.37.2",
@@ -26,7 +26,7 @@
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "geist": "1.10.0",
-    "lucide-react": "1.96.0",
+    "lucide-react": "1.97.0",
     "next": "16.5.3",
     "next-themes": "0.4.6",
     "react": "19.3.1",
