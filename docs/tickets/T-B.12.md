@@ -1,6 +1,6 @@
 # T-B.12 — Motion ready for production
 
-Status: todo
+Status: planned
 Lane: full
 Branch: feat/T-B.12-motion-ready-for-production
 PR: —
@@ -16,10 +16,127 @@ What Motion still needs before it is deployed, and what needs no AWS account. Be
 - **Done when**: with production settings the API and the worker refuse to start with the mock provider; the measured time to stop is in the ticket, fits into the 120 seconds and is the number that T-B.10 uses; each of the gaps above has a test that fails without the behaviour. Then the lines "No test" in `checked-elsewhere.md` are out of date: change them through `write-acceptance`.
 
 ## Course findings
-<!-- analyze-lesson -->
+None: beyond the course.
 
 ## Plan
-<!-- plan-ticket: Goal · Scope / Out of scope · Design · Tasks · Test plan · Acceptance criteria · Risks · Deviations from course -->
+### Goal
+Motion cannot go live with the fake provider by mistake, a deploy does not lose a loop that was paid for, and what the scenarios promise about limits, logs, deleted files and consent is proven by tests.
+
+### Scope
+- Production settings with `ANIMATION_PROVIDER=mock`, also by default, stop the API and the worker at the start.
+- A late cancel gets a fixed longest time, the worker gets enough time for it, and the whole stop is measured.
+- The backend tests for the gaps of AB.16, AB.28, AB.31 and AB.34.
+
+### Out of scope
+- `e2e/acceptance/checked-elsewhere.md`: it has a code owner and changes only on a `test/*` branch through `write-acceptance`, after this ticket is merged (follow-up 1).
+- The ECS service and its `stopTimeout` (T-B.10), the list of all settings (T-13.6).
+- No UI, API, database or cache change, so no migration and no test of the client cache.
+
+### Design
+
+**Refusing the mock** (`config/env.ts`). In the production part of `superRefine`, an issue on `ANIMATION_PROVIDER`: `must be real in production: mock gives every user the same test clip`. The API and the worker read the same schema (`configModuleOptions`), so one rule covers both. Nothing that uses the mock today runs with `NODE_ENV=production`: `compose` and `scripts/images/check.mjs` set `development`, and in `second-app.ts` only the web app has `production`. The migrations read only `DATABASE_URL`.
+
+A consequence: `real` needs `FAL_KEY` and `OPENAI_API_KEY`, so a production API needs both keys even while Motion is off. Two tickets have to know it (follow-ups 2 and 3).
+
+**The time to stop.** Found by reading the code, to be confirmed by the measurement:
+
+| Part of the stop | Today | Planned |
+|---|---|---|
+| Request on its way (`REQUEST_TIMEOUT_MS`) | 60 s | 60 s |
+| 5 tries of a late cancel | each one **up to 60 s**, as `cancel` uses the limit of `submit`: 300 s | 5 s each: 25 s |
+| Pauses between them (1, 2, 4, 8) | 15 s | 15 s |
+| Worst case | **375 s** | **100 s** |
+| `STOP_TIMEOUT_MS`, when pg-boss gives up waiting | 75 s | **110 s** |
+| Time of the host | 90 s in `compose`, none on ECS yet | **120 s**, the most that Fargate allows |
+
+So more time alone is not enough: the roadmap's estimate left out the answers of fal, and with them the worst case does not fit into 120 seconds.
+
+- `FalAnimationProvider.cancel` gets its own limit, `CANCEL_TIMEOUT_MS = 5_000`, which covers the body, too. `submit`, `getStatus` and `fetchResult` keep 60 s. A cancel may be repeated: if fal took the one we stopped waiting for, the next one gets "already completed" or is accepted again. That 5 s is enough for a healthy fal is an assumption; an ordinary cancel that fails is repeated by the queue.
+- `loop-runner.ts` exports `LATE_CANCEL_MS`, computed from the tries, the pauses and `CANCEL_TIMEOUT_MS` (40 s). `STOP_TIMEOUT_MS = REQUEST_TIMEOUT_MS + LATE_CANCEL_MS + 10_000`, so it follows when one of them changes. The 10 s are for preparing the photo before the request and for the database.
+- The other 10 s, up to 120, are for pg-boss to put unfinished jobs back and for closing the database.
+- `docker-compose.yml`: `stop_grace_period: 120s`, and its comment.
+
+What may still be cut off, and why that is acceptable: fetching a clip and storing its files is repeated for free by the next worker. A database that is down during the whole stop is the one case that can lose a paid job; its id is in the log, as today.
+
+```mermaid
+sequenceDiagram
+  participant H as Host (ECS, compose)
+  participant W as Worker
+  participant F as fal
+  H->>W: SIGTERM
+  Note over W: takes no new job
+  W->>F: the request already on its way, up to 60 s
+  F-->>W: id of the paid job
+  Note over W: the loop is gone or has ended meanwhile
+  loop up to 5 tries, 40 s in all
+    W->>F: cancel, up to 5 s
+  end
+  W-->>H: ends by itself, 110 s at most
+  Note over H: SIGKILL after 120 s
+```
+
+**How it is measured** (once, by hand; about 2 minutes are too long for every CI run). A temporary script outside of the repo starts the real `dist/worker.js` in the worker image with `docker stop --time 120`, because there it is process 1 and a signal to itself does not end it. `NODE_OPTIONS=--import` loads a small file that sends the addresses of fal to a fake server, and refuses every other address. The loop is stored with `check_result = 'allowed'`, so OpenAI is not asked. The fake answers the request after 59 s, the user is deleted meanwhile, and no cancel is ever answered. Measured: seconds from the signal to the end, the exit code, and the number of cancels that arrived. Once with the code of `main` and once with the new one. Write down also the time without work and with a loop that only waits. No key, no request to fal or OpenAI.
+
+**Tests for the gaps.** Each one is shown to fail once: break the behaviour for a moment, run the test, take the change back. Write the change and the failure into the ticket.
+
+| Gap | Test | Break it with |
+|---|---|---|
+| AB.16 | `motion-limits.int.test.ts`, 'gives everybody new loops and the app a new budget': one minute before midnight and at its last millisecond "Parallax" gets `NO_LOOPS_LEFT`, too; after midnight it starts (for another user, as one loop at a time is allowed) | no day limit for `parallax` |
+| AB.28, cookie | New file `loops.http.test.ts`: sign-up, sign-in, a loop from `create` to its end by the worker's `LoopRunner`, a refused request and a 500. Everything logged is collected (all levels of `Logger`, `console`, stdout and stderr). It holds the id of the loop and the error of the 500, and not the cookie: not as sent, not decoded, not the token alone | logging the headers of the request in an error |
+| AB.28, key of fal | `loop-runner.int.test.ts`: a recognisable key, all log levels collected, checked after **each** test. One new test in which fal repeats the key in its answers to submit, status, result and cancel, and cuts a connection. It also checks that the key was sent, or the test would prove nothing | the text of an answer in `AnimationProviderError` |
+| AB.31 | `loops.http.test.ts`, for the local folder and for S3: the addresses of the video, the GIF and the still picture, as the API gives them, answer 200 before 24 hours; after `AnimationsCleanup` all three answer a JSON 404. The same for a discarded loop. The files of a shared loop still answer 200 | a cleanup that forgets the GIF |
+| AB.34, later loops | `motion-limits.int.test.ts`: consent, then loops on that and on the next day; the stored rows are still exactly the first one | a `give` in `request` |
+| AB.34, changed text | The same file: after the change all fal styles get 428, "Slow zoom" and "Parallax" start; the old version is refused; after the new one a fal style starts, and both versions are stored with their own dates | `isGiven` that looks for the first version |
+
+Two traps for `loops.http.test.ts`:
+- The cleanup works on the loops of all users, so it needs a database of its own: `LoopWorld` and `createApp(world.url, …)`.
+- `LoopWorld.clear` deletes every file of its storage, and the app serves the local files from `UPLOAD_DIR`, which all test files share. So set `UPLOAD_DIR` to a folder of its own in `vi.hoisted`, before `AppModule` is loaded, and give the world that folder.
+
+### Tasks
+- [ ] Refuse the mock in production in `config/env.ts`. Tests in `env.test.ts` (the default and an explicit `mock` are refused, `real` with both keys is accepted, development and test keep the mock; the two existing production cases get `real`). A test that loads `AppModule` and `WorkerModule` with production settings: both reject and name `ANIMATION_PROVIDER`. Comments in `.env.example`
+- [ ] Measure the stop with the code as it is, as described above, and write the numbers under "Measured" in this ticket
+- [ ] `CANCEL_TIMEOUT_MS` in the fal adapter, with tests: a cancel without an answer and one whose body never ends are `unavailable` after that limit; a submit keeps 60 s
+- [ ] `LATE_CANCEL_MS` and the new `STOP_TIMEOUT_MS`, with tests: the pauses that a runner really makes plus 5 limits are `LATE_CANCEL_MS`; `STOP_TIMEOUT_MS` leaves at least 10 of 120 seconds. `stop_grace_period: 120s`
+- [ ] Measure again with the new code and write the numbers down
+- [ ] Tests for AB.16 and both parts of AB.34 in `motion-limits.int.test.ts`
+- [ ] The key of fal is in no log line: `loop-runner.int.test.ts`
+- [ ] `loops.http.test.ts`: the files of a deleted loop answer 404, with both storages
+- [ ] `loops.http.test.ts`: the cookie of a real session is in no log line
+- [ ] Documents: the 75 seconds in `architecture.md`, ADR 0012 and ADR 0016; the mock in production in `architecture.md` and `motion-safety.md`; in the roadmap `stopTimeout` = 120 for T-B.10 with the measured time, and follow-ups 2 and 3 in T-13.6 and T-13.7
+
+### Test plan
+- **Unit**: the schema, both modules at the start, the limit of a cancel, the sums of the times.
+- **Integration**: the six rows of the table above. All existing tests of the worker stay as they are, above all 'waits for a request on its way when it stops'.
+- **By hand**: the measurement. Both images with `NODE_ENV=production`, otherwise valid settings and no `ANIMATION_PROVIDER` end with exit code 1 and name the setting; no value of a secret is in the log.
+- **e2e**: no new scenario. The full suite runs in `verify-change`, and with it those of Epic B, as the worker changes. `docker-compose.yml` changes, so `verify-change` also repeats A2.2 and A2.3.
+
+### Acceptance criteria
+1. With production settings the API and the worker refuse to start with `ANIMATION_PROVIDER=mock` and without the setting. The exit code is 1, and the message names the setting and what to do.
+2. With `real` and both keys the same settings are accepted. Development, the tests, `pnpm stack:up` and the check of the images go on with the mock.
+3. The measured time to stop in the worst case is in this ticket, before and after. After: all 5 cancels were sent, the worker ended by itself, and it took less than 110 seconds.
+4. The longest stop follows from the limits in the code, and a test fails when it no longer fits into 120 seconds with 10 to spare.
+5. T-B.10 in the roadmap names `stopTimeout` 120 and the measured time; `compose` uses 120 as well.
+6. AB.16: with no loops left, "Parallax" is refused until midnight UTC and starts after it.
+7. AB.28: neither the cookie of a real session nor the key of fal is in the log, on any level, also after errors.
+8. AB.31: the addresses of the video, the GIF and the still picture of a deleted loop answer 404, with both storages; those of a shared loop still load.
+9. AB.34: later loops change neither the date nor the version of the consent. After a changed text and a new consent a fal style is made, and the new version has its own date.
+10. Each test of 6 to 9 was seen to fail without the behaviour; how is in this ticket.
+11. No request to fal or OpenAI was sent.
+
+The other "Then" lines of these four scenarios have their tests already (`checked-elsewhere.md`).
+
+### Risks
+- **A cancel that fal answers after more than 5 seconds** counts as lost and is repeated. Worst case: five such answers, and the clip is paid although nobody wants it, about $0.27. Roll back: raise `CANCEL_TIMEOUT_MS`; the test of criterion 4 says how far.
+- **A production API that does not start** because of the new rule. That is its purpose; nothing is deployed yet.
+- **Two deploys at once**: a worker that stops may live 2 minutes next to the new one. This is safe today: the row in `animation` decides who sends.
+
+### Deviations from course
+None: beyond the course.
+
+### Follow-ups
+1. After the merge, on a `test/*` branch through `write-acceptance` (the human merges): replace the "No test" lines for AB.16, AB.28, AB.31 and AB.34 in `checked-elsewhere.md` by the names of the new tests, and the sentence about the key of fal.
+2. T-13.6: running both images "as in production" needs `ANIMATION_PROVIDER=real`. With made-up keys and `ANIMATION_FAL_ENABLED=false` nothing is sent, and "Slow zoom" and "Parallax" work.
+3. T-13.7: the API goes live before the worker (T-B.10). It needs `real` and both keys from the start, and `ANIMATION_DAILY_BUDGET_USD=0` until the worker runs, or loops wait in the queue for nobody.
 
 ## For the human
 <!-- only for `· you build` tickets: the parts the human writes, their files and tests, and pointers -->
