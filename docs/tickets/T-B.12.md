@@ -1,6 +1,6 @@
 # T-B.12 — Motion ready for production
 
-Status: in-progress
+Status: verifying
 Lane: full
 Branch: feat/T-B.12-motion-ready-for-production
 PR: —
