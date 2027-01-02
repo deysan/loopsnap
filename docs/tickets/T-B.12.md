@@ -1,9 +1,9 @@
 # T-B.12 — Motion ready for production
 
-Status: in-review
+Status: shipped
 Lane: full
 Branch: feat/T-B.12-motion-ready-for-production
-PR: —
+PR: [#182](https://github.com/deysan/loopsnap/pull/182)
 Learning note: docs/learning/T-B.12-motion-ready-for-production.md
 
 ## Roadmap entry
@@ -137,7 +137,7 @@ None: beyond the course.
 1. After the merge, on a `test/*` branch through `write-acceptance` (the human merges): replace the "No test" lines for AB.16, AB.28, AB.31 and AB.34 in `checked-elsewhere.md` by the names of the new tests, and the sentence about the key of fal.
 2. T-13.6: running both images "as in production" needs `ANIMATION_PROVIDER=real`. With made-up keys and `ANIMATION_FAL_ENABLED=false` nothing is sent, and "Slow zoom" and "Parallax" work.
 3. T-13.7: the API goes live before the worker (T-B.10). It needs `real` and both keys from the start, and `ANIMATION_DAILY_BUDGET_USD=0` until the worker runs, or loops wait in the queue for nobody.
-4. With the next change of `fal-animation.provider.ts`: say in the comment of `CANCEL_TIMEOUT_MS` that a repeated cancel is accepted again or gets "already completed", and that 5 seconds is an assumption, not measured.
+4. T-B.10 (review round 1, finding 2, a nit): measure how fast fal answers a cancel. In the same change say in the comment of `CANCEL_TIMEOUT_MS` that a repeated cancel is accepted again or gets "already completed", and that 5 seconds is an assumption, not measured.
 
 ## Measured
 On 2027-01-02, in the worker image with 0.5 vCPU and 1 GB, `docker stop --time 120`, a network without a way out and a fake fal. The times count from the signal.
@@ -252,15 +252,15 @@ High risk: yes — The change touches Motion cost control: it shortens the time 
 Verdict: **APPROVE**. Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2.
 
 ## Metrics
-- Model:
+- Model: claude-opus-5-6
 - Second review (`/security-review` or `/code-review`, high-risk tickets only): ran (`/code-review high`, 2027-01-02, no important findings)
-- Started / shipped:
-- Review rounds:
-- Findings (blocker / major / minor / nit):
-- Acceptance scenarios run (passed / total):
-- CI runs until green:
-- Rescue interventions (count, reasons):
-- Learning interventions (count, what):
+- Started / shipped: 2027-01-02 / 2027-01-02 (PR open)
+- Review rounds: 1
+- Findings (blocker / major / minor / nit): 0 / 0 / 0 / 2 (1 corrected in this file, 1 is follow-up 4)
+- Acceptance scenarios run (passed / total): all of the shipped tickets pass; this ticket has none of its own
+- CI runs until green: 1 so far (no red run; the green one is still to come)
+- Rescue interventions (count, reasons): 0
+- Learning interventions (count, what): 0
 
 ### Steps run by the driver
 | Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |

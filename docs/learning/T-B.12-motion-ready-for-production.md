@@ -1,6 +1,6 @@
 # T-B.12 — Motion, готовий до продакшну
 
-> Уроки курсу: немає (поза курсом) · PR: — · Статус: чернетка
+> Уроки курсу: немає (поза курсом) · PR: [#182](https://github.com/deysan/loopsnap/pull/182) · Статус: фінал
 
 ## Ідея простими словами
 Motion працює на нашій машині, але продакшн має інші вимоги. Там не можна випадково запустити підробку замість справжнього сервісу. Там контейнер зупиняють при кожному деплої, і він має встигнути довести до кінця те, за що вже заплачено. І все, що ми обіцяли про приватність та ліміти, має бути доведено тестами, а не словами.
@@ -38,7 +38,21 @@ sequenceDiagram
 Нічого: цей тікет поза курсом.
 
 ## Де це в нашому коді
-<заповнює ship-ticket>
+Почніть із `animation-worker.ts`: один рядок `STOP_TIMEOUT_MS` збирає весь бюджет часу.
+
+| Файл | Що там |
+|---|---|
+| `apps/backend/src/config/env.ts` | `envSchema`: у продакшні `ANIMATION_PROVIDER` має бути `real`. Схему читають і API, і воркер |
+| `apps/backend/src/config/production-start.test.ts` | Обидві програми не стартують із `mock` |
+| `apps/backend/src/animations/providers/fal-animation.provider.ts` | `CANCEL_TIMEOUT_MS` (5 с) для скасування, `REQUEST_TIMEOUT_MS` (60 с) для решти запитів |
+| `apps/backend/src/animations/worker/loop-runner.ts` | `LATE_CANCEL_MS`: 5 спроб по 5 с і паузи 1, 2, 4, 8 с, разом 40 с |
+| `apps/backend/src/animations/worker/animation-worker.ts` | `STOP_TIMEOUT_MS`: 60 + 40 + 10 = 110 с |
+| `docker-compose.yml` | `stop_grace_period: 120s`, стільки ж, скільки дозволяє Fargate |
+| `apps/backend/test/loops.http.test.ts` | Адреси видалених файлів дають 404 (папка й S3); cookie сесії немає в лозі |
+| `apps/backend/test/loop-runner.int.test.ts` | Ключа fal немає в жодному рядку логу |
+| `apps/backend/test/motion-limits.int.test.ts` | Денний ліміт для «Parallax», збережена згода |
+
+Виміряні числа — у `docs/tickets/T-B.12.md`, розділ Measured: старий код убито через 120,2 с з 1 скасуванням із 5, новий завершився сам за 99,1 с з усіма 5.
 
 ## Типові помилки
 - Дати хосту менше часу, ніж потрібно програмі: деплой обриває оплачений запит.
