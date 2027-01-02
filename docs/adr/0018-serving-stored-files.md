@@ -1,6 +1,6 @@
 # 0018 — How browsers get the files of the S3 bucket
 
-- Status: proposed
+- Status: accepted (the human decided on 2027-01-02)
 - Date: 2027-01-02
 - Ticket: T-14.1
 
@@ -12,7 +12,7 @@ The course makes the bucket public. The roadmap expected the same for T-14.3, as
 "Private" here means the **bucket**: nobody reads, lists or guesses anything at AWS. Whoever knows the random address of a photo in the app can still open it without signing in, as today.
 
 ## Options
-### A. Private bucket, the API passes the files on (proposed)
+### A. Private bucket, the API passes the files on — chosen
 - Pros: "Block all public access" stays on. Same address as today, so no change in the web app, no CORS for "Download GIF", no image host in Next.js. Testable completely without AWS. T-16.4 changes only the address.
 - Cons: every file that is not in a browser's cache goes S3 → API → CloudFront → Vercel → browser, and takes time and bandwidth of a small container.
 - Cost: no new part; the traffic of a demo.
@@ -32,7 +32,7 @@ The course makes the bucket public. The roadmap expected the same for T-14.3, as
 - Cons: cannot be built or tested without an account. It is T-16.4.
 
 ## Decision
-Proposed: **A**. It is the only one that is private, keeps working addresses and can be proven on our own machine. The extra load does not matter for a demo that runs for hours.
+**A**. It is the only one that is private, keeps working addresses and can be proven on our own machine. The extra load does not matter for a demo that runs for hours.
 
 ## Consequences
 - The bucket of T-14.3 is never public; its note about tech debt and its CORS step fall away.
