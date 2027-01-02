@@ -1,3 +1,4 @@
+import { CLIENT_IP_HEADER } from '@repo/trpc/proxy-headers';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware } from 'better-auth/api';
@@ -73,6 +74,9 @@ export function createAuth(db: Database, env: AuthEnv) {
       // on everywhere, so a misconfigured environment never loses it and tests prove the real
       // behaviour: state-changing requests from an untrusted Origin get 403.
       disableOriginCheck: false,
+      // For the limit of sign-in attempts. Only our own header, which `checkClientIp` lets through only from
+      // the web app. Anybody can send the default, `X-Forwarded-For`, with a new IP for each attempt.
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     // Explicitly off, so a change of default in the library never starts sending data.
     telemetry: { enabled: false },

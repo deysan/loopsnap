@@ -4,6 +4,7 @@ import type { NestApplicationOptions } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
+import { checkClientIp } from './auth/client-ip.js';
 import type { Env } from './config/env.js';
 import { serveLiveness } from './health/liveness.js';
 import { S3StorageProvider } from './storage/s3-storage.provider.js';
@@ -30,6 +31,8 @@ export function configureApp<T extends NestExpressApplication>(app: T): T {
   // Ctrl+C or a platform SIGTERM runs Nest's shutdown hooks (e.g. closing the DB pool from T-2.3).
   app.enableShutdownHooks();
   serveLiveness(app);
+  // After the liveness check, which needs no secret, and before everything else.
+  checkClientIp(app);
   serveUploads(app);
   return app;
 }

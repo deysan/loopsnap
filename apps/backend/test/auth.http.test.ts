@@ -1,10 +1,16 @@
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './support/app.js';
-import { TRUSTED_ORIGIN, UNTRUSTED_ORIGIN, sessionSetCookie, signUp } from './support/auth.js';
+import {
+  PASSWORD,
+  TRUSTED_ORIGIN,
+  UNTRUSTED_ORIGIN,
+  sessionSetCookie,
+  signUp,
+} from './support/auth.js';
 
 /** The response carries no stack trace, file paths or other internals. */
 function expectNoInternals(text: string): void {
@@ -96,6 +102,25 @@ describe('auth with a real session', () => {
     expect(me.status).toBe(200);
     const { user } = response.body as { user: { id: string } };
     expect(me.body).toStrictEqual({ id: user.id, name: 'Ada Lovelace', email, image: null });
+  });
+
+  it('without PROXY_SECRET, as in development, sign-in has no limit and nobody is warned', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    try {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        const response = await request(app.getHttpServer())
+          .post('/api/auth/sign-in/email')
+          .set('Origin', TRUSTED_ORIGIN)
+          .send({ email: 'nobody@example.com', password: PASSWORD });
+        expect(response.status).toBe(401);
+      }
+      vi.advanceTimersByTime(60_000);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 
   it('allows credentialed CORS from the web app only', async () => {
