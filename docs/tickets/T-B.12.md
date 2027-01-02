@@ -157,3 +157,8 @@ None: beyond the course.
 - CI runs until green:
 - Rescue interventions (count, reasons):
 - Learning interventions (count, what):
+
+### Steps run by the driver
+| Step | Result | Code | Model | Turns | Minutes | Output tokens | Cached tokens | Estimate, $ |
+|---|---|---|---|---|---|---|---|---|
+| plan | done | e3b0c44298fc | claude-opus-5-6 | 27 | 3 | 20033 | 1089292 | 2.17 |
