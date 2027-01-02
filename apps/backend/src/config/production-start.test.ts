@@ -1,9 +1,12 @@
+import { inspect } from 'node:util';
+
 import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { runMigrations } from '../database/migrate.js';
 import { RDS_CA_FILE } from '../database/testing/rds-ca-file.js';
 
-// Both programs read the same settings. This proves that each of them really checks them.
+// All programs read the same settings. This proves that each of them really checks them.
 
 const KEY = 'test-key-id:0123456789abcdef';
 /** Everything is right, so only what a test changes can stop the start. */
@@ -49,3 +52,47 @@ describe.each(['API', 'worker'] as const)('the %s in production', (program) => {
     for (const name of ['UI_URL', 'BETTER_AUTH', '_KEY', KEY]) expect(message).not.toContain(name);
   });
 });
+
+/** Passwords with characters that should be percent-encoded. The second address still parses. */
+describe.each(['pa/ssSECRET', 'pa@ssSECRET/x'])(
+  'with the password %s in DATABASE_URL',
+  (password) => {
+    const url = `postgresql://loopsnap:${password}@db.example:5432/app`;
+
+    function expectOnlyTheHint(output: string) {
+      expect(output).toMatch(/DATABASE_URL:? must be a PostgreSQL connection string/);
+      expect(output).toContain('percent-encoded');
+      // Any case: a URL can turn a host name into small letters.
+      expect(output).not.toMatch(/ssSECRET/i);
+      expect(output).not.toContain('db.example');
+    }
+
+    it.each(['API', 'worker'] as const)(
+      'the %s does not start',
+      { timeout: 30_000 },
+      async (program) => {
+        vi.stubEnv('DATABASE_URL', url);
+        const error: unknown = await PROGRAMS[program]()
+          .then((module) => Test.createTestingModule({ imports: [module] }).compile())
+          .catch((reason: unknown) => reason);
+
+        expect(error).toBeInstanceOf(Error);
+        // All of the error, as Nest logs it: `new URL` keeps the address in the property `input`.
+        expectOnlyTheHint(inspect(error, { depth: null, showHidden: true }));
+      },
+    );
+
+    it('the migrations do not start', async () => {
+      const logger = { log: vi.fn(), error: vi.fn() };
+      const result: unknown = await runMigrations(
+        { ...PRODUCTION, DATABASE_URL: url },
+        logger,
+      ).catch((reason: unknown) => reason);
+
+      expectOnlyTheHint(
+        inspect([result, logger.log.mock.calls, logger.error.mock.calls], { depth: null }),
+      );
+      expect(result).toBe(1);
+    });
+  },
+);

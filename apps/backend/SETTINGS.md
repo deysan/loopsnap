@@ -15,7 +15,7 @@ Every setting of the API, the Motion worker and the migrations, and the one of t
 |---|---|---|---|---|---|
 | `NODE_ENV` | API, worker, migrations | plain | optional | image | `production` in the images. Switches on the rules for production |
 | `APP_VERSION` | API, worker | plain | optional | image | The commit, shown by `/api/health`. `unknown` without it |
-| `DATABASE_URL` | API, worker, migrations | secret | required | human | Address of the database, with the password. No `ssl…` parameters |
+| `DATABASE_URL` | API, worker, migrations | secret | required | human | Address of the database, with the password. Special characters in the password must be percent-encoded (`/` is `%2F`, `@` is `%40`). No `ssl…` parameters |
 | `DATABASE_CA_FILE` | API, worker, migrations | plain | required | task | CA of the database: `/app/certs/rds-eu-central-1.pem` |
 | `PORT` | API | plain | optional | task | Port of the API, 4000 by default |
 | `BETTER_AUTH_SECRET` | API | secret | required | human | Signs the session cookies. A new one signs everybody out |

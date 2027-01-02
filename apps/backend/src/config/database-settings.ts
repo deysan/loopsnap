@@ -63,6 +63,9 @@ export function checkDatabaseSettings(
     });
     return;
   }
+  // Zod comes here also with an address that `databaseUrlSchema` has refused, and that message is enough.
+  // `new URL` would throw an error that holds the address, with the password.
+  if (!databaseUrlSchema.safeParse(env.DATABASE_URL).success) return;
   // `pg` prefers the address to the options in the code: `?sslmode=no-verify` would switch the check
   // off, and `?ssl=0` all of TLS.
   const names = [...new URL(env.DATABASE_URL).searchParams.keys()];

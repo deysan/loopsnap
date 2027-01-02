@@ -1,11 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 
 import { Client } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { connectionOptions } from '../database/database.pool.js';
+import { connectionOptions, createPool } from '../database/database.pool.js';
 import { RDS_CA_FILE } from '../database/testing/rds-ca-file.js';
 import { databaseSettingsSchema } from './database-settings.js';
 
@@ -109,4 +110,54 @@ describe('TLS parameters in DATABASE_URL', () => {
     expect(sslOf(`${DATABASE_URL}?sslmode=no-verify`)).toEqual({ rejectUnauthorized: false });
     expect(sslOf(`${DATABASE_URL}?ssl=0`)).toBe(false);
   });
+});
+
+describe('special characters in the password of DATABASE_URL', () => {
+  const HINT =
+    'DATABASE_URL must be a PostgreSQL connection string like postgresql://user:password@host:5432/db, with special characters in the password percent-encoded';
+  const withPassword = (password: string) => `postgresql://loopsnap:${password}@127.0.0.1:1/app`;
+
+  it.each([
+    // Does not parse: what stands before the character is no port.
+    'pa/ss',
+    'pa?ss',
+    'pa#ss',
+    // Parses, with something else as the host, the port or the name of the database.
+    '12/ss',
+    '12?ss',
+    '12#ss',
+    '?sslmode=ss',
+    'pa@ss/x',
+    'pa@ss?x',
+    'pa@ss#x',
+  ])('refuses "%s" once, with the hint', (password) => {
+    const env = { DATABASE_URL: withPassword(password), DATABASE_CA_FILE: RDS_CA_FILE };
+    expect(issuesOf(env)).toEqual([HINT]);
+  });
+
+  it('takes the same characters percent-encoded', () => {
+    const password = 'p/a?s#s@w:o%r d';
+    const env = {
+      DATABASE_URL: withPassword(encodeURIComponent(password)),
+      DATABASE_CA_FILE: RDS_CA_FILE,
+    };
+    expect(issuesOf(env)).toEqual([]);
+    expect(new Client(connectionOptions(env)).password).toBe(password);
+  });
+
+  // `pg` forgives these, so the start does too.
+  it.each(['pa@ssSECRET', 'pa:ssSECRET', 'pa%ssSECRET', 'pa ssSECRET', 'pa[ssSECRET'])(
+    'a failed connection with "%s" does not show it',
+    async (password) => {
+      const env = { DATABASE_URL: withPassword(password), DATABASE_CA_FILE: RDS_CA_FILE };
+      expect(issuesOf(env)).toEqual([]);
+      const pool = createPool(env, { error: vi.fn() });
+      const error: unknown = await pool.query('select 1').catch((reason: unknown) => reason);
+      await pool.end();
+
+      const output = inspect(error, { depth: null, showHidden: true });
+      expect(output).toContain('ECONNREFUSED');
+      expect(output).not.toMatch(/ssSECRET/i);
+    },
+  );
 });
