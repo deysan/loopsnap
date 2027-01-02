@@ -37,6 +37,7 @@ const LOCAL = {
   DATABASE_URL: 'postgresql://a:b@localhost:5432/app',
   UI_URL: 'http://localhost:3000',
   BETTER_AUTH_URL: 'http://localhost:4000',
+  STORAGE_TYPE: 'local',
 } as const;
 
 const open: { pool: Pool; database: FreshDatabase }[] = [];

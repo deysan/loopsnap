@@ -31,6 +31,7 @@ try {
       DATABASE_URL: config.get('DATABASE_URL', { infer: true }),
       UI_URL: config.get('UI_URL', { infer: true }),
       BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
+      STORAGE_TYPE: config.get('STORAGE_TYPE', { infer: true }),
     };
 
     const storage = app.get<StorageProvider>(STORAGE_PROVIDER);

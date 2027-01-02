@@ -7,6 +7,7 @@ const LOCAL = {
   DATABASE_URL: 'postgresql://a:b@localhost:5432/app',
   UI_URL: 'http://localhost:3000',
   BETTER_AUTH_URL: 'http://localhost:4000',
+  STORAGE_TYPE: 'local',
 } as const;
 
 const target =
@@ -50,6 +51,10 @@ describe('assertLocalTarget', () => {
     expect(() => assertLocalTarget({ ...LOCAL, [name]: 'https://loopsnap.example.com' })).toThrow(
       `${name} is on "loopsnap.example.com"`,
     );
+  });
+
+  it('refuses an S3 bucket', () => {
+    expect(() => assertLocalTarget({ ...LOCAL, STORAGE_TYPE: 's3' })).toThrow(SeedRefusedError);
   });
 
   it('never repeats the password', () => {
